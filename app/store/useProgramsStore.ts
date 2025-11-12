@@ -35,23 +35,37 @@ export const useProgramsStore = defineStore("programs", {
       this.loading = true;
       this.error = null;
       try {
-        // Use $fetch for SSR & prerender compatibility; relative path resolves correctly.
-        // If running in a non-Nuxt context for any reason, fall back to native fetch.
+        // For public assets, use relative path without leading slash during SSR/prerender
+        // This avoids issues with GitHub Pages base URLs and other deployment scenarios
         let programsData: unknown;
-        const path = "/data/programs.json"; // public asset root
+
         if (typeof $fetch === "function") {
-          programsData = await $fetch(path);
+          // Try both absolute and relative paths for compatibility
+          try {
+            programsData = await $fetch("/data/programs.json", {
+              responseType: "json",
+            });
+          } catch {
+            // Fallback to asset utility for deployment compatibility
+            const assetPath = getAssetPath("data/programs.json");
+            const response = await fetch(assetPath);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            programsData = await response.json();
+          }
         } else {
           const response = await fetch(getAssetPath("data/programs.json"));
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
           programsData = await response.json();
         }
+
+        // Ensure array & strip any unexpected values
         this.programs = Array.isArray(programsData)
-          ? (programsData as Program[])
+          ? (programsData as Program[]).filter(Boolean)
           : [];
-      } catch (err) {
-        // Gracefully swallow errors to avoid prerender 500
+      } catch (err: any) {
+        // Avoid putting non-serializable objects in state during SSR
         console.error("Failed to load programs.json", err);
-        this.error = "خطأ في تحميل البرامج";
+        this.error = "خطأ في تحميل البرامج"; // user-friendly message
         this.programs = [];
       } finally {
         this.loading = false;
@@ -80,6 +94,7 @@ export const useProgramsStore = defineStore("programs", {
     async fetchEpisodes(programId: string) {
       try {
         // Mock data - replace with actual API call
+        // Use ISO strings instead of Date objects to keep Pinia state fully serializable by devalue
         this.episodes = [
           {
             id: "1",
@@ -91,7 +106,7 @@ export const useProgramsStore = defineStore("programs", {
             slug: "episode-1",
             audioUrl: "/audio/episode-1.mp3",
             duration: 3600,
-            publishedAt: new Date("2025-01-01"),
+            publishedAt: "2025-01-01T00:00:00.000Z",
             image: getImagePath("images/episodes/episode-1.jpg"),
           },
         ];
