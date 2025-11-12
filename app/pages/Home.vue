@@ -411,7 +411,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed } from "vue";
 import { useProgramsStore } from "../store/useProgramsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSeo } from "../composables/useSeo";
@@ -434,10 +434,10 @@ const allPrograms = computed(() =>
 );
 
 const playLive = () => {
-  // Start Shaka player via the player store
+  // Start Shaka player via the player store (client interaction only)
   playerStore.playLiveStream();
 };
-onMounted(() => {
-  programsStore.fetchPrograms();
-});
+
+// Fetch programs during SSR/prerender so home page has data statically
+await programsStore.fetchPrograms();
 </script>

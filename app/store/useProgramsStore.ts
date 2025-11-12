@@ -1,6 +1,8 @@
 import { defineStore } from "pinia";
 import type { Program, Episode } from "../types/content";
 import { getImagePath, getAssetPath } from "../utils/assets";
+// Nuxt global $fetch is available at runtime; we rely on it for SSR-safe asset loading
+// (Avoid raw fetch for public assets during prerender to prevent 500 errors if base URL differs)
 
 interface ProgramsState {
   programs: Program[];
@@ -33,16 +35,23 @@ export const useProgramsStore = defineStore("programs", {
       this.loading = true;
       this.error = null;
       try {
-        // Fetch programs data from public JSON file
-        const response = await fetch(getAssetPath("data/programs.json"));
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
+        // Use $fetch for SSR & prerender compatibility; relative path resolves correctly.
+        // If running in a non-Nuxt context for any reason, fall back to native fetch.
+        let programsData: unknown;
+        const path = "/data/programs.json"; // public asset root
+        if (typeof $fetch === "function") {
+          programsData = await $fetch(path);
+        } else {
+          const response = await fetch(getAssetPath("data/programs.json"));
+          programsData = await response.json();
         }
-        const programsData = await response.json();
-        this.programs = Array.isArray(programsData) ? programsData : [];
-      } catch {
+        this.programs = Array.isArray(programsData)
+          ? (programsData as Program[])
+          : [];
+      } catch (err) {
+        // Gracefully swallow errors to avoid prerender 500
+        console.error("Failed to load programs.json", err);
         this.error = "خطأ في تحميل البرامج";
-        // Fallback to empty array if fetch fails
         this.programs = [];
       } finally {
         this.loading = false;
