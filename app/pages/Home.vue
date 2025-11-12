@@ -2,7 +2,7 @@
   <!-- Hero Section -->
   <section
     class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
-    :style="{ backgroundImage: `url('${currentBackground}')` }"
+    :style="{ backgroundImage: currentBackground }"
   >
     <!-- Background overlay -->
     <div class="absolute inset-0" />
