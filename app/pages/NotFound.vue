@@ -1,11 +1,13 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 via-purple-900 to-indigo-900">
+  <div
+    class="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 via-purple-900 to-indigo-900"
+  >
     <div class="max-w-md mx-auto text-center px-6">
       <div class="mb-8">
-        <h1 class="text-9xl font-bold text-white mb-4">
-          404
-        </h1>
-        <div class="w-24 h-1 bg-gradient-to-r from-blue-400 to-purple-400 mx-auto mb-8" />
+        <h1 class="text-9xl font-bold text-white mb-4">404</h1>
+        <div
+          class="w-24 h-1 bg-gradient-to-r from-blue-400 to-purple-400 mx-auto mb-8"
+        />
       </div>
       <div class="mb-8">
         <h2 class="text-3xl font-bold text-white mb-4">
@@ -33,10 +35,7 @@
       </div>
       <div class="mt-12 opacity-50">
         <div class="flex justify-center space-x-4 text-gray-400">
-          <router-link
-            to="/about"
-            class="hover:text-white transition-colors"
-          >
+          <router-link to="/about" class="hover:text-white transition-colors">
             {{ $t("nav.about") }}
           </router-link>
           <span>•</span>
@@ -47,10 +46,7 @@
             {{ $t("nav.programs") }}
           </router-link>
           <span>•</span>
-          <router-link
-            to="/contact"
-            class="hover:text-white transition-colors"
-          >
+          <router-link to="/contact" class="hover:text-white transition-colors">
             {{ $t("nav.contact") }}
           </router-link>
         </div>
@@ -60,21 +56,25 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-import { useSeo } from '@/composables/useSeo'
+import { useRouter } from "vue-router";
+import { useSeo } from "@/composables/useSeo";
 
-const router = useRouter()
+const router = useRouter();
 
 useSeo({
-    title: '404 - Page Not Found',
-    description: 'The page you are looking for could not be found.',
-})
+  title: "404 - Page Not Found",
+  description: "The page you are looking for could not be found.",
+});
 
 const goBack = () => {
-    if (window.history.length > 1) {
-        router.go(-1)
-    } else {
-        router.push('/')
-    }
-}
+  if (
+    process.client &&
+    typeof window !== "undefined" &&
+    window.history.length > 1
+  ) {
+    router.go(-1);
+  } else {
+    router.push("/");
+  }
+};
 </script>
