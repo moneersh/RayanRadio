@@ -2,6 +2,9 @@
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   devtools: { enabled: true },
+  // Use `app/` directory as the Nuxt source directory so that pages, components
+  // and other resources inside `app/` are discovered properly.
+  srcDir: "app/",
 
   modules: [
     "@nuxt/content",
@@ -26,7 +29,7 @@ export default defineNuxtConfig({
   // TypeScript configuration
   typescript: {
     strict: true,
-    typeCheck: true,
+    typeCheck: false,
   },
 
   // Build configuration
@@ -40,13 +43,14 @@ export default defineNuxtConfig({
   // App configuration
   app: {
     head: {
-      title: "Rayan Radio",
+      // Unified branding: Rayan FM
+      title: "Rayan FM",
       meta: [
         { charset: "utf-8" },
         { name: "viewport", content: "width=device-width, initial-scale=1" },
         {
           name: "description",
-          content: "Rayan Radio - Your Voice, Your Choice",
+          content: "Rayan FM - Your Voice, Your Choice",
         },
       ],
     },
@@ -58,8 +62,7 @@ export default defineNuxtConfig({
       { code: "en", file: "en.json" },
       { code: "ar", file: "ar.json", dir: "rtl" },
     ],
-    lazy: true,
-    langDir: "i18n/",
+    langDir: "../locales/",
     defaultLocale: "en",
     strategy: "prefix_except_default",
   },

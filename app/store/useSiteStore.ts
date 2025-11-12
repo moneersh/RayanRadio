@@ -12,8 +12,9 @@ interface SiteState {
 export const useSiteStore = defineStore("site", {
   state: (): SiteState => ({
     settings: {
-      siteName: "",
-      siteNameEn: "",
+      // Unified branding values
+      siteName: "إذاعة ريان إف إم",
+      siteNameEn: "Rayan FM",
       description:
         "إذاعة جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها الأكثر انتشاراً في المنطقة الجنوبية",
       descriptionEn:
@@ -65,13 +66,21 @@ export const useSiteStore = defineStore("site", {
     setLocale(locale: string) {
       this.currentLocale = locale;
       this.isRTL = locale === "ar";
-      document.documentElement.lang = locale;
-      document.documentElement.dir = this.isRTL ? "rtl" : "ltr";
+
+      // Only update DOM on client side
+      if (process.client && typeof document !== "undefined") {
+        document.documentElement.lang = locale;
+        document.documentElement.dir = this.isRTL ? "rtl" : "ltr";
+      }
     },
 
     setTheme(theme: "light" | "dark") {
       this.theme = theme;
-      document.documentElement.setAttribute("data-theme", theme);
+
+      // Only update DOM on client side
+      if (process.client && typeof document !== "undefined") {
+        document.documentElement.setAttribute("data-theme", theme);
+      }
     },
 
     updateRadioStatus(isLive: boolean, currentShow?: string) {

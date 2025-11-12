@@ -353,7 +353,9 @@ const stop = () => {
 
 const expandPlayer = () => {
   // Navigate to contact page where the full player is embedded
-  window.open("/contact", "_blank");
+  if (process.client && typeof window !== "undefined") {
+    window.open("/contact", "_blank");
+  }
 };
 
 const closePlayer = () => {
