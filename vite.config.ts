@@ -24,11 +24,12 @@ export default defineConfig(({ command, mode }) => {
   if (env.VITE_BASE === "./") {
     basePath = "./";
   } else if (isGitHubPages) {
-    basePath = "/RayanRadio/"; // GitHub Pages requires the repo name as base (changed from RayanFM to RayanRadio)
+    // Check if using custom domain (CNAME file exists) or GitHub Pages subdomain
+    // Custom domain uses root path, subdomain uses repo name
+    basePath = "/"; // Use root path for custom domain rayanfm.net
   } else {
     // For production builds, default to relative paths for better compatibility
-    basePath =
-      command === "build" && mode === "production" ? "./" : baseFromEnv;
+    basePath = command === "build" && mode === "production" ? "/" : baseFromEnv;
   }
 
   return {

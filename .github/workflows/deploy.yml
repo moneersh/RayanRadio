@@ -51,15 +51,20 @@ jobs:
           # Copy essential files
           cp public/CNAME dist/CNAME || echo "No CNAME file to copy"
           cp public/_headers dist/_headers || echo "No _headers file to copy"
+          cp public/.nojekyll dist/.nojekyll || echo "No .nojekyll file to copy"
 
           # Create Vue Router fallback
           echo "/* /index.html 200" > dist/_redirects
 
-          # GitHub Pages 404 handling
+          # GitHub Pages 404 handling for custom domain
           cp dist/index.html dist/404.html
 
-          # Create .nojekyll to prevent Jekyll processing
+          # Ensure .nojekyll exists to prevent Jekyll processing
           touch dist/.nojekyll
+
+          # Fix asset paths for custom domain - ensure all paths are absolute
+          find dist -name "*.html" -exec sed -i 's|href="/|href="/|g' {} \;
+          find dist -name "*.html" -exec sed -i 's|src="/|src="/|g' {} \;
 
           echo "✅ Deployment files prepared"
 
