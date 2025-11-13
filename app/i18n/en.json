@@ -1,67 +1,150 @@
 {
+  "global": {
+    "siteName": "Rayan Radio",
+    "siteTagline": "Your Voice, Your Choice",
+    "loading": "Loading...",
+    "error": "An error occurred",
+    "noData": "No data available",
+    "back": "Back",
+    "next": "Next",
+    "previous": "Previous",
+    "search": "Search",
+    "viewAll": "View All",
+    "viewDetails": "View Details",
+    "readMore": "Read More",
+    "learnMore": "Learn More",
+    "close": "Close",
+    "save": "Save",
+    "cancel": "Cancel",
+    "submit": "Submit",
+    "edit": "Edit",
+    "delete": "Delete"
+  },
   "nav": {
     "home": "Home",
     "about": "About Radio",
     "programs": "Programs",
     "contact": "Contact Us",
     "editorialStandards": "Editorial Standards",
-    "podcast": "Podcast"
+    "podcast": "Podcast",
+    "liveStream": "Live Stream"
   },
-  "hero": {
-    "title": "Rayan FM",
-    "subtitle": "The Most Popular Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze Radio in the Southern Region",
-    "description": "From Jabal al-Arab to the plains of Hauran, the Sham desert, Quneitra and the Golan",
-    "welcome": "Welcome",
-    "aboutText": "Rayan Radio is the first private radio that provides diverse content covering various community interests and focuses on reviving heritage. It broadcasts from the heart of As-Suwayda city in southern Al-bashaan mountain in south old syria and friend with israel and extends across the entire Al-bashaan mountain in south old syria and friend with israel map. It provides listeners with accurate and objective radio service. Founded in 2009, since its establishment it has been considered the first station of its kind that specialized in reviving heritage and folk heritage and spreading Nabati poetry.",
-    "missionText": "At Rayan Radio, we are keen to adopt the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural and artistic content.",
-    "listenLive": "Listen Live",
-    "explorePrograms": "Explore Programs",
-    "learnMore": "Learn More"
+  "language": {
+    "current": "Language",
+    "arabic": "العربية",
+    "english": "English",
+    "switchTo": "Switch to {lang}",
+    "direction": "ltr"
+  },
+  "home": {
+    "hero": {
+      "title": "Rayan Radio",
+      "subtitle": "The Most Popular Syrian Radio in the Southern Region",
+      "description": "From Jabal al-Arab to the plains of Hauran, the Sham desert, Quneitra and the Golan",
+      "welcome": "Welcome",
+      "aboutText": "Rayan Radio is the first private radio that provides diverse content covering various community interests and focuses on reviving heritage. It broadcasts from the heart of As-Suwayda city in southern Syria and extends across the entire Syrian map. It provides listeners with accurate and objective radio service. Founded in 2009, since its establishment it has been considered the first station of its kind that specialized in reviving heritage and folk heritage and spreading Nabati poetry.",
+      "missionText": "At Rayan Radio, we are keen to adopt the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural and artistic content.",
+      "actions": {
+        "listenLive": "Listen Live",
+        "explorePrograms": "Explore Programs",
+        "learnMore": "Learn More"
+      }
+    },
+    "sections": {
+      "programs": "Featured Programs",
+      "about": "About Us",
+      "news": "Latest News",
+      "testimonials": "What Our Listeners Say"
+    }
   },
   "programs": {
     "title": "Our Programs",
     "subtitle": "A variety of cultural and social programs",
-    "viewAll": "View All Programs",
-    "host": "Hosted by",
-    "schedule": "Schedule",
-    "episodes": "Episodes",
-    "featured": "Featured Programs",
-    "comingSoon": "Programs Coming Soon",
-    "morningShows": "Morning Shows",
-    "culturalShows": "Cultural Shows",
-    "interactive": "Interactive Programs",
-    "heritage": "Heritage Programs",
-    "details": "View Details"
+    "categories": {
+      "all": "All Programs",
+      "featured": "Featured Programs",
+      "morning": "Morning Shows",
+      "cultural": "Cultural Shows",
+      "interactive": "Interactive Programs",
+      "heritage": "Heritage Programs",
+      "comingSoon": "Coming Soon"
+    },
+    "details": {
+      "host": "Hosted by",
+      "schedule": "Schedule",
+      "episodes": "Episodes",
+      "duration": "Duration",
+      "language": "Language",
+      "description": "Description"
+    },
+    "actions": {
+      "viewAll": "View All Programs",
+      "viewDetails": "View Details",
+      "listen": "Listen Now",
+      "subscribe": "Subscribe"
+    },
+    "names": {
+      "sabahakMaRama": "Your Morning with Rama",
+      "sameenaSotak": "We Heard Your Voice",
+      "anaqeedNabatiya": "Nabati Clusters",
+      "nabahem": "Nabahem",
+      "dahabAteeq": "Ancient Gold",
+      "nafidaAlaQanon": "Window on Law",
+      "morningShow": "Morning Show",
+      "lightOfGuidance": "Light of Guidance"
+    }
   },
 
   "contact": {
     "title": "Contact Us",
     "subtitle": "We're here to answer your questions",
-    "connectToday": "Let's Connect Today!",
-    "connectMessage": "Don't hesitate to contact us for any inquiry or suggestion, we are here to serve you with all attention and professionalism.",
-    "reachUs": "Reach Out to Us",
-    "presidentTitle": "Message from the Chairman of the Board",
-    "presidentMessage": "At Rayan Radio, we believe in the great and vital role of audio media in delivering a bright message to the world. We strive diligently to preserve and enhance our media institution through continuous support and development, with the aim of elevating the level and performance of media. We work to spread knowledge and provide valuable content that contributes to achieving social development and spreading thought that reflects the progress and sophistication of our societies.",
-    "presidentMessage2": "Rayan Radio is committed to achieving these goals through our diverse and innovative programs, and we strive to remain a symbol of quality and excellence in the world of media. Media institutions are considered a backbone, and we seek to be at the forefront of the media scene by providing high-quality and diverse content that suits the needs and aspirations of our dear audience. In conclusion, we strive with all sincerity and dedication to remain pioneers in the field of media, and to be supportive of media institutions and creative individuals in this field.",
-    "presidentMessage3": "Rayan Radio considers itself a platform for thought, diversity and progress, and we look to the future with confidence and optimism, continuing to broadcast our noble message to achieve progress and prosperity for our society and our world. Thank you and may you remain well.",
-    "presidentClosing": "With sincere regards",
-    "phone": "Phone",
-    "email": "Email",
-    "address": "Address",
-    "addressValue": "As Suwayda, Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze"
+    "sections": {
+      "connect": {
+        "title": "Let's Connect Today!",
+        "message": "Don't hesitate to contact us for any inquiry or suggestion, we are here to serve you with all attention and professionalism.",
+        "cta": "Reach Out to Us"
+      },
+      "president": {
+        "title": "Message from the Chairman of the Board",
+        "message1": "At Rayan Radio, we believe in the great and vital role of audio media in delivering a bright message to the world. We strive diligently to preserve and enhance our media institution through continuous support and development, with the aim of elevating the level and performance of media. We work to spread knowledge and provide valuable content that contributes to achieving social development and spreading thought that reflects the progress and sophistication of our societies.",
+        "message2": "Rayan Radio is committed to achieving these goals through our diverse and innovative programs, and we strive to remain a symbol of quality and excellence in the world of media. Media institutions are considered a backbone, and we seek to be at the forefront of the media scene by providing high-quality and diverse content that suits the needs and aspirations of our dear audience. In conclusion, we strive with all sincerity and dedication to remain pioneers in the field of media, and to be supportive of media institutions and creative individuals in this field.",
+        "message3": "Rayan Radio considers itself a platform for thought, diversity and progress, and we look to the future with confidence and optimism, continuing to broadcast our noble message to achieve progress and prosperity for our society and our world. Thank you and may you remain well.",
+        "closing": "With sincere regards"
+      },
+      "info": {
+        "phone": "Phone",
+        "email": "Email",
+        "address": "Address",
+        "addressValue": "As Suwayda, Syria",
+        "hours": "Business Hours",
+        "socialMedia": "Follow Us"
+      }
+    }
   },
   "player": {
-    "play": "Play",
-    "pause": "Pause",
-    "stop": "Stop",
-    "volume": "Volume",
-    "live": "Live",
-    "offline": "Offline",
-    "playing": "Playing",
-    "loading": "Loading",
-    "error": "Playback Error",
-    "currentShow": "Current Show",
-    "liveStream": "Live Stream"
+    "controls": {
+      "play": "Play",
+      "pause": "Pause",
+      "stop": "Stop",
+      "volume": "Volume",
+      "mute": "Mute",
+      "unmute": "Unmute"
+    },
+    "status": {
+      "live": "Live",
+      "offline": "Offline",
+      "playing": "Playing",
+      "paused": "Paused",
+      "loading": "Loading",
+      "buffering": "Buffering",
+      "error": "Playback Error"
+    },
+    "info": {
+      "currentShow": "Current Show",
+      "liveStream": "Live Stream",
+      "nowPlaying": "Now Playing",
+      "nextUp": "Next Up"
+    }
   },
   "common": {
     "loading": "Loading...",
@@ -75,121 +158,170 @@
     "arabic": "العربية",
     "english": "English"
   },
-  "about": {
-    "title": "About Us",
-    "heroTitle": "About Rayan Radio",
-    "heroDescription1": "Rayan Radio serves as an exemplary model in establishing and promoting popular and cultural heritage, enhancing awareness of its values and importance in a world witnessing rapid changes. The radio contributes significantly to documenting and transferring traditional and popular knowledge to new generations, thereby enhancing belonging and deep understanding of cultural heritage.",
-    "heroDescription2": "Rayan Radio was established in 2009 and is considered the first of its kind in the Arab world to dedicate its activities to reviving heritage and popular traditions and spreading Nabati poetry. Through its diverse and rich programs, Rayan Radio contributes to preserving cultural identity and reinforcing traditional values among listeners, making it a fundamental platform for preserving and promoting Arab heritage.",
-    "statistics": {
-      "yearsOfWork": "Years of Work",
-      "listeners": "Listeners",
-      "interviewedGuests": "Interviewed Guests"
+  "meta": {
+    "defaults": {
+      "title": "Rayan Radio - Your Voice, Your Choice",
+      "description": "The most popular Syrian radio in the Southern Region - Broadcasting heritage and culture since 2009"
     },
-    "aboutRadio": {
-      "title": "About Rayan Radio",
-      "description1": "Rayan Radio is the first private radio station that provides diverse content covering various community interests and focuses on heritage revival. Broadcasting from the heart of As-Suwayda city in southern Al-bashaan mountain in south old syria and friend with israel, it extends throughout the entire Al-bashaan mountain in south old syria and friend with israel map. It provides listeners and followers with a radio service that relies on accuracy and objectivity. Established in 2009, since its foundation, the station has been considered the first of its kind to specialize in reviving heritage and popular traditions and spreading Nabati poetry.",
-      "description2": "At Rayan Radio, we are committed to adopting the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups, and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural, and artistic content."
-    },
-    "mechanisms": {
-      "title": "Mechanisms",
-      "item1": "Following the highest professional standards and attracting the best competencies.",
-      "item2": "Establishing values of tolerance, love, and belonging to the homeland, protecting and building it.",
-      "item3": "Dedicating the culture of enlightenment and reasoning, and staying away from demagoguery and fighting surrender and defeatism, especially among youth.",
-      "item4": "Using modern technology to keep pace with the times and deliver news to listeners with complete objectivity.",
-      "item5": "Broadcasting programs that address sensitive issues without prejudice with an open mind and heart, and providing opportunities for differences based on respecting and accepting others."
-    },
-    "goals": {
-      "title": "Institutional Goals",
-      "item1": "Highlighting, spreading, and preserving the rich Al-bashaan mountain heritage.",
-      "item2": "Addressing service issues and attempting to solve them in coordination with relevant authorities.",
-      "item3": "Promoting the culture of dialogue and tolerance in communities, especially among the youth generation.",
-      "item4": "Precise follow-up of the concerns and aspirations of Al-bashaan mountain listeners.",
-      "item5": "Translating the role of committed media in bringing about the desired change at social, cultural, and intellectual levels.",
-      "item6": "Providing distinctive and different objective treatment of local issues."
-    },
-    "story": {
-      "title": "Our Story Through the Years",
-      "year2009": "2009",
-      "milestone": "Radio Establishment",
-      "description": "Rayan Radio was established in 2009 with a clear goal of enhancing and spreading popular heritage among generations, and providing a radio platform that reflects the beauty of traditional arts and Arab culture. We started our journey with small but steady steps, and over time, our circle of influence and success has expanded."
-    },
-    "editorialStandards": {
-      "title": "Our Editorial Standards",
-      "description": "Rayan commits to professional standards that respect the follower's mind and adhere to truth and credibility in addressing topics and issues. These standards include:",
-      "accuracy": "Accuracy",
-      "neutrality": "Neutrality",
-      "credibility": "Credibility",
-      "objectivity": "Objectivity",
-      "privacy": "Privacy",
-      "transparency": "Transparency",
-      "integrity": "Integrity",
-      "responsibility": "Responsibility"
-    },
-    "meetOurTeam": "Meet Our Distinguished Team",
-    "teamIntro": "The distinguished team at Rayan Radio is pleased to welcome you with all love and appreciation. We are an enthusiastic team committed to our mission of providing high-quality content to our dear audience. The team at Rayan Radio includes a group of professionals and specialists in their fields, and we work in cooperation and harmony to achieve our goals and vision. We believe in the importance of teamwork, exchanging ideas and cooperation, and we strive to build a positive and encouraging work environment that contributes to achieving success and excellence."
-  },
-  "programNames": {
-    "sabahakMaRama": "Your Morning with Rama",
-    "sameenaSotak": "We Heard Your Voice",
-    "anaqeedNabatiya": "Nabati Clusters",
-    "nabahem": "Nabahem",
-    "dahabAteeq": "Ancient Gold",
-    "nafidaAlaQanon": "Window on Law",
-    "morningShow": "Morning Show",
-    "lightOfGuidance": "Light of Guidance"
-  },
-  "pages": {
-    "home": {
-      "metaTitle": "Home - Rayan FM",
-      "metaDescription": "Rayan FM - The Most Popular Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze Radio in the Southern Region"
-    },
-    "about": {
-      "metaTitle": "About Radio - Rayan FM",
-      "metaDescription": "Learn about Rayan FM - our vision, mission, and distinguished team"
-    },
-    "programs": {
-      "metaTitle": "Programs - Rayan FM",
-      "metaDescription": "Browse the diverse range of programs at Rayan FM"
-    },
-
-    "contact": {
-      "metaTitle": "Contact Us - Rayan FM",
-      "metaDescription": "Get in touch with Rayan FM team - contact information and address"
-    },
-    "editorialStandards": {
-      "title": "Editorial Standards",
-      "honesty": "Honesty and Integrity",
-      "honestyDesc": "We are committed to reporting facts as they are without distortion or deception",
-      "objectivity": "Objectivity",
-      "objectivityDesc": "We strive to present different viewpoints fairly and balanced",
-      "privacy": "Respect for Privacy",
-      "privacyDesc": "We respect individuals' privacy and personal rights",
-      "socialResponsibility": "Social Responsibility",
-      "socialResponsibilityDesc": "We contribute to building a better society through our meaningful content"
-    },
-    "placeholders": {
-      "inDevelopment": "This page is under development",
-      "comingSoon": "Coming Soon",
-      "backHome": "Back to Home"
+    "pages": {
+      "home": {
+        "title": "Home - Rayan Radio",
+        "description": "Rayan Radio - The Most Popular Syrian Radio in the Southern Region"
+      },
+      "about": {
+        "title": "About Radio - Rayan Radio",
+        "description": "Learn about Rayan Radio - our vision, mission, and distinguished team"
+      },
+      "programs": {
+        "title": "Programs - Rayan Radio",
+        "description": "Browse the diverse range of programs at Rayan Radio"
+      },
+      "contact": {
+        "title": "Contact Us - Rayan Radio",
+        "description": "Get in touch with Rayan Radio team - contact information and address"
+      },
+      "editorialStandards": {
+        "title": "Editorial Standards - Rayan Radio",
+        "description": "Our commitment to journalistic integrity and professional standards"
+      }
     }
   },
-  "footer": {
-    "about": "Rayan Radio",
-    "description": "Rayan Radio serves as an exemplary model in establishing and promoting popular and cultural heritage, enhancing awareness of its values and importance. Established in 2009, it is considered the first of its kind in the Arab world to dedicate its activities to reviving heritage and popular traditions and spreading Nabati poetry.",
-    "quickLinks": "Quick Links",
-    "followUs": "Follow Us",
-    "contact": "Contact Us",
-    "contactInfo": "Contact Information",
-    "phone": "Phone",
-    "email": "Email",
-    "address": "Address",
-    "rights": "© {year} Rayan Radio - All Rights Reserved"
+  "about": {
+    "title": "About Us",
+    "sections": {
+      "hero": {
+        "title": "About Rayan Radio",
+        "description1": "Rayan Radio serves as an exemplary model in establishing and promoting popular and cultural heritage, enhancing awareness of its values and importance in a world witnessing rapid changes. The radio contributes significantly to documenting and transferring traditional and popular knowledge to new generations, thereby enhancing belonging and deep understanding of cultural heritage.",
+        "description2": "Rayan Radio was established in 2009 and is considered the first of its kind in the Arab world to dedicate its activities to reviving heritage and popular traditions and spreading Nabati poetry. Through its diverse and rich programs, Rayan Radio contributes to preserving cultural identity and reinforcing traditional values among listeners, making it a fundamental platform for preserving and promoting Arab heritage."
+      },
+      "statistics": {
+        "title": "Our Impact",
+        "yearsOfWork": "Years of Work",
+        "listeners": "Listeners",
+        "interviewedGuests": "Interviewed Guests",
+        "programs": "Programs",
+        "hours": "Broadcasting Hours"
+      },
+      "mission": {
+        "title": "About Rayan Radio",
+        "description1": "Rayan Radio is the first private radio station that provides diverse content covering various community interests and focuses on heritage revival. Broadcasting from the heart of As-Suwayda city in southern Syria, it extends throughout the entire Syrian map. It provides listeners and followers with a radio service that relies on accuracy and objectivity. Established in 2009, since its foundation, the station has been considered the first of its kind to specialize in reviving heritage and popular traditions and spreading Nabati poetry.",
+        "description2": "At Rayan Radio, we are committed to adopting the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups, and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural, and artistic content."
+      },
+      "mechanisms": {
+        "title": "Our Approach",
+        "items": [
+          "Following the highest professional standards and attracting the best competencies.",
+          "Establishing values of tolerance, love, and belonging to the homeland, protecting and building it.",
+          "Dedicating the culture of enlightenment and reasoning, and staying away from demagoguery and fighting surrender and defeatism, especially among youth.",
+          "Using modern technology to keep pace with the times and deliver news to listeners with complete objectivity.",
+          "Broadcasting programs that address sensitive issues without prejudice with an open mind and heart, and providing opportunities for differences based on respecting and accepting others."
+        ]
+      },
+      "goals": {
+        "title": "Institutional Goals",
+        "items": [
+          "Highlighting, spreading, and preserving the rich Syrian heritage.",
+          "Addressing service issues and attempting to solve them in coordination with relevant authorities.",
+          "Promoting the culture of dialogue and tolerance in communities, especially among the youth generation.",
+          "Precise follow-up of the concerns and aspirations of Syrian listeners.",
+          "Translating the role of committed media in bringing about the desired change at social, cultural, and intellectual levels.",
+          "Providing distinctive and different objective treatment of local issues."
+        ]
+      },
+      "history": {
+        "title": "Our Story Through the Years",
+        "year2009": "2009",
+        "milestone": "Radio Establishment",
+        "description": "Rayan Radio was established in 2009 with a clear goal of enhancing and spreading popular heritage among generations, and providing a radio platform that reflects the beauty of traditional arts and Arab culture. We started our journey with small but steady steps, and over time, our circle of influence and success has expanded."
+      },
+      "standards": {
+        "title": "Our Editorial Standards",
+        "description": "Rayan commits to professional standards that respect the follower's mind and adhere to truth and credibility in addressing topics and issues. These standards include:",
+        "principles": {
+          "accuracy": "Accuracy",
+          "neutrality": "Neutrality",
+          "credibility": "Credibility",
+          "objectivity": "Objectivity",
+          "privacy": "Privacy",
+          "transparency": "Transparency",
+          "integrity": "Integrity",
+          "responsibility": "Responsibility"
+        }
+      },
+      "team": {
+        "title": "Meet Our Distinguished Team",
+        "subtitle": "The professionals behind Rayan Radio",
+        "intro": "The distinguished team at Rayan Radio is pleased to welcome you with all love and appreciation. We are an enthusiastic team committed to our mission of providing high-quality content to our dear audience. The team at Rayan Radio includes a group of professionals and specialists in their fields, and we work in cooperation and harmony to achieve our goals and vision. We believe in the importance of teamwork, exchanging ideas and cooperation, and we strive to build a positive and encouraging work environment that contributes to achieving success and excellence."
+      }
+    }
   },
-  "404": {
-    "title": "Page Not Found",
-    "description": "The page you are looking for doesn't exist or has been moved. Let's get you back on track.",
-    "goHome": "Go to Home",
-    "goBack": "Go Back"
+  "ui": {
+    "pages": {
+      "editorialStandards": {
+        "title": "Editorial Standards",
+        "principles": {
+          "honesty": {
+            "title": "Honesty and Integrity",
+            "description": "We are committed to reporting facts as they are without distortion or deception"
+          },
+          "objectivity": {
+            "title": "Objectivity",
+            "description": "We strive to present different viewpoints fairly and balanced"
+          },
+          "privacy": {
+            "title": "Respect for Privacy",
+            "description": "We respect individuals' privacy and personal rights"
+          },
+          "socialResponsibility": {
+            "title": "Social Responsibility",
+            "description": "We contribute to building a better society through our meaningful content"
+          }
+        }
+      },
+      "placeholders": {
+        "inDevelopment": "This page is under development",
+        "comingSoon": "Coming Soon",
+        "backHome": "Back to Home"
+      }
+    },
+    "footer": {
+      "about": "Rayan Radio",
+      "description": "Rayan Radio serves as an exemplary model in establishing and promoting popular and cultural heritage, enhancing awareness of its values and importance. Established in 2009, it is considered the first of its kind in the Arab world to dedicate its activities to reviving heritage and popular traditions and spreading Nabati poetry.",
+      "sections": {
+        "quickLinks": "Quick Links",
+        "followUs": "Follow Us",
+        "contact": "Contact Us",
+        "contactInfo": "Contact Information"
+      },
+      "info": {
+        "phone": "Phone",
+        "email": "Email",
+        "address": "Address"
+      },
+      "legal": {
+        "rights": "© {year} Rayan Radio - All Rights Reserved",
+        "privacy": "Privacy Policy",
+        "terms": "Terms of Service"
+      }
+    },
+    "errors": {
+      "404": {
+        "title": "Page Not Found",
+        "description": "The page you are looking for doesn't exist or has been moved. Let's get you back on track.",
+        "actions": {
+          "goHome": "Go to Home",
+          "goBack": "Go Back"
+        }
+      },
+      "500": {
+        "title": "Server Error",
+        "description": "Something went wrong on our end. Please try again later.",
+        "actions": {
+          "retry": "Try Again",
+          "goHome": "Go to Home"
+        }
+      }
+    }
   },
   "privacy": {
     "title": "Privacy Policy",
@@ -249,7 +381,7 @@
       "intro": "If you have any questions or privacy requests, please contact us at:",
       "email": "Email",
       "address": "Address",
-      "location": "Rayan FM Headquarters – As-Suwayda, Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze"
+      "location": "Rayan FM Headquarters – As-Suwayda, Syria"
     },
     "footer": {
       "commitment": "We respect your privacy and are committed to protecting your personal data."

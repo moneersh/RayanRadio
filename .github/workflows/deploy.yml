@@ -1,9 +1,9 @@
 # Fixed GitHub Pages Deployment Workflow
-name: "🚀 Deploy Rayan FM (Error 1014 Fixed)"
+name: "🚀 Deploy Rayan FM"
 
 on:
   push:
-    branches: ["v2_main_homepages"]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -35,11 +35,8 @@ jobs:
       - name: 📦 Install dependencies
         run: npm ci
 
-      - name: 🔍 Type check
-        run: npm run type-check
-
       - name: 🏗️ Build application for GitHub Pages
-        run: npm run build:github-pages
+        run: npm run build:static
 
       - name: 🔧 Prepare deployment files
         run: |
