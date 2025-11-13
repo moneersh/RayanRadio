@@ -1,93 +1,96 @@
-# Sample workflow for building and deploying a Nuxt site to GitHub Pages
-#
-# To get started with Nuxt see: https://nuxtjs.org/docs/get-started/installation
-#
-name: Deploy Radio Repo to rayanfm.net
+# Fixed GitHub Pages Deployment Workflow
+name: "🚀 Deploy Rayan FM (Error 1014 Fixed)"
 
 on:
-  # Runs on pushes targeting the default branch
   push:
-    branches: ["main"]
-
-  # Allows you to run this workflow manually from the Actions tab
+    branches: ["v2_main_homepages"]
   workflow_dispatch:
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
-  # Build job
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
-      - name: Checkout
+      - name: 📥 Checkout
         uses: actions/checkout@v4
-      - name: Detect package manager
-        id: detect-package-manager
-        run: |
-          if [ -f "${{ github.workspace }}/yarn.lock" ]; then
-            echo "manager=yarn" >> $GITHUB_OUTPUT
-            echo "command=install" >> $GITHUB_OUTPUT
-            exit 0
-          elif [ -f "${{ github.workspace }}/package.json" ]; then
-            echo "manager=npm" >> $GITHUB_OUTPUT
-            echo "command=ci" >> $GITHUB_OUTPUT
-            exit 0
-          else
-            echo "Unable to determine package manager"
-            exit 1
-          fi
-      - name: Setup Node
+
+      - name: 🟢 Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
-          cache: ${{ steps.detect-package-manager.outputs.manager }}
-      - name: Setup Pages
+          node-version: "18"
+          cache: "npm"
+
+      - name: 📦 Install dependencies
+        run: npm ci
+
+      - name: 🔍 Type check
+        run: npm run type-check
+
+      - name: 🏗️ Build application for GitHub Pages
+        run: npm run build:github-pages
+
+      - name: 🔧 Prepare deployment files
+        run: |
+          # Copy essential files
+          cp public/CNAME dist/CNAME
+          cp public/_headers dist/_headers
+
+          # Create Vue Router fallback
+          echo "/* /index.html 200" > dist/_redirects
+
+          # GitHub Pages 404 handling
+          cp dist/index.html dist/404.html
+
+          # Create .nojekyll to prevent Jekyll processing
+          touch dist/.nojekyll
+
+          echo "✅ Deployment files prepared"
+
+      - name: 📋 Verify build output
+        run: |
+          echo "Build directory contents:"
+          ls -la dist/
+          echo ""
+          echo "CNAME content:"
+          cat dist/CNAME || echo "No CNAME file"
+          echo ""
+          echo "Index.html exists:"
+          test -f dist/index.html && echo "✅ Yes" || echo "❌ No"
+
+      - name: ⚙️ Setup GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          # Automatically inject router.base in your Nuxt configuration file and set
-          # target to static (https://nuxtjs.org/docs/configuration-glossary/configuration-target/).
-          #
-          # You may remove this line if you want to manage the configuration yourself.
-          static_site_generator: nuxt
-      - name: Restore cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            dist
-            .nuxt
-            node_modules
-          key: ${{ runner.os }}-nuxt-build-${{ hashFiles('package-lock.json', 'yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-nuxt-build-
-      - name: Install dependencies
-        run: ${{ steps.detect-package-manager.outputs.manager }} ${{ steps.detect-package-manager.outputs.command }}
-      - name: Static HTML export with Nuxt
-        run: ${{ steps.detect-package-manager.outputs.manager }} run generate
-        env:
-          NUXT_DEPLOY_TARGET: github-pages
-      - name: Upload artifact
+
+      - name: 📤 Upload to GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
 
-  # Deployment job
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
+      - name: 🚀 Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: 🎉 Deployment complete
+        run: |
+          echo "✅ Deployment successful!"
+          echo "🌐 Site URL: ${{ steps.deployment.outputs.page_url }}"
+          echo ""
+          echo "🚨 If you see Error 1014, update DNS:"
+          echo "Replace CNAME with A records:"
+          echo "@ → 185.199.108.153"
+          echo "@ → 185.199.109.153" 
+          echo "@ → 185.199.110.153"
+          echo "@ → 185.199.111.153"
+          echo ""
+          echo "💡 Or use: ./fix-error-1014.sh"

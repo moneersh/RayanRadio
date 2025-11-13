@@ -1,0 +1,190 @@
+@import "./base.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* RTL Support */
+[dir="rtl"] {
+  --tw-space-x-reverse: 1;
+}
+
+[dir="rtl"] .space-x-4 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-x-reverse: 1;
+  margin-right: calc(1rem * var(--tw-space-x-reverse));
+  margin-left: calc(1rem * calc(1 - var(--tw-space-x-reverse)));
+}
+
+/* Enhanced Arabic font support with better spacing */
+[lang="ar"],
+[dir="rtl"] {
+  font-family:
+    "Cairo", "Noto Sans Arabic", "Amiri", "Tajawal", Arial, sans-serif;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+}
+
+/* English font improvements with optimized spacing */
+[lang="en"],
+[dir="ltr"] {
+  font-family: "Inter", "Roboto", "Segoe UI", "Arial", sans-serif;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
+/* Improved responsive typography */
+.text-responsive {
+  font-size: clamp(0.875rem, 2vw, 1rem);
+  line-height: 1.6;
+}
+
+.text-responsive-lg {
+  font-size: clamp(1.125rem, 3vw, 1.5rem);
+  line-height: 1.5;
+}
+
+.text-responsive-xl {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.4;
+}
+
+/* Enhanced spacing utilities for better gaps */
+.gap-responsive {
+  gap: clamp(0.5rem, 2vw, 1.5rem);
+}
+
+.gap-responsive-lg {
+  gap: clamp(1rem, 4vw, 2rem);
+}
+
+.gap-responsive-xl {
+  gap: clamp(1.5rem, 5vw, 3rem);
+}
+
+/* Improved button spacing and typography */
+.btn-enhanced {
+  padding: clamp(0.75rem, 2vw, 1.25rem) clamp(1.5rem, 4vw, 2.5rem);
+  font-size: clamp(0.875rem, 2.5vw, 1.125rem);
+  font-weight: 600;
+  letter-spacing: 0.025em;
+}
+
+/* Better form control spacing */
+.form-control {
+  margin-bottom: clamp(1rem, 2vw, 1.5rem);
+}
+
+/* Enhanced container spacing */
+.container-enhanced {
+  padding-left: clamp(1rem, 3vw, 2rem);
+  padding-right: clamp(1rem, 3vw, 2rem);
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 1200px;
+}
+
+/* Optimized section spacing */
+.section-spacing {
+  padding-top: clamp(2rem, 5vw, 4rem);
+  padding-bottom: clamp(2rem, 5vw, 4rem);
+}
+
+.section-spacing-lg {
+  padding-top: clamp(3rem, 8vw, 6rem);
+  padding-bottom: clamp(3rem, 8vw, 6rem);
+}
+
+/* Custom radio button colors for Druze theme */
+:root {
+  /* Druze star / flag colors */
+  --druze-green: #009639; /* al-ʿAql (Intelligence) */
+  --druze-red: #d7141a; /* an-Nafs (Soul) */
+  --druze-yellow: #ffd700; /* al-Kalima (Word) */
+  --druze-blue: #0057b7; /* as-Sābiq (Precedent) */
+  --druze-white: #ffffff; /* at-Tali (Immanence) */
+  --shaka-purple: #7256ff;
+  --shaka-purple-light: #8b5cf6;
+}
+
+/* DaisyUI theme customization for Druze colors */
+[data-theme="light"] {
+  --primary: var(--druze-green);
+  --primary-content: #ffffff;
+  --secondary: var(--druze-yellow);
+  --accent: var(--druze-blue);
+}
+
+/* Druze star part styling */
+.star-part.green {
+  fill: var(--druze-green);
+}
+.star-part.red {
+  fill: var(--druze-red);
+}
+.star-part.yellow {
+  fill: var(--druze-yellow);
+}
+.star-part.blue {
+  fill: var(--druze-blue);
+}
+.star-part.white {
+  fill: var(--druze-white);
+}
+
+/* Shaka Player theme integration */
+[data-theme="rayanfm"] {
+  --primary: var(--shaka-purple);
+  --primary-focus: var(--shaka-purple-light);
+  --secondary: var(--druze-yellow);
+  --accent: var(--druze-blue);
+}
+
+/* Enhanced focus states for accessibility */
+*:focus {
+  outline: 2px solid var(--shaka-purple);
+  outline-offset: 2px;
+}
+
+button:focus,
+a:focus {
+  outline: 2px solid var(--shaka-purple);
+  outline-offset: 3px;
+  border-radius: 0.375rem;
+}
+
+/* Improved mobile touch targets */
+@media (max-width: 768px) {
+  button,
+  a,
+  input,
+  select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .btn {
+    padding: 0.875rem 1.5rem;
+    font-size: 1rem;
+  }
+}
+
+/* Enhanced animations with reduced motion support */
+@media (prefers-reduced-motion: no-preference) {
+  .animate-enhanced {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .animate-enhanced:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-enhanced,
+  .animate-bounce,
+  .animate-pulse,
+  .animate-ping {
+    animation: none !important;
+    transition: none !important;
+  }
+}
