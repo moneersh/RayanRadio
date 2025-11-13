@@ -18,6 +18,7 @@
     "start:dev": "concurrently \"npm run dev\" \"sleep 5 && npm run serve:ssr:dev\"",
     "serve:ssr:dev": "tsx server/dynamic-rendering-server.ts",
     "test:unit": "vitest",
+    "type-check": "vue-tsc --noEmit",
     "deploy": "npm run build:static && npm run prepare-deploy && gh-pages -d dist",
     "generate": "npm run build:static",
     "analyze": "npx vite-bundle-analyzer dist",
