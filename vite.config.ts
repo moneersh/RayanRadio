@@ -24,7 +24,7 @@ export default defineConfig(({ command, mode }) => {
   if (env.VITE_BASE === "./") {
     basePath = "./";
   } else if (isGitHubPages) {
-    basePath = "/RayanFM/"; // GitHub Pages requires the repo name as base
+    basePath = "/RayanRadio/"; // GitHub Pages requires the repo name as base (changed from RayanFM to RayanRadio)
   } else {
     // For production builds, default to relative paths for better compatibility
     basePath =
