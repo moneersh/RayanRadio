@@ -61,7 +61,8 @@
     "loading": "Loading",
     "error": "Playback Error",
     "currentShow": "Current Show",
-    "liveStream": "Live Stream"
+    "liveStream": "Live Stream",
+    "expand": "Expand Player"
   },
   "common": {
     "loading": "Loading...",

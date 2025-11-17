@@ -1,317 +1,104 @@
 <template>
-  <!-- Enhanced Shaka Player Bar -->
+  <!-- Audio Player Container -->
   <div
     v-if="playerStore.currentTrack || showPlayer"
-    class="fixed bottom-0 left-0 right-0 z-50 transform transition-all duration-500 ease-out"
-    :class="{ 'translate-y-full': !isVisible }"
+    ref="shakaContainer"
+    class="shaka-player-container fixed bottom-0 left-0 right-0 z-50 transition-transform duration-300"
+    :class="[{ 'translate-y-full': !isVisible }, `shaka-theme-${currentTheme}`]"
   >
-    <!-- Backdrop Blur Background with Shaka Theme -->
-    <div
-      class="absolute inset-0 backdrop-blur-lg border-t shadow-2xl"
-      style="
-        background: linear-gradient(
-          135deg,
-          rgba(114, 86, 255, 0.95) 0%,
-          rgba(99, 102, 241, 0.95) 100%
-        );
-      "
-    />
+    <!-- Dynamic Background Gradient -->
+    <div class="shaka-bg-gradient absolute inset-0" />
 
-    <!-- Animated Background Elements -->
-    <div class="absolute inset-0 overflow-hidden">
-      <div
-        class="absolute -top-20 -left-20 w-40 h-40 bg-gradient-to-r from-white/10 to-purple-200/20 rounded-full blur-3xl animate-pulse"
-      />
-      <div
-        class="absolute -top-20 -right-20 w-40 h-40 bg-gradient-to-r from-purple-200/20 to-white/10 rounded-full blur-3xl animate-pulse"
-        style="animation-delay: 1s"
-      />
-    </div>
+    <!-- Video Element (hidden for audio) -->
+    <video ref="videoRef" class="hidden" playsinline preload="auto" muted />
 
-    <!-- Main Content with improved spacing -->
-    <div class="relative container mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
-      <div
-        class="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6"
-      >
-        <!-- Shaka Player Section -->
-        <div class="flex items-center gap-4 sm:gap-6 flex-1 min-w-0">
-          <!-- Compact Shaka Player (native <video> with Shaka) -->
-          <div class="relative group">
-            <div
-              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shadow-2xl ring-2 ring-white/30 group-hover:ring-white/50 transition-all duration-300 group-hover:scale-105 bg-black"
-            >
-              <video
-                ref="videoRef"
-                class="w-full h-full object-cover"
-                :class="{ 'opacity-75': !isPlaying }"
-                playsinline
-                preload="auto"
-                muted
-              ></video>
-            </div>
-            <!-- Live Indicator Overlay -->
-            <div
-              class="absolute -top-1 -right-1 bg-white text-purple-600 text-xs px-2 py-1 rounded-full font-bold animate-pulse shadow-lg"
-            >
-              LIVE
-            </div>
-            <!-- Sound waves animation -->
-            <div
-              class="absolute inset-0 rounded-2xl border-2 border-white/20 animate-ping"
-            />
-          </div>
-
-          <!-- Track Details -->
-          <div class="flex-1 min-w-0">
-            <h4 class="font-bold text-white text-base sm:text-lg truncate mb-1">
-              {{ currentTitle }}
-            </h4>
-            <p class="text-purple-100 text-sm truncate mb-2">
-              {{ currentArtist }}
-            </p>
-            <div
-              class="flex items-center text-white text-xs sm:text-sm font-medium"
-            >
-              <div class="w-2 h-2 bg-white rounded-full mr-2 animate-pulse" />
-              {{ $t("player.live") || "SHAKA LIVE" }}
-            </div>
-          </div>
-        </div>
-
-        <!-- Main Controls Section -->
-        <div class="flex items-center gap-3 sm:gap-6">
-          <!-- Previous Button -->
-          <button
-            class="group p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 hover:scale-110 disabled:opacity-50"
-            disabled
-          >
-            <svg
-              class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-purple-100 transition-colors duration-300"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
-            </svg>
-          </button>
-
-          <!-- Main Play/Pause Button -->
-          <button
-            class="group relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white shadow-2xl hover:shadow-white/30 transition-all duration-300 hover:scale-110 transform active:scale-95"
-            @click="togglePlay()"
-          >
-            <!-- Button Glow Effect -->
-            <div
-              class="absolute inset-0 rounded-full bg-white opacity-0 group-hover:opacity-20 blur transition-opacity duration-300"
-            />
-
-            <!-- Play/Pause Icon -->
-            <div
-              class="relative flex items-center justify-center w-full h-full"
-            >
-              <svg
-                v-if="!isPlaying"
-                class="w-6 h-6 sm:w-7 sm:h-7 text-purple-600 ml-1 group-hover:scale-110 transition-transform duration-300"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path d="M8 5v14l11-7z" />
-              </svg>
-              <svg
-                v-else
-                class="w-5 h-5 sm:w-6 sm:h-6 text-purple-600 group-hover:scale-110 transition-transform duration-300"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-              </svg>
-            </div>
-          </button>
-
-          <!-- Stop Button -->
-          <button
-            class="group p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 hover:scale-110"
-            @click="stop()"
-          >
-            <svg
-              class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-purple-100"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path d="M6 6h12v12H6z" />
-            </svg>
-          </button>
-        </div>
-
-        <!-- Right Section: Volume & Utilities -->
-        <div class="hidden sm:flex items-center gap-3 sm:gap-4">
-          <!-- Volume Control -->
+    <!-- Player Controls Container -->
+    <div class="relative z-10 flex items-center justify-between px-4 py-3 h-20">
+      <!-- Station Info Section -->
+      <div class="flex items-center gap-3 flex-1 min-w-0">
+        <!-- Live Indicator -->
+        <div class="flex items-center gap-2">
           <div
-            class="flex items-center gap-2 sm:gap-3 bg-white/10 rounded-full px-3 sm:px-4 py-2 backdrop-blur-sm"
+            class="shaka-live-indicator w-2.5 h-2.5 rounded-full animate-pulse shadow-lg"
+          />
+          <span
+            class="shaka-text-light text-sm font-semibold uppercase tracking-wide"
           >
-            <svg
-              class="w-4 h-4 sm:w-5 sm:h-5 text-white"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"
-              />
-            </svg>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              :value="volume"
-              class="w-16 sm:w-20 h-2 bg-white/20 rounded-full appearance-none cursor-pointer volume-slider"
-              @input="handleVolumeChange"
-            />
-          </div>
-
-          <!-- Utility Buttons - adjusted spacing -->
-          <div class="flex items-center gap-2 sm:gap-3">
-            <!-- Expand Player Button -->
-            <button
-              class="group p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 hover:scale-110"
-              :title="$t('player.expand') || 'Expand Player'"
-              @click="expandPlayer()"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-purple-100 transition-all duration-300"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
-                />
-              </svg>
-            </button>
-
-            <!-- Minimize Button -->
-            <button
-              class="group p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 hover:scale-110"
-              @click="toggleVisibility()"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-purple-100 transition-all duration-300"
-                :class="{ 'rotate-180': !isVisible }"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M19 9l-7 7-7-7"
-                />
-              </svg>
-            </button>
-
-            <!-- Close Button -->
-            <button
-              class="group p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 hover:scale-110"
-              @click="closePlayer()"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-purple-100"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
+            {{ $t("player.live") }}
+          </span>
         </div>
 
-        <!-- Mobile Volume Controls - show below on small screens -->
-        <div
-          class="sm:hidden w-full flex items-center justify-between gap-4 mt-3"
+        <!-- Station Title -->
+        <div class="flex-1 min-w-0">
+          <h3 class="shaka-text-light font-bold text-lg truncate">
+            {{ currentTitle }}
+          </h3>
+          <p class="shaka-text-secondary text-xs">FM 90.2 - إذاعة الریّان</p>
+        </div>
+      </div>
+
+      <!-- Control Buttons Section -->
+      <div class="flex items-center gap-3">
+        <!-- Play/Pause Button -->
+        <button
+          :aria-label="isPlaying ? $t('player.pause') : $t('player.play')"
+          class="shaka-btn-primary w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-110"
+          @click="togglePlay()"
         >
-          <!-- Mobile Volume Control -->
-          <div
-            class="flex items-center gap-3 bg-white/10 rounded-full px-4 py-2 backdrop-blur-sm flex-1"
+          <i v-if="!isPlaying" class="material-icons text-xl"> play_arrow </i>
+          <i v-else class="material-icons text-xl"> pause </i>
+        </button>
+
+        <!-- Volume Controls -->
+        <div class="flex items-center gap-2">
+          <button
+            :aria-label="isMuted ? $t('player.unmute') : $t('player.mute')"
+            class="shaka-btn-secondary w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200"
+            @click="toggleMute()"
           >
-            <svg
-              class="w-4 h-4 text-white"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"
-              />
-            </svg>
+            <i v-if="!isMuted" class="material-icons text-lg"> volume_up </i>
+            <i v-else class="material-icons text-lg"> volume_off </i>
+          </button>
+
+          <!-- Volume Slider -->
+          <div class="volume-control-container hidden md:flex">
             <input
               type="range"
+              class="shaka-volume-slider"
               min="0"
               max="1"
               step="0.05"
               :value="volume"
-              class="flex-1 h-2 bg-white/20 rounded-full appearance-none cursor-pointer volume-slider"
               @input="handleVolumeChange"
             />
           </div>
-
-          <!-- Mobile Utility Buttons -->
-          <div class="flex items-center gap-2">
-            <!-- Expand Player Button -->
-            <button
-              class="group p-2 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 hover:scale-110"
-              :title="$t('player.expand') || 'Expand Player'"
-              @click="expandPlayer()"
-            >
-              <svg
-                class="w-4 h-4 text-white group-hover:text-purple-100 transition-all duration-300"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
-                />
-              </svg>
-            </button>
-
-            <!-- Close Button -->
-            <button
-              class="group p-2 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 hover:scale-110"
-              @click="closePlayer()"
-            >
-              <svg
-                class="w-4 h-4 text-white group-hover:text-purple-100"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
         </div>
+
+        <!-- Theme Selector Button -->
+        <button
+          :aria-label="'Current theme: ' + currentTheme"
+          class="shaka-btn-secondary w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200"
+          title="Change Theme"
+          @click="cycleTheme()"
+        >
+          <i class="material-icons text-lg"> palette </i>
+        </button>
+
+        <!-- Close Button -->
+        <button
+          :aria-label="$t('player.close')"
+          class="shaka-btn-close w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200"
+          @click="closePlayer()"
+        >
+          <i class="material-icons text-lg"> close </i>
+        </button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { ref, computed, onMounted, watch } from "vue";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import shaka from "shaka-player";
@@ -320,42 +107,74 @@ const playerStore = usePlayerStore();
 const isVisible = ref(true);
 const showPlayer = ref(false);
 const isPlaying = ref(false);
+const isMuted = ref(false);
 const volume = ref(0.8);
-const videoRef = ref<HTMLVideoElement | null>(null);
-let shakaPlayer: shaka.Player | null = null;
-const shakaReady = ref(false);
+const videoRef = ref(null);
+const shakaContainer = ref<HTMLElement | null>(null);
+let mediaPlayer: shaka.Player | null = null;
+const playerReady = ref(false);
+const currentTheme = ref("rayan"); // default theme
+
+// Available themes
+const availableThemes = [
+  "rayan",
+  "blue",
+  "green",
+  "red",
+  "yellow",
+  "youtube",
+  "amsterdam-acid-blue",
+  "amsterdam-acid-green",
+  "amsterdam-acid-red",
+  "amsterdam-acid-yellow",
+];
 
 // Computed properties
 const currentTitle = computed(
-  () => playerStore.currentTrack?.title || "Shaka Player - Rayan FM 90.2"
+  () => playerStore.currentTrack?.title || "Rayan FM 90.2 - Live Radio"
 );
 
-const currentArtist = computed(
-  () => playerStore.currentTrack?.artist || "Live Radio Stream"
-);
+// Theme methods
+const setTheme = (theme: string) => {
+  if (availableThemes.includes(theme)) {
+    currentTheme.value = theme;
+  }
+};
+
+const cycleTheme = () => {
+  const currentIndex = availableThemes.indexOf(currentTheme.value);
+  const nextIndex = (currentIndex + 1) % availableThemes.length;
+  currentTheme.value = availableThemes[nextIndex];
+};
 
 // Methods
 const handleVolumeChange = (event: Event) => {
   const target = event.target as HTMLInputElement;
   volume.value = parseFloat(target.value);
+  if (videoRef.value) {
+    (videoRef.value as any).volume = volume.value;
+  }
   playerStore.setVolume(volume.value);
 };
 
-const toggleVisibility = () => {
-  isVisible.value = !isVisible.value;
+const toggleMute = () => {
+  isMuted.value = !isMuted.value;
+  if (videoRef.value) {
+    (videoRef.value as any).muted = isMuted.value;
+  }
 };
 
 const togglePlay = () => {
-  if (shakaPlayer && videoRef.value) {
+  if (mediaPlayer && videoRef.value) {
     if (isPlaying.value) {
-      videoRef.value.pause();
+      (videoRef.value as any).pause();
       isPlaying.value = false;
     } else {
-      videoRef.value.play();
+      (videoRef.value as any).play();
       isPlaying.value = true;
     }
   } else {
-    // fallback to store audio element if shaka not ready
+    // fallback to store audio element if player not ready
     isPlaying.value = !isPlaying.value;
     playerStore.togglePlay();
   }
@@ -363,16 +182,11 @@ const togglePlay = () => {
 
 const stop = () => {
   if (videoRef.value) {
-    videoRef.value.pause();
-    videoRef.value.currentTime = 0;
+    (videoRef.value as any).pause();
+    (videoRef.value as any).currentTime = 0;
   }
   isPlaying.value = false;
   playerStore.stop();
-};
-
-const expandPlayer = () => {
-  // Navigate to contact page where the full player is embedded
-  window.open("/contact", "_blank");
 };
 
 const closePlayer = () => {
@@ -380,82 +194,78 @@ const closePlayer = () => {
   stop();
 };
 
-// Expose methods for parent components
-const initShaka = async () => {
-  if (!videoRef.value) return;
-  if (!shaka.Player.isBrowserSupported()) {
-    return;
-  }
-  shakaPlayer = new shaka.Player(videoRef.value);
-  // Standard baseline configuration (tuned for live audio streaming)
-  shakaPlayer.configure({
-    streaming: {
-      bufferingGoal: 30,
-      rebufferingGoal: 15,
-      autoLowLatencyMode: true,
-      lowLatencyMode: true,
-      inaccurateManifestTolerance: 0,
-    },
-    abr: {
-      enabled: true,
-      defaultBandwidthEstimate: 1_000_000,
-      switchInterval: 4,
-      bandwidthUpgradeTarget: 0.85,
-      bandwidthDowngradeTarget: 0.95,
-      restrictions: {
-        maxHeight: 1080,
-        maxWidth: 1920,
-      },
-    },
-    manifest: {
-      retryParameters: {
-        maxAttempts: 2,
-        baseDelay: 1000,
-        backoffFactor: 2,
-        fuzzFactor: 0.5,
-        timeout: 30000,
-      },
-    },
-    drm: {
-      retryParameters: {
-        maxAttempts: 2,
-        baseDelay: 1000,
-        backoffFactor: 2,
-        fuzzFactor: 0.5,
-        timeout: 30000,
-      },
-    },
-  });
+const initPlayer = async () => {
+  if (!videoRef.value || !shakaContainer.value) return;
 
-  shakaPlayer.addEventListener("error", (e) => {
+  try {
+    // Check if browser supports Shaka Player
+    if (!shaka.Player.isBrowserSupported()) {
+      // eslint-disable-next-line no-console
+      console.warn("Shaka Player not supported, falling back to audio");
+      return;
+    }
+
+    // Create Shaka Player instance
+    mediaPlayer = new shaka.Player(videoRef.value as any);
+
+    // Configure for live streaming
+    mediaPlayer.configure({
+      streaming: {
+        bufferingGoal: 30,
+        rebufferingGoal: 15,
+        autoLowLatencyMode: true,
+        lowLatencyMode: true,
+      },
+      abr: {
+        enabled: true,
+        defaultBandwidthEstimate: 1_000_000,
+      },
+    });
+
+    // Set up event listeners
+    mediaPlayer.addEventListener("error", (e) => {
+      // eslint-disable-next-line no-console
+      console.warn("Shaka Player error", e);
+    });
+
+    (videoRef.value as any).addEventListener("play", () => {
+      isPlaying.value = true;
+    });
+
+    (videoRef.value as any).addEventListener("pause", () => {
+      isPlaying.value = false;
+    });
+
+    playerReady.value = true;
+  } catch (error) {
     // eslint-disable-next-line no-console
-    console.warn("Shaka error", e);
-  });
-
-  shakaReady.value = true;
+    console.error("Failed to initialize Shaka Player:", error);
+  }
 };
 
 const loadLiveStream = async () => {
-  if (!shakaPlayer || !videoRef.value) return;
+  if (!mediaPlayer || !videoRef.value) return;
+
   try {
-    // Attempt to load as DASH/HLS; if fails we fallback to native/audio element via store
-    await shakaPlayer.load(playerStore.streamUrl);
+    // Attempt to load stream
+    await mediaPlayer.load(playerStore.streamUrl);
     isPlaying.value = true;
-    videoRef.value.volume = volume.value;
-    await videoRef.value.play();
+    (videoRef.value as any).volume = volume.value;
+    await (videoRef.value as any).play();
   } catch (err) {
     // eslint-disable-next-line no-console
-    console.warn("Shaka could not load stream, falling back", err);
+    console.warn("Player could not load stream, falling back", err);
+    // Fallback to store's audio element
     playerStore.playLiveStream();
     isPlaying.value = true;
   }
 };
 
-const showShakaPlayer = () => {
+const showRadioPlayer = () => {
   showPlayer.value = true;
   isVisible.value = true;
-  // Prefer Shaka; fallback handled in loadLiveStream
-  if (shakaReady.value) {
+
+  if (playerReady.value) {
     loadLiveStream();
   } else {
     playerStore.playLiveStream();
@@ -464,89 +274,680 @@ const showShakaPlayer = () => {
 };
 
 onMounted(async () => {
-  await initShaka();
+  await initPlayer();
 });
 
 watch(volume, (val) => {
-  if (videoRef.value) videoRef.value.volume = val;
+  if (videoRef.value) {
+    (videoRef.value as any).volume = val;
+  }
 });
 
 defineExpose({
-  showShakaPlayer,
+  showRadioPlayer,
   closePlayer,
   togglePlay,
-  expandPlayer,
+  setTheme,
+  cycleTheme,
+  currentTheme,
+  availableThemes,
 });
 </script>
 
 <style scoped>
-/* Shaka Player Custom Volume Slider Styles */
-.volume-slider {
-  background: linear-gradient(to right, #ffffff 0%, #e5e7eb 100%);
-  background-size: var(--value, 80%) 100%;
-  background-repeat: no-repeat;
+/* Import Material Icons */
+@import url("https://fonts.googleapis.com/css2?family=Material+Icons");
+
+/* ==========================================================================
+   SHAKA PLAYER THEMES - MULTIPLE COLORFUL THEMES
+   ========================================================================== */
+
+/* Base Player Container */
+.shaka-player-container {
+  position: relative;
+  display: flex;
+  font-family: "Poppins", "Inter", "Roboto", sans-serif;
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
 }
 
-.volume-slider::-webkit-slider-thumb {
+/* ==========================================================================
+   THEME 1: RAYAN (Default Brand Theme)
+   ========================================================================== */
+.shaka-theme-rayan .shaka-bg-gradient {
+  background: linear-gradient(135deg, #652b91 0%, #1a0b2e 50%, #652b91 100%);
+  opacity: 0.95;
+}
+
+.shaka-theme-rayan .shaka-live-indicator {
+  background: #f28c00;
+}
+
+.shaka-theme-rayan .shaka-text-light {
+  color: #f9f5ff;
+}
+
+.shaka-theme-rayan .shaka-text-secondary {
+  color: #e3d9f5;
+}
+
+.shaka-theme-rayan .shaka-btn-primary {
+  background: linear-gradient(135deg, #f28c00 0%, #ff9500 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 4px 15px rgba(242, 140, 0, 0.4);
+}
+
+.shaka-theme-rayan .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #ff9500 0%, #ffaa00 100%);
+  box-shadow: 0 6px 20px rgba(242, 140, 0, 0.6);
+}
+
+.shaka-theme-rayan .shaka-btn-secondary {
+  background: rgba(233, 217, 245, 0.1);
+  color: #e9d9f5;
+  border: 1px solid rgba(233, 217, 245, 0.2);
+}
+
+.shaka-theme-rayan .shaka-btn-secondary:hover {
+  background: rgba(233, 217, 245, 0.2);
+  color: #f28c00;
+  border-color: rgba(242, 140, 0, 0.3);
+}
+
+.shaka-theme-rayan .shaka-btn-close {
+  background: rgba(255, 255, 255, 0.1);
+  color: #e9d9f5;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.shaka-theme-rayan .shaka-btn-close:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+/* ==========================================================================
+   THEME 2: BLUE THEME
+   ========================================================================== */
+.shaka-theme-blue .shaka-bg-gradient {
+  background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 50%, #1e40af 100%);
+  opacity: 0.95;
+}
+
+.shaka-theme-blue .shaka-live-indicator {
+  background: #3b82f6;
+}
+
+.shaka-theme-blue .shaka-text-light {
+  color: #dbeafe;
+}
+
+.shaka-theme-blue .shaka-text-secondary {
+  color: #93c5fd;
+}
+
+.shaka-theme-blue .shaka-btn-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+}
+
+.shaka-theme-blue .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6);
+}
+
+.shaka-theme-blue .shaka-btn-secondary {
+  background: rgba(147, 197, 253, 0.1);
+  color: #dbeafe;
+  border: 1px solid rgba(147, 197, 253, 0.2);
+}
+
+.shaka-theme-blue .shaka-btn-secondary:hover {
+  background: rgba(147, 197, 253, 0.2);
+  color: #3b82f6;
+}
+
+.shaka-theme-blue .shaka-btn-close {
+  background: rgba(255, 255, 255, 0.1);
+  color: #dbeafe;
+}
+
+.shaka-theme-blue .shaka-btn-close:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+/* ==========================================================================
+   THEME 3: GREEN THEME  
+   ========================================================================== */
+.shaka-theme-green .shaka-bg-gradient {
+  background: linear-gradient(135deg, #166534 0%, #0f172a 50%, #15803d 100%);
+  opacity: 0.95;
+}
+
+.shaka-theme-green .shaka-live-indicator {
+  background: #22c55e;
+}
+
+.shaka-theme-green .shaka-text-light {
+  color: #dcfce7;
+}
+
+.shaka-theme-green .shaka-text-secondary {
+  color: #86efac;
+}
+
+.shaka-theme-green .shaka-btn-primary {
+  background: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 15px rgba(22, 163, 74, 0.4);
+}
+
+.shaka-theme-green .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #15803d 0%, #16a34a 100%);
+  box-shadow: 0 6px 20px rgba(22, 163, 74, 0.6);
+}
+
+.shaka-theme-green .shaka-btn-secondary {
+  background: rgba(134, 239, 172, 0.1);
+  color: #dcfce7;
+  border: 1px solid rgba(134, 239, 172, 0.2);
+}
+
+.shaka-theme-green .shaka-btn-secondary:hover {
+  background: rgba(134, 239, 172, 0.2);
+  color: #22c55e;
+}
+
+.shaka-theme-green .shaka-btn-close {
+  background: rgba(255, 255, 255, 0.1);
+  color: #dcfce7;
+}
+
+.shaka-theme-green .shaka-btn-close:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+/* ==========================================================================
+   THEME 4: RED THEME
+   ========================================================================== */
+.shaka-theme-red .shaka-bg-gradient {
+  background: linear-gradient(135deg, #991b1b 0%, #0f172a 50%, #dc2626 100%);
+  opacity: 0.95;
+}
+
+.shaka-theme-red .shaka-live-indicator {
+  background: #ef4444;
+}
+
+.shaka-theme-red .shaka-text-light {
+  color: #fee2e2;
+}
+
+.shaka-theme-red .shaka-text-secondary {
+  color: #fca5a5;
+}
+
+.shaka-theme-red .shaka-btn-primary {
+  background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 15px rgba(220, 38, 38, 0.4);
+}
+
+.shaka-theme-red .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.6);
+}
+
+.shaka-theme-red .shaka-btn-secondary {
+  background: rgba(252, 165, 165, 0.1);
+  color: #fee2e2;
+  border: 1px solid rgba(252, 165, 165, 0.2);
+}
+
+.shaka-theme-red .shaka-btn-secondary:hover {
+  background: rgba(252, 165, 165, 0.2);
+  color: #ef4444;
+}
+
+.shaka-theme-red .shaka-btn-close {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fee2e2;
+}
+
+.shaka-theme-red .shaka-btn-close:hover {
+  background: rgba(239, 68, 68, 0.3);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   THEME 5: YELLOW THEME
+   ========================================================================== */
+.shaka-theme-yellow .shaka-bg-gradient {
+  background: linear-gradient(135deg, #a16207 0%, #0f172a 50%, #ca8a04 100%);
+  opacity: 0.95;
+}
+
+.shaka-theme-yellow .shaka-live-indicator {
+  background: #eab308;
+}
+
+.shaka-theme-yellow .shaka-text-light {
+  color: #fef3c7;
+}
+
+.shaka-theme-yellow .shaka-text-secondary {
+  color: #fde68a;
+}
+
+.shaka-theme-yellow .shaka-btn-primary {
+  background: linear-gradient(135deg, #ca8a04 0%, #eab308 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 15px rgba(202, 138, 4, 0.4);
+}
+
+.shaka-theme-yellow .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #a16207 0%, #ca8a04 100%);
+  box-shadow: 0 6px 20px rgba(202, 138, 4, 0.6);
+}
+
+.shaka-theme-yellow .shaka-btn-secondary {
+  background: rgba(253, 230, 138, 0.1);
+  color: #fef3c7;
+  border: 1px solid rgba(253, 230, 138, 0.2);
+}
+
+.shaka-theme-yellow .shaka-btn-secondary:hover {
+  background: rgba(253, 230, 138, 0.2);
+  color: #eab308;
+}
+
+.shaka-theme-yellow .shaka-btn-close {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fef3c7;
+}
+
+.shaka-theme-yellow .shaka-btn-close:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+/* ==========================================================================
+   THEME 6: YOUTUBE THEME
+   ========================================================================== */
+.shaka-theme-youtube .shaka-bg-gradient {
+  background: linear-gradient(135deg, #0f0f0f 0%, #212121 50%, #0f0f0f 100%);
+  opacity: 0.98;
+}
+
+.shaka-theme-youtube .shaka-live-indicator {
+  background: #ff0000;
+  box-shadow: 0 0 10px rgba(255, 0, 0, 0.5);
+}
+
+.shaka-theme-youtube .shaka-text-light {
+  color: #ffffff;
+}
+
+.shaka-theme-youtube .shaka-text-secondary {
+  color: #aaaaaa;
+}
+
+.shaka-theme-youtube .shaka-btn-primary {
+  background: linear-gradient(135deg, #ff0000 0%, #cc0000 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 15px rgba(255, 0, 0, 0.3);
+}
+
+.shaka-theme-youtube .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #cc0000 0%, #990000 100%);
+  box-shadow: 0 6px 20px rgba(255, 0, 0, 0.5);
+}
+
+.shaka-theme-youtube .shaka-btn-secondary {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.shaka-theme-youtube .shaka-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ff0000;
+}
+
+.shaka-theme-youtube .shaka-btn-close {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.shaka-theme-youtube .shaka-btn-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ff0000;
+}
+
+/* ==========================================================================
+   AMSTERDAM-ACID THEMES (Vibrant Neon Variants)
+   ========================================================================== */
+
+/* Amsterdam-Acid Blue */
+.shaka-theme-amsterdam-acid-blue .shaka-bg-gradient {
+  background: linear-gradient(
+    135deg,
+    #0a0a23 0%,
+    #1a1a4a 25%,
+    #2d2d5f 50%,
+    #4d4d8a 75%,
+    #0a0a23 100%
+  );
+  opacity: 0.95;
+  animation: acidPulse 4s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-blue .shaka-live-indicator {
+  background: #00ffff;
+  box-shadow: 0 0 20px #00ffff;
+  animation: neonPulse 2s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-blue .shaka-text-light {
+  color: #e0e0ff;
+  text-shadow: 0 0 10px #00ffff;
+}
+
+.shaka-theme-amsterdam-acid-blue .shaka-text-secondary {
+  color: #b0b0ff;
+}
+
+.shaka-theme-amsterdam-acid-blue .shaka-btn-primary {
+  background: linear-gradient(135deg, #0066ff 0%, #00ccff 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 20px rgba(0, 204, 255, 0.5);
+  border: 2px solid #00ffff;
+}
+
+.shaka-theme-amsterdam-acid-blue .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #0055dd 0%, #00aadd 100%);
+  box-shadow: 0 6px 30px rgba(0, 204, 255, 0.8);
+  transform: scale(1.1);
+}
+
+.shaka-theme-amsterdam-acid-blue .shaka-btn-secondary {
+  background: rgba(0, 255, 255, 0.1);
+  color: #e0e0ff;
+  border: 1px solid rgba(0, 255, 255, 0.3);
+}
+
+.shaka-theme-amsterdam-acid-blue .shaka-btn-secondary:hover {
+  background: rgba(0, 255, 255, 0.2);
+  color: #00ffff;
+  box-shadow: 0 0 15px rgba(0, 255, 255, 0.5);
+}
+
+/* Amsterdam-Acid Green */
+.shaka-theme-amsterdam-acid-green .shaka-bg-gradient {
+  background: linear-gradient(
+    135deg,
+    #0a230a 0%,
+    #1a4a1a 25%,
+    #2d5f2d 50%,
+    #4d8a4d 75%,
+    #0a230a 100%
+  );
+  opacity: 0.95;
+  animation: acidPulse 4s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-green .shaka-live-indicator {
+  background: #00ff00;
+  box-shadow: 0 0 20px #00ff00;
+  animation: neonPulse 2s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-green .shaka-text-light {
+  color: #e0ffe0;
+  text-shadow: 0 0 10px #00ff00;
+}
+
+.shaka-theme-amsterdam-acid-green .shaka-text-secondary {
+  color: #b0ffb0;
+}
+
+.shaka-theme-amsterdam-acid-green .shaka-btn-primary {
+  background: linear-gradient(135deg, #00cc00 0%, #00ff66 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 20px rgba(0, 255, 102, 0.5);
+  border: 2px solid #00ff00;
+}
+
+.shaka-theme-amsterdam-acid-green .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #00aa00 0%, #00dd55 100%);
+  box-shadow: 0 6px 30px rgba(0, 255, 102, 0.8);
+  transform: scale(1.1);
+}
+
+.shaka-theme-amsterdam-acid-green .shaka-btn-secondary {
+  background: rgba(0, 255, 0, 0.1);
+  color: #e0ffe0;
+  border: 1px solid rgba(0, 255, 0, 0.3);
+}
+
+.shaka-theme-amsterdam-acid-green .shaka-btn-secondary:hover {
+  background: rgba(0, 255, 0, 0.2);
+  color: #00ff00;
+  box-shadow: 0 0 15px rgba(0, 255, 0, 0.5);
+}
+
+/* Amsterdam-Acid Red */
+.shaka-theme-amsterdam-acid-red .shaka-bg-gradient {
+  background: linear-gradient(
+    135deg,
+    #230a0a 0%,
+    #4a1a1a 25%,
+    #5f2d2d 50%,
+    #8a4d4d 75%,
+    #230a0a 100%
+  );
+  opacity: 0.95;
+  animation: acidPulse 4s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-red .shaka-live-indicator {
+  background: #ff0040;
+  box-shadow: 0 0 20px #ff0040;
+  animation: neonPulse 2s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-red .shaka-text-light {
+  color: #ffe0e0;
+  text-shadow: 0 0 10px #ff0040;
+}
+
+.shaka-theme-amsterdam-acid-red .shaka-text-secondary {
+  color: #ffb0b0;
+}
+
+.shaka-theme-amsterdam-acid-red .shaka-btn-primary {
+  background: linear-gradient(135deg, #ff0040 0%, #ff6600 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 20px rgba(255, 0, 64, 0.5);
+  border: 2px solid #ff0040;
+}
+
+.shaka-theme-amsterdam-acid-red .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #dd0035 0%, #dd5500 100%);
+  box-shadow: 0 6px 30px rgba(255, 0, 64, 0.8);
+  transform: scale(1.1);
+}
+
+.shaka-theme-amsterdam-acid-red .shaka-btn-secondary {
+  background: rgba(255, 0, 64, 0.1);
+  color: #ffe0e0;
+  border: 1px solid rgba(255, 0, 64, 0.3);
+}
+
+.shaka-theme-amsterdam-acid-red .shaka-btn-secondary:hover {
+  background: rgba(255, 0, 64, 0.2);
+  color: #ff0040;
+  box-shadow: 0 0 15px rgba(255, 0, 64, 0.5);
+}
+
+/* Amsterdam-Acid Yellow */
+.shaka-theme-amsterdam-acid-yellow .shaka-bg-gradient {
+  background: linear-gradient(
+    135deg,
+    #23230a 0%,
+    #4a4a1a 25%,
+    #5f5f2d 50%,
+    #8a8a4d 75%,
+    #23230a 100%
+  );
+  opacity: 0.95;
+  animation: acidPulse 4s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-live-indicator {
+  background: #ffff00;
+  box-shadow: 0 0 20px #ffff00;
+  animation: neonPulse 2s ease-in-out infinite;
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-text-light {
+  color: #ffffe0;
+  text-shadow: 0 0 10px #ffff00;
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-text-secondary {
+  color: #ffffb0;
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-btn-primary {
+  background: linear-gradient(135deg, #ffcc00 0%, #ffff66 100%);
+  color: #333333;
+  box-shadow: 0 4px 20px rgba(255, 255, 102, 0.5);
+  border: 2px solid #ffff00;
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-btn-primary:hover {
+  background: linear-gradient(135deg, #ddaa00 0%, #dddd55 100%);
+  box-shadow: 0 6px 30px rgba(255, 255, 102, 0.8);
+  transform: scale(1.1);
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-btn-secondary {
+  background: rgba(255, 255, 0, 0.1);
+  color: #ffffe0;
+  border: 1px solid rgba(255, 255, 0, 0.3);
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-btn-secondary:hover {
+  background: rgba(255, 255, 0, 0.2);
+  color: #ffff00;
+  box-shadow: 0 0 15px rgba(255, 255, 0, 0.5);
+}
+
+/* ==========================================================================
+   SHARED BUTTON STYLES
+   ========================================================================== */
+.shaka-btn-primary,
+.shaka-btn-secondary,
+.shaka-btn-close {
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border: none;
+}
+
+.shaka-btn-primary:active,
+.shaka-btn-secondary:active,
+.shaka-btn-close:active {
+  transform: scale(0.98);
+}
+
+/* ==========================================================================
+   VOLUME SLIDER STYLES (Theme-Adaptive)
+   ========================================================================== */
+.shaka-volume-slider {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  appearance: none;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.3s ease;
+}
+
+/* Volume slider for regular themes */
+.shaka-theme-rayan .shaka-volume-slider,
+.shaka-theme-blue .shaka-volume-slider,
+.shaka-theme-green .shaka-volume-slider,
+.shaka-theme-red .shaka-volume-slider,
+.shaka-theme-yellow .shaka-volume-slider,
+.shaka-theme-youtube .shaka-volume-slider {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.shaka-theme-rayan .shaka-volume-slider::-webkit-slider-thumb,
+.shaka-theme-blue .shaka-volume-slider::-webkit-slider-thumb,
+.shaka-theme-green .shaka-volume-slider::-webkit-slider-thumb,
+.shaka-theme-red .shaka-volume-slider::-webkit-slider-thumb,
+.shaka-theme-yellow .shaka-volume-slider::-webkit-slider-thumb,
+.shaka-theme-youtube .shaka-volume-slider::-webkit-slider-thumb {
   appearance: none;
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #ffffff, #f3f4f6);
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(255, 255, 255, 0.4);
-  transition: all 0.3s ease;
+  transition: all 0.2s ease;
 }
 
-.volume-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
-  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.6);
+/* Volume slider for Amsterdam-Acid themes */
+.shaka-theme-amsterdam-acid-blue .shaka-volume-slider,
+.shaka-theme-amsterdam-acid-green .shaka-volume-slider,
+.shaka-theme-amsterdam-acid-red .shaka-volume-slider,
+.shaka-theme-amsterdam-acid-yellow .shaka-volume-slider {
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
 }
 
-.volume-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #ffffff, #f3f4f6);
-  cursor: pointer;
-  border: none;
-  box-shadow: 0 2px 8px rgba(255, 255, 255, 0.4);
-  transition: all 0.3s ease;
+.shaka-theme-amsterdam-acid-blue .shaka-volume-slider::-webkit-slider-thumb {
+  background: linear-gradient(135deg, #00ffff 0%, #0066ff 100%);
+  box-shadow: 0 0 10px #00ffff;
 }
 
-.volume-slider::-moz-range-thumb:hover {
-  transform: scale(1.2);
-  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.6);
+.shaka-theme-amsterdam-acid-green .shaka-volume-slider::-webkit-slider-thumb {
+  background: linear-gradient(135deg, #00ff00 0%, #00cc00 100%);
+  box-shadow: 0 0 10px #00ff00;
 }
 
-/* Animation for the player bar entrance */
-@keyframes slideUpShaka {
-  from {
-    transform: translateY(100%);
-    opacity: 0;
+.shaka-theme-amsterdam-acid-red .shaka-volume-slider::-webkit-slider-thumb {
+  background: linear-gradient(135deg, #ff0040 0%, #ff6600 100%);
+  box-shadow: 0 0 10px #ff0040;
+}
+
+.shaka-theme-amsterdam-acid-yellow .shaka-volume-slider::-webkit-slider-thumb {
+  background: linear-gradient(135deg, #ffff00 0%, #ffcc00 100%);
+  box-shadow: 0 0 10px #ffff00;
+}
+
+/* ==========================================================================
+   ANIMATIONS
+   ========================================================================== */
+@keyframes acidPulse {
+  0%,
+  100% {
+    background-size: 100% 100%;
   }
-  to {
-    transform: translateY(0);
-    opacity: 1;
+  50% {
+    background-size: 110% 110%;
   }
 }
 
-/* Glassmorphism effects for Shaka theme */
-.backdrop-blur-lg {
-  backdrop-filter: blur(20px);
-}
-
-/* Enhanced hover effects for buttons */
-.group:hover .group-hover\:scale-110 {
-  transform: scale(1.1);
-}
-
-.group:active .active\:scale-95 {
-  transform: scale(0.95);
-}
-
-/* Shaka-specific animations */
-@keyframes shakaGlow {
+@keyframes neonPulse {
   0%,
   100% {
     opacity: 1;
@@ -554,19 +955,95 @@ defineExpose({
   }
   50% {
     opacity: 0.8;
-    transform: scale(1.02);
+    transform: scale(1.1);
   }
 }
 
-.animate-shaka-glow {
-  animation: shakaGlow 3s ease-in-out infinite;
+@keyframes pulse-orange {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.05);
+  }
 }
 
-/* Zeno player integration */
-zeno-player {
-  --primary-color: #7256ff;
-  --secondary-color: #6366f1;
-  --accent-color: #8b5cf6;
-  --background-color: transparent;
+.animate-pulse {
+  animation: pulse-orange 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* ==========================================================================
+   MATERIAL ICONS
+   ========================================================================== */
+.material-icons {
+  font-family: "Material Icons";
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: "liga";
+  font-feature-settings: "liga";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==========================================================================
+   RESPONSIVE DESIGN
+   ========================================================================== */
+@media (max-width: 640px) {
+  .volume-control-container {
+    display: none;
+  }
+
+  .shaka-player-container .px-4 {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .gap-3 {
+    gap: 0.5rem;
+  }
+
+  .shaka-btn-primary,
+  .shaka-btn-secondary,
+  .shaka-btn-close {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .material-icons {
+    font-size: 1.125rem;
+  }
+}
+
+/* RTL Support */
+[dir="rtl"] .flex {
+  flex-direction: row-reverse;
+}
+
+/* Focus States for Accessibility */
+.shaka-btn-primary:focus,
+.shaka-btn-secondary:focus,
+.shaka-btn-close:focus,
+.shaka-volume-slider:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 </style>
