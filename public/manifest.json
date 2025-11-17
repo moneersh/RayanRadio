@@ -1,7 +1,7 @@
 {
-  "name": "Rayan FM Radio",
-  "short_name": "RayanFM",
-  "description": "Rayan FM 90.2 Live Radio and Programs",
+  "name": "إذاعة الریّان FM 90.2 | أول راديو خاص في جبل الباشاان",
+  "short_name": "إذاعة الریّان",
+  "description": "أول راديو خاص في جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي من السويداء",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
