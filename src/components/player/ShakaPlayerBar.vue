@@ -35,19 +35,19 @@
       >
         <!-- Shaka Player Section -->
         <div class="flex items-center gap-4 sm:gap-6 flex-1 min-w-0">
-          <!-- Compact Shaka Player -->
+          <!-- Compact Shaka Player (native <video> with Shaka) -->
           <div class="relative group">
             <div
-              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shadow-2xl ring-2 ring-white/30 group-hover:ring-white/50 transition-all duration-300 group-hover:scale-105"
-              style="
-                background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
-              "
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shadow-2xl ring-2 ring-white/30 group-hover:ring-white/50 transition-all duration-300 group-hover:scale-105 bg-black"
             >
-              <zeno-player
-                player-id="shaka-cdphkd"
-                style="width: 100%; height: 100%; border-radius: 16px"
+              <video
+                ref="videoRef"
+                class="w-full h-full object-cover"
                 :class="{ 'opacity-75': !isPlaying }"
-              />
+                playsinline
+                preload="auto"
+                muted
+              ></video>
             </div>
             <!-- Live Indicator Overlay -->
             <div
@@ -312,14 +312,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { usePlayerStore } from "../../store/usePlayerStore";
+import shaka from "shaka-player";
 
 const playerStore = usePlayerStore();
 const isVisible = ref(true);
 const showPlayer = ref(false);
 const isPlaying = ref(false);
 const volume = ref(0.8);
+const videoRef = ref<HTMLVideoElement | null>(null);
+let shakaPlayer: shaka.Player | null = null;
+const shakaReady = ref(false);
 
 // Computed properties
 const currentTitle = computed(
@@ -342,11 +346,26 @@ const toggleVisibility = () => {
 };
 
 const togglePlay = () => {
-  isPlaying.value = !isPlaying.value;
-  playerStore.togglePlay();
+  if (shakaPlayer && videoRef.value) {
+    if (isPlaying.value) {
+      videoRef.value.pause();
+      isPlaying.value = false;
+    } else {
+      videoRef.value.play();
+      isPlaying.value = true;
+    }
+  } else {
+    // fallback to store audio element if shaka not ready
+    isPlaying.value = !isPlaying.value;
+    playerStore.togglePlay();
+  }
 };
 
 const stop = () => {
+  if (videoRef.value) {
+    videoRef.value.pause();
+    videoRef.value.currentTime = 0;
+  }
   isPlaying.value = false;
   playerStore.stop();
 };
@@ -362,12 +381,95 @@ const closePlayer = () => {
 };
 
 // Expose methods for parent components
+const initShaka = async () => {
+  if (!videoRef.value) return;
+  if (!shaka.Player.isBrowserSupported()) {
+    return;
+  }
+  shakaPlayer = new shaka.Player(videoRef.value);
+  // Standard baseline configuration (tuned for live audio streaming)
+  shakaPlayer.configure({
+    streaming: {
+      bufferingGoal: 30,
+      rebufferingGoal: 15,
+      autoLowLatencyMode: true,
+      lowLatencyMode: true,
+      inaccurateManifestTolerance: 0,
+    },
+    abr: {
+      enabled: true,
+      defaultBandwidthEstimate: 1_000_000,
+      switchInterval: 4,
+      bandwidthUpgradeTarget: 0.85,
+      bandwidthDowngradeTarget: 0.95,
+      restrictions: {
+        maxHeight: 1080,
+        maxWidth: 1920,
+      },
+    },
+    manifest: {
+      retryParameters: {
+        maxAttempts: 2,
+        baseDelay: 1000,
+        backoffFactor: 2,
+        fuzzFactor: 0.5,
+        timeout: 30000,
+      },
+    },
+    drm: {
+      retryParameters: {
+        maxAttempts: 2,
+        baseDelay: 1000,
+        backoffFactor: 2,
+        fuzzFactor: 0.5,
+        timeout: 30000,
+      },
+    },
+  });
+
+  shakaPlayer.addEventListener("error", (e) => {
+    // eslint-disable-next-line no-console
+    console.warn("Shaka error", e);
+  });
+
+  shakaReady.value = true;
+};
+
+const loadLiveStream = async () => {
+  if (!shakaPlayer || !videoRef.value) return;
+  try {
+    // Attempt to load as DASH/HLS; if fails we fallback to native/audio element via store
+    await shakaPlayer.load(playerStore.streamUrl);
+    isPlaying.value = true;
+    videoRef.value.volume = volume.value;
+    await videoRef.value.play();
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn("Shaka could not load stream, falling back", err);
+    playerStore.playLiveStream();
+    isPlaying.value = true;
+  }
+};
+
 const showShakaPlayer = () => {
   showPlayer.value = true;
   isVisible.value = true;
-  playerStore.playLiveStream();
-  isPlaying.value = true;
+  // Prefer Shaka; fallback handled in loadLiveStream
+  if (shakaReady.value) {
+    loadLiveStream();
+  } else {
+    playerStore.playLiveStream();
+    isPlaying.value = true;
+  }
 };
+
+onMounted(async () => {
+  await initShaka();
+});
+
+watch(volume, (val) => {
+  if (videoRef.value) videoRef.value.volume = val;
+});
 
 defineExpose({
   showShakaPlayer,
