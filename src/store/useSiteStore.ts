@@ -36,7 +36,7 @@ export const useSiteStore = defineStore("site", {
           "As-Suwayda, Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze",
       },
       radioStream: {
-        liveUrl: "https://stream.zeno.fm/zi5cuqejzjttv",
+        liveUrl: "https://broadcast.shoutstream.co.uk:8078/stream",
         isLive: true,
         currentShow: "صباحك مع راما",
       },

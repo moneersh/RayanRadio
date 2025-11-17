@@ -22,7 +22,7 @@ export const usePlayerStore = defineStore("player", {
     isLive: false,
     currentTrack: null,
     volume: 0.8,
-    streamUrl: "https://stream.zeno.fm/zi5cuqejzjttv",
+    streamUrl: "https://broadcast.shoutstream.co.uk:8078/stream",
     audioElement: null,
   }),
 
