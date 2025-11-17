@@ -198,14 +198,14 @@ const initPlayer = async () => {
   if (!videoRef.value || !shakaContainer.value) return;
 
   try {
-    // Check if browser supports Shaka Player
+    // Check if browser supports media streaming
     if (!shaka.Player.isBrowserSupported()) {
       // eslint-disable-next-line no-console
-      console.warn("Shaka Player not supported, falling back to audio");
+      console.warn("Advanced streaming not supported, falling back to audio");
       return;
     }
 
-    // Create Shaka Player instance
+    // Create media player instance
     mediaPlayer = new shaka.Player(videoRef.value as any);
 
     // Configure for live streaming
@@ -225,7 +225,7 @@ const initPlayer = async () => {
     // Set up event listeners
     mediaPlayer.addEventListener("error", (e) => {
       // eslint-disable-next-line no-console
-      console.warn("Shaka Player error", e);
+      console.warn("Media player error", e);
     });
 
     (videoRef.value as any).addEventListener("play", () => {
@@ -239,7 +239,7 @@ const initPlayer = async () => {
     playerReady.value = true;
   } catch (error) {
     // eslint-disable-next-line no-console
-    console.error("Failed to initialize Shaka Player:", error);
+    console.error("Failed to initialize media player:", error);
   }
 };
 
@@ -299,7 +299,7 @@ defineExpose({
 @import url("https://fonts.googleapis.com/css2?family=Material+Icons");
 
 /* ==========================================================================
-   SHAKA PLAYER THEMES - MULTIPLE COLORFUL THEMES
+   MEDIA PLAYER THEMES - MULTIPLE COLORFUL THEMES
    ========================================================================== */
 
 /* Base Player Container */
