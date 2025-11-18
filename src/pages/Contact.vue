@@ -5,39 +5,44 @@
     :style="{ backgroundImage: `url('${currentBackground}')` }"
   >
     <!-- Background overlay -->
-    <div class="absolute inset-0 bg-black/00" />
+    <div class="absolute inset-0" />
     <div class="hero-content text-center text-white relative z-10">
       <div class="max-w-4xl mx-auto px-4">
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange to-white bg-clip-text text-transparent"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("contact.presidentTitle") }}
         </h1>
+
+        <p
+          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+        >
+          {{ $t("contact.presidentMessage") }}
+        </p>
 
         <div
           class="prose prose-lg mx-auto text-center leading-relaxed space-y-4 sm:space-y-6"
         >
           <p
-            class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-rayan-light"
-          >
-            {{ $t("contact.presidentMessage") }}
-          </p>
-
-          <p
-            class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-rayan-light"
+            class="mb-4 sm:mb-5 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
+            :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
           >
             {{ $t("contact.presidentMessage2") }}
           </p>
 
           <p
-            class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-rayan-light"
+            class="mb-4 sm:mb-5 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
+            :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
           >
             {{ $t("contact.presidentMessage3") }}
           </p>
 
           <div class="text-center mt-6 sm:mt-8">
             <p
-              class="text-base sm:text-lg font-semibold italic text-rayan-light"
+              class="text-base sm:text-lg font-semibold italic text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
+              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
             >
               {{ $t("contact.presidentClosing") }}
             </p>
@@ -197,6 +202,10 @@
 import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.vue";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import { usePlayerStore } from "../store/usePlayerStore";
+import { useSeo } from "../composables/useSeo";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 // Random background
 const { currentBackground } = useRandomBackground();
@@ -208,16 +217,149 @@ const playerStore = usePlayerStore();
 const handlePlayStream = async () => {
   try {
     await playerStore.playLiveStream();
-  } catch (error) {
-    console.warn(
-      "Unable to play live stream. Please check your internet connection.",
-      error
-    );
+  } catch {
+    // Handle error silently or show user-friendly message
+    // Could implement toast notification or error state here
   }
 };
+
+useSeo({
+  title: t("contact.presidentTitle"),
+  description: t("contact.presidentMessage"),
+});
 </script>
 
 <style scoped>
+/* Hero Section Enhancements */
+.hero {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  background-attachment: fixed;
+  background-size: cover;
+  background-position: center;
+}
+
+.hero-content {
+  padding: 1.5rem 1rem;
+  animation: fadeInUp 1s ease-out;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Typography Enhancements */
+.arabic-title.arabic-font {
+  font-family: "Amiri", "Cairo", "Tajawal", serif;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.arabic-subtitle.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 700;
+  line-height: 1.4;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.arabic-description.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+}
+
+/* Enhanced responsive design */
+@media (max-width: 768px) {
+  .hero {
+    min-height: 50vh;
+    background-attachment: scroll;
+  }
+
+  .arabic-title {
+    font-size: 2.5rem !important;
+    line-height: 1.2 !important;
+    margin-bottom: 1rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.25rem !important;
+    margin-bottom: 0.75rem !important;
+  }
+
+  .arabic-description {
+    font-size: 1rem !important;
+    padding: 0.75rem !important;
+    margin-bottom: 1.5rem !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-content {
+    padding: 1rem;
+  }
+
+  .arabic-title {
+    font-size: 2rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.125rem !important;
+  }
+}
+
+/* Gradient Text Enhancements */
+.bg-gradient-to-r {
+  background-size: 200% 200%;
+  animation: gradientShift 4s ease infinite;
+}
+
+@keyframes gradientShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Better Arabic text rendering */
+.arabic-font {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Enhanced blur effects */
+.backdrop-blur-sm {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Enhanced color palette support */
+.bg-white\/90 {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.text-white\/90 {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.border-white\/10 {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
 /* Advanced Player Integration Styles */
 .shaka-player-container {
   background: linear-gradient(135deg, #7256ff 0%, #6366f1 100%);
