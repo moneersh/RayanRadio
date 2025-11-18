@@ -497,6 +497,12 @@ onMounted(() => {
 
 <style scoped>
 /* Hero Section Enhancements */
+.hero {
+  min-height: 60vh;
+  background-attachment: fixed;
+  background-size: cover;
+  background-position: center;
+}
 
 .hero-content {
   padding: 1.5rem 1rem;
