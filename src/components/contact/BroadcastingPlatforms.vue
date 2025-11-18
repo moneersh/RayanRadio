@@ -234,7 +234,9 @@ const handleStreamPlay = () => {
 // Handle image loading errors -> switch to text fallback
 const handleImageError = (e: Event, platform: JsonPlatform) => {
   const img = e.target as HTMLImageElement;
-  img.style.display = "none";
+  if (img && img.style) {
+    img.style.display = "none";
+  }
   // Mutate platform to use text fallback (initials or short label)
   platform.iconType = "text";
   if (!platform.icon || /\.(png|jpe?g|webp|svg)$/i.test(platform.icon)) {

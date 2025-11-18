@@ -51,7 +51,7 @@ const setupLiveStreamWatcher = () => {
         // Reset flag after a delay to allow for proper state updates
         setTimeout(() => {
           isShowingPlayer = false;
-        }, 1000);
+        }, 500); // Reduced timeout to be more responsive
       }
     }
   });
