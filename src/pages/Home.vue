@@ -435,11 +435,17 @@ const allPrograms = computed(() =>
 
 const playLive = async () => {
   try {
+    // Check if already loading to prevent concurrent requests
+    if (playerStore.isLoading) {
+      return;
+    }
+
     // Start live stream and show player
     await playerStore.playLiveStream();
     // Note: Player will show automatically via the watcher in App.vue
   } catch (error) {
-    console.warn("Failed to start live stream:", error);
+    console.error("Failed to start live stream:", error);
+    // You could add user notification here if needed
   }
 };
 onMounted(() => {

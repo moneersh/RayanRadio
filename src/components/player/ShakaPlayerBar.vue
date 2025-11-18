@@ -289,23 +289,25 @@ const loadLiveStream = async () => {
 };
 
 const showRadioPlayer = async () => {
+  // Don't show if already visible to prevent redundant calls
+  if (showPlayer.value || playerStore.isLoading) {
+    return;
+  }
+
   showPlayer.value = true;
   isVisible.value = true;
 
   if (playerReady.value) {
     try {
       await loadLiveStream();
-      // isPlaying is already set in loadLiveStream, no need to set it again
+      // Don't set isPlaying here - let store and watchers handle it
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn("Failed to load live stream:", error);
       // Fallback to audio player
       try {
         await playerStore.playLiveStream();
-        // Only set playing state if not already playing to prevent recursion
-        if (!isPlaying.value) {
-          isPlaying.value = true;
-        }
+        // Don't set isPlaying here - the watcher will sync it
       } catch (fallbackError) {
         // eslint-disable-next-line no-console
         console.warn("Fallback player also failed:", fallbackError);
@@ -315,10 +317,7 @@ const showRadioPlayer = async () => {
   } else {
     try {
       await playerStore.playLiveStream();
-      // Only set playing state if not already playing to prevent recursion
-      if (!isPlaying.value) {
-        isPlaying.value = true;
-      }
+      // Don't set isPlaying here - the watcher will sync it
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn("Failed to start live stream:", error);
@@ -336,6 +335,16 @@ watch(volume, (val) => {
     (videoRef.value as any).volume = val;
   }
 });
+
+// Keep local playing state synced with store to prevent recursion
+watch(
+  () => playerStore.isPlaying,
+  (newVal) => {
+    if (isPlaying.value !== newVal) {
+      isPlaying.value = newVal;
+    }
+  }
+);
 
 defineExpose({
   showRadioPlayer,

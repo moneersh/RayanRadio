@@ -4,6 +4,7 @@ import { useSiteStore } from "./useSiteStore";
 interface PlayerState {
   isPlaying: boolean;
   isLive: boolean;
+  isLoading: boolean;
   currentTrack: {
     title: string;
     artist?: string;
@@ -20,6 +21,7 @@ export const usePlayerStore = defineStore("player", {
   state: (): PlayerState => ({
     isPlaying: false,
     isLive: false,
+    isLoading: false,
     currentTrack: null,
     volume: 0.8,
     streamUrl: "https://broadcast.shoutstream.co.uk:8078/stream",
@@ -88,29 +90,88 @@ export const usePlayerStore = defineStore("player", {
     },
 
     async playLiveStream() {
-      this.initializePlayer();
-      const siteStore = useSiteStore();
-      if (this.audioElement) {
-        // Use the streaming URL from site store
-        this.audioElement.src = siteStore.settings.radioStream.liveUrl;
-        this.streamUrl = siteStore.settings.radioStream.liveUrl;
+      // Prevent concurrent play requests
+      if (this.isLoading) {
+        return;
+      }
+
+      this.isLoading = true;
+
+      try {
+        this.initializePlayer();
+        const siteStore = useSiteStore();
+
+        if (!this.audioElement) {
+          throw new Error("Audio element not initialized");
+        }
+
+        const newStreamUrl = siteStore.settings.radioStream.liveUrl;
+
+        // Only change src if it's different to avoid interrupting current stream
+        if (this.audioElement.src !== newStreamUrl) {
+          // Stop current audio before changing source
+          if (!this.audioElement.paused) {
+            this.audioElement.pause();
+          }
+          this.audioElement.src = newStreamUrl;
+          this.streamUrl = newStreamUrl;
+        }
+
         this.isLive = true;
         this.currentTrack = {
           title: "البث المباشر",
           artist: "Rayan FM 90.2 Live Stream",
         };
-        try {
-          await this.audioElement.play();
-        } catch (error) {
-          // Handle CORS or other streaming issues gracefully
-          // eslint-disable-next-line no-console
-          console.warn("Unable to play live stream:", error);
-          this.isPlaying = false;
-          // Throw a descriptive error for better UX
-          throw new Error(
-            "Unable to play live stream. Please check your internet connection."
-          );
+
+        // Wait for the audio to be ready before attempting to play
+        if (this.audioElement.readyState < 3) {
+          // HAVE_FUTURE_DATA
+          await new Promise((resolve, reject) => {
+            const timeoutId = setTimeout(() => {
+              reject(new Error("Stream load timeout"));
+            }, 10000); // 10 second timeout
+
+            const onCanPlay = () => {
+              clearTimeout(timeoutId);
+              this.audioElement?.removeEventListener("canplay", onCanPlay);
+              this.audioElement?.removeEventListener("error", onError);
+              resolve(void 0);
+            };
+
+            const onError = () => {
+              clearTimeout(timeoutId);
+              this.audioElement?.removeEventListener("canplay", onCanPlay);
+              this.audioElement?.removeEventListener("error", onError);
+              reject(new Error("Stream load error"));
+            };
+
+            if (this.audioElement) {
+              this.audioElement.addEventListener("canplay", onCanPlay, {
+                once: true,
+              });
+              this.audioElement.addEventListener("error", onError, {
+                once: true,
+              });
+
+              // Trigger loading if not already started
+              this.audioElement.load();
+            }
+          });
         }
+
+        await this.audioElement.play();
+      } catch (error) {
+        // Handle CORS or other streaming issues gracefully
+        // eslint-disable-next-line no-console
+        console.warn("Unable to play live stream:", error);
+        this.isPlaying = false;
+
+        // Throw a descriptive error for better UX
+        throw new Error(
+          "Unable to play live stream. Please check your internet connection."
+        );
+      } finally {
+        this.isLoading = false;
       }
     },
 
@@ -119,24 +180,41 @@ export const usePlayerStore = defineStore("player", {
       audioUrl: string;
       image?: string;
     }) {
-      this.initializePlayer();
-      if (this.audioElement) {
-        this.audioElement.src = episode.audioUrl;
-        this.isLive = false;
-        this.currentTrack = {
-          title: episode.title,
-          image: episode.image,
-        };
-        try {
+      // Prevent concurrent play requests
+      if (this.isLoading) {
+        return;
+      }
+
+      this.isLoading = true;
+
+      try {
+        this.initializePlayer();
+        if (this.audioElement) {
+          // Stop current audio before changing source
+          if (!this.audioElement.paused) {
+            this.audioElement.pause();
+          }
+
+          this.audioElement.src = episode.audioUrl;
+          this.isLive = false;
+          this.currentTrack = {
+            title: episode.title,
+            image: episode.image,
+          };
+
           await this.audioElement.play();
-        } catch {
-          // Error playing episode - fail silently
         }
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.warn("Error playing episode:", error);
+        this.isPlaying = false;
+      } finally {
+        this.isLoading = false;
       }
     },
 
     async togglePlay() {
-      if (!this.audioElement) return;
+      if (!this.audioElement || this.isLoading) return;
 
       if (this.isPlaying) {
         this.audioElement.pause();

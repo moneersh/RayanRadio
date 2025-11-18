@@ -188,18 +188,12 @@ const getInitials = (name: string): string => {
     .join("");
 };
 
-const handleImageError = (event: Event) => {
+// Handle image loading errors
+const handleImageError = (event: Event, member: any) => {
   const target = event.target as HTMLImageElement;
-  // Fallback to initials if image fails to load
-  const member = teamMembers.value.find(
-    (m: TeamMember) => target.alt === m.name
-  );
-  if (member && target.parentElement) {
-    target.parentElement.innerHTML = `
-      <div class="w-full h-full bg-primary text-primary-content flex items-center justify-center text-2xl font-bold">
-        ${getInitials(member.name)}
-      </div>
-    `;
+  if (target && target.style) {
+    target.style.display = "none";
   }
+  member.showFallback = true;
 };
 </script>
