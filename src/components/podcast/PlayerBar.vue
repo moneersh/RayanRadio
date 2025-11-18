@@ -62,12 +62,6 @@
             <h4 class="font-bold text-rayan-purple text-lg truncate mb-1">
               {{ playerStore.currentTrackTitle }}
             </h4>
-            <p
-              v-if="playerStore.currentTrack.artist"
-              class="text-rayan-purple/70 text-sm truncate mb-1"
-            >
-              {{ playerStore.currentTrack.artist }}
-            </p>
             <div
               v-if="playerStore.isLive"
               class="flex items-center text-rayan-orange text-sm font-medium"
@@ -182,8 +176,9 @@
               min="0"
               max="1"
               step="0.05"
-              :value="playerStore.volume"
+              :value="isArabic ? 1 - playerStore.volume : playerStore.volume"
               class="w-20 h-2 bg-rayan-gray rounded-full appearance-none cursor-pointer volume-slider"
+              :class="{ 'rtl-slider': isArabic }"
               @input="handleVolumeChange"
             />
           </div>
@@ -235,15 +230,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { usePlayerStore } from "../../store/usePlayerStore";
+import { useI18n } from "vue-i18n";
 
+const { locale } = useI18n();
 const playerStore = usePlayerStore();
 const isVisible = ref(true);
 
+// Check if current language is Arabic for RTL support
+const isArabic = computed(() => locale.value === "ar");
+
 const handleVolumeChange = (event: Event) => {
   const target = event.target as HTMLInputElement;
-  playerStore.setVolume(parseFloat(target.value));
+  let volumeValue = parseFloat(target.value);
+
+  // For Arabic (RTL), invert the volume value since slider is flipped
+  if (isArabic.value) {
+    volumeValue = 1 - volumeValue;
+  }
+
+  playerStore.setVolume(volumeValue);
 };
 
 const toggleVisibility = () => {
@@ -263,6 +270,12 @@ const formatTime = (seconds: number): string => {
   background: linear-gradient(to right, #f28c00 0%, #652b91 100%);
   background-size: var(--value, 80%) 100%;
   background-repeat: no-repeat;
+}
+
+/* RTL Support for Arabic - Flip the slider direction */
+.volume-slider.rtl-slider {
+  direction: rtl;
+  transform: scaleX(-1);
 }
 
 .volume-slider::-webkit-slider-thumb {

@@ -64,10 +64,13 @@
             <input
               type="range"
               class="shaka-volume-slider"
+              :class="{ 'rtl-slider': isArabic }"
               min="0"
               max="1"
               step="0.05"
-              :value="isMuted ? 0 : volume"
+              :value="
+                isMuted ? (isArabic ? 1 : 0) : isArabic ? 1 - volume : volume
+              "
               @input="handleVolumeChange"
             />
           </div>
@@ -91,8 +94,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ref, computed, onMounted, watch } from "vue";
 import { usePlayerStore } from "../../store/usePlayerStore";
+import { useI18n } from "vue-i18n";
 import shaka from "shaka-player";
 
+const { locale } = useI18n();
 const playerStore = usePlayerStore();
 const isVisible = ref(true);
 const showPlayer = ref(false);
@@ -100,6 +105,9 @@ const isPlaying = ref(false);
 // Use store mute state instead of local state
 const isMuted = computed(() => playerStore.isMuted);
 const volume = ref(0.8);
+
+// Check if current language is Arabic for RTL support
+const isArabic = computed(() => locale.value === "ar");
 const videoRef = ref(null);
 const shakaContainer = ref<HTMLElement | null>(null);
 let mediaPlayer: shaka.Player | null = null;
@@ -141,7 +149,14 @@ const cycleTheme = () => {
 // Methods
 const handleVolumeChange = (event: Event) => {
   const target = event.target as HTMLInputElement;
-  volume.value = parseFloat(target.value);
+  let volumeValue = parseFloat(target.value);
+
+  // For Arabic (RTL), invert the volume value since slider is flipped
+  if (isArabic.value) {
+    volumeValue = 1 - volumeValue;
+  }
+
+  volume.value = volumeValue;
 
   // If we're changing volume, unmute if currently muted
   if (playerStore.isMuted && volume.value > 0) {
@@ -487,6 +502,12 @@ defineExpose({
   height: 4px;
   cursor: pointer;
   margin: 0 clamp(4px, 1vw, 8px);
+}
+
+/* RTL Support for Arabic - Flip the slider direction */
+.shaka-volume-slider.rtl-slider {
+  direction: rtl;
+  transform: scaleX(-1);
 }
 
 /* Webkit slider styling */
