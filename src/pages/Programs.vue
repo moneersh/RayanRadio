@@ -264,3 +264,127 @@ onMounted(() => {
   programsStore.fetchPrograms();
 });
 </script>
+
+<style scoped>
+/* Fade In Up Animation */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Apply fade in animation to hero content */
+.hero-content {
+  animation: fadeInUp 1s ease-out;
+}
+
+/* Apply fade in animation to program cards */
+.program-card {
+  animation: fadeInUp 0.8s ease-out;
+  animation-fill-mode: both;
+}
+
+/* Stagger animation for multiple cards */
+.program-card:nth-child(1) {
+  animation-delay: 0.1s;
+}
+.program-card:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.program-card:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.program-card:nth-child(4) {
+  animation-delay: 0.4s;
+}
+.program-card:nth-child(5) {
+  animation-delay: 0.5s;
+}
+.program-card:nth-child(6) {
+  animation-delay: 0.6s;
+}
+
+/* Apply fade in animation to sections */
+section {
+  animation: fadeInUp 0.8s ease-out;
+}
+
+/* Enhanced Arabic Typography */
+.arabic-font {
+  font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.arabic-title.arabic-font {
+  font-family: "Amiri", "Cairo", "Tajawal", serif;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.arabic-subtitle.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 700;
+  line-height: 1.4;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.arabic-description.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+}
+
+/* Hero Section Enhancements */
+.hero {
+  min-height: 60vh;
+  align-items: center;
+  background-attachment: fixed;
+  background-size: cover;
+  background-position: center;
+}
+
+/* Enhanced responsive design */
+@media (max-width: 768px) {
+  .hero {
+    min-height: 50vh;
+    background-attachment: scroll;
+  }
+
+  .arabic-title {
+    font-size: 2.5rem !important;
+    line-height: 1.2 !important;
+    margin-bottom: 1rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.25rem !important;
+    margin-bottom: 0.75rem !important;
+  }
+
+  .arabic-description {
+    font-size: 1rem !important;
+    padding: 0.75rem !important;
+    margin-bottom: 1.5rem !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .arabic-title {
+    font-size: 2rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.125rem !important;
+  }
+}
+</style>
