@@ -62,10 +62,7 @@
     "error": "Playback Error",
     "currentShow": "Current Show",
     "liveStream": "Live Stream",
-    "expand": "Expand Player",
-    "mute": "Mute",
-    "unmute": "Unmute",
-    "close": "Close Player"
+    "expand": "Expand Player"
   },
   "common": {
     "loading": "Loading...",
