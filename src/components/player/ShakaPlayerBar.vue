@@ -67,7 +67,7 @@
               min="0"
               max="1"
               step="0.05"
-              :value="volume"
+              :value="isMuted ? 0 : volume"
               @input="handleVolumeChange"
             />
           </div>
@@ -97,7 +97,8 @@ const playerStore = usePlayerStore();
 const isVisible = ref(true);
 const showPlayer = ref(false);
 const isPlaying = ref(false);
-const isMuted = ref(false);
+// Use store mute state instead of local state
+const isMuted = computed(() => playerStore.isMuted);
 const volume = ref(0.8);
 const videoRef = ref(null);
 const shakaContainer = ref<HTMLElement | null>(null);
@@ -141,16 +142,27 @@ const cycleTheme = () => {
 const handleVolumeChange = (event: Event) => {
   const target = event.target as HTMLInputElement;
   volume.value = parseFloat(target.value);
-  if (videoRef.value) {
-    (videoRef.value as any).volume = volume.value;
+
+  // If we're changing volume, unmute if currently muted
+  if (playerStore.isMuted && volume.value > 0) {
+    playerStore.setMuted(false);
   }
+
   playerStore.setVolume(volume.value);
+
+  // Sync video element
+  if (videoRef.value) {
+    (videoRef.value as any).volume = playerStore.isMuted ? 0 : volume.value;
+  }
 };
 
 const toggleMute = () => {
-  isMuted.value = !isMuted.value;
+  // Toggle mute in store which will handle audio element
+  playerStore.toggleMute();
+
+  // Sync video element with store state
   if (videoRef.value) {
-    (videoRef.value as any).muted = isMuted.value;
+    (videoRef.value as any).muted = playerStore.isMuted;
   }
 };
 
@@ -316,13 +328,38 @@ const showRadioPlayer = async () => {
 
 onMounted(async () => {
   await initPlayer();
+  // Sync initial volume from store
+  volume.value = playerStore.volume;
 });
 
 watch(volume, (val) => {
   if (videoRef.value) {
-    (videoRef.value as any).volume = val;
+    // Respect mute state when setting volume
+    (videoRef.value as any).volume = playerStore.isMuted ? 0 : val;
   }
 });
+
+// Watch for volume changes from store
+watch(
+  () => playerStore.volume,
+  (newVal) => {
+    if (volume.value !== newVal) {
+      volume.value = newVal;
+    }
+  }
+);
+
+// Watch for mute state changes to sync video element
+watch(
+  () => playerStore.isMuted,
+  (newVal) => {
+    if (videoRef.value) {
+      (videoRef.value as any).muted = newVal;
+      // Update volume to reflect mute state
+      (videoRef.value as any).volume = newVal ? 0 : volume.value;
+    }
+  }
+);
 
 // Keep local playing state synced with store to prevent recursion
 watch(

@@ -8,12 +8,12 @@ interface PlayerState {
   isLoading: boolean;
   currentTrack: {
     title: string;
-    artist?: string;
     image?: string;
     duration?: number;
     currentTime?: number;
   } | null;
   volume: number;
+  isMuted: boolean;
   streamUrl: string;
   audioElement: HTMLAudioElement | null;
 }
@@ -25,6 +25,7 @@ export const usePlayerStore = defineStore("player", {
     isLoading: false,
     currentTrack: null,
     volume: 0.8,
+    isMuted: false,
     streamUrl: "https://broadcast.shoutstream.co.uk:8078/stream",
     audioElement: null,
   }),
@@ -121,10 +122,7 @@ export const usePlayerStore = defineStore("player", {
         this.isLive = true;
         this.currentTrack = {
           title: i18n.global.t("player.liveStream"),
-          artist: "Rayan FM 90.2 Live Stream",
-        };
-
-        // Wait for the audio to be ready before attempting to play
+        }; // Wait for the audio to be ready before attempting to play
         if (this.audioElement.readyState < 3) {
           // HAVE_FUTURE_DATA
           await new Promise((resolve, reject) => {
@@ -244,8 +242,23 @@ export const usePlayerStore = defineStore("player", {
     setVolume(volume: number) {
       this.volume = Math.max(0, Math.min(1, volume));
       if (this.audioElement) {
-        this.audioElement.volume = this.volume;
+        this.audioElement.volume = this.isMuted ? 0 : this.volume;
       }
+    },
+
+    setMuted(muted: boolean) {
+      this.isMuted = muted;
+      if (this.audioElement) {
+        this.audioElement.muted = muted;
+        // If unmuting, restore the volume
+        if (!muted) {
+          this.audioElement.volume = this.volume;
+        }
+      }
+    },
+
+    toggleMute() {
+      this.setMuted(!this.isMuted);
     },
 
     seek(time: number) {
