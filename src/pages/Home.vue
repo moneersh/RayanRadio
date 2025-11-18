@@ -9,16 +9,21 @@
     <div class="hero-content text-center text-white relative z-10">
       <div class="max-w-4xl mx-auto px-4">
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange to-white bg-clip-text text-transparent"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("hero.title") }}
         </h1>
         <p
-          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-rayan-light"
+          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("hero.subtitle") }}
         </p>
-        <p class="mb-6 sm:mb-8 text-base sm:text-lg text-rayan-gray">
+        <p
+          class="mb-6 sm:mb-8 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
+          :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+        >
           {{ $t("hero.description") }}
         </p>
         <div
