@@ -126,38 +126,6 @@
     </div>
 
     <div class="container mx-auto px-4 relative z-10">
-      <!-- Enhanced Header -->
-      <div class="text-center mb-16">
-        <div class="inline-flex items-center justify-center mb-6">
-          <div
-            class="w-16 h-1 bg-gradient-to-r from-transparent via-rayan-orange to-transparent mr-4"
-          />
-          <div class="text-4xl animate-bounce">📻</div>
-          <div
-            class="w-16 h-1 bg-gradient-to-r from-transparent via-rayan-orange to-transparent ml-4"
-          />
-        </div>
-
-        <h2
-          class="text-5xl font-black mb-6 bg-gradient-to-r from-rayan-orange via-primary to-rayan-purple bg-clip-text text-transparent leading-tight"
-        >
-          {{ $t("hero.welcome") }}
-        </h2>
-        <h3 class="text-3xl font-bold mb-8 text-primary/80">
-          {{ $t("hero.title") }}
-        </h3>
-
-        <!-- Decorative divider -->
-        <div class="flex items-center justify-center mb-12">
-          <div
-            class="w-24 h-1 bg-gradient-to-r from-transparent via-rayan-orange to-rayan-purple rounded-full"
-          />
-          <div
-            class="w-24 h-1 bg-gradient-to-r from-rayan-purple via-rayan-orange to-transparent rounded-full"
-          />
-        </div>
-      </div>
-
       <div class="max-w-6xl mx-auto">
         <!-- Enhanced Content Cards -->
         <div class="grid md:grid-cols-1 gap-8 mb-12">
