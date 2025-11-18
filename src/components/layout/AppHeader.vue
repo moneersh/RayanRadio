@@ -223,7 +223,7 @@
                 <div
                   class="flex items-center bg-gradient-to-r from-rayan-orange to-rayan-purple px-4 py-3 rounded-2xl text-white text-sm font-bold shadow-lg backdrop-blur-sm border border-white/20"
                 >
-                  {{ isArabic ? "البث المباشر" : "LIVE NOW" }}
+                  {{ isArabic ? t("player.liveStream") : "LIVE NOW" }}
                 </div>
 
                 <!-- Mobile Language Toggle -->
