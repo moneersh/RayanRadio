@@ -17,18 +17,40 @@
     <div class="card-body p-6">
       <h2
         class="card-title text-xl font-bold mb-3 text-rayan-purple group-hover:text-rayan-orange transition-colors duration-300"
+        :class="{
+          'arabic-font text-left': $i18n.locale === 'ar',
+          'text-right': $i18n.locale === 'en',
+        }"
       >
         {{ localizedTitle }}
       </h2>
       <div class="space-y-2 mb-4">
-        <p class="text-sm text-rayan-dark/70 flex items-center">
+        <p
+          class="text-sm text-rayan-dark/70 flex items-center"
+          :class="{
+            'arabic-font text-left': $i18n.locale === 'ar',
+            'text-right': $i18n.locale === 'en',
+          }"
+        >
           {{ $t("programs.host") }}: {{ localizedHost }}
         </p>
-        <p class="text-sm text-rayan-dark/70 flex items-center">
+        <p
+          class="text-sm text-rayan-dark/70 flex items-center"
+          :class="{
+            'arabic-font text-left': $i18n.locale === 'ar',
+            'text-right': $i18n.locale === 'en',
+          }"
+        >
           {{ $t("programs.schedule") }}: {{ localizedSchedule }}
         </p>
       </div>
-      <p class="text-sm leading-relaxed text-rayan-dark/80">
+      <p
+        class="text-sm leading-relaxed text-rayan-dark/80"
+        :class="{
+          'arabic-font text-left': $i18n.locale === 'ar',
+          'text-right': $i18n.locale === 'en',
+        }"
+      >
         {{ localizedDescription }}
       </p>
     </div>
