@@ -43,9 +43,6 @@
 
               <!-- Live indicator -->
               <div class="absolute top-2 right-2 flex items-center">
-                <div
-                  class="w-3 h-3 bg-rayan-orange rounded-full animate-pulse mr-2"
-                />
                 <span class="text-xs font-medium">{{
                   locale === "ar" ? "مباشر" : "LIVE"
                 }}</span>
@@ -165,7 +162,6 @@
 
             <!-- Live indicator -->
             <div class="absolute top-2 right-2 flex items-center">
-              <div class="w-3 h-3 bg-red-500 rounded-full animate-pulse mr-2" />
               <span class="text-xs font-medium">{{
                 locale === "ar" ? "مباشر" : "LIVE"
               }}</span>
@@ -216,10 +212,6 @@
           <div
             class="flex items-center bg-green-100 text-green-800 px-6 py-3 rounded-full"
           >
-            <div
-              class="w-3 h-3 bg-green-500 rounded-full mr-2 animate-pulse"
-              :class="{ 'ml-2 mr-0': locale === 'ar' }"
-            />
             <span class="font-semibold">{{
               locale === "ar" ? "الإذاعة متصلة" : "Radio Online"
             }}</span>

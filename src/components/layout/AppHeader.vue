@@ -35,7 +35,7 @@
                   alt="Rayan FM Logo"
                   class="w-full h-full object-cover"
                   @error="handleLogoError"
-                >
+                />
                 <!-- Fallback with same styling if logo fails to load -->
                 <div
                   v-if="logoError"
@@ -46,7 +46,8 @@
                   >
                     <span
                       class="text-white font-black text-lg lg:text-xl drop-shadow-lg"
-                    >R</span>
+                      >R</span
+                    >
                   </div>
                 </div>
                 <!-- Glass overlay effect -->
@@ -76,10 +77,8 @@
               >
                 <span
                   class="text-sm lg:text-base font-bold text-white/90 drop-shadow-md"
-                >FM 90.2 MHz</span>
-                <div
-                  class="w-2 h-2 bg-gradient-to-r from-rayan-orange to-rayan-purple rounded-full animate-pulse shadow-lg"
-                />
+                  >FM 90.2 MHz</span
+                >
               </div>
             </div>
           </router-link>
@@ -114,10 +113,6 @@
           <div
             class="hidden sm:flex items-center bg-gradient-to-r from-rayan-orange to-rayan-purple px-4 py-2 rounded-2xl text-white text-sm font-bold shadow-lg backdrop-blur-sm border border-white/20"
           >
-            <div
-              class="w-2 h-2 bg-white rounded-full mr-2 animate-pulse shadow-md"
-              :class="{ 'ml-2 mr-0': isArabic }"
-            />
             {{ isArabic ? "مباشر" : "LIVE" }}
           </div>
 
@@ -228,10 +223,6 @@
                 <div
                   class="flex items-center bg-gradient-to-r from-rayan-orange to-rayan-purple px-4 py-3 rounded-2xl text-white text-sm font-bold shadow-lg backdrop-blur-sm border border-white/20"
                 >
-                  <div
-                    class="w-2 h-2 bg-white rounded-full mr-2 animate-pulse shadow-md"
-                    :class="{ 'ml-2 mr-0': isArabic }"
-                  />
                   {{ isArabic ? "البث المباشر" : "LIVE NOW" }}
                 </div>
 

@@ -22,11 +22,9 @@
       </h2>
       <div class="space-y-2 mb-4">
         <p class="text-sm text-rayan-dark/70 flex items-center">
-          <span class="w-2 h-2 bg-rayan-orange rounded-full mr-2" />
           {{ $t("programs.host") }}: {{ localizedHost }}
         </p>
         <p class="text-sm text-rayan-dark/70 flex items-center">
-          <span class="w-2 h-2 bg-rayan-purple rounded-full mr-2" />
           {{ $t("programs.schedule") }}: {{ localizedSchedule }}
         </p>
       </div>

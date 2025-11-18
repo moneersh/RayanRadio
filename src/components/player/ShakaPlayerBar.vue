@@ -20,9 +20,6 @@
       <div class="shaka-station-info flex items-center flex-1 min-w-0">
         <!-- Live Indicator -->
         <div class="flex items-center gap-2">
-          <div
-            class="shaka-live-indicator w-2.5 h-2.5 rounded-full animate-pulse shadow-lg"
-          />
           <span
             class="shaka-text-light text-sm font-semibold uppercase tracking-wide"
           >
@@ -35,7 +32,7 @@
           <h3 class="shaka-text-light font-bold text-lg truncate">
             {{ currentTitle }}
           </h3>
-          <p class="shaka-text-secondary text-xs">FM 90.2 - إذاعة الریّان</p>
+          <p class="shaka-text-secondary text-xs">FM 90.2</p>
         </div>
       </div>
 
@@ -84,15 +81,6 @@
           @click="cycleTheme()"
         >
           <i class="material-icons"> palette </i>
-        </button>
-
-        <!-- Close Button -->
-        <button
-          :aria-label="$t('player.close')"
-          class="shaka-btn-close shaka-close-button flex items-center justify-center transition-all duration-200"
-          @click="closePlayer()"
-        >
-          <i class="material-icons text-lg"> close </i>
         </button>
       </div>
     </div>
@@ -443,11 +431,6 @@ defineExpose({
   font-size: clamp(22px, 5vw, 26px);
 }
 
-/* Live Indicator Spacing */
-.shaka-live-indicator {
-  margin-right: clamp(8px, 2vw, 12px);
-}
-
 /* Text Spacing */
 .shaka-station-info h3 {
   margin: 0 0 clamp(2px, 0.5vw, 4px) 0;
@@ -511,10 +494,6 @@ defineExpose({
   opacity: 0.95;
 }
 
-.shaka-theme-rayan .shaka-live-indicator {
-  background: #f28c00;
-}
-
 .shaka-theme-rayan .shaka-text-light {
   color: #f9f5ff;
 }
@@ -575,10 +554,6 @@ defineExpose({
   opacity: 0.95;
 }
 
-.shaka-theme-blue .shaka-live-indicator {
-  background: #3b82f6;
-}
-
 .shaka-theme-blue .shaka-text-light {
   color: #dbeafe;
 }
@@ -635,10 +610,6 @@ defineExpose({
   opacity: 0.95;
 }
 
-.shaka-theme-green .shaka-live-indicator {
-  background: #22c55e;
-}
-
 .shaka-theme-green .shaka-text-light {
   color: #dcfce7;
 }
@@ -693,10 +664,6 @@ defineExpose({
 .shaka-theme-red .shaka-bg-gradient {
   background: linear-gradient(135deg, #991b1b 0%, #0f172a 50%, #dc2626 100%);
   opacity: 0.95;
-}
-
-.shaka-theme-red .shaka-live-indicator {
-  background: #ef4444;
 }
 
 .shaka-theme-red .shaka-text-light {
@@ -763,10 +730,6 @@ defineExpose({
   opacity: 0.95;
 }
 
-.shaka-theme-yellow .shaka-live-indicator {
-  background: #eab308;
-}
-
 .shaka-theme-yellow .shaka-text-light {
   color: #fef3c7;
 }
@@ -821,11 +784,6 @@ defineExpose({
 .shaka-theme-youtube .shaka-bg-gradient {
   background: linear-gradient(135deg, #0f0f0f 0%, #212121 50%, #0f0f0f 100%);
   opacity: 0.98;
-}
-
-.shaka-theme-youtube .shaka-live-indicator {
-  background: #ff0000;
-  box-shadow: 0 0 10px rgba(255, 0, 0, 0.5);
 }
 
 .shaka-theme-youtube .shaka-text-light {
@@ -886,12 +844,6 @@ defineExpose({
   animation: acidPulse 4s ease-in-out infinite;
 }
 
-.shaka-theme-amsterdam-acid-blue .shaka-live-indicator {
-  background: #00ffff;
-  box-shadow: 0 0 20px #00ffff;
-  animation: neonPulse 2s ease-in-out infinite;
-}
-
 .shaka-theme-amsterdam-acid-blue .shaka-text-light {
   color: #e0e0ff;
   text-shadow: 0 0 10px #00ffff;
@@ -938,12 +890,6 @@ defineExpose({
   );
   opacity: 0.95;
   animation: acidPulse 4s ease-in-out infinite;
-}
-
-.shaka-theme-amsterdam-acid-green .shaka-live-indicator {
-  background: #00ff00;
-  box-shadow: 0 0 20px #00ff00;
-  animation: neonPulse 2s ease-in-out infinite;
 }
 
 .shaka-theme-amsterdam-acid-green .shaka-text-light {
@@ -994,12 +940,6 @@ defineExpose({
   animation: acidPulse 4s ease-in-out infinite;
 }
 
-.shaka-theme-amsterdam-acid-red .shaka-live-indicator {
-  background: #ff0040;
-  box-shadow: 0 0 20px #ff0040;
-  animation: neonPulse 2s ease-in-out infinite;
-}
-
 .shaka-theme-amsterdam-acid-red .shaka-text-light {
   color: #ffe0e0;
   text-shadow: 0 0 10px #ff0040;
@@ -1046,12 +986,6 @@ defineExpose({
   );
   opacity: 0.95;
   animation: acidPulse 4s ease-in-out infinite;
-}
-
-.shaka-theme-amsterdam-acid-yellow .shaka-live-indicator {
-  background: #ffff00;
-  box-shadow: 0 0 20px #ffff00;
-  animation: neonPulse 2s ease-in-out infinite;
 }
 
 .shaka-theme-amsterdam-acid-yellow .shaka-text-light {

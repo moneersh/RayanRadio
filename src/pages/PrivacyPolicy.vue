@@ -41,7 +41,6 @@
         <div
           class="inline-flex items-center bg-gradient-to-r from-primary/10 to-secondary/10 backdrop-blur-sm rounded-full px-6 py-3 border border-primary/20"
         >
-          <div class="w-3 h-3 bg-green-500 rounded-full mr-3 animate-pulse" />
           <span class="text-sm font-semibold text-gray-700">
             {{ $t("privacy.lastUpdated") }}: {{ $t("privacy.updateDate") }}
           </span>
@@ -98,7 +97,6 @@
                   <h3
                     class="text-xl font-semibold text-gray-800 mb-3 flex items-center"
                   >
-                    <div class="w-2 h-2 bg-rayan-orange rounded-full mr-3" />
                     {{ $t("privacy.infoCollection.personal.title") }}
                   </h3>
                   <p class="text-gray-700">
@@ -111,7 +109,6 @@
                   <h3
                     class="text-xl font-semibold text-gray-800 mb-3 flex items-center"
                   >
-                    <div class="w-2 h-2 bg-secondary rounded-full mr-3" />
                     {{ $t("privacy.infoCollection.technical.title") }}
                   </h3>
                   <p class="text-gray-700">
@@ -124,7 +121,6 @@
                   <h3
                     class="text-xl font-semibold text-gray-800 mb-3 flex items-center"
                   >
-                    <div class="w-2 h-2 bg-accent rounded-full mr-3" />
                     {{ $t("privacy.infoCollection.interaction.title") }}
                   </h3>
                   <p class="text-gray-700">
