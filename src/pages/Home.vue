@@ -254,7 +254,7 @@
 
   <!-- Enhanced Programs List Section -->
   <section
-    class="py-20 bg-gradient-to-br from-gray-50 via-base-200 to-primary/5 relative overflow-hidden"
+    class="py-12 lg:py-16 bg-gradient-to-br from-gray-50 via-base-200 to-primary/5 relative overflow-hidden"
   >
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-5">
@@ -267,38 +267,43 @@
     </div>
 
     <div class="container mx-auto px-4 relative z-10">
-      <div class="text-center mb-16">
+      <div class="text-center mb-8 lg:mb-12">
         <h2
-          class="text-4xl font-bold mb-6 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent"
+          class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent arabic-programs-title"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("programs.title") }}
         </h2>
-        <p class="text-xl text-gray-600 max-w-2xl mx-auto">
+        <p
+          class="text-lg lg:text-xl text-gray-600 max-w-2xl mx-auto arabic-programs-subtitle"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+        >
           {{ $t("programs.subtitle") }}
         </p>
       </div>
 
-      <div class="max-w-5xl mx-auto">
+      <div class="max-w-6xl mx-auto">
         <div
-          class="bg-white/80 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 md:p-12"
+          class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-6 lg:p-8"
         >
-          <div class="space-y-6">
+          <div class="grid gap-4 lg:gap-3">
             <div
               v-for="(program, index) in allPrograms"
               :key="program.id"
-              class="group flex items-center justify-between p-6 rounded-2xl border-2 border-transparent hover:border-primary/20 hover:bg-gradient-to-r hover:from-primary/5 hover:to-secondary/5 transition-all duration-300 hover:shadow-lg transform hover:-translate-y-1"
+              class="group flex items-center justify-between p-4 lg:p-5 rounded-xl border border-gray-100 hover:border-primary/30 hover:bg-gradient-to-r hover:from-primary/5 hover:to-secondary/5 transition-all duration-300 hover:shadow-md transform hover:-translate-y-1 program-card"
             >
               <!-- Program Number Badge -->
-              <div class="flex items-center flex-1">
+              <div class="flex items-center flex-1 min-w-0 gap-4">
                 <div
-                  class="w-12 h-12 bg-gradient-to-br from-primary to-secondary rounded-full flex items-center justify-center text-white font-bold mr-6 group-hover:scale-110 transition-transform duration-300"
+                  class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-primary to-secondary rounded-xl flex items-center justify-center text-white font-bold text-sm lg:text-base group-hover:scale-110 transition-transform duration-300 flex-shrink-0"
                 >
                   {{ index + 1 }}
                 </div>
 
-                <div class="flex-1">
+                <div class="flex-1 min-w-0">
                   <h3
-                    class="text-xl font-bold text-gray-800 mb-2 group-hover:text-primary transition-colors duration-300"
+                    class="text-lg lg:text-xl font-bold text-gray-800 mb-1 group-hover:text-primary transition-colors duration-300 truncate arabic-program-title"
+                    :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                   >
                     {{
                       $t("hero.title") === "إذاعة الريان"
@@ -306,51 +311,68 @@
                         : program.titleEn || program.title
                     }}
                   </h3>
-                  <p class="text-sm text-gray-600 mb-2 flex items-center">
-                    <svg
-                      class="w-4 h-4 mr-2 text-secondary"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
+                  <div
+                    class="flex flex-col lg:flex-row lg:items-center lg:gap-4 gap-1"
+                  >
+                    <p
+                      class="text-sm text-gray-600 flex items-center gap-2 arabic-text"
+                      :class="{ 'arabic-font': $i18n.locale === 'ar' }"
                     >
-                      <path
-                        fill-rule="evenodd"
-                        d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
-                        clip-rule="evenodd"
-                      />
-                    </svg>
-                    {{ $t("programs.host") }}:
-                    {{
-                      $t("hero.title") === "إذاعة الريان"
-                        ? program.host
-                        : program.hostEn || program.host
-                    }}
-                  </p>
-                  <p class="text-sm text-gray-500 flex items-center">
-                    <svg
-                      class="w-4 h-4 mr-2 text-accent"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
+                      <svg
+                        class="w-4 h-4 text-secondary flex-shrink-0"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <path
+                          fill-rule="evenodd"
+                          d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+                          clip-rule="evenodd"
+                        />
+                      </svg>
+                      <span class="truncate">
+                        {{ $t("programs.host") }}:
+                        {{
+                          $t("hero.title") === "إذاعة الريان"
+                            ? program.host
+                            : program.hostEn || program.host
+                        }}
+                      </span>
+                    </p>
+                    <p
+                      class="text-sm text-gray-500 flex items-center gap-2 arabic-text"
+                      :class="{ 'arabic-font': $i18n.locale === 'ar' }"
                     >
-                      <path
-                        fill-rule="evenodd"
-                        d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
-                        clip-rule="evenodd"
-                      />
-                    </svg>
-                    {{
-                      $t("hero.title") === "إذاعة الريان"
-                        ? program.schedule
-                        : program.scheduleEn || program.schedule
-                    }}
-                  </p>
+                      <svg
+                        class="w-4 h-4 text-accent flex-shrink-0"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <path
+                          fill-rule="evenodd"
+                          d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                          clip-rule="evenodd"
+                        />
+                      </svg>
+                      <span class="truncate">
+                        {{
+                          $t("hero.title") === "إذاعة الريان"
+                            ? program.schedule
+                            : program.scheduleEn || program.schedule
+                        }}
+                      </span>
+                    </p>
+                  </div>
                 </div>
               </div>
 
               <!-- Status Indicator -->
               <div
-                class="flex items-center bg-green-100 text-green-800 px-4 py-2 rounded-full group-hover:bg-green-200 transition-colors duration-300"
+                class="flex items-center bg-green-100 text-green-800 px-3 py-1.5 rounded-lg group-hover:bg-green-200 transition-colors duration-300 flex-shrink-0 ml-4"
               >
-                <span class="text-sm font-semibold">
+                <span
+                  class="text-xs lg:text-sm font-semibold arabic-text"
+                  :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+                >
                   {{ $t("hero.title") === "إذاعة الريان" ? "نشط" : "Active" }}
                 </span>
               </div>
@@ -359,21 +381,32 @@
         </div>
 
         <!-- Enhanced Display All Programs Button -->
-        <div class="text-center mt-16">
+        <div class="text-center mt-8 lg:mt-12">
           <router-link
             to="/programs"
-            class="group inline-flex items-center bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-12 py-6 rounded-2xl font-bold text-xl transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-2"
+            class="group inline-flex items-center bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 lg:px-10 py-4 lg:py-5 rounded-xl font-bold text-lg lg:text-xl transition-all duration-500 hover:scale-105 hover:shadow-xl transform hover:-translate-y-2 arabic-cta-button"
           >
-            <div class="text-2xl mr-4 group-hover:animate-bounce">📻</div>
-            <div>
-              <div>
+            <div
+              class="text-xl lg:text-2xl group-hover:animate-bounce flex-shrink-0"
+              :class="{
+                'ml-3': $i18n.locale === 'ar',
+                'mr-3': $i18n.locale !== 'ar',
+              }"
+            >
+              📻
+            </div>
+            <div
+              class="arabic-text"
+              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+            >
+              <div class="font-bold">
                 {{
                   $t("hero.title") === "إذاعة الريان"
                     ? "عرض جميع البرامج"
                     : "Display All Programs"
                 }}
               </div>
-              <div class="text-sm opacity-90">
+              <div class="text-sm lg:text-base opacity-90">
                 {{
                   $t("hero.title") === "إذاعة الريان"
                     ? "مع الصور والتفاصيل"
@@ -382,7 +415,11 @@
               </div>
             </div>
             <svg
-              class="w-6 h-6 ml-4 group-hover:translate-x-2 transition-transform duration-300"
+              class="w-5 h-5 lg:w-6 lg:h-6 group-hover:translate-x-2 transition-transform duration-300 flex-shrink-0"
+              :class="{
+                'mr-3': $i18n.locale === 'ar',
+                'ml-3': $i18n.locale !== 'ar',
+              }"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -546,5 +583,104 @@ onMounted(() => {
 .arabic-font::-moz-selection {
   background: rgba(255, 165, 0, 0.25);
   color: inherit;
+}
+
+/* Enhanced Programs Section Styling */
+.arabic-programs-title.arabic-font {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.arabic-programs-subtitle.arabic-font {
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.program-card {
+  border-radius: 12px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.program-card:hover {
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+}
+
+.arabic-program-title.arabic-font {
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+/* Compact Programs Grid */
+.grid {
+  grid-template-columns: 1fr;
+}
+
+/* Enhanced responsive spacing */
+@media (min-width: 768px) {
+  .program-card {
+    padding: 1.25rem;
+  }
+}
+
+/* Better truncation for Arabic text */
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Status badge improvements */
+.bg-green-100 {
+  background-color: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.text-green-800 {
+  color: rgb(22, 101, 52);
+}
+
+/* CTA Button styling */
+.arabic-cta-button {
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+  border-radius: 12px;
+}
+
+.arabic-cta-button:hover {
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+}
+
+/* RTL adjustments for icons and spacing */
+[dir="rtl"] .flex-shrink-0 {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+[dir="rtl"] .ml-4 {
+  margin-left: 0;
+  margin-right: 1rem;
+}
+
+[dir="rtl"] .mr-3 {
+  margin-right: 0;
+  margin-left: 0.75rem;
+}
+
+[dir="rtl"] .ml-3 {
+  margin-left: 0;
+  margin-right: 0.75rem;
+}
+
+/* Enhanced gap system for programs */
+.gap-4 {
+  gap: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .lg\:gap-3 {
+    gap: 0.75rem;
+  }
 }
 </style>
