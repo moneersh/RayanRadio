@@ -68,6 +68,7 @@
             <div class="flex flex-col">
               <h1
                 class="text-2xl lg:text-3xl font-black bg-gradient-to-r from-white via-rayan-orange to-white bg-clip-text text-transparent leading-tight drop-shadow-lg"
+                :class="{ 'font-arabic': isArabic, 'font-display': !isArabic }"
               >
                 {{ isArabic ? "راديو الريان" : "Rayan FM" }}
               </h1>
@@ -76,7 +77,7 @@
                 :class="{ 'space-x-reverse': isArabic }"
               >
                 <span
-                  class="text-sm lg:text-base font-bold text-white/90 drop-shadow-md"
+                  class="text-sm lg:text-base font-bold text-white/90 drop-shadow-md tracking-wide"
                   >FM 90.2 MHz</span
                 >
               </div>
@@ -109,13 +110,6 @@
           class="flex items-center space-x-4"
           :class="{ 'space-x-reverse': isArabic }"
         >
-          <!-- Live Status Badge -->
-          <div
-            class="hidden sm:flex items-center bg-gradient-to-r from-rayan-orange to-rayan-purple px-4 py-2 rounded-2xl text-white text-sm font-bold shadow-lg backdrop-blur-sm border border-white/20"
-          >
-            {{ isArabic ? "مباشر" : "LIVE" }}
-          </div>
-
           <!-- Language Toggle -->
           <button
             class="hidden sm:flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
@@ -218,20 +212,13 @@
 
             <!-- Mobile Actions -->
             <div class="pt-6 border-t border-white/20">
-              <div class="flex items-center justify-between space-x-4">
-                <!-- Mobile Live Status -->
-                <div
-                  class="flex items-center bg-gradient-to-r from-rayan-orange to-rayan-purple px-4 py-3 rounded-2xl text-white text-sm font-bold shadow-lg backdrop-blur-sm border border-white/20"
-                >
-                  {{ isArabic ? t("player.liveStream") : "LIVE NOW" }}
-                </div>
-
+              <div class="flex items-center justify-center">
                 <!-- Mobile Language Toggle -->
                 <button
-                  class="flex items-center justify-center px-6 py-3 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold transition-all duration-500 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
+                  class="flex items-center justify-center px-8 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold transition-all duration-500 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
                   @click="toggleLanguage"
                 >
-                  <span class="relative z-10">{{
+                  <span class="relative z-10 text-lg">{{
                     isArabic ? "English" : "العربية"
                   }}</span>
                   <!-- Gradient overlay for hover state -->
@@ -315,6 +302,21 @@ const closeMobileMenu = () => {
 <style scoped>
 .rtl-header {
   direction: rtl;
+}
+
+/* Typography improvements for English */
+.font-display {
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-arabic {
+  font-family: "Cairo", "Amiri", sans-serif;
+}
+
+/* Better tracking for English text */
+.tracking-wide {
+  letter-spacing: 0.05em;
 }
 
 /* Animation delays for decorative elements */
