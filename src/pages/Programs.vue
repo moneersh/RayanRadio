@@ -261,8 +261,14 @@ const { currentBackground } = useRandomBackground();
 
 const featuredPrograms = computed(() => programsStore.featuredPrograms);
 
-const playLive = () => {
-  playerStore.playLiveStream();
+const playLive = async () => {
+  try {
+    // Start live stream and show player
+    await playerStore.playLiveStream();
+    // Note: Player will show automatically via the watcher in App.vue
+  } catch (error) {
+    console.warn("Failed to start live stream:", error);
+  }
 };
 
 // SEO

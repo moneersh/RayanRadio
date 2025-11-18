@@ -55,7 +55,7 @@
     <div class="container mx-auto px-4">
       <div class="max-w-4xl mx-auto">
         <h2 class="text-xl sm:text-2xl font-bold mb-4 text-center">
-          Shaka Player - Rayan FM 90.2
+          Rayan FM 90.2 - Live Radio
         </h2>
         <div
           class="rounded-xl overflow-hidden shadow-lg border border-base-300 bg-gradient-to-br from-purple-50 to-indigo-50 p-4 sm:p-6"
@@ -86,7 +86,7 @@
               </span>
             </div>
             <p class="text-xs text-gray-600 mb-3">
-              Powered by Shaka Player Configuration
+              Powered by Advanced Audio Technology
             </p>
             <a
               href="https://zeno.fm/"
@@ -213,13 +213,20 @@ const { currentBackground } = useRandomBackground();
 const playerStore = usePlayerStore();
 
 // Handle stream play action from BroadcastingPlatforms component
-const handlePlayStream = () => {
-  playerStore.playLiveStream();
+const handlePlayStream = async () => {
+  try {
+    await playerStore.playLiveStream();
+  } catch (error) {
+    console.warn(
+      "Unable to play live stream. Please check your internet connection.",
+      error
+    );
+  }
 };
 </script>
 
 <style scoped>
-/* Shaka Player Integration Styles */
+/* Advanced Player Integration Styles */
 .shaka-player-container {
   background: linear-gradient(135deg, #7256ff 0%, #6366f1 100%);
 }

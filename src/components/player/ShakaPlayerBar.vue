@@ -13,9 +13,11 @@
     <video ref="videoRef" class="hidden" playsinline preload="auto" muted />
 
     <!-- Player Controls Container -->
-    <div class="relative z-10 flex items-center justify-between px-4 py-3 h-20">
+    <div
+      class="shaka-controls-container container mx-auto px-4 sm:px-6 lg:px-8"
+    >
       <!-- Station Info Section -->
-      <div class="flex items-center gap-3 flex-1 min-w-0">
+      <div class="shaka-station-info flex items-center flex-1 min-w-0">
         <!-- Live Indicator -->
         <div class="flex items-center gap-2">
           <div
@@ -38,11 +40,11 @@
       </div>
 
       <!-- Control Buttons Section -->
-      <div class="flex items-center gap-3">
+      <div class="shaka-controls-button-panel flex items-center">
         <!-- Play/Pause Button -->
         <button
           :aria-label="isPlaying ? $t('player.pause') : $t('player.play')"
-          class="shaka-btn-primary w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-110"
+          class="shaka-btn-primary shaka-play-button flex items-center justify-center transition-all duration-200"
           @click="togglePlay()"
         >
           <i v-if="!isPlaying" class="material-icons text-xl"> play_arrow </i>
@@ -50,10 +52,10 @@
         </button>
 
         <!-- Volume Controls -->
-        <div class="flex items-center gap-2">
+        <div class="shaka-volume-controls flex items-center">
           <button
             :aria-label="isMuted ? $t('player.unmute') : $t('player.mute')"
-            class="shaka-btn-secondary w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200"
+            class="shaka-btn-secondary shaka-mute-button flex items-center justify-center transition-all duration-200"
             @click="toggleMute()"
           >
             <i v-if="!isMuted" class="material-icons text-lg"> volume_up </i>
@@ -77,17 +79,17 @@
         <!-- Theme Selector Button -->
         <button
           :aria-label="'Current theme: ' + currentTheme"
-          class="shaka-btn-secondary w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200"
+          class="shaka-btn-secondary shaka-theme-button flex items-center justify-center transition-all duration-200"
           title="Change Theme"
           @click="cycleTheme()"
         >
-          <i class="material-icons text-lg"> palette </i>
+          <i class="material-icons"> palette </i>
         </button>
 
         <!-- Close Button -->
         <button
           :aria-label="$t('player.close')"
-          class="shaka-btn-close w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200"
+          class="shaka-btn-close shaka-close-button flex items-center justify-center transition-all duration-200"
           @click="closePlayer()"
         >
           <i class="material-icons text-lg"> close </i>
@@ -164,19 +166,35 @@ const toggleMute = () => {
   }
 };
 
-const togglePlay = () => {
+const togglePlay = async () => {
   if (mediaPlayer && videoRef.value) {
     if (isPlaying.value) {
       (videoRef.value as any).pause();
       isPlaying.value = false;
     } else {
-      (videoRef.value as any).play();
-      isPlaying.value = true;
+      try {
+        await (videoRef.value as any).play();
+        isPlaying.value = true;
+      } catch (error) {
+        console.warn(
+          "Unable to play live stream. Please check your internet connection.",
+          error
+        );
+        isPlaying.value = false;
+      }
     }
   } else {
     // fallback to store audio element if player not ready
-    isPlaying.value = !isPlaying.value;
-    playerStore.togglePlay();
+    try {
+      await playerStore.togglePlay();
+      isPlaying.value = playerStore.isPlaying;
+    } catch (error) {
+      console.warn(
+        "Unable to play live stream. Please check your internet connection.",
+        error
+      );
+      isPlaying.value = false;
+    }
   }
 };
 
@@ -249,27 +267,63 @@ const loadLiveStream = async () => {
   try {
     // Attempt to load stream
     await mediaPlayer.load(playerStore.streamUrl);
-    isPlaying.value = true;
+    // Don't set isPlaying here - let the event listeners handle it
     (videoRef.value as any).volume = volume.value;
     await (videoRef.value as any).play();
+    // isPlaying will be set by the 'play' event listener
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn("Player could not load stream, falling back", err);
     // Fallback to store's audio element
-    playerStore.playLiveStream();
-    isPlaying.value = true;
+    try {
+      await playerStore.playLiveStream();
+      // Don't set isPlaying here - the store's audio event listeners will handle it
+      // and it should sync with our local state
+    } catch (fallbackError) {
+      // eslint-disable-next-line no-console
+      console.warn("Fallback audio player also failed:", fallbackError);
+      isPlaying.value = false;
+      throw fallbackError; // Re-throw so caller can handle
+    }
   }
 };
 
-const showRadioPlayer = () => {
+const showRadioPlayer = async () => {
   showPlayer.value = true;
   isVisible.value = true;
 
   if (playerReady.value) {
-    loadLiveStream();
+    try {
+      await loadLiveStream();
+      // isPlaying is already set in loadLiveStream, no need to set it again
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn("Failed to load live stream:", error);
+      // Fallback to audio player
+      try {
+        await playerStore.playLiveStream();
+        // Only set playing state if not already playing to prevent recursion
+        if (!isPlaying.value) {
+          isPlaying.value = true;
+        }
+      } catch (fallbackError) {
+        // eslint-disable-next-line no-console
+        console.warn("Fallback player also failed:", fallbackError);
+        isPlaying.value = false;
+      }
+    }
   } else {
-    playerStore.playLiveStream();
-    isPlaying.value = true;
+    try {
+      await playerStore.playLiveStream();
+      // Only set playing state if not already playing to prevent recursion
+      if (!isPlaying.value) {
+        isPlaying.value = true;
+      }
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn("Failed to start live stream:", error);
+      isPlaying.value = false;
+    }
   }
 };
 
@@ -306,13 +360,138 @@ defineExpose({
 .shaka-player-container {
   position: relative;
   display: flex;
-  font-family: "Poppins", "Inter", "Roboto", sans-serif;
+  font-family: "Roboto", "Poppins", "Inter", sans-serif;
   font-weight: 500;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(10px);
+  height: 80px;
+}
+
+/* Controls Container */
+.shaka-controls-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 80px;
+  position: relative;
+  z-index: 10;
+}
+
+/* Station Info Section */
+.shaka-station-info {
+  margin-right: clamp(16px, 4vw, 24px);
+  padding-right: clamp(16px, 4vw, 24px);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  gap: clamp(8px, 2vw, 16px);
+}
+
+/* Controls Button Panel */
+.shaka-controls-button-panel {
+  gap: clamp(8px, 2vw, 16px);
+}
+
+.shaka-controls-button-panel > * {
+  margin: 2px;
+  padding: 0 clamp(4px, 1vw, 8px);
+}
+
+/* Button Base Styles */
+.shaka-play-button {
+  width: clamp(48px, 12vw, 56px);
+  height: clamp(48px, 12vw, 56px);
+  border-radius: 50%;
+  margin-right: clamp(12px, 3vw, 20px);
+}
+
+.shaka-mute-button,
+.shaka-theme-button,
+.shaka-close-button {
+  width: clamp(40px, 10vw, 48px);
+  height: clamp(40px, 10vw, 48px);
+  border-radius: 50%;
+}
+
+/* Volume Controls */
+.shaka-volume-controls {
+  margin-right: clamp(8px, 2vw, 16px);
+  gap: clamp(8px, 2vw, 12px);
+}
+
+.volume-control-container {
+  margin-left: clamp(8px, 2vw, 16px);
+}
+
+/* Icons */
+.material-icons {
+  font-size: clamp(18px, 4vw, 20px);
+  line-height: 1;
+}
+
+.shaka-play-button .material-icons {
+  font-size: clamp(22px, 5vw, 26px);
+}
+
+/* Live Indicator Spacing */
+.shaka-live-indicator {
+  margin-right: clamp(8px, 2vw, 12px);
+}
+
+/* Text Spacing */
+.shaka-station-info h3 {
+  margin: 0 0 clamp(2px, 0.5vw, 4px) 0;
+  line-height: 1.2;
+  font-size: clamp(16px, 3.5vw, 18px);
+}
+
+.shaka-station-info p {
+  margin: 0;
+  line-height: 1;
+  font-size: clamp(12px, 2.5vw, 14px);
+}
+
+/* Range Input Styles */
+.shaka-volume-slider {
+  width: clamp(80px, 15vw, 120px);
+  height: 4px;
+  cursor: pointer;
+  margin: 0 clamp(4px, 1vw, 8px);
+}
+
+/* Webkit slider styling */
+.shaka-volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.shaka-volume-slider::-webkit-slider-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Firefox slider styling */
+.shaka-volume-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s ease;
+}
+
+.shaka-volume-slider::-moz-range-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
 }
 
 /* ==========================================================================
@@ -370,6 +549,15 @@ defineExpose({
   color: #f87171;
 }
 
+/* Range Input Theme Colors */
+.shaka-theme-rayan .shaka-volume-slider::-webkit-slider-thumb {
+  background: #f28c00;
+}
+
+.shaka-theme-rayan .shaka-volume-slider::-moz-range-thumb {
+  background: #f28c00;
+}
+
 /* ==========================================================================
    THEME 2: BLUE THEME
    ========================================================================== */
@@ -399,6 +587,14 @@ defineExpose({
 .shaka-theme-blue .shaka-btn-primary:hover {
   background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
   box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6);
+}
+
+.shaka-theme-blue .shaka-volume-slider::-webkit-slider-thumb {
+  background: #3b82f6;
+}
+
+.shaka-theme-blue .shaka-volume-slider::-moz-range-thumb {
+  background: #3b82f6;
 }
 
 .shaka-theme-blue .shaka-btn-secondary {
@@ -453,6 +649,14 @@ defineExpose({
   box-shadow: 0 6px 20px rgba(22, 163, 74, 0.6);
 }
 
+.shaka-theme-green .shaka-volume-slider::-webkit-slider-thumb {
+  background: #22c55e;
+}
+
+.shaka-theme-green .shaka-volume-slider::-moz-range-thumb {
+  background: #22c55e;
+}
+
 .shaka-theme-green .shaka-btn-secondary {
   background: rgba(134, 239, 172, 0.1);
   color: #dcfce7;
@@ -501,8 +705,24 @@ defineExpose({
 }
 
 .shaka-theme-red .shaka-btn-primary:hover {
-  background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
-  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.6);
+  background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.6);
+}
+
+.shaka-theme-red .shaka-volume-slider::-webkit-slider-thumb {
+  background: #ef4444;
+}
+
+.shaka-theme-red .shaka-volume-slider::-moz-range-thumb {
+  background: #ef4444;
+}
+
+.shaka-theme-red .shaka-volume-slider::-webkit-slider-thumb {
+  background: #ef4444;
+}
+
+.shaka-theme-red .shaka-volume-slider::-moz-range-thumb {
+  background: #ef4444;
 }
 
 .shaka-theme-red .shaka-btn-secondary {
@@ -553,8 +773,16 @@ defineExpose({
 }
 
 .shaka-theme-yellow .shaka-btn-primary:hover {
-  background: linear-gradient(135deg, #a16207 0%, #ca8a04 100%);
-  box-shadow: 0 6px 20px rgba(202, 138, 4, 0.6);
+  background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.6);
+}
+
+.shaka-theme-yellow .shaka-volume-slider::-webkit-slider-thumb {
+  background: #f59e0b;
+}
+
+.shaka-theme-yellow .shaka-volume-slider::-moz-range-thumb {
+  background: #f59e0b;
 }
 
 .shaka-theme-yellow .shaka-btn-secondary {
@@ -1002,24 +1230,40 @@ defineExpose({
     display: none;
   }
 
-  .shaka-player-container .px-4 {
+  .shaka-controls-container {
     padding-left: 1rem;
     padding-right: 1rem;
+    height: 72px;
   }
 
-  .gap-3 {
+  .shaka-controls-button-panel {
     gap: 0.5rem;
   }
 
-  .shaka-btn-primary,
-  .shaka-btn-secondary,
-  .shaka-btn-close {
-    width: 2.5rem;
-    height: 2.5rem;
+  .shaka-play-button {
+    width: 44px;
+    height: 44px;
+    margin-right: 8px;
+  }
+
+  .shaka-mute-button,
+  .shaka-theme-button,
+  .shaka-close-button {
+    width: 36px;
+    height: 36px;
   }
 
   .material-icons {
-    font-size: 1.125rem;
+    font-size: 16px;
+  }
+
+  .shaka-play-button .material-icons {
+    font-size: 20px;
+  }
+
+  .shaka-station-info {
+    margin-right: 12px;
+    padding-right: 12px;
   }
 }
 

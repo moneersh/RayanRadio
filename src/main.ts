@@ -21,7 +21,10 @@ app.config.errorHandler = (err, vm, info) => {
 window.addEventListener("unhandledrejection", (event) => {
   console.error("Unhandled Promise Rejection:", event.reason);
   if (import.meta.env.DEV) {
-    alert(`Promise Error: ${event.reason}`);
+    // Show a more user-friendly error message
+    const errorMessage =
+      event.reason?.message || event.reason || "Unknown error";
+    alert(`Promise Error: ${errorMessage}`);
   }
 });
 

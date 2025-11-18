@@ -1,15 +1,61 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { onMounted, ref, onUnmounted } from "vue";
 // Update the import paths below if your folder structure is different.
 // For example, if your files are in 'src/store', 'src/composables', and 'src/components', use relative paths:
 import { useSiteStore } from "./store/useSiteStore";
+import { usePlayerStore } from "./store/usePlayerStore";
 import { useRtl } from "./composables/useRtl";
 import AppHeader from "./components/layout/AppHeader.vue";
 import AppFooter from "./components/layout/AppFooter.vue";
 import ShakaPlayerBar from "./components/player/ShakaPlayerBar.vue";
 
 const siteStore = useSiteStore();
+const playerStore = usePlayerStore();
 const { setLanguage } = useRtl();
+const shakaPlayerRef = ref<InstanceType<typeof ShakaPlayerBar> | null>(null);
+
+// Flag to prevent recursive calls
+let isShowingPlayer = false;
+// Store the unsubscribe function
+let unsubscribe: (() => void) | null = null;
+
+// Method to show player when listen live is clicked
+const showPlayer = async () => {
+  try {
+    if (shakaPlayerRef.value) {
+      await shakaPlayerRef.value.showRadioPlayer();
+    }
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to show player:", error);
+  }
+};
+
+// Watch for when live stream is played to automatically show player
+const setupLiveStreamWatcher = () => {
+  unsubscribe = playerStore.$subscribe(async (mutation, state) => {
+    // Prevent recursive calls and only show player if not already showing
+    if (
+      state.isPlaying &&
+      state.isLive &&
+      shakaPlayerRef.value &&
+      !isShowingPlayer
+    ) {
+      isShowingPlayer = true;
+      try {
+        await shakaPlayerRef.value.showRadioPlayer();
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.warn("Failed to show radio player:", error);
+      } finally {
+        // Reset flag after a delay to allow for proper state updates
+        setTimeout(() => {
+          isShowingPlayer = false;
+        }, 1000);
+      }
+    }
+  });
+};
 
 onMounted(() => {
   // Initialize language and RTL settings
@@ -20,6 +66,21 @@ onMounted(() => {
 
   // Set DaisyUI theme attribute
   document.documentElement.setAttribute("data-theme", "rayanfm");
+
+  // Start watching for live stream changes
+  setupLiveStreamWatcher();
+});
+
+// Cleanup subscription on unmount
+onUnmounted(() => {
+  if (unsubscribe) {
+    unsubscribe();
+  }
+});
+
+// Expose showPlayer method globally for pages to use
+defineExpose({
+  showPlayer,
 });
 </script>
 
@@ -33,7 +94,7 @@ onMounted(() => {
       <RouterView />
     </main>
     <AppFooter />
-    <ShakaPlayerBar />
+    <ShakaPlayerBar ref="shakaPlayerRef" />
   </div>
 </template>
 

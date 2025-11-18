@@ -45,11 +45,17 @@ export const usePlayerStore = defineStore("player", {
         this.audioElement.crossOrigin = "anonymous";
 
         this.audioElement.addEventListener("play", () => {
-          this.isPlaying = true;
+          // Only update if state has actually changed to prevent recursion
+          if (!this.isPlaying) {
+            this.isPlaying = true;
+          }
         });
 
         this.audioElement.addEventListener("pause", () => {
-          this.isPlaying = false;
+          // Only update if state has actually changed to prevent recursion
+          if (this.isPlaying) {
+            this.isPlaying = false;
+          }
         });
 
         this.audioElement.addEventListener("timeupdate", () => {
@@ -65,7 +71,10 @@ export const usePlayerStore = defineStore("player", {
         });
 
         this.audioElement.addEventListener("error", () => {
-          this.isPlaying = false;
+          // Only update if state has actually changed to prevent recursion
+          if (this.isPlaying) {
+            this.isPlaying = false;
+          }
         });
 
         this.audioElement.addEventListener("loadstart", () => {
@@ -87,13 +96,17 @@ export const usePlayerStore = defineStore("player", {
         this.streamUrl = siteStore.settings.radioStream.liveUrl;
         this.isLive = true;
         this.currentTrack = {
-          title: "البث المباشر - Shaka Player",
+          title: "البث المباشر",
           artist: "Rayan FM 90.2 Live Stream",
         };
         try {
           await this.audioElement.play();
-        } catch {
-          // Try to handle CORS or other streaming issues
+        } catch (error) {
+          // Handle CORS or other streaming issues gracefully
+          // eslint-disable-next-line no-console
+          console.warn("Unable to play live stream:", error);
+          this.isPlaying = false;
+          // Throw a descriptive error for better UX
           throw new Error(
             "Unable to play live stream. Please check your internet connection."
           );
@@ -122,13 +135,22 @@ export const usePlayerStore = defineStore("player", {
       }
     },
 
-    togglePlay() {
+    async togglePlay() {
       if (!this.audioElement) return;
 
       if (this.isPlaying) {
         this.audioElement.pause();
       } else {
-        this.audioElement.play();
+        try {
+          await this.audioElement.play();
+        } catch (error) {
+          // eslint-disable-next-line no-console
+          console.warn(
+            "Unable to play live stream. Please check your internet connection.",
+            error
+          );
+          this.isPlaying = false;
+        }
       }
     },
 
