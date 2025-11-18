@@ -284,26 +284,29 @@
 
       <div class="max-w-6xl mx-auto">
         <div
-          class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-6 lg:p-8"
+          class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 sm:p-6 lg:p-8"
         >
-          <div class="grid gap-4 lg:gap-3">
+          <div class="grid gap-3 sm:gap-4 lg:gap-3">
             <div
               v-for="(program, index) in allPrograms"
               :key="program.id"
-              class="group flex items-center justify-between p-4 lg:p-5 rounded-xl border border-gray-100 hover:border-primary/30 hover:bg-gradient-to-r hover:from-primary/5 hover:to-secondary/5 transition-all duration-300 hover:shadow-md transform hover:-translate-y-1 program-card"
+              class="group flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4 lg:p-5 rounded-xl border border-gray-100 hover:border-primary/30 hover:bg-gradient-to-r hover:from-primary/5 hover:to-secondary/5 transition-all duration-300 hover:shadow-md transform hover:-translate-y-1 program-card gap-3 sm:gap-4"
             >
-              <!-- Program Number Badge -->
-              <div class="flex items-center flex-1 min-w-0 gap-4">
+              <!-- Program Number Badge and Content -->
+              <div class="flex items-center flex-1 min-w-0 gap-3 sm:gap-4">
                 <div
-                  class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-primary to-secondary rounded-xl flex items-center justify-center text-white font-bold text-sm lg:text-base group-hover:scale-110 transition-transform duration-300 flex-shrink-0"
+                  class="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-primary to-secondary rounded-xl flex items-center justify-center text-white font-bold text-xs sm:text-sm lg:text-base group-hover:scale-110 transition-transform duration-300 flex-shrink-0"
                 >
                   {{ index + 1 }}
                 </div>
 
-                <div class="flex-1 min-w-0">
+                <div class="flex-1 min-w-0 overflow-hidden">
                   <h3
-                    class="text-lg lg:text-xl font-bold text-gray-800 mb-1 group-hover:text-primary transition-colors duration-300 truncate arabic-program-title"
-                    :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+                    class="text-base sm:text-lg lg:text-xl font-bold text-gray-800 mb-1 sm:mb-2 group-hover:text-primary transition-colors duration-300 line-clamp-1 arabic-program-title"
+                    :class="{
+                      'arabic-font text-left': $i18n.locale === 'ar',
+                      'text-right': $i18n.locale === 'en',
+                    }"
                   >
                     {{
                       $t("hero.title") === "إذاعة الريان"
@@ -312,14 +315,17 @@
                     }}
                   </h3>
                   <div
-                    class="flex flex-col lg:flex-row lg:items-center lg:gap-4 gap-1"
+                    class="flex flex-col gap-1 sm:gap-2 lg:flex-row lg:items-center lg:gap-4"
                   >
                     <p
-                      class="text-sm text-gray-600 flex items-center gap-2 arabic-text"
-                      :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+                      class="text-xs sm:text-sm text-gray-600 flex items-center gap-1 sm:gap-2 arabic-text min-w-0"
+                      :class="{
+                        'arabic-font text-left': $i18n.locale === 'ar',
+                        'text-right': $i18n.locale === 'en',
+                      }"
                     >
                       <svg
-                        class="w-4 h-4 text-secondary flex-shrink-0"
+                        class="w-3 h-3 sm:w-4 sm:h-4 text-secondary flex-shrink-0"
                         fill="currentColor"
                         viewBox="0 0 20 20"
                       >
@@ -339,11 +345,14 @@
                       </span>
                     </p>
                     <p
-                      class="text-sm text-gray-500 flex items-center gap-2 arabic-text"
-                      :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+                      class="text-xs sm:text-sm text-gray-500 flex items-center gap-1 sm:gap-2 arabic-text min-w-0"
+                      :class="{
+                        'arabic-font text-left': $i18n.locale === 'ar',
+                        'text-right': $i18n.locale === 'en',
+                      }"
                     >
                       <svg
-                        class="w-4 h-4 text-accent flex-shrink-0"
+                        class="w-3 h-3 sm:w-4 sm:h-4 text-accent flex-shrink-0"
                         fill="currentColor"
                         viewBox="0 0 20 20"
                       >
@@ -367,11 +376,14 @@
 
               <!-- Status Indicator -->
               <div
-                class="flex items-center bg-green-100 text-green-800 px-3 py-1.5 rounded-lg group-hover:bg-green-200 transition-colors duration-300 flex-shrink-0 ml-4"
+                class="flex items-center justify-center sm:justify-start bg-green-100 text-green-800 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg group-hover:bg-green-200 transition-colors duration-300 flex-shrink-0 self-start sm:self-center"
               >
                 <span
-                  class="text-xs lg:text-sm font-semibold arabic-text"
-                  :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+                  class="text-xs sm:text-sm font-semibold arabic-text whitespace-nowrap"
+                  :class="{
+                    'arabic-font text-left': $i18n.locale === 'ar',
+                    'text-right': $i18n.locale === 'en',
+                  }"
                 >
                   {{ $t("hero.title") === "إذاعة الريان" ? "نشط" : "Active" }}
                 </span>
@@ -676,6 +688,69 @@ onMounted(() => {
 /* Enhanced gap system for programs */
 .gap-4 {
   gap: 1rem;
+}
+
+/* Text clamp utility for better text overflow handling */
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Ensure text containers don't overflow */
+.program-card {
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.program-card .truncate {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Mobile-specific adjustments */
+@media (max-width: 640px) {
+  .program-card {
+    min-height: auto;
+    padding: 0.75rem !important;
+  }
+
+  .program-card .flex-1 {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .program-card .arabic-program-title {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .program-card .text-xs {
+    font-size: 0.75rem;
+  }
+}
+
+/* Text direction utilities for opposite direction */
+.text-left {
+  text-align: left;
+  direction: ltr;
+}
+
+.text-right {
+  text-align: right;
+  direction: rtl;
+}
+
+/* Flex direction adjustments for RTL */
+.text-right .flex {
+  flex-direction: row-reverse;
+}
+
+.text-left .flex {
+  flex-direction: row;
 }
 
 @media (min-width: 1024px) {
