@@ -128,7 +128,7 @@
     <div class="container mx-auto px-4 relative z-10">
       <div class="max-w-6xl mx-auto">
         <!-- Enhanced Content Cards -->
-        <div class="grid md:grid-cols-1 gap-8 mb-12">
+        <div class="grid md:grid-cols-1 gap-8 mb-12 items-center justify-center">
           <!-- About Card -->
           <div
             class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-8 lg:p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-3 hover:bg-white/98 relative overflow-hidden"
@@ -213,7 +213,7 @@
         </div>
 
         <!-- Enhanced Call-to-Action -->
-        <div class="text-center">
+        <div class="text-center flex justify-center items-center">
           <div
             class="inline-flex items-center bg-white/80 backdrop-blur-sm rounded-2xl p-2 shadow-xl"
           >
@@ -221,7 +221,9 @@
               to="/about"
               class="group inline-flex items-center bg-gradient-to-r from-rayan-orange via-primary to-rayan-purple text-white px-10 py-5 rounded-xl font-bold text-lg transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
             >
-              <div class="text-2xl mr-4 group-hover:animate-bounce">📖</div>
+              <div class="text-2xl mr-4 group-hover:animate-bounce">
+                📖
+              </div>
               <div>
                 <div>{{ $t("hero.learnMore") }}</div>
                 <div class="text-sm opacity-90">
@@ -267,7 +269,7 @@
     </div>
 
     <div class="container mx-auto px-4 relative z-10">
-      <div class="text-center mb-8 lg:mb-12">
+      <div class="text-center mb-8 lg:mb-12 flex flex-col items-center justify-center">
         <h2
           class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent arabic-programs-title"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
@@ -282,11 +284,11 @@
         </p>
       </div>
 
-      <div class="max-w-6xl mx-auto">
+      <div class="max-w-6xl mx-auto flex flex-col items-center">
         <div
-          class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 sm:p-6 lg:p-8"
+          class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 sm:p-6 lg:p-8 w-full"
         >
-          <div class="grid gap-3 sm:gap-4 lg:gap-3">
+          <div class="grid gap-3 sm:gap-4 lg:gap-3 items-center">
             <div
               v-for="(program, index) in allPrograms"
               :key="program.id"
@@ -393,7 +395,7 @@
         </div>
 
         <!-- Enhanced Display All Programs Button -->
-        <div class="text-center mt-8 lg:mt-12">
+        <div class="text-center mt-8 lg:mt-12 flex justify-center items-center">
           <router-link
             to="/programs"
             class="group inline-flex items-center bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 lg:px-10 py-4 lg:py-5 rounded-xl font-bold text-lg lg:text-xl transition-all duration-500 hover:scale-105 hover:shadow-xl transform hover:-translate-y-2 arabic-cta-button"
@@ -494,12 +496,53 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* Hero Section Enhancements */
+
+.hero-content {
+  padding: 1.5rem 1rem;
+  animation: fadeInUp 1s ease-out;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Enhanced Arabic Typography for About Sections */
 .arabic-font {
   font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Typography Enhancements */
+.arabic-title.arabic-font {
+  font-family: "Amiri", "Cairo", "Tajawal", serif;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.arabic-subtitle.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 700;
+  line-height: 1.4;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.arabic-description.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.01em;
 }
 
 .arabic-heading {
@@ -573,8 +616,30 @@ onMounted(() => {
   }
 }
 
-/* Enhanced responsive design for Arabic text */
+/* Enhanced responsive design */
 @media (max-width: 768px) {
+  .hero {
+    min-height: 50vh;
+    background-attachment: scroll;
+  }
+
+  .arabic-title {
+    font-size: 2.5rem !important;
+    line-height: 1.2 !important;
+    margin-bottom: 1rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.25rem !important;
+    margin-bottom: 0.75rem !important;
+  }
+
+  .arabic-description {
+    font-size: 1rem !important;
+    padding: 0.75rem !important;
+    margin-bottom: 1.5rem !important;
+  }
+
   .arabic-text.arabic-font {
     font-size: 1rem;
     line-height: 1.8;
@@ -583,6 +648,54 @@ onMounted(() => {
   .arabic-heading.arabic-font {
     font-size: 1.5rem;
     line-height: 1.2;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-content {
+    padding: 1rem;
+  }
+
+  .arabic-title {
+    font-size: 2rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.125rem !important;
+  }
+}
+
+/* Background Elements Animation */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  33% {
+    transform: translateY(-10px) rotate(1deg);
+  }
+  66% {
+    transform: translateY(-5px) rotate(-1deg);
+  }
+}
+
+.animate-pulse {
+  animation: float 6s ease-in-out infinite;
+}
+
+/* Gradient Text Enhancements */
+.bg-gradient-to-r {
+  background-size: 200% 200%;
+  animation: gradientShift 4s ease infinite;
+}
+
+@keyframes gradientShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
   }
 }
 
@@ -635,6 +748,32 @@ onMounted(() => {
   .program-card {
     padding: 1.25rem;
   }
+}
+
+/* Enhanced Shadow System */
+.shadow-lg {
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.shadow-xl {
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+}
+
+.shadow-2xl {
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
+}
+
+.hover\:shadow-2xl:hover {
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
+}
+
+/* Card Enhancements */
+.group:hover {
+  transform: translateY(-8px);
+}
+
+.card-body {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Better truncation for Arabic text */
@@ -751,6 +890,55 @@ onMounted(() => {
 
 .text-left .flex {
   flex-direction: row;
+}
+
+/* Better Arabic text rendering */
+.arabic-font {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Enhanced blur effects */
+.backdrop-blur-sm {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Section transitions */
+section {
+  animation: sectionFadeIn 0.8s ease-out;
+}
+
+@keyframes sectionFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Performance optimizations */
+.transform {
+  transform: translateZ(0);
+}
+
+/* Enhanced accessibility */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Focus states for better accessibility */
+.group:focus-within {
+  outline: 2px solid rgba(59, 130, 246, 0.5);
+  outline-offset: 2px;
 }
 
 @media (min-width: 1024px) {
