@@ -53,10 +53,10 @@
                 <div class="text-3xl mr-3 group-hover:animate-bounce">🎧</div>
                 <div>
                   <div class="text-xl font-bold">
-                    {{ locale === "ar" ? "البث المباشر" : "Listen Live" }}
+                    {{ t("hero.listenLive") }}
                   </div>
                   <div class="text-sm opacity-90">
-                    {{ locale === "ar" ? "اضغط للاستماع" : "Click to Listen" }}
+                    {{ t("hero.clickToListen") }}
                   </div>
                 </div>
               </div>
@@ -172,10 +172,10 @@
               <div class="text-3xl mr-3 group-hover:animate-bounce">🎧</div>
               <div>
                 <div class="text-xl font-bold">
-                  {{ locale === "ar" ? "البث المباشر" : "Live Stream" }}
+                  {{ t("player.liveStream") }}
                 </div>
                 <div class="text-sm opacity-90">
-                  {{ locale === "ar" ? "اضغط للاستماع" : "Click to Listen" }}
+                  {{ t("hero.clickToListen") }}
                 </div>
               </div>
             </div>

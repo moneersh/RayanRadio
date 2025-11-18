@@ -16,7 +16,8 @@
     "missionText": "At Rayan Radio, we are keen to adopt the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural and artistic content.",
     "listenLive": "Listen Live",
     "explorePrograms": "Explore Programs",
-    "learnMore": "Learn More"
+    "learnMore": "Learn More",
+    "clickToListen": "Click to Listen"
   },
   "programs": {
     "title": "Our Programs",
@@ -58,7 +59,7 @@
     "mute": "Mute",
     "unmute": "Unmute",
     "close": "Close",
-    "live": "Live",
+    "live": "",
     "offline": "Offline",
     "playing": "Playing",
     "loading": "Loading",

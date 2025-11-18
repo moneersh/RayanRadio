@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { useSiteStore } from "./useSiteStore";
+import i18n from "../i18n";
 
 interface PlayerState {
   isPlaying: boolean;
@@ -119,7 +120,7 @@ export const usePlayerStore = defineStore("player", {
 
         this.isLive = true;
         this.currentTrack = {
-          title: "البث المباشر",
+          title: i18n.global.t("player.liveStream"),
           artist: "Rayan FM 90.2 Live Stream",
         };
 
