@@ -314,7 +314,7 @@
 
         <!-- Goals Grid -->
         <div
-          class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 lg:gap-6"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 lg:gap-4"
         >
           <!-- Goal 1: Heritage -->
           <div class="group transition-all duration-300 hover:-translate-y-1">
@@ -327,21 +327,22 @@
               <div
                 class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
               />
-              <div class="p-4 lg:p-6 relative z-10">
-                <div class="flex items-center mb-4">
+              <div class="p-3 lg:p-4 relative z-10">
+                <div class="flex items-center mb-3">
                   <div
-                    class="flex items-center justify-center w-10 h-10 bg-gradient-to-br from-primary to-primary/80 rounded-xl shadow-md group-hover:rotate-6 transition-all duration-300"
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-primary to-primary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <span class="text-lg text-center">📚</span>
+                    <span class="text-sm text-center">📚</span>
                   </div>
-                  <div class="ml-3">
+                  <div class="ml-2">
                     <div
-                      class="w-8 h-0.5 bg-primary/50 group-hover:bg-primary transition-colors duration-300"
+                      class="w-6 h-0.5 bg-primary/50 group-hover:bg-primary transition-colors duration-300"
                     />
                   </div>
                 </div>
                 <p
-                  class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  class="text-xs lg:text-sm leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.goals.item1") }}
                 </p>
@@ -350,51 +351,32 @@
           </div>
 
           <!-- Goal 2: Service Issues -->
-          <div
-            class="group transform transition-all duration-700 hover:scale-105 hover:-translate-y-2"
-          >
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/90 backdrop-blur-sm shadow-2xl hover:shadow-3xl border border-secondary/30 hover:border-secondary/60 h-full relative overflow-hidden"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-secondary/40 h-full relative overflow-hidden"
             >
               <div
-                class="absolute inset-0 bg-gradient-to-br from-secondary/5 via-transparent to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-700"
+                class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               />
               <div
-                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-secondary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-700"
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-secondary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
               />
-              <div class="card-body p-8 relative z-10">
-                <div class="flex items-center mb-6">
+              <div class="p-3 lg:p-4 relative z-10">
+                <div class="flex items-center mb-3">
                   <div
-                    class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-secondary to-secondary/80 rounded-2xl shadow-xl group-hover:rotate-12 transition-all duration-500"
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-secondary to-secondary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <svg
-                      class="w-8 h-8 text-white"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                      />
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                    </svg>
+                    <span class="text-sm text-center">🛠️</span>
                   </div>
-                  <div class="ml-4">
+                  <div class="ml-2">
                     <div
-                      class="w-12 h-0.5 bg-secondary/50 group-hover:bg-secondary transition-colors duration-500"
+                      class="w-6 h-0.5 bg-secondary/50 group-hover:bg-secondary transition-colors duration-300"
                     />
                   </div>
                 </div>
                 <p
-                  class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-500"
+                  class="text-xs lg:text-sm leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.goals.item2") }}
                 </p>
@@ -403,45 +385,32 @@
           </div>
 
           <!-- Goal 3: Dialogue Culture -->
-          <div
-            class="group transform transition-all duration-700 hover:scale-105 hover:-translate-y-2"
-          >
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/90 backdrop-blur-sm shadow-2xl hover:shadow-3xl border border-accent/30 hover:border-accent/60 h-full relative overflow-hidden"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-accent/40 h-full relative overflow-hidden"
             >
               <div
-                class="absolute inset-0 bg-gradient-to-br from-accent/5 via-transparent to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity duration-700"
+                class="absolute inset-0 bg-gradient-to-br from-accent/5 to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               />
               <div
-                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-accent to-primary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-700"
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-accent to-primary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
               />
-              <div class="card-body p-8 relative z-10">
-                <div class="flex items-center mb-6">
+              <div class="p-3 lg:p-4 relative z-10">
+                <div class="flex items-center mb-3">
                   <div
-                    class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-accent to-accent/80 rounded-2xl shadow-xl group-hover:rotate-12 transition-all duration-500"
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-accent to-accent/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <svg
-                      class="w-8 h-8 text-white"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z"
-                      />
-                    </svg>
+                    <span class="text-sm text-center">💬</span>
                   </div>
-                  <div class="ml-4">
+                  <div class="ml-2">
                     <div
-                      class="w-12 h-0.5 bg-accent/50 group-hover:bg-accent transition-colors duration-500"
+                      class="w-6 h-0.5 bg-accent/50 group-hover:bg-accent transition-colors duration-300"
                     />
                   </div>
                 </div>
                 <p
-                  class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-500"
+                  class="text-xs lg:text-sm leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.goals.item3") }}
                 </p>
@@ -450,45 +419,32 @@
           </div>
 
           <!-- Goal 4: Listener Focus -->
-          <div
-            class="group transform transition-all duration-700 hover:scale-105 hover:-translate-y-2"
-          >
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/90 backdrop-blur-sm shadow-2xl hover:shadow-3xl border border-primary/30 hover:border-primary/60 h-full relative overflow-hidden"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-primary/40 h-full relative overflow-hidden"
             >
               <div
-                class="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-700"
+                class="absolute inset-0 bg-gradient-to-br from-primary/5 to-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               />
               <div
-                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-700"
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
               />
-              <div class="card-body p-8 relative z-10">
-                <div class="flex items-center mb-6">
+              <div class="p-3 lg:p-4 relative z-10">
+                <div class="flex items-center mb-3">
                   <div
-                    class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary to-primary/80 rounded-2xl shadow-xl group-hover:rotate-12 transition-all duration-500"
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-primary to-primary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <svg
-                      class="w-8 h-8 text-white"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-                      />
-                    </svg>
+                    <span class="text-sm text-center">❤️</span>
                   </div>
-                  <div class="ml-4">
+                  <div class="ml-2">
                     <div
-                      class="w-12 h-0.5 bg-primary/50 group-hover:bg-primary transition-colors duration-500"
+                      class="w-6 h-0.5 bg-primary/50 group-hover:bg-primary transition-colors duration-300"
                     />
                   </div>
                 </div>
                 <p
-                  class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-500"
+                  class="text-xs lg:text-sm leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.goals.item4") }}
                 </p>
@@ -496,93 +452,67 @@
             </div>
           </div>
 
-          <!-- Goal 5: Media Role - Spanning 2 columns -->
-          <div
-            class="group transform transition-all duration-700 hover:scale-105 hover:-translate-y-2 lg:col-span-2"
-          >
+          <!-- Goal 5: Media Role -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/90 backdrop-blur-sm shadow-2xl hover:shadow-3xl border border-secondary/30 hover:border-secondary/60 h-full relative overflow-hidden"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-secondary/40 h-full relative overflow-hidden"
             >
               <div
-                class="absolute inset-0 bg-gradient-to-br from-secondary/5 via-transparent to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-700"
+                class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               />
               <div
-                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-secondary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-700"
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-secondary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
               />
-              <div class="card-body p-8 relative z-10">
-                <div class="flex flex-col md:flex-row items-start gap-6">
+              <div class="p-3 lg:p-4 relative z-10">
+                <div class="flex items-center mb-3">
                   <div
-                    class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-secondary to-secondary/80 rounded-2xl shadow-xl group-hover:rotate-12 transition-all duration-500 flex-shrink-0"
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-secondary to-secondary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <svg
-                      class="w-8 h-8 text-white"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                      />
-                    </svg>
+                    <span class="text-sm text-center">✏️</span>
                   </div>
-                  <div class="flex-1">
+                  <div class="ml-2">
                     <div
-                      class="w-16 h-0.5 bg-secondary/50 group-hover:bg-secondary transition-colors duration-500 mb-4"
-                    />
-                    <p
-                      class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-500"
-                    >
-                      {{ $t("about.goals.item5") }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Goal 6: Local Issues - Single column to balance the layout -->
-          <div
-            class="group transform transition-all duration-700 hover:scale-105 hover:-translate-y-2"
-          >
-            <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/90 backdrop-blur-sm shadow-2xl hover:shadow-3xl border border-accent/30 hover:border-accent/60 h-full relative overflow-hidden"
-            >
-              <div
-                class="absolute inset-0 bg-gradient-to-br from-accent/5 via-transparent to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity duration-700"
-              />
-              <div
-                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-accent to-primary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-700"
-              />
-              <div class="card-body p-8 relative z-10">
-                <div class="flex items-center mb-6">
-                  <div
-                    class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-accent to-accent/80 rounded-2xl shadow-xl group-hover:rotate-12 transition-all duration-500"
-                  >
-                    <svg
-                      class="w-8 h-8 text-white"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"
-                      />
-                    </svg>
-                  </div>
-                  <div class="ml-4">
-                    <div
-                      class="w-12 h-0.5 bg-accent/50 group-hover:bg-accent transition-colors duration-500"
+                      class="w-6 h-0.5 bg-secondary/50 group-hover:bg-secondary transition-colors duration-300"
                     />
                   </div>
                 </div>
                 <p
-                  class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-500"
+                  class="text-xs lg:text-sm leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+                >
+                  {{ $t("about.goals.item5") }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Goal 6: Local Issues -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
+            <div
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-accent/40 h-full relative overflow-hidden"
+            >
+              <div
+                class="absolute inset-0 bg-gradient-to-br from-accent/5 to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-accent to-primary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div class="p-3 lg:p-4 relative z-10">
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-accent to-accent/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
+                  >
+                    <span class="text-sm text-center">🗺️</span>
+                  </div>
+                  <div class="ml-2">
+                    <div
+                      class="w-6 h-0.5 bg-accent/50 group-hover:bg-accent transition-colors duration-300"
+                    />
+                  </div>
+                </div>
+                <p
+                  class="text-xs lg:text-sm leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.goals.item6") }}
                 </p>
