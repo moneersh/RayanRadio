@@ -131,17 +131,23 @@
         <div class="grid md:grid-cols-1 gap-8 mb-12">
           <!-- About Card -->
           <div
-            class="group bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-2 hover:bg-white/95"
+            class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-8 lg:p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-3 hover:bg-white/98 relative overflow-hidden"
           >
-            <div class="flex items-start mb-6">
+            <!-- Decorative gradient overlay -->
+            <div
+              class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-purple/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+            />
+
+            <div class="flex items-start gap-6 lg:gap-8 relative z-10">
               <div
-                class="w-12 h-12 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-2xl flex items-center justify-center text-white text-2xl mr-6 group-hover:scale-110 transition-transform duration-300"
+                class="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-3xl flex items-center justify-center text-white text-3xl lg:text-4xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
               >
                 🎙️
               </div>
-              <div class="flex-1">
+              <div class="flex-1 min-w-0">
                 <h4
-                  class="text-2xl font-bold text-gray-800 mb-4 group-hover:text-primary transition-colors duration-300"
+                  class="text-2xl lg:text-3xl font-black text-gray-800 mb-6 group-hover:text-rayan-orange transition-colors duration-300 arabic-heading"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{
                     $t("hero.title") === "إذاعة الريان"
@@ -149,28 +155,40 @@
                       : "About the Radio"
                   }}
                 </h4>
-                <p
-                  class="text-lg leading-relaxed text-gray-700 group-hover:text-gray-800 transition-colors duration-300"
-                >
-                  {{ $t("hero.aboutText") }}
-                </p>
+                <div class="prose prose-lg max-w-none">
+                  <p
+                    class="text-lg lg:text-xl leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                    :class="{
+                      'arabic-font text-right leading-loose':
+                        $i18n.locale === 'ar',
+                    }"
+                  >
+                    {{ $t("hero.aboutText") }}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
           <!-- Mission Card -->
           <div
-            class="group bg-gradient-to-br from-white/90 to-primary/5 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-2 hover:from-white/95 hover:to-primary/10"
+            class="group bg-gradient-to-br from-white/95 to-primary/8 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-8 lg:p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-3 hover:from-white/98 hover:to-primary/12 relative overflow-hidden"
           >
-            <div class="flex items-start">
+            <!-- Decorative gradient overlay -->
+            <div
+              class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+            />
+
+            <div class="flex items-start gap-6 lg:gap-8 relative z-10">
               <div
-                class="w-12 h-12 bg-gradient-to-br from-secondary to-accent rounded-2xl flex items-center justify-center text-white text-2xl mr-6 group-hover:scale-110 transition-transform duration-300"
+                class="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-secondary to-accent rounded-3xl flex items-center justify-center text-white text-3xl lg:text-4xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
               >
                 🎯
               </div>
-              <div class="flex-1">
+              <div class="flex-1 min-w-0">
                 <h4
-                  class="text-2xl font-bold text-gray-800 mb-4 group-hover:text-secondary transition-colors duration-300"
+                  class="text-2xl lg:text-3xl font-black text-gray-800 mb-6 group-hover:text-secondary transition-colors duration-300 arabic-heading"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{
                     $t("hero.title") === "إذاعة الريان"
@@ -178,11 +196,17 @@
                       : "Our Mission"
                   }}
                 </h4>
-                <p
-                  class="text-lg leading-relaxed text-gray-700 group-hover:text-gray-800 transition-colors duration-300"
-                >
-                  {{ $t("hero.missionText") }}
-                </p>
+                <div class="prose prose-lg max-w-none">
+                  <p
+                    class="text-lg lg:text-xl leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                    :class="{
+                      'arabic-font text-right leading-loose':
+                        $i18n.locale === 'ar',
+                    }"
+                  >
+                    {{ $t("hero.missionText") }}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -419,3 +443,108 @@ onMounted(() => {
   programsStore.fetchPrograms();
 });
 </script>
+
+<style scoped>
+/* Enhanced Arabic Typography for About Sections */
+.arabic-font {
+  font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.arabic-heading {
+  position: relative;
+}
+
+.arabic-heading.arabic-font {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.arabic-text.arabic-font {
+  font-size: 1.125rem;
+  line-height: 2;
+  letter-spacing: 0.01em;
+  font-weight: 500;
+  text-align: right;
+  direction: rtl;
+}
+
+/* Enhanced spacing and visual effects */
+.group:hover .arabic-heading {
+  transform: translateX(-2px);
+  transition: transform 0.3s ease;
+}
+
+.arabic-text {
+  text-justify: inter-word;
+  hyphens: auto;
+}
+
+/* Better contrast and readability */
+.prose {
+  max-width: none;
+}
+
+.prose p {
+  margin-bottom: 0;
+}
+
+/* Enhanced card hover effects */
+.group:hover {
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+}
+
+/* Icon spacing and animation improvements */
+.flex-shrink-0 {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[dir="rtl"] .flex-shrink-0 {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+/* Better gap spacing for Arabic layouts */
+.gap-6 {
+  gap: 2rem;
+}
+
+.gap-8 {
+  gap: 2.5rem;
+}
+
+@media (min-width: 1024px) {
+  .lg\:gap-8 {
+    gap: 3rem;
+  }
+}
+
+/* Enhanced responsive design for Arabic text */
+@media (max-width: 768px) {
+  .arabic-text.arabic-font {
+    font-size: 1rem;
+    line-height: 1.8;
+  }
+
+  .arabic-heading.arabic-font {
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
+}
+
+/* Text selection styling for Arabic */
+.arabic-font::selection {
+  background: rgba(255, 165, 0, 0.25);
+  color: inherit;
+}
+
+.arabic-font::-moz-selection {
+  background: rgba(255, 165, 0, 0.25);
+  color: inherit;
+}
+</style>
