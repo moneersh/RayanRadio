@@ -17,36 +17,36 @@
     </div>
 
     <div
-      class="relative container mx-auto px-6 py-24"
+      class="relative container mx-auto px-6 py-8"
       :class="{ 'rtl-container': locale === 'ar' }"
     >
       <div
-        class="grid grid-cols-1 lg:grid-cols-2 gap-20 max-w-6xl mx-auto"
+        class="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-6xl mx-auto"
         :class="{ 'rtl-grid': locale === 'ar' }"
       >
         <!-- About Section -->
-        <div class="space-y-8">
-          <div class="flex items-center mb-10">
+        <div class="space-y-4">
+          <div class="flex items-center mb-4">
             <div
-              class="w-3 h-16 bg-gradient-to-b from-rayan-orange to-rayan-purple rounded-full mr-5 shadow-lg"
+              class="w-2 h-12 bg-gradient-to-b from-rayan-orange to-rayan-purple rounded-full mr-4 shadow-lg"
             />
             <h3
-              class="font-bold text-4xl bg-gradient-to-r from-white via-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+              class="font-bold text-2xl bg-gradient-to-r from-white via-rayan-orange to-rayan-purple bg-clip-text text-transparent"
             >
               {{ $t("footer.about") }}
             </h3>
           </div>
           <p
-            class="text-lg leading-relaxed text-white/90 mb-10 max-w-2xl font-medium"
+            class="text-base leading-relaxed text-white/90 mb-4 max-w-2xl font-medium"
           >
             {{ $t("footer.description") }}
           </p>
 
           <!-- Enhanced Social Media Section -->
-          <div class="space-y-6">
-            <h4 class="font-bold text-2xl text-white mb-6 flex items-center">
+          <div class="space-y-3">
+            <h4 class="font-bold text-lg text-white mb-3 flex items-center">
               <svg
-                class="w-6 h-6 mr-3 text-rayan-orange"
+                class="w-5 h-5 mr-2 text-rayan-orange"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -56,18 +56,18 @@
               </svg>
               {{ $t("footer.followUs") }}
             </h4>
-            <div class="flex gap-4 flex-wrap">
+            <div class="flex gap-3 flex-wrap">
               <!-- Facebook -->
               <a
                 v-if="siteStore.settings.socialMedia.facebook"
                 :href="siteStore.settings.socialMedia.facebook"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-4 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Facebook"
               >
                 <svg
-                  class="w-7 h-7 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -84,13 +84,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.instagram"
                 :href="siteStore.settings.socialMedia.instagram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-4 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Instagram"
               >
                 <svg
-                  class="w-7 h-7 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -107,13 +107,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.youtube"
                 :href="siteStore.settings.socialMedia.youtube"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-4 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="YouTube"
               >
                 <svg
-                  class="w-7 h-7 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -130,13 +130,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.telegram"
                 :href="siteStore.settings.socialMedia.telegram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-4 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Telegram"
               >
                 <svg
-                  class="w-7 h-7 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -153,13 +153,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.whatsapp"
                 :href="siteStore.settings.socialMedia.whatsapp"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-4 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="WhatsApp"
               >
                 <svg
-                  class="w-7 h-7 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -176,14 +176,14 @@
         </div>
 
         <!-- Enhanced Quick Links -->
-        <div class="space-y-8">
-          <div class="flex items-center mb-10">
+        <div class="space-y-4">
+          <div class="flex items-center mb-4">
             <div
-              class="w-3 h-16 bg-gradient-to-b from-rayan-purple to-rayan-orange rounded-full mr-5 shadow-lg"
+              class="w-2 h-12 bg-gradient-to-b from-rayan-purple to-rayan-orange rounded-full mr-4 shadow-lg"
             />
-            <h3 class="font-bold text-4xl text-white flex items-center">
+            <h3 class="font-bold text-2xl text-white flex items-center">
               <svg
-                class="w-8 h-8 mr-3 text-rayan-orange"
+                class="w-6 h-6 mr-2 text-rayan-orange"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -194,16 +194,16 @@
               {{ $t("footer.quickLinks") }}
             </h3>
           </div>
-          <nav class="space-y-4">
+          <nav class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             <router-link
               to="/"
-              class="group flex items-center p-4 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
             >
               <div
-                class="w-12 h-12 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mr-4"
+                class="w-10 h-10 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
               >
                 <svg
-                  class="w-6 h-6 text-white"
+                  class="w-5 h-5 text-white"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -211,7 +211,7 @@
                 </svg>
               </div>
               <span
-                class="text-xl font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300"
+                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
               >
                 {{ $t("nav.home") }}
               </span>
@@ -219,13 +219,13 @@
 
             <router-link
               to="/about"
-              class="group flex items-center p-4 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
             >
               <div
-                class="w-12 h-12 bg-gradient-to-br from-rayan-purple to-rayan-orange rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mr-4"
+                class="w-10 h-10 bg-gradient-to-br from-rayan-purple to-rayan-orange rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
               >
                 <svg
-                  class="w-6 h-6 text-white"
+                  class="w-5 h-5 text-white"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -235,7 +235,7 @@
                 </svg>
               </div>
               <span
-                class="text-xl font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300"
+                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
               >
                 {{ $t("nav.about") }}
               </span>
@@ -243,13 +243,13 @@
 
             <router-link
               to="/programs#programs"
-              class="group flex items-center p-4 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
             >
               <div
-                class="w-12 h-12 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mr-4"
+                class="w-10 h-10 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
               >
                 <svg
-                  class="w-6 h-6 text-white"
+                  class="w-5 h-5 text-white"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -259,22 +259,21 @@
                 </svg>
               </div>
               <span
-                class="text-xl font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300"
+                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
               >
                 {{ locale === "ar" ? "البرامج" : "Programs" }}
               </span>
             </router-link>
 
-            
             <router-link
               to="/contact"
-              class="group flex items-center p-4 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
             >
               <div
-                class="w-12 h-12 bg-gradient-to-br from-green-500 to-blue-500 rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mr-4"
+                class="w-10 h-10 bg-gradient-to-br from-green-500 to-blue-500 rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
               >
                 <svg
-                  class="w-6 h-6 text-white"
+                  class="w-5 h-5 text-white"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -287,7 +286,7 @@
                 </svg>
               </div>
               <span
-                class="text-xl font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300"
+                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
               >
                 {{ $t("nav.contact") }}
               </span>
@@ -295,13 +294,13 @@
 
             <router-link
               to="/privacy-policy"
-              class="group flex items-center p-4 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
             >
               <div
-                class="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mr-4"
+                class="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
               >
                 <svg
-                  class="w-6 h-6 text-white"
+                  class="w-5 h-5 text-white"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -311,7 +310,7 @@
                 </svg>
               </div>
               <span
-                class="text-xl font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300"
+                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
               >
                 {{ $t("privacy.title") }}
               </span>
@@ -321,22 +320,22 @@
       </div>
 
       <!-- Enhanced Bottom Section -->
-      <div class="relative mt-16 pt-8">
+      <div class="relative mt-8 pt-4">
         <div
           class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
         />
 
         <div
-          class="flex flex-col md:flex-row items-center justify-between space-y-4 md:space-y-0"
+          class="flex flex-col md:flex-row items-center justify-between space-y-2 md:space-y-0"
         >
           <div class="text-center md:text-left">
-            <p class="text-white/80 text-sm font-medium">
+            <p class="text-white/80 text-xs font-medium">
               {{ $t("footer.rights", { year: currentYear }) }}
             </p>
           </div>
 
           <div class="flex items-center justify-center md:justify-end">
-            <div class="text-rayan-orange text-sm font-medium">
+            <div class="text-rayan-orange text-xs font-medium">
               ✨
               {{ locale === "en" ? "Rayan FM Radio" : "إذاعة راديو الريان" }} ✨
             </div>
@@ -424,23 +423,23 @@ const currentYear = new Date().getFullYear();
 }
 
 [dir="rtl"] .space-y-3 > * + * {
+  margin-top: 1rem;
+  margin-right: 0.5rem;
+}
+
+[dir="rtl"] .space-y-4 > * + * {
   margin-top: 1.25rem;
   margin-right: 0.75rem;
 }
 
-[dir="rtl"] .space-y-4 > * + * {
+[dir="rtl"] .space-y-5 > * + * {
   margin-top: 1.5rem;
   margin-right: 1rem;
 }
 
-[dir="rtl"] .space-y-5 > * + * {
-  margin-top: 1.75rem;
-  margin-right: 1.25rem;
-}
-
 [dir="rtl"] .space-y-6 > * + * {
-  margin-top: 2.25rem;
-  margin-right: 1.5rem;
+  margin-top: 1.75rem;
+  margin-right: 1rem;
 }
 
 /* Enhanced Arabic text rendering with better spacing */
@@ -448,42 +447,42 @@ const currentYear = new Date().getFullYear();
 [dir="rtl"] span,
 [dir="rtl"] a,
 [dir="rtl"] div {
-  letter-spacing: 0.03em;
-  word-spacing: 0.15em;
-  line-height: 1.8;
-  margin-bottom: 0.5rem;
+  letter-spacing: 0.02em;
+  word-spacing: 0.1em;
+  line-height: 1.6;
+  margin-bottom: 0.25rem;
 }
 
 [dir="rtl"] h1,
 [dir="rtl"] h2,
 [dir="rtl"] h3,
 [dir="rtl"] h4 {
-  letter-spacing: 0.06em;
-  word-spacing: 0.2em;
-  line-height: 1.6;
-  margin-bottom: 1rem;
-  margin-top: 0.75rem;
+  letter-spacing: 0.04em;
+  word-spacing: 0.15em;
+  line-height: 1.5;
+  margin-bottom: 0.75rem;
+  margin-top: 0.5rem;
 }
 
 /* Arabic-specific grid and flex spacing */
 [dir="rtl"] .grid {
-  gap: 2.5rem;
+  gap: 2rem;
 }
 
 [dir="rtl"] .flex {
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 [dir="rtl"] .flex-col {
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 /* Enhanced padding and margins for Arabic cards */
 [dir="rtl"] .bg-white\/5,
 [dir="rtl"] .bg-white\/10,
 [dir="rtl"] .backdrop-blur-sm {
-  padding: 1.25rem;
-  margin: 0.5rem 0;
+  padding: 1rem;
+  margin: 0.25rem 0;
 }
 
 /* Better Arabic link styling */
