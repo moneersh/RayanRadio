@@ -87,27 +87,32 @@
           <div
             class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 lg:p-6"
           >
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div
+              class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3"
+            >
               <!-- Mechanism 1 -->
               <div
-                class="group bg-white/95 backdrop-blur-sm rounded-2xl shadow-lg border border-white/30 p-4 lg:p-6 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
+                class="group bg-white/95 backdrop-blur-sm rounded-xl shadow-md border border-white/30 p-3 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
               >
                 <!-- Decorative gradient overlay -->
                 <div
                   class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-purple/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 />
-                <div class="flex items-start gap-3 relative z-10">
+                <div
+                  class="flex flex-col items-center justify-center text-center gap-3 relative z-10 w-full"
+                >
                   <div
-                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                    class="w-10 h-10 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-lg flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-all duration-300 flex-shrink-0"
                   >
-                    💡
+                    <span class="text-lg block text-center leading-none"
+                      >💡</span
+                    >
                   </div>
-                  <div class="flex-1 min-w-0">
+                  <div class="w-full">
                     <p
-                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      class="text-xs leading-snug text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
                       :class="{
-                        'arabic-font text-right leading-loose':
-                          $i18n.locale === 'ar',
+                        'arabic-font leading-relaxed': $i18n.locale === 'ar',
                       }"
                     >
                       {{ $t("about.mechanisms.item1") }}
@@ -118,24 +123,27 @@
 
               <!-- Mechanism 2 -->
               <div
-                class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-lg border border-white/30 p-6 lg:p-8 hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 hover:bg-white/98 relative overflow-hidden"
+                class="group bg-white/95 backdrop-blur-sm rounded-xl shadow-md border border-white/30 p-3 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
               >
                 <!-- Decorative gradient overlay -->
                 <div
-                  class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                  class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 />
-                <div class="flex items-start gap-4 relative z-10">
+                <div
+                  class="flex flex-col items-center justify-center text-center gap-3 relative z-10 w-full"
+                >
                   <div
-                    class="w-12 h-12 lg:w-16 lg:h-16 bg-gradient-to-br from-secondary to-accent rounded-2xl flex items-center justify-center text-white text-2xl lg:text-3xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                    class="w-10 h-10 bg-gradient-to-br from-secondary to-accent rounded-lg flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-all duration-300 flex-shrink-0"
                   >
-                    📻
+                    <span class="text-lg block text-center leading-none"
+                      >📻</span
+                    >
                   </div>
-                  <div class="flex-1 min-w-0">
+                  <div class="w-full">
                     <p
-                      class="text-base lg:text-lg leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      class="text-xs leading-snug text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
                       :class="{
-                        'arabic-font text-right leading-loose':
-                          $i18n.locale === 'ar',
+                        'arabic-font leading-relaxed': $i18n.locale === 'ar',
                       }"
                     >
                       {{ $t("about.mechanisms.item2") }}
@@ -146,24 +154,27 @@
 
               <!-- Mechanism 3 -->
               <div
-                class="group bg-white/95 backdrop-blur-sm rounded-2xl shadow-lg border border-white/30 p-4 lg:p-6 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
+                class="group bg-white/95 backdrop-blur-sm rounded-xl shadow-md border border-white/30 p-3 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
               >
                 <!-- Decorative gradient overlay -->
                 <div
                   class="absolute inset-0 bg-gradient-to-br from-accent/5 to-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 />
-                <div class="flex items-start gap-3 relative z-10">
+                <div
+                  class="flex flex-col items-center justify-center text-center gap-3 relative z-10 w-full"
+                >
                   <div
-                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-accent to-primary rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                    class="w-10 h-10 bg-gradient-to-br from-accent to-primary rounded-lg flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-all duration-300 flex-shrink-0"
                   >
-                    👥
+                    <span class="text-lg block text-center leading-none"
+                      >👥</span
+                    >
                   </div>
-                  <div class="flex-1 min-w-0">
+                  <div class="w-full">
                     <p
-                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      class="text-xs leading-snug text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
                       :class="{
-                        'arabic-font text-right leading-loose':
-                          $i18n.locale === 'ar',
+                        'arabic-font leading-relaxed': $i18n.locale === 'ar',
                       }"
                     >
                       {{ $t("about.mechanisms.item3") }}
@@ -174,24 +185,27 @@
 
               <!-- Mechanism 4 -->
               <div
-                class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-lg border border-white/30 p-6 lg:p-8 hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 hover:bg-white/98 relative overflow-hidden"
+                class="group bg-white/95 backdrop-blur-sm rounded-xl shadow-md border border-white/30 p-3 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
               >
                 <!-- Decorative gradient overlay -->
                 <div
-                  class="absolute inset-0 bg-gradient-to-br from-primary/5 to-secondary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                  class="absolute inset-0 bg-gradient-to-br from-primary/5 to-secondary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 />
-                <div class="flex items-start gap-3 relative z-10">
+                <div
+                  class="flex flex-col items-center justify-center text-center gap-3 relative z-10 w-full"
+                >
                   <div
-                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-primary to-secondary rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                    class="w-10 h-10 bg-gradient-to-br from-primary to-secondary rounded-lg flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-all duration-300 flex-shrink-0"
                   >
-                    💻
+                    <span class="text-lg block text-center leading-none"
+                      >💻</span
+                    >
                   </div>
-                  <div class="flex-1 min-w-0">
+                  <div class="w-full">
                     <p
-                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      class="text-xs leading-snug text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
                       :class="{
-                        'arabic-font text-right leading-loose':
-                          $i18n.locale === 'ar',
+                        'arabic-font leading-relaxed': $i18n.locale === 'ar',
                       }"
                     >
                       {{ $t("about.mechanisms.item4") }}
@@ -200,26 +214,29 @@
                 </div>
               </div>
 
-              <!-- Mechanism 5 - Spanning full width -->
+              <!-- Mechanism 5 -->
               <div
-                class="group bg-white/95 backdrop-blur-sm rounded-2xl shadow-lg border border-white/30 p-4 lg:p-6 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden md:col-span-2 lg:col-span-3"
+                class="group bg-white/95 backdrop-blur-sm rounded-xl shadow-md border border-white/30 p-3 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
               >
                 <!-- Decorative gradient overlay -->
                 <div
                   class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 />
-                <div class="flex items-start gap-3 relative z-10">
+                <div
+                  class="flex flex-col items-center justify-center text-center gap-3 relative z-10 w-full"
+                >
                   <div
-                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-secondary to-accent rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                    class="w-10 h-10 bg-gradient-to-br from-secondary to-accent rounded-lg flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-all duration-300 flex-shrink-0"
                   >
-                    ⚡
+                    <span class="text-lg block text-center leading-none"
+                      >⚡</span
+                    >
                   </div>
-                  <div class="flex-1 min-w-0">
+                  <div class="w-full">
                     <p
-                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      class="text-xs leading-snug text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
                       :class="{
-                        'arabic-font text-right leading-loose':
-                          $i18n.locale === 'ar',
+                        'arabic-font leading-relaxed': $i18n.locale === 'ar',
                       }"
                     >
                       {{ $t("about.mechanisms.item5") }}
@@ -315,7 +332,7 @@
                   <div
                     class="flex items-center justify-center w-10 h-10 bg-gradient-to-br from-primary to-primary/80 rounded-xl shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    📚
+                    <span class="text-lg text-center">📚</span>
                   </div>
                   <div class="ml-3">
                     <div
