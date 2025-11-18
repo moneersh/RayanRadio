@@ -1,22 +1,29 @@
 <template>
   <!-- Hero Section -->
   <section
-    class="hero py-20 bg-cover bg-center bg-no-repeat relative"
+    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
     :style="{ backgroundImage: `url('${currentBackground}')` }"
   >
     <!-- Background overlay -->
-    <div class="absolute inset-0 bg-black/00" />
+    <div class="absolute inset-0" />
     <div class="hero-content text-center text-white relative z-10">
-      <div class="max-w-4xl">
+      <div class="max-w-4xl mx-auto px-4">
         <h1
-          class="mb-8 text-6xl font-black leading-loose bg-gradient-to-r from-rayan-orange to-white bg-clip-text text-transparent"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("about.heroTitle") }}
         </h1>
-        <p class="mb-5 text-2xl font-semibold text-rayan-light">
+        <p
+          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+        >
           {{ $t("about.heroDescription1") }}
         </p>
-        <p class="mb-5 text-2xl font-semibold text-rayan-light">
+        <p
+          class="mb-6 sm:mb-8 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
+          :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+        >
           {{ $t("about.heroDescription2") }}
         </p>
       </div>
@@ -31,31 +38,34 @@
   <!-- Mechanisms Section -->
   <section
     id="mechanisms"
-    class="py-16 bg-gradient-to-br from-base-300 via-base-200 to-base-100 relative overflow-hidden"
+    class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
   >
     <!-- Background decorative elements -->
-    <div class="absolute inset-0 opacity-5">
+    <div class="absolute inset-0 opacity-10">
       <div
-        class="absolute top-20 left-10 w-32 h-32 bg-primary rounded-full blur-3xl"
+        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full blur-3xl animate-pulse"
       />
       <div
-        class="absolute bottom-20 right-10 w-40 h-40 bg-secondary rounded-full blur-3xl"
+        class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
+        style="animation-delay: 1s"
       />
       <div
-        class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-48 h-48 bg-accent rounded-full blur-3xl"
+        class="absolute top-1/2 left-1/4 w-24 h-24 bg-gradient-to-br from-primary to-rayan-orange rounded-full blur-xl animate-pulse"
+        style="animation-delay: 2s"
       />
     </div>
 
     <div class="container mx-auto px-4 relative z-10">
       <div class="max-w-6xl mx-auto">
         <!-- Enhanced Header -->
-        <div class="text-center mb-16">
+        <div class="text-center mb-8 lg:mb-10">
           <h2
-            class="text-4xl font-bold mb-4 bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent"
+            class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent arabic-section-title"
+            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
           >
             {{ $t("about.mechanisms.title") }}
           </h2>
-          <div class="flex items-center justify-center mb-6">
+          <div class="flex items-center justify-center mb-4">
             <div
               class="w-16 h-1 bg-gradient-to-r from-primary to-secondary rounded-full"
             />
@@ -64,199 +74,153 @@
               class="w-16 h-1 bg-gradient-to-r from-secondary to-accent rounded-full"
             />
           </div>
-          <p class="text-lg text-base-content/70 max-w-2xl mx-auto" />
+          <p
+            class="text-lg lg:text-xl text-gray-600 max-w-2xl mx-auto arabic-section-subtitle"
+            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+          >
+            {{ $t("about.mechanisms.description") }}
+          </p>
         </div>
 
         <!-- Mechanisms Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          <!-- Mechanism 1 -->
+        <div class="max-w-6xl mx-auto">
           <div
-            class="group transform transition-all duration-500 hover:scale-105 hover:-rotate-1"
+            class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 lg:p-6"
           >
-            <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/80 backdrop-blur-sm shadow-xl hover:shadow-2xl border border-primary/20 hover:border-primary/40 h-full relative overflow-hidden"
-            >
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <!-- Mechanism 1 -->
               <div
-                class="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-secondary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-              <div class="card-body p-8 relative z-10">
+                class="group bg-white/95 backdrop-blur-sm rounded-2xl shadow-lg border border-white/30 p-4 lg:p-6 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
+              >
+                <!-- Decorative gradient overlay -->
                 <div
-                  class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary to-primary/70 rounded-xl shadow-lg mb-6 group-hover:rotate-12 transition-transform duration-500"
-                >
-                  <svg
-                    class="w-8 h-8 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-                    />
-                  </svg>
-                </div>
-                <div class="flex-1">
-                  <p
-                    class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-300"
-                  >
-                    {{ $t("about.mechanisms.item1") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Mechanism 2 -->
-          <div
-            class="group transform transition-all duration-500 hover:scale-105 hover:rotate-1"
-          >
-            <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/80 backdrop-blur-sm shadow-xl hover:shadow-2xl border border-secondary/20 hover:border-secondary/40 h-full relative overflow-hidden"
-            >
-              <div
-                class="absolute inset-0 bg-gradient-to-br from-secondary/5 via-transparent to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-              <div class="card-body p-8 relative z-10">
-                <div
-                  class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-secondary to-secondary/70 rounded-xl shadow-lg mb-6 group-hover:rotate-12 transition-transform duration-500"
-                >
-                  <svg
-                    class="w-8 h-8 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-                    />
-                  </svg>
-                </div>
-                <div class="flex-1">
-                  <p
-                    class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-300"
-                  >
-                    {{ $t("about.mechanisms.item2") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Mechanism 3 -->
-          <div
-            class="group transform transition-all duration-500 hover:scale-105 hover:-rotate-1"
-          >
-            <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/80 backdrop-blur-sm shadow-xl hover:shadow-2xl border border-accent/20 hover:border-accent/40 h-full relative overflow-hidden"
-            >
-              <div
-                class="absolute inset-0 bg-gradient-to-br from-accent/5 via-transparent to-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-              <div class="card-body p-8 relative z-10">
-                <div
-                  class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-accent to-accent/70 rounded-xl shadow-lg mb-6 group-hover:rotate-12 transition-transform duration-500"
-                >
-                  <svg
-                    class="w-8 h-8 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                    />
-                  </svg>
-                </div>
-                <div class="flex-1">
-                  <p
-                    class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-300"
-                  >
-                    {{ $t("about.mechanisms.item3") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Mechanism 4 -->
-          <div
-            class="group transform transition-all duration-500 hover:scale-105 hover:rotate-1"
-          >
-            <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/80 backdrop-blur-sm shadow-xl hover:shadow-2xl border border-primary/20 hover:border-primary/40 h-full relative overflow-hidden"
-            >
-              <div
-                class="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-secondary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-              <div class="card-body p-8 relative z-10">
-                <div
-                  class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary to-primary/70 rounded-xl shadow-lg mb-6 group-hover:rotate-12 transition-transform duration-500"
-                >
-                  <svg
-                    class="w-8 h-8 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                    />
-                  </svg>
-                </div>
-                <div class="flex-1">
-                  <p
-                    class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-300"
-                  >
-                    {{ $t("about.mechanisms.item4") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Mechanism 5 - Spanning 2 columns -->
-          <div
-            class="group transform transition-all duration-500 hover:scale-105 lg:col-span-2"
-          >
-            <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/80 backdrop-blur-sm shadow-xl hover:shadow-2xl border border-secondary/20 hover:border-secondary/40 h-full relative overflow-hidden"
-            >
-              <div
-                class="absolute inset-0 bg-gradient-to-br from-secondary/5 via-transparent to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-              <div class="card-body p-8 relative z-10">
-                <div class="flex flex-col md:flex-row items-start gap-6">
+                  class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-purple/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                />
+                <div class="flex items-start gap-3 relative z-10">
                   <div
-                    class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-secondary to-secondary/70 rounded-xl shadow-lg group-hover:rotate-12 transition-transform duration-500 flex-shrink-0"
+                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
                   >
-                    <svg
-                      class="w-8 h-8 text-white"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M13 10V3L4 14h7v7l9-11h-7z"
-                      />
-                    </svg>
+                    💡
                   </div>
-                  <div class="flex-1">
+                  <div class="flex-1 min-w-0">
                     <p
-                      class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-300"
+                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      :class="{
+                        'arabic-font text-right leading-loose':
+                          $i18n.locale === 'ar',
+                      }"
+                    >
+                      {{ $t("about.mechanisms.item1") }}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Mechanism 2 -->
+              <div
+                class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-lg border border-white/30 p-6 lg:p-8 hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 hover:bg-white/98 relative overflow-hidden"
+              >
+                <!-- Decorative gradient overlay -->
+                <div
+                  class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                />
+                <div class="flex items-start gap-4 relative z-10">
+                  <div
+                    class="w-12 h-12 lg:w-16 lg:h-16 bg-gradient-to-br from-secondary to-accent rounded-2xl flex items-center justify-center text-white text-2xl lg:text-3xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                  >
+                    📻
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p
+                      class="text-base lg:text-lg leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      :class="{
+                        'arabic-font text-right leading-loose':
+                          $i18n.locale === 'ar',
+                      }"
+                    >
+                      {{ $t("about.mechanisms.item2") }}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Mechanism 3 -->
+              <div
+                class="group bg-white/95 backdrop-blur-sm rounded-2xl shadow-lg border border-white/30 p-4 lg:p-6 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden"
+              >
+                <!-- Decorative gradient overlay -->
+                <div
+                  class="absolute inset-0 bg-gradient-to-br from-accent/5 to-primary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                />
+                <div class="flex items-start gap-3 relative z-10">
+                  <div
+                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-accent to-primary rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                  >
+                    👥
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p
+                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      :class="{
+                        'arabic-font text-right leading-loose':
+                          $i18n.locale === 'ar',
+                      }"
+                    >
+                      {{ $t("about.mechanisms.item3") }}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Mechanism 4 -->
+              <div
+                class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-lg border border-white/30 p-6 lg:p-8 hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 hover:bg-white/98 relative overflow-hidden"
+              >
+                <!-- Decorative gradient overlay -->
+                <div
+                  class="absolute inset-0 bg-gradient-to-br from-primary/5 to-secondary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                />
+                <div class="flex items-start gap-3 relative z-10">
+                  <div
+                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-primary to-secondary rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                  >
+                    💻
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p
+                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      :class="{
+                        'arabic-font text-right leading-loose':
+                          $i18n.locale === 'ar',
+                      }"
+                    >
+                      {{ $t("about.mechanisms.item4") }}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Mechanism 5 - Spanning full width -->
+              <div
+                class="group bg-white/95 backdrop-blur-sm rounded-2xl shadow-lg border border-white/30 p-4 lg:p-6 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-white/98 relative overflow-hidden md:col-span-2 lg:col-span-3"
+              >
+                <!-- Decorative gradient overlay -->
+                <div
+                  class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                />
+                <div class="flex items-start gap-3 relative z-10">
+                  <div
+                    class="w-10 h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-secondary to-accent rounded-xl flex items-center justify-center text-white text-lg lg:text-xl shadow-md group-hover:scale-105 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                  >
+                    ⚡
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p
+                      class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
+                      :class="{
+                        'arabic-font text-right leading-loose':
+                          $i18n.locale === 'ar',
+                      }"
                     >
                       {{ $t("about.mechanisms.item5") }}
                     </p>
@@ -266,7 +230,6 @@
             </div>
           </div>
         </div>
-        <div class="text-center mt-16" />
       </div>
     </div>
   </section>
@@ -274,10 +237,10 @@
   <!-- Goals Section -->
   <section
     id="goals"
-    class="py-20 bg-gradient-to-br from-base-100 via-primary/5 to-secondary/5 relative overflow-hidden"
+    class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/5 to-secondary/5 relative overflow-hidden"
   >
     <!-- Background Pattern -->
-    <div class="absolute inset-0 opacity-10">
+    <div class="absolute inset-0 opacity-5">
       <div
         class="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.15)_1px,transparent_0)] bg-[size:40px_40px]"
       />
@@ -299,12 +262,12 @@
     <div class="container mx-auto px-4 relative z-10">
       <div class="max-w-7xl mx-auto">
         <!-- Enhanced Header -->
-        <div class="text-center mb-20">
+        <div class="text-center mb-8 lg:mb-12">
           <div
-            class="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-primary to-secondary rounded-2xl shadow-2xl mb-8 transform rotate-3 hover:rotate-0 transition-transform duration-500"
+            class="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-br from-primary to-secondary rounded-xl shadow-lg mb-6 transform hover:rotate-3 transition-transform duration-300"
           >
             <svg
-              class="w-10 h-10 text-white"
+              class="w-6 h-6 text-white"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -318,65 +281,50 @@
             </svg>
           </div>
           <h2
-            class="text-5xl font-bold mb-6 bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent"
+            class="text-3xl lg:text-4xl font-bold mb-4 bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent"
           >
             {{ $t("about.goals.title") }}
           </h2>
-          <div class="flex items-center justify-center mb-8">
+          <div class="flex items-center justify-center mb-4">
             <div
-              class="w-20 h-1 bg-gradient-to-r from-primary to-secondary rounded-full"
+              class="w-16 h-1 bg-gradient-to-r from-primary to-secondary rounded-full"
             />
             <div
-              class="w-20 h-1 bg-gradient-to-r from-secondary to-accent rounded-full"
+              class="w-16 h-1 bg-gradient-to-r from-secondary to-accent rounded-full"
             />
           </div>
-          <p
-            class="text-xl text-base-content/70 max-w-3xl mx-auto leading-relaxed"
-          />
         </div>
 
         <!-- Goals Grid -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8">
+        <div
+          class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 lg:gap-6"
+        >
           <!-- Goal 1: Heritage -->
-          <div
-            class="group transform transition-all duration-700 hover:scale-105 hover:-translate-y-2"
-          >
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-gradient-to-br from-base-100 to-base-100/90 backdrop-blur-sm shadow-2xl hover:shadow-3xl border border-primary/30 hover:border-primary/60 h-full relative overflow-hidden"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-primary/40 h-full relative overflow-hidden"
             >
               <div
-                class="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-700"
+                class="absolute inset-0 bg-gradient-to-br from-primary/5 to-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               />
               <div
-                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-700"
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
               />
-              <div class="card-body p-8 relative z-10">
-                <div class="flex items-center mb-6">
+              <div class="p-4 lg:p-6 relative z-10">
+                <div class="flex items-center mb-4">
                   <div
-                    class="flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary to-primary/80 rounded-2xl shadow-xl group-hover:rotate-12 transition-all duration-500"
+                    class="flex items-center justify-center w-10 h-10 bg-gradient-to-br from-primary to-primary/80 rounded-xl shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <svg
-                      class="w-8 h-8 text-white"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
-                      />
-                    </svg>
+                    📚
                   </div>
-                  <div class="ml-4">
+                  <div class="ml-3">
                     <div
-                      class="w-12 h-0.5 bg-primary/50 group-hover:bg-primary transition-colors duration-500"
+                      class="w-8 h-0.5 bg-primary/50 group-hover:bg-primary transition-colors duration-300"
                     />
                   </div>
                 </div>
                 <p
-                  class="text-base leading-relaxed text-base-content/90 group-hover:text-base-content transition-colors duration-500"
+                  class="text-sm lg:text-base leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
                 >
                   {{ $t("about.goals.item1") }}
                 </p>
@@ -632,41 +580,39 @@
   <!-- Editorial Standards Section -->
   <section
     id="editorial-standards"
-    class="py-16 bg-gradient-to-br from-base-200 via-base-100 to-base-200"
+    class="py-8 lg:py-12 bg-gradient-to-br from-base-200 via-base-100 to-base-200"
   >
     <div class="container mx-auto px-4">
       <div class="max-w-6xl mx-auto text-center">
-        <div class="mb-12">
+        <div class="mb-8">
           <h2
-            class="text-4xl font-bold mb-4 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent"
+            class="text-3xl lg:text-4xl font-bold mb-4 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent"
           >
             {{ $t("about.editorialStandards.title") }}
           </h2>
           <div
-            class="w-24 h-1 bg-gradient-to-r from-primary to-secondary mx-auto mb-6 rounded-full"
+            class="w-16 h-1 bg-gradient-to-r from-primary to-secondary mx-auto mb-4 rounded-full"
           />
           <p
-            class="text-lg leading-relaxed text-base-content/80 max-w-3xl mx-auto"
+            class="text-base lg:text-lg leading-relaxed text-base-content/80 max-w-2xl mx-auto"
           >
             {{ $t("about.editorialStandards.description") }}
           </p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-primary/20 hover:border-primary/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-md hover:shadow-lg border border-white/30 hover:border-primary/40 h-full"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="p-4 flex flex-col items-center justify-center text-center"
               >
                 <div
-                  class="w-12 h-12 bg-gradient-to-br from-primary to-primary/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
+                  class="w-10 h-10 bg-gradient-to-br from-primary to-primary/70 rounded-full flex items-center justify-center mb-3 group-hover:rotate-6 transition-transform duration-300"
                 >
                   <svg
-                    class="w-6 h-6 text-white"
+                    class="w-5 h-5 text-white"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
@@ -680,7 +626,7 @@
                   </svg>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-primary transition-colors duration-300"
+                  class="font-semibold text-base lg:text-lg group-hover:text-primary transition-colors duration-300"
                 >
                   {{ $t("about.editorialStandards.accuracy") }}
                 </h3>
@@ -942,12 +888,18 @@
       </div>
     </div>
   </section>
+
+  <!-- Enhanced Staff Team Section -->
+  <div id="team">
+    <StaffTeam />
+  </div>
 </template>
 
 <script setup lang="ts">
 // Make sure the file exists at the specified path, or update the path below if needed
 // Update the import paths below if the files are located elsewhere
 import StatisticsSection from "../components/about/StatisticsSection.vue";
+import StaffTeam from "../components/about/StaffTeam.vue";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useRandomBackground } from "../composables/useRandomBackground";
@@ -962,3 +914,417 @@ useSeo({
   description: t("about.heroDescription1"),
 });
 </script>
+
+<style scoped>
+/* Hero Section Enhancements */
+.hero {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  background-attachment: fixed;
+  background-size: cover;
+  background-position: center;
+}
+
+.hero-content {
+  padding: 1.5rem 1rem;
+  animation: fadeInUp 1s ease-out;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Typography Enhancements */
+.arabic-title.arabic-font {
+  font-family: "Amiri", "Cairo", "Tajawal", serif;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.arabic-subtitle.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 700;
+  line-height: 1.4;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.arabic-description.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+}
+
+.arabic-section-title.arabic-font {
+  font-family: "Amiri", "Cairo", serif;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.arabic-section-subtitle.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.arabic-text.arabic-font {
+  font-family: "Cairo", "Tajawal", sans-serif;
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+}
+
+/* Card Enhancements */
+.group:hover {
+  transform: translateY(-8px);
+}
+
+.card-body {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Enhanced responsive design */
+@media (max-width: 768px) {
+  .hero {
+    min-height: 50vh;
+    background-attachment: scroll;
+  }
+
+  .arabic-title {
+    font-size: 2.5rem !important;
+    line-height: 1.2 !important;
+    margin-bottom: 1rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.25rem !important;
+    margin-bottom: 0.75rem !important;
+  }
+
+  .arabic-description {
+    font-size: 1rem !important;
+    padding: 0.75rem !important;
+    margin-bottom: 1.5rem !important;
+  }
+}
+@media (max-width: 640px) {
+  .hero-content {
+    padding: 1rem;
+  }
+
+  .arabic-title {
+    font-size: 2rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.125rem !important;
+  }
+}
+
+/* Background Elements Animation */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  33% {
+    transform: translateY(-10px) rotate(1deg);
+  }
+  66% {
+    transform: translateY(-5px) rotate(-1deg);
+  }
+}
+
+.animate-pulse {
+  animation: float 6s ease-in-out infinite;
+}
+
+/* Gradient Text Enhancements */
+.bg-gradient-to-r {
+  background-size: 200% 200%;
+  animation: gradientShift 4s ease infinite;
+}
+
+@keyframes gradientShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Enhanced Shadow System */
+.shadow-lg {
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.shadow-xl {
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+}
+
+.shadow-2xl {
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
+}
+
+.hover\:shadow-2xl:hover {
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
+}
+
+/* Card Hover Effects */
+.group {
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.group:hover {
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
+}
+
+/* Better Arabic text rendering */
+.arabic-font {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* RTL adjustments */
+[dir="rtl"] .flex-shrink-0 {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+[dir="rtl"] .gap-4 > * + * {
+  margin-left: 0;
+  margin-right: 1rem;
+}
+
+[dir="rtl"] .gap-6 > * + * {
+  margin-left: 0;
+  margin-right: 1.5rem;
+}
+
+/* Enhanced blur effects */
+.backdrop-blur-sm {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Section transitions */
+section {
+  animation: sectionFadeIn 0.8s ease-out;
+}
+
+@keyframes sectionFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Enhanced button and interactive elements */
+.transition-all {
+  transition-property: all;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 300ms;
+}
+
+.duration-500 {
+  transition-duration: 500ms;
+}
+
+/* Improved spacing for Arabic text */
+.leading-loose {
+  line-height: 2;
+}
+
+.arabic-text.text-right {
+  text-align: right;
+  direction: rtl;
+}
+
+/* Enhanced visual hierarchy */
+.text-gray-700 {
+  color: rgb(55, 65, 81);
+}
+
+.text-gray-900 {
+  color: rgb(17, 24, 39);
+}
+
+.group-hover\:text-gray-900:hover {
+  color: rgb(17, 24, 39);
+}
+
+/* Refined border radius system */
+.rounded-2xl {
+  border-radius: 1rem;
+}
+
+.rounded-3xl {
+  border-radius: 1.5rem;
+}
+
+/* Enhanced grid system */
+.grid {
+  display: grid;
+}
+
+.gap-6 {
+  gap: 1.5rem;
+}
+
+.md\:col-span-2 {
+  grid-column: span 2 / span 2;
+}
+
+.lg\:col-span-3 {
+  grid-column: span 3 / span 3;
+}
+
+@media (min-width: 768px) {
+  .md\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .lg\:grid-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .lg\:p-8 {
+    padding: 2rem;
+  }
+
+  .lg\:text-lg {
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+  }
+
+  .lg\:text-xl {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+
+  .lg\:w-16 {
+    width: 4rem;
+  }
+
+  .lg\:h-16 {
+    height: 4rem;
+  }
+}
+
+/* Performance optimizations */
+.transform {
+  transform: translateZ(0);
+}
+
+/* Enhanced accessibility */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Focus states for better accessibility */
+.group:focus-within {
+  outline: 2px solid rgba(59, 130, 246, 0.5);
+  outline-offset: 2px;
+}
+
+/* Enhanced color palette support */
+.bg-white\/90 {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.bg-white\/95 {
+  background-color: rgba(255, 255, 255, 0.95);
+}
+
+.bg-white\/98 {
+  background-color: rgba(255, 255, 255, 0.98);
+}
+
+.text-white\/90 {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.border-white\/10 {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.border-white\/30 {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Icon and emoji enhancements */
+.flex-shrink-0 {
+  flex-shrink: 0;
+}
+
+.text-2xl {
+  font-size: 1.5rem;
+}
+
+.text-3xl {
+  font-size: 1.875rem;
+}
+
+/* Enhanced container and layout */
+.container {
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .container {
+    max-width: 640px;
+  }
+}
+
+@media (min-width: 768px) {
+  .container {
+    max-width: 768px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .container {
+    max-width: 1024px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .container {
+    max-width: 1280px;
+  }
+}
+
+@media (min-width: 1536px) {
+  .container {
+    max-width: 1536px;
+  }
+}
+</style>
