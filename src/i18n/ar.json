@@ -58,13 +58,13 @@
     "mute": "كتم الصوت",
     "unmute": "إلغاء كتم الصوت",
     "close": "إغلاق",
-    "live": "مباشر",
+    "live": "",
     "offline": "غير متصل",
     "playing": "قيد التشغيل",
     "loading": "جاري التحميل",
     "error": "خطأ في التشغيل",
     "currentShow": "البرنامج الحالي",
-    "liveStream": "البث المباشر",
+    "liveStream": "",
     "expand": "توسيع المشغل"
   },
   "common": {

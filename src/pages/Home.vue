@@ -148,9 +148,6 @@
             class="w-24 h-1 bg-gradient-to-r from-transparent via-rayan-orange to-rayan-purple rounded-full"
           />
           <div
-            class="mx-4 w-3 h-3 bg-rayan-orange rounded-full animate-pulse"
-          />
-          <div
             class="w-24 h-1 bg-gradient-to-r from-rayan-purple via-rayan-orange to-transparent rounded-full"
           />
         </div>
@@ -356,9 +353,6 @@
               <div
                 class="flex items-center bg-green-100 text-green-800 px-4 py-2 rounded-full group-hover:bg-green-200 transition-colors duration-300"
               >
-                <div
-                  class="w-3 h-3 bg-green-500 rounded-full mr-2 animate-pulse"
-                />
                 <span class="text-sm font-semibold">
                   {{ $t("hero.title") === "إذاعة الريان" ? "نشط" : "Active" }}
                 </span>

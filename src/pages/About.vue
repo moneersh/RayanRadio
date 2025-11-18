@@ -326,7 +326,6 @@
             <div
               class="w-20 h-1 bg-gradient-to-r from-primary to-secondary rounded-full"
             />
-            <div class="w-4 h-4 bg-accent rounded-full mx-3 animate-pulse" />
             <div
               class="w-20 h-1 bg-gradient-to-r from-secondary to-accent rounded-full"
             />
