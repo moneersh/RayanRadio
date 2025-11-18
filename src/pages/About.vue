@@ -547,33 +547,33 @@
           </p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div
+          class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3 lg:gap-4"
+        >
+          <!-- Accuracy -->
           <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-md hover:shadow-lg border border-white/30 hover:border-primary/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-primary/40 h-full relative overflow-hidden"
             >
               <div
-                class="p-4 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-primary/5 to-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-10 h-10 bg-gradient-to-br from-primary to-primary/70 rounded-full flex items-center justify-center mb-3 group-hover:rotate-6 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-5 h-5 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-primary to-primary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">✓</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-base lg:text-lg group-hover:text-primary transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.accuracy") }}
                 </h3>
@@ -581,34 +581,30 @@
             </div>
           </div>
 
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+          <!-- Neutrality -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-secondary/20 hover:border-secondary/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-secondary/40 h-full relative overflow-hidden"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-secondary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gradient-to-br from-secondary to-secondary/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-6 h-6 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-secondary to-secondary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">⚖️</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-secondary transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.neutrality") }}
                 </h3>
@@ -616,34 +612,30 @@
             </div>
           </div>
 
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+          <!-- Credibility -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-accent/20 hover:border-accent/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-accent/40 h-full relative overflow-hidden"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-accent/5 to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-accent to-primary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gradient-to-br from-accent to-accent/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-6 h-6 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-accent to-accent/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">❤️</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-accent transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.credibility") }}
                 </h3>
@@ -651,40 +643,30 @@
             </div>
           </div>
 
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+          <!-- Objectivity -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-primary/20 hover:border-primary/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-primary/40 h-full relative overflow-hidden"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-primary/5 to-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gradient-to-br from-primary to-primary/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-6 h-6 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-primary to-primary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                    />
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">👁️</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-primary transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.objectivity") }}
                 </h3>
@@ -692,34 +674,30 @@
             </div>
           </div>
 
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+          <!-- Privacy -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-secondary/20 hover:border-secondary/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-secondary/40 h-full relative overflow-hidden"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-secondary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gradient-to-br from-secondary to-secondary/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-6 h-6 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-secondary to-secondary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">🔒</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-secondary transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.privacy") }}
                 </h3>
@@ -727,34 +705,30 @@
             </div>
           </div>
 
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+          <!-- Transparency -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-accent/20 hover:border-accent/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-accent/40 h-full relative overflow-hidden"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-accent/5 to-accent/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-accent to-primary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gradient-to-br from-accent to-accent/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-6 h-6 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-accent to-accent/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">🔗</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-accent transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.transparency") }}
                 </h3>
@@ -762,34 +736,30 @@
             </div>
           </div>
 
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+          <!-- Integrity -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-primary/20 hover:border-primary/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-primary/40 h-full relative overflow-hidden"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-primary/5 to-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-secondary transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gradient-to-br from-primary to-primary/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-6 h-6 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-primary to-primary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">🛡️</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-primary transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.integrity") }}
                 </h3>
@@ -797,34 +767,30 @@
             </div>
           </div>
 
-          <div
-            class="group transform transition-all duration-300 hover:scale-105"
-          >
+          <!-- Responsibility -->
+          <div class="group transition-all duration-300 hover:-translate-y-1">
             <div
-              class="card bg-base-100 shadow-lg hover:shadow-xl border border-secondary/20 hover:border-secondary/40 h-full"
+              class="bg-white/95 backdrop-blur-sm rounded-xl shadow-lg hover:shadow-xl border border-white/30 hover:border-secondary/40 h-full relative overflow-hidden"
             >
               <div
-                class="card-body p-6 flex flex-col items-center justify-center text-center"
+                class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-secondary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+              />
+              <div
+                class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-secondary to-accent transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300"
+              />
+              <div
+                class="p-3 lg:p-4 relative z-10 flex flex-col items-center justify-center text-center"
               >
-                <div
-                  class="w-12 h-12 bg-gradient-to-br from-secondary to-secondary/70 rounded-full flex items-center justify-center mb-4 group-hover:rotate-12 transition-transform duration-300"
-                >
-                  <svg
-                    class="w-6 h-6 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+                <div class="flex items-center mb-3">
+                  <div
+                    class="flex items-center justify-center w-8 h-8 bg-gradient-to-br from-secondary to-secondary/80 rounded-lg shadow-md group-hover:rotate-6 transition-all duration-300"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                    />
-                  </svg>
+                    <span class="text-sm text-center">👥</span>
+                  </div>
                 </div>
                 <h3
-                  class="font-semibold text-lg group-hover:text-secondary transition-colors duration-300"
+                  class="text-xs lg:text-sm font-semibold text-gray-700 group-hover:text-gray-900 transition-colors duration-300"
+                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
                 >
                   {{ $t("about.editorialStandards.responsibility") }}
                 </h3>
