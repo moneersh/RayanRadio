@@ -63,15 +63,12 @@
         >
           <!-- Player Container with Shaka branding colors -->
           <div
-            class="w-full max-w-[500px] h-[250px] sm:h-[300px] mx-auto rounded-lg overflow-hidden shadow-xl"
+            class="w-full max-w-[500px] h-[250px] sm:h-[300px] mx-auto rounded-lg overflow-hidden shadow-xl zeno-player-wrapper"
             style="
               background: linear-gradient(135deg, #7256ff 0%, #6366f1 100%);
             "
           >
-            <zeno-player
-              player-id="shaka-cdphkd"
-              style="width: 100%; height: 100%; border-radius: 8px"
-            />
+            <zeno-player player-id="shaka-cdphkd" />
           </div>
 
           <!-- Player Info -->
@@ -227,11 +224,14 @@ const handlePlayStream = async () => {
 }
 
 /* Zeno Player Custom Styling */
-zeno-player {
+.zeno-player-wrapper zeno-player {
   --primary-color: #7256ff;
   --secondary-color: #6366f1;
   --accent-color: #8b5cf6;
   border-radius: 8px;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 /* Live indicator animation */
