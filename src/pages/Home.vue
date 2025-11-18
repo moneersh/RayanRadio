@@ -433,9 +433,14 @@ const allPrograms = computed(() =>
   programsStore.programs.filter((p) => p.isActive)
 );
 
-const playLive = () => {
-  // Start Shaka player via the player store
-  playerStore.playLiveStream();
+const playLive = async () => {
+  try {
+    // Start live stream and show player
+    await playerStore.playLiveStream();
+    // Note: Player will show automatically via the watcher in App.vue
+  } catch (error) {
+    console.warn("Failed to start live stream:", error);
+  }
 };
 onMounted(() => {
   programsStore.fetchPrograms();
