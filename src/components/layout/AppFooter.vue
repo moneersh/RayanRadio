@@ -194,128 +194,84 @@
               {{ $t("footer.quickLinks") }}
             </h3>
           </div>
-          <nav class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="flex gap-3 flex-wrap">
             <router-link
               to="/"
-              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+              title="{{ $t('nav.home') }}"
             >
+              <svg
+                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+              </svg>
               <div
-                class="w-10 h-10 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
-              >
-                <svg
-                  class="w-5 h-5 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
-                </svg>
-              </div>
-              <span
-                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
-              >
-                {{ $t("nav.home") }}
-              </span>
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-purple/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+              />
             </router-link>
 
             <router-link
               to="/about"
-              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+              title="{{ $t('nav.about') }}"
             >
+              <svg
+                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
+                />
+              </svg>
               <div
-                class="w-10 h-10 bg-gradient-to-br from-rayan-purple to-rayan-orange rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
-              >
-                <svg
-                  class="w-5 h-5 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
-                  />
-                </svg>
-              </div>
-              <span
-                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
-              >
-                {{ $t("nav.about") }}
-              </span>
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-purple/30 to-rayan-orange/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+              />
             </router-link>
 
             <router-link
               to="/programs#programs"
-              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+              title="Programs"
             >
+              <svg
+                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"
+                />
+              </svg>
               <div
-                class="w-10 h-10 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
-              >
-                <svg
-                  class="w-5 h-5 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"
-                  />
-                </svg>
-              </div>
-              <span
-                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
-              >
-                {{ locale === "ar" ? "البرامج" : "Programs" }}
-              </span>
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-purple/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+              />
             </router-link>
 
             <router-link
               to="/contact"
-              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+              title="{{ $t('nav.contact') }}"
             >
+              <svg
+                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"
+                />
+                <path
+                  d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"
+                />
+              </svg>
               <div
-                class="w-10 h-10 bg-gradient-to-br from-green-500 to-blue-500 rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
-              >
-                <svg
-                  class="w-5 h-5 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"
-                  />
-                  <path
-                    d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"
-                  />
-                </svg>
-              </div>
-              <span
-                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
-              >
-                {{ $t("nav.contact") }}
-              </span>
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-green-500/30 to-blue-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+              />
             </router-link>
-
-            <router-link
-              to="/privacy-policy"
-              class="group flex flex-col items-center p-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl transition-all duration-500 hover:scale-105 hover:shadow-lg"
-            >
-              <div
-                class="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-xl flex items-center justify-center group-hover:rotate-12 transition-all duration-500 mb-2"
-              >
-                <svg
-                  class="w-5 h-5 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zM10 17l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"
-                  />
-                </svg>
-              </div>
-              <span
-                class="text-sm font-semibold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 text-center"
-              >
-                {{ $t("privacy.title") }}
-              </span>
-            </router-link>
-          </nav>
+          </div>
         </div>
       </div>
 
@@ -325,20 +281,64 @@
           class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
         />
 
-        <div
-          class="flex flex-col md:flex-row items-center justify-between space-y-2 md:space-y-0"
-        >
-          <div class="text-center md:text-left">
-            <p class="text-white/80 text-xs font-medium">
-              {{ $t("footer.rights", { year: currentYear }) }}
-            </p>
+        <div class="space-y-3">
+          <!-- Single Line Bottom Section with Copyright, Privacy, and Station Name -->
+          <div class="flex items-center justify-between text-xs">
+            <!-- Left: Privacy Policy -->
+            <div class="flex-shrink-0">
+              <router-link
+                to="/privacy-policy"
+                class="text-white/60 hover:text-white/90 underline transition-colors duration-300"
+              >
+                {{ locale === "en" ? "Privacy Policy" : "سياسة الخصوصية" }}
+              </router-link>
+            </div>
+
+            <!-- Center: Copyright -->
+            <div class="flex-1 text-center">
+              <p class="text-white/80 font-medium">
+                {{
+                  locale === "en"
+                    ? `© ${currentYear} Rayan FM - All Rights Reserved`
+                    : `© ${currentYear} إذاعة الريان - جميع الحقوق محفوظة`
+                }}
+              </p>
+            </div>
+
+            <!-- Right: Station Name -->
+            <div class="flex-shrink-0">
+              <div class="text-rayan-orange font-medium">
+                ✨
+                {{ locale === "en" ? "Rayan FM Radio" : "إذاعة راديو الريان" }}
+                ✨
+              </div>
+            </div>
           </div>
 
-          <div class="flex items-center justify-center md:justify-end">
-            <div class="text-rayan-orange text-xs font-medium">
-              ✨
-              {{ locale === "en" ? "Rayan FM Radio" : "إذاعة راديو الريان" }} ✨
-            </div>
+          <!-- Deployment Attribution -->
+          <div class="text-center border-t border-white/10 pt-3">
+            <p class="text-white/50 text-xs">
+              {{
+                locale === "en" ? "Website deployed by" : "تم نشر الموقع بواسطة"
+              }}
+              <a
+                href="https://bashaan.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-white/70 hover:text-rayan-orange transition-colors duration-300 font-medium underline mx-1"
+              >
+                Al-Bashaan NGO
+              </a>
+            </p>
+            <p class="text-white/40 text-xs mt-1">
+              {{ locale === "en" ? "Contact:" : "للتواصل:" }}
+              <a
+                href="mailto:info@al-bashan.org"
+                class="text-white/60 hover:text-rayan-orange transition-colors duration-300 underline"
+              >
+                info@al-bashan.org
+              </a>
+            </p>
           </div>
         </div>
       </div>
@@ -528,6 +528,17 @@ const currentYear = new Date().getFullYear();
 .rtl-grid {
   gap: 3rem;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+/* Privacy policy link styling */
+[dir="rtl"] .text-center a {
+  text-align: center;
+  padding: 0.25rem 0.5rem;
+}
+
+[dir="rtl"] .text-center a:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-radius: 0.375rem;
 }
 
 @media (min-width: 768px) {

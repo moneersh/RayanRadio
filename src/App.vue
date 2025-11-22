@@ -90,7 +90,7 @@ defineExpose({
     class="bg-gradient-to-br from-rayan-light via-white to-rayan-gray min-h-screen"
   >
     <AppHeader />
-    <main class="min-h-screen pb-20 sm:pb-24">
+    <main class="min-h-screen ">
       <RouterView />
     </main>
     <AppFooter />
