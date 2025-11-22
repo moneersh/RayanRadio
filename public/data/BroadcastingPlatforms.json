@@ -28,6 +28,33 @@
     },
 
     {
+      "id": "live-online-radio",
+      "nameEn": "Live Online Radio",
+      "nameAr": "لايف أونلاين راديو",
+      "descriptionEn": "Listen live on Live Online Radio - Comprehensive radio directory with easy access to stations worldwide",
+      "descriptionAr": "استمع مباشرة عبر لايف أونلاين راديو - دليل راديو شامل مع وصول سهل للمحطات في جميع أنحاء العالم",
+      "type": "single",
+      "icon": "LOR",
+      "iconType": "text",
+      "url": "https://liveonlineradio.net/rayan-fm",
+      "external": true,
+      "priority": 5,
+      "status": "active",
+      "features": [
+        "Radio directory",
+        "Easy navigation",
+        "Worldwide stations",
+        "User-friendly interface"
+      ],
+      "featuresAr": [
+        "دليل الراديو",
+        "تنقل سهل",
+        "محطات عالمية",
+        "واجهة سهلة الاستخدام"
+      ]
+    },
+
+    {
       "id": "shoutstream",
       "nameEn": "ShoutStream",
       "nameAr": "شاوت ستريم",
@@ -90,7 +117,7 @@
       "type": "single",
       "icon": "Zeno",
       "iconType": "text",
-      "url": "https://stream.zeno.fm/zi5cuqejzjttv",
+      "url": "https://zeno.fm/radio/rayan-fm/",
       "external": true,
       "priority": 3,
       "status": "active",
