@@ -68,7 +68,7 @@
         <!-- Phone -->
         <div class="text-center group">
           <a
-            href="tel:+971507811815"
+            href="tel:+971555986871"
             class="inline-block hover:scale-110 transition-transform duration-300"
           >
             <div
@@ -90,7 +90,7 @@
         <!-- WhatsApp -->
         <div class="text-center group">
           <a
-            href="https://wa.me/971507811815"
+            href="https://wa.me/971555986871"
             target="_blank"
             rel="noopener noreferrer"
             class="inline-block hover:scale-110 transition-transform duration-300"
