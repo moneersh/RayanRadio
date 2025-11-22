@@ -28,6 +28,33 @@
     },
 
     {
+      "id": "shoutstream",
+      "nameEn": "ShoutStream",
+      "nameAr": "شاوت ستريم",
+      "descriptionEn": "Listen live via ShoutStream - Professional streaming service with reliable audio quality and global reach",
+      "descriptionAr": "استمع مباشرة عبر شاوت ستريم - خدمة بث احترافية بجودة صوتية موثوقة ووصول عالمي",
+      "type": "single",
+      "icon": "SS",
+      "iconType": "text",
+      "url": "https://broadcast.shoutstream.co.uk/public/8078",
+      "external": true,
+      "priority": 4,
+      "status": "active",
+      "features": [
+        "Professional streaming",
+        "Reliable connection",
+        "High audio quality",
+        "Global accessibility"
+      ],
+      "featuresAr": [
+        "بث احترافي",
+        "اتصال موثوق",
+        "جودة صوتية عالية",
+        "إمكانية الوصول العالمي"
+      ]
+    },
+
+    {
       "id": "tunein",
       "nameEn": "TuneIn",
       "nameAr": "تيون إن",
