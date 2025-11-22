@@ -1,10 +1,9 @@
 <template>
   <!-- Audio Player Container -->
   <div
-    v-if="playerStore.currentTrack || showPlayer"
     ref="shakaContainer"
     class="shaka-player-container fixed bottom-0 left-0 right-0 z-50 transition-transform duration-300"
-    :class="[{ 'translate-y-full': !isVisible }, `shaka-theme-${currentTheme}`]"
+    :class="`shaka-theme-${currentTheme}`"
   >
     <!-- Dynamic Background Gradient -->
     <div class="shaka-bg-gradient absolute inset-0" />
@@ -99,8 +98,6 @@ import shaka from "shaka-player";
 
 const { locale } = useI18n();
 const playerStore = usePlayerStore();
-const isVisible = ref(true);
-const showPlayer = ref(false);
 const isPlaying = ref(false);
 // Use store mute state instead of local state
 const isMuted = computed(() => playerStore.isMuted);
@@ -182,33 +179,37 @@ const toggleMute = () => {
 };
 
 const togglePlay = async () => {
-  if (mediaPlayer && videoRef.value) {
-    if (isPlaying.value) {
+  if (isPlaying.value) {
+    // Pause current playback
+    if (mediaPlayer && videoRef.value) {
       (videoRef.value as any).pause();
-      isPlaying.value = false;
-    } else {
-      try {
-        await (videoRef.value as any).play();
-        isPlaying.value = true;
-      } catch (error) {
-        console.warn(
-          "Unable to play live stream. Please check your internet connection.",
-          error
-        );
-        isPlaying.value = false;
-      }
     }
+    await playerStore.stop();
+    isPlaying.value = false;
   } else {
-    // fallback to store audio element if player not ready
+    // Start playback - try Shaka player first, then fallback
     try {
-      await playerStore.togglePlay();
-      isPlaying.value = playerStore.isPlaying;
+      if (playerReady.value && mediaPlayer && videoRef.value) {
+        // Load and play with Shaka player
+        await loadLiveStream();
+      } else {
+        // Fallback to audio element
+        await playerStore.playLiveStream();
+        isPlaying.value = true;
+      }
     } catch (error) {
       console.warn(
         "Unable to play live stream. Please check your internet connection.",
         error
       );
-      isPlaying.value = false;
+      // Try fallback player as last resort
+      try {
+        await playerStore.playLiveStream();
+        isPlaying.value = true;
+      } catch (fallbackError) {
+        console.warn("Fallback player also failed:", fallbackError);
+        isPlaying.value = false;
+      }
     }
   }
 };
@@ -223,7 +224,7 @@ const stop = () => {
 };
 
 const closePlayer = () => {
-  showPlayer.value = false;
+  // Player remains visible, just stop playback
   stop();
 };
 
@@ -241,24 +242,43 @@ const initPlayer = async () => {
     // Create media player instance
     mediaPlayer = new shaka.Player(videoRef.value as any);
 
-    // Configure for live streaming
+    // Configure for live streaming with better compatibility
     mediaPlayer.configure({
       streaming: {
-        bufferingGoal: 30,
-        rebufferingGoal: 15,
-        autoLowLatencyMode: true,
-        lowLatencyMode: true,
+        bufferingGoal: 10, // Reduced for live streams
+        rebufferingGoal: 5, // Reduced for live streams
+        autoLowLatencyMode: false, // Disable for compatibility
+        lowLatencyMode: false, // Disable for compatibility
+        alwaysStreamText: false,
+        startAtSegmentBoundary: false,
       },
       abr: {
         enabled: true,
-        defaultBandwidthEstimate: 1_000_000,
+        defaultBandwidthEstimate: 500_000, // Conservative estimate
+        switchInterval: 8,
+      },
+      manifest: {
+        retryParameters: {
+          timeout: 30000,
+          maxAttempts: 3,
+          baseDelay: 1000,
+          backoffFactor: 2,
+        },
+      },
+      drm: {
+        retryParameters: {
+          timeout: 30000,
+          maxAttempts: 3,
+          baseDelay: 1000,
+          backoffFactor: 2,
+        },
       },
     });
 
     // Set up event listeners
-    mediaPlayer.addEventListener("error", (e) => {
+    mediaPlayer.addEventListener("error", (e: any) => {
       // eslint-disable-next-line no-console
-      console.warn("Media player error", e);
+      console.warn("Shaka player error:", e.detail || e);
     });
 
     (videoRef.value as any).addEventListener("play", () => {
@@ -269,82 +289,97 @@ const initPlayer = async () => {
       isPlaying.value = false;
     });
 
+    (videoRef.value as any).addEventListener("error", (e: any) => {
+      // eslint-disable-next-line no-console
+      console.warn("Video element error:", e);
+    });
+
     playerReady.value = true;
   } catch (error) {
     // eslint-disable-next-line no-console
-    console.error("Failed to initialize media player:", error);
+    console.error("Failed to initialize Shaka player:", error);
+    playerReady.value = false;
   }
 };
 
 const loadLiveStream = async () => {
-  if (!mediaPlayer || !videoRef.value) return;
+  if (!mediaPlayer || !videoRef.value) {
+    throw new Error("Media player not initialized");
+  }
 
   try {
-    // Attempt to load stream
-    await mediaPlayer.load(playerStore.streamUrl);
-    // Don't set isPlaying here - let the event listeners handle it
-    (videoRef.value as any).volume = volume.value;
-    await (videoRef.value as any).play();
-    // isPlaying will be set by the 'play' event listener
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.warn("Player could not load stream, falling back", err);
-    // Fallback to store's audio element
-    try {
-      await playerStore.playLiveStream();
-      // Don't set isPlaying here - the store's audio event listeners will handle it
-      // and it should sync with our local state
-    } catch (fallbackError) {
-      // eslint-disable-next-line no-console
-      console.warn("Fallback audio player also failed:", fallbackError);
-      isPlaying.value = false;
-      throw fallbackError; // Re-throw so caller can handle
+    // Set up video element properties
+    (videoRef.value as any).volume = playerStore.isMuted ? 0 : volume.value;
+    (videoRef.value as any).muted = playerStore.isMuted;
+
+    const streamUrl = playerStore.streamUrl;
+
+    // For direct MP3/AAC streams, Shaka might not work well
+    // Check if it's a direct audio stream
+    if (
+      streamUrl.includes("/stream") ||
+      streamUrl.includes(".mp3") ||
+      streamUrl.includes(".aac")
+    ) {
+      // Direct audio stream - fallback to HTML5 audio immediately
+      throw new Error("Direct audio stream detected, using HTML5 audio");
     }
+
+    // Try to load with Shaka player (for HLS, DASH, etc.)
+    console.log("Loading stream with Shaka:", streamUrl);
+    await mediaPlayer.load(streamUrl);
+
+    // Start playback
+    await (videoRef.value as any).play();
+
+    console.log("Shaka player: Stream loaded and playing successfully");
+  } catch (err) {
+    console.warn("Shaka player could not load stream:", err);
+    throw err; // Re-throw to allow fallback handling
   }
 };
-
 const showRadioPlayer = async () => {
-  // Don't show if already visible to prevent redundant calls
-  if (showPlayer.value || playerStore.isLoading) {
+  // Player is now always visible, ensure playback starts
+  if (playerStore.isLoading) {
     return;
   }
 
-  showPlayer.value = true;
-  isVisible.value = true;
-
-  if (playerReady.value) {
-    try {
+  try {
+    if (playerReady.value && mediaPlayer && videoRef.value) {
+      // Use Shaka player for better streaming support
       await loadLiveStream();
-      // Don't set isPlaying here - let store and watchers handle it
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.warn("Failed to load live stream:", error);
-      // Fallback to audio player
-      try {
-        await playerStore.playLiveStream();
-        // Don't set isPlaying here - the watcher will sync it
-      } catch (fallbackError) {
-        // eslint-disable-next-line no-console
-        console.warn("Fallback player also failed:", fallbackError);
-        isPlaying.value = false;
-      }
+    } else {
+      // Fallback to store's audio player
+      await playerStore.playLiveStream();
+      isPlaying.value = true;
     }
-  } else {
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.warn("Failed to start live stream:", error);
+    // Final fallback attempt
     try {
       await playerStore.playLiveStream();
-      // Don't set isPlaying here - the watcher will sync it
-    } catch (error) {
+      isPlaying.value = true;
+    } catch (fallbackError) {
       // eslint-disable-next-line no-console
-      console.warn("Failed to start live stream:", error);
+      console.warn("All playback methods failed:", fallbackError);
       isPlaying.value = false;
     }
   }
 };
-
 onMounted(async () => {
   await initPlayer();
   // Sync initial volume from store
   volume.value = playerStore.volume;
+
+  // If player is ready and should be playing, load the stream
+  if (playerStore.isPlaying && playerReady.value) {
+    try {
+      await loadLiveStream();
+    } catch (error) {
+      console.warn("Failed to auto-load stream on mount:", error);
+    }
+  }
 });
 
 watch(volume, (val) => {
