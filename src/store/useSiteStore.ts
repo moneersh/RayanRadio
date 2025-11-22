@@ -25,7 +25,7 @@ export const useSiteStore = defineStore("site", {
         youtube: "https://www.youtube.com/@RayanFMRadio",
         instagram: "https://www.instagram.com/rayanfm.90.2/",
         telegram: "https://t.me/RayanFMRadio",
-        whatsapp: "https://wa.me/971507811815",
+        whatsapp: "https://wa.me/971555986871",
       },
       contact: {
         email: "info@rayanradio.com",
