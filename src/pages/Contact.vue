@@ -52,9 +52,6 @@
     </div>
   </section>
 
-  <!-- Broadcasting Platforms Section -->
-  <BroadcastingPlatforms @play-stream="handlePlayStream" />
-
   <!-- Contact Information Section -->
   <section class="py-16 sm:py-20 bg-base-200">
     <div class="container mx-auto px-4">
@@ -138,9 +135,7 @@
 </template>
 
 <script setup lang="ts">
-import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.vue";
 import { useRandomBackground } from "../composables/useRandomBackground";
-import { usePlayerStore } from "../store/usePlayerStore";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 
@@ -148,19 +143,6 @@ const { t } = useI18n();
 
 // Random background
 const { currentBackground } = useRandomBackground();
-
-// Player store
-const playerStore = usePlayerStore();
-
-// Handle stream play action from BroadcastingPlatforms component
-const handlePlayStream = async () => {
-  try {
-    await playerStore.playLiveStream();
-  } catch {
-    // Handle error silently or show user-friendly message
-    // Could implement toast notification or error state here
-  }
-};
 
 useSeo({
   title: t("contact.presidentTitle"),
