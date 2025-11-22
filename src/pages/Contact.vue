@@ -55,67 +55,6 @@
   <!-- Broadcasting Platforms Section -->
   <BroadcastingPlatforms @play-stream="handlePlayStream" />
 
-  <!-- Zeno.FM Embedded Player (Shaka Configuration) -->
-  <section class="py-8 sm:py-12 bg-base-100">
-    <div class="container mx-auto px-4">
-      <div class="max-w-4xl mx-auto">
-        <h2 class="text-xl sm:text-2xl font-bold mb-4 text-center">
-          Rayan FM 90.2 - Live Radio
-        </h2>
-        <div
-          class="rounded-xl overflow-hidden shadow-lg border border-base-300 bg-gradient-to-br from-purple-50 to-indigo-50 p-4 sm:p-6"
-          style="background: linear-gradient(135deg, #f8fafc 0%, #e0e7ff 100%)"
-        >
-          <!-- Player Container with Shaka branding colors -->
-          <div
-            class="w-full max-w-[500px] h-[250px] sm:h-[300px] mx-auto rounded-lg overflow-hidden shadow-xl zeno-player-wrapper"
-            style="
-              background: linear-gradient(135deg, #7256ff 0%, #6366f1 100%);
-            "
-          >
-            <zeno-player player-id="shaka-cdphkd" />
-          </div>
-
-          <!-- Player Info -->
-          <div class="mt-4 text-center">
-            <div class="flex items-center justify-center gap-2 mb-2">
-              <div
-                class="w-3 h-3 rounded-full animate-pulse"
-                style="background-color: #7256ff"
-              />
-              <span class="text-sm font-semibold" style="color: #7256ff">
-                LIVE: Rayan FM 90.2
-              </span>
-            </div>
-            <p class="text-xs text-gray-600 mb-3">
-              Powered by Advanced Audio Technology
-            </p>
-            <a
-              href="https://zeno.fm/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center text-xs text-gray-500 hover:text-purple-600 transition-colors"
-            >
-              <span>A Zeno.FM Station</span>
-              <svg
-                class="w-3 h-3 ml-1"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                />
-              </svg>
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
   <!-- Contact Information Section -->
   <section class="py-16 sm:py-20 bg-base-200">
     <div class="container mx-auto px-4">
