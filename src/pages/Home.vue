@@ -26,85 +26,12 @@
         >
           {{ $t("hero.description") }}
         </p>
-        <div
-          class="flex flex-col sm:flex-row gap-4 sm:gap-6 justify-center items-center mb-6 sm:mb-8"
-        >
-          <!-- Enhanced Live Stream Button -->
-          <button
-            class="group relative bg-gradient-to-r from-rayan-orange via-rayan-orange to-rayan-purple text-white px-8 sm:px-12 py-4 sm:py-6 rounded-2xl font-bold text-base sm:text-lg transition-all duration-500 hover:scale-110 hover:shadow-2xl transform hover:-translate-y-2 overflow-hidden"
-            @click="playLive"
-          >
-            <!-- Animated background -->
-            <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-purple via-rayan-orange to-rayan-purple opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-            />
-
-            <!-- Live indicator -->
-            <div class="absolute top-2 right-2 flex items-center">
-              <div
-                class="w-2 h-2 sm:w-3 sm:h-3 bg-rayan-orange rounded-full animate-pulse mr-2"
-              />
-              <span class="text-xs font-medium">{{
-                $t("hero.title") === "إذاعة الريان" ? "مباشر" : "LIVE"
-              }}</span>
-            </div>
-
-            <!-- Button content -->
-            <div class="relative flex items-center justify-center">
-              <div
-                class="text-2xl sm:text-3xl mr-2 sm:mr-3 group-hover:animate-bounce"
-              >
-                🎧
-              </div>
-              <div>
-                <div class="text-lg sm:text-xl font-bold">
-                  {{ $t("hero.listenLive") }}
-                </div>
-                <div class="text-xs sm:text-sm opacity-90">
-                  {{
-                    $t("hero.title") === "إذاعة الريان"
-                      ? "اضغط للاستماع"
-                      : "Click to Listen"
-                  }}
-                </div>
-              </div>
-            </div>
-
-            <!-- Ripple effect -->
-            <div
-              class="absolute inset-0 rounded-2xl opacity-30 group-hover:animate-ping bg-white"
-            />
-          </button>
-
-          <!-- Explore Programs Button -->
-          <router-link
-            to="/programs"
-            class="group bg-white/20 hover:bg-white/30 text-white px-8 sm:px-10 py-4 sm:py-6 rounded-2xl font-semibold text-base sm:text-lg transition-all duration-300 hover:scale-105 hover:shadow-xl border-2 border-white/30 hover:border-white/50 backdrop-blur-sm"
-          >
-            <div class="flex items-center justify-center">
-              <div
-                class="text-xl sm:text-2xl mr-2 sm:mr-3 group-hover:animate-bounce"
-              >
-                📻
-              </div>
-              <div>
-                <div class="font-bold">
-                  {{ $t("hero.explorePrograms") }}
-                </div>
-                <div class="text-xs sm:text-sm opacity-90">
-                  {{
-                    $t("hero.title") === "إذاعة الريان"
-                      ? "استكشف المزيد"
-                      : "Discover More"
-                  }}
-                </div>
-              </div>
-            </div>
-          </router-link>
-        </div>
       </div>
     </div>
   </section>
+
+  <!-- Broadcasting Platforms Section -->
+  <BroadcastingPlatforms @play-stream="handlePlayStream" />
 
   <!-- Enhanced About Section -->
   <section
@@ -128,7 +55,9 @@
     <div class="container mx-auto px-4 relative z-10">
       <div class="max-w-6xl mx-auto">
         <!-- Enhanced Content Cards -->
-        <div class="grid md:grid-cols-1 gap-8 mb-12 items-center justify-center">
+        <div
+          class="grid md:grid-cols-1 gap-8 mb-12 items-center justify-center"
+        >
           <!-- About Card -->
           <div
             class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-8 lg:p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-3 hover:bg-white/98 relative overflow-hidden"
@@ -212,21 +141,20 @@
           </div>
         </div>
 
-        <!-- Enhanced Call-to-Action -->
+        <!-- Enhanced Call-to-Action with Two Buttons -->
         <div class="text-center flex justify-center items-center">
           <div
-            class="inline-flex items-center bg-white/80 backdrop-blur-sm rounded-2xl p-2 shadow-xl"
+            class="inline-flex items-center gap-4 bg-white/80 backdrop-blur-sm rounded-2xl p-4 shadow-xl"
           >
+            <!-- Learn More Button -->
             <router-link
               to="/about"
-              class="group inline-flex items-center bg-gradient-to-r from-rayan-orange via-primary to-rayan-purple text-white px-10 py-5 rounded-xl font-bold text-lg transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
+              class="group inline-flex items-center bg-gradient-to-r from-rayan-orange via-primary to-rayan-purple text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
             >
-              <div class="text-2xl mr-4 group-hover:animate-bounce">
-                📖
-              </div>
+              <div class="text-xl mr-3 group-hover:animate-bounce">📖</div>
               <div>
                 <div>{{ $t("hero.learnMore") }}</div>
-                <div class="text-sm opacity-90">
+                <div class="text-xs opacity-90">
                   {{
                     $t("hero.title") === "إذاعة الريان"
                       ? "اكتشف المزيد عنا"
@@ -235,7 +163,44 @@
                 </div>
               </div>
               <svg
-                class="w-6 h-6 ml-4 group-hover:translate-x-2 transition-transform duration-300"
+                class="w-5 h-5 ml-3 group-hover:translate-x-2 transition-transform duration-300"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M17 8l4 4m0 0l-4 4m4-4H3"
+                />
+              </svg>
+            </router-link>
+
+            <!-- Programs Button -->
+            <router-link
+              to="/programs"
+              class="group inline-flex items-center bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
+            >
+              <div class="text-xl mr-3 group-hover:animate-bounce">📻</div>
+              <div>
+                <div class="font-bold">
+                  {{
+                    $t("hero.title") === "إذاعة الريان"
+                      ? "عرض جميع البرامج"
+                      : "Display All Programs"
+                  }}
+                </div>
+                <div class="text-xs opacity-90">
+                  {{
+                    $t("hero.title") === "إذاعة الريان"
+                      ? "مع الصور والتفاصيل"
+                      : "With Images & Details"
+                  }}
+                </div>
+              </div>
+              <svg
+                class="w-5 h-5 ml-3 group-hover:translate-x-2 transition-transform duration-300"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -253,213 +218,14 @@
       </div>
     </div>
   </section>
-
-  <!-- Enhanced Programs List Section -->
-  <section
-    class="py-12 lg:py-16 bg-gradient-to-br from-gray-50 via-base-200 to-primary/5 relative overflow-hidden"
-  >
-    <!-- Background decorative elements -->
-    <div class="absolute inset-0 opacity-5">
-      <div
-        class="absolute top-20 left-20 w-32 h-32 bg-secondary rounded-full blur-xl"
-      />
-      <div
-        class="absolute bottom-20 right-20 w-24 h-24 bg-accent rounded-full blur-xl"
-      />
-    </div>
-
-    <div class="container mx-auto px-4 relative z-10">
-      <div class="text-center mb-8 lg:mb-12 flex flex-col items-center justify-center">
-        <h2
-          class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent arabic-programs-title"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("programs.title") }}
-        </h2>
-        <p
-          class="text-lg lg:text-xl text-gray-600 max-w-2xl mx-auto arabic-programs-subtitle"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("programs.subtitle") }}
-        </p>
-      </div>
-
-      <div class="max-w-6xl mx-auto flex flex-col items-center">
-        <div
-          class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 sm:p-6 lg:p-8 w-full"
-        >
-          <div class="grid gap-3 sm:gap-4 lg:gap-3 items-center">
-            <div
-              v-for="(program, index) in allPrograms"
-              :key="program.id"
-              class="group flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4 lg:p-5 rounded-xl border border-gray-100 hover:border-primary/30 hover:bg-gradient-to-r hover:from-primary/5 hover:to-secondary/5 transition-all duration-300 hover:shadow-md transform hover:-translate-y-1 program-card gap-3 sm:gap-4"
-            >
-              <!-- Program Number Badge and Content -->
-              <div class="flex items-center flex-1 min-w-0 gap-3 sm:gap-4">
-                <div
-                  class="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 bg-gradient-to-br from-primary to-secondary rounded-xl flex items-center justify-center text-white font-bold text-xs sm:text-sm lg:text-base group-hover:scale-110 transition-transform duration-300 flex-shrink-0"
-                >
-                  {{ index + 1 }}
-                </div>
-
-                <div class="flex-1 min-w-0 overflow-hidden">
-                  <h3
-                    class="text-base sm:text-lg lg:text-xl font-bold text-gray-800 mb-1 sm:mb-2 group-hover:text-primary transition-colors duration-300 line-clamp-1 arabic-program-title"
-                    :class="{
-                      'arabic-font text-left': $i18n.locale === 'ar',
-                      'text-right': $i18n.locale === 'en',
-                    }"
-                  >
-                    {{
-                      $t("hero.title") === "إذاعة الريان"
-                        ? program.title
-                        : program.titleEn || program.title
-                    }}
-                  </h3>
-                  <div
-                    class="flex flex-col gap-1 sm:gap-2 lg:flex-row lg:items-center lg:gap-4"
-                  >
-                    <p
-                      class="text-xs sm:text-sm text-gray-600 flex items-center gap-1 sm:gap-2 arabic-text min-w-0"
-                      :class="{
-                        'arabic-font text-left': $i18n.locale === 'ar',
-                        'text-right': $i18n.locale === 'en',
-                      }"
-                    >
-                      <svg
-                        class="w-3 h-3 sm:w-4 sm:h-4 text-secondary flex-shrink-0"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fill-rule="evenodd"
-                          d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
-                          clip-rule="evenodd"
-                        />
-                      </svg>
-                      <span class="truncate">
-                        {{ $t("programs.host") }}:
-                        {{
-                          $t("hero.title") === "إذاعة الريان"
-                            ? program.host
-                            : program.hostEn || program.host
-                        }}
-                      </span>
-                    </p>
-                    <p
-                      class="text-xs sm:text-sm text-gray-500 flex items-center gap-1 sm:gap-2 arabic-text min-w-0"
-                      :class="{
-                        'arabic-font text-left': $i18n.locale === 'ar',
-                        'text-right': $i18n.locale === 'en',
-                      }"
-                    >
-                      <svg
-                        class="w-3 h-3 sm:w-4 sm:h-4 text-accent flex-shrink-0"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fill-rule="evenodd"
-                          d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
-                          clip-rule="evenodd"
-                        />
-                      </svg>
-                      <span class="truncate">
-                        {{
-                          $t("hero.title") === "إذاعة الريان"
-                            ? program.schedule
-                            : program.scheduleEn || program.schedule
-                        }}
-                      </span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Status Indicator -->
-              <div
-                class="flex items-center justify-center sm:justify-start bg-green-100 text-green-800 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg group-hover:bg-green-200 transition-colors duration-300 flex-shrink-0 self-start sm:self-center"
-              >
-                <span
-                  class="text-xs sm:text-sm font-semibold arabic-text whitespace-nowrap"
-                  :class="{
-                    'arabic-font text-left': $i18n.locale === 'ar',
-                    'text-right': $i18n.locale === 'en',
-                  }"
-                >
-                  {{ $t("hero.title") === "إذاعة الريان" ? "نشط" : "Active" }}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Enhanced Display All Programs Button -->
-        <div class="text-center mt-8 lg:mt-12 flex justify-center items-center">
-          <router-link
-            to="/programs"
-            class="group inline-flex items-center bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 lg:px-10 py-4 lg:py-5 rounded-xl font-bold text-lg lg:text-xl transition-all duration-500 hover:scale-105 hover:shadow-xl transform hover:-translate-y-2 arabic-cta-button"
-          >
-            <div
-              class="text-xl lg:text-2xl group-hover:animate-bounce flex-shrink-0"
-              :class="{
-                'ml-3': $i18n.locale === 'ar',
-                'mr-3': $i18n.locale !== 'ar',
-              }"
-            >
-              📻
-            </div>
-            <div
-              class="arabic-text"
-              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-            >
-              <div class="font-bold">
-                {{
-                  $t("hero.title") === "إذاعة الريان"
-                    ? "عرض جميع البرامج"
-                    : "Display All Programs"
-                }}
-              </div>
-              <div class="text-sm lg:text-base opacity-90">
-                {{
-                  $t("hero.title") === "إذاعة الريان"
-                    ? "مع الصور والتفاصيل"
-                    : "With Images & Details"
-                }}
-              </div>
-            </div>
-            <svg
-              class="w-5 h-5 lg:w-6 lg:h-6 group-hover:translate-x-2 transition-transform duration-300 flex-shrink-0"
-              :class="{
-                'mr-3': $i18n.locale === 'ar',
-                'ml-3': $i18n.locale !== 'ar',
-              }"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M17 8l4 4m0 0l-4 4m4-4H3"
-              />
-            </svg>
-          </router-link>
-        </div>
-      </div>
-    </div>
-  </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
-import { useProgramsStore } from "../store/useProgramsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
+import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.vue";
 
-const programsStore = useProgramsStore();
 const playerStore = usePlayerStore();
 
 // Random background
@@ -471,28 +237,15 @@ useSeo({
   description: "إذاعة الريّان - صوت الحق والإسلام",
 });
 
-const allPrograms = computed(() =>
-  programsStore.programs.filter((p) => p.isActive)
-);
-
-const playLive = async () => {
+// Handle stream play action from BroadcastingPlatforms component
+const handlePlayStream = async () => {
   try {
-    // Check if already loading to prevent concurrent requests
-    if (playerStore.isLoading) {
-      return;
-    }
-
-    // Start live stream and show player
     await playerStore.playLiveStream();
-    // Note: Player will show automatically via the watcher in App.vue
-  } catch (error) {
-    console.error("Failed to start live stream:", error);
-    // You could add user notification here if needed
+  } catch {
+    // Handle error silently or show user-friendly message
+    // Could implement toast notification or error state here
   }
 };
-onMounted(() => {
-  programsStore.fetchPrograms();
-});
 </script>
 
 <style scoped>
