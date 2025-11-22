@@ -1,9 +1,16 @@
 <template>
-  <!-- Audio Player Container -->
+  <!-- Audio Player Container - Always Visible at Bottom -->
   <div
     ref="shakaContainer"
-    class="shaka-player-container fixed bottom-0 left-0 right-0 z-50 transition-transform duration-300"
+    class="shaka-player-container fixed bottom-0 left-0 right-0 z-[9999] transition-transform duration-300"
     :class="`shaka-theme-${currentTheme}`"
+    style="
+      display: flex !important;
+      visibility: visible !important;
+      position: fixed !important;
+      bottom: 0 !important;
+      z-index: 9999 !important;
+    "
   >
     <!-- Dynamic Background Gradient -->
     <div class="shaka-bg-gradient absolute inset-0" />
@@ -442,8 +449,14 @@ defineExpose({
 
 /* Base Player Container */
 .shaka-player-container {
-  position: relative;
-  display: flex;
+  position: fixed !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  z-index: 9999 !important;
   font-family: "Roboto", "Poppins", "Inter", sans-serif;
   font-weight: 500;
   -webkit-font-smoothing: antialiased;
