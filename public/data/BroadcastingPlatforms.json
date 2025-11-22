@@ -28,6 +28,33 @@
     },
 
     {
+      "id": "tunein",
+      "nameEn": "TuneIn",
+      "nameAr": "تيون إن",
+      "descriptionEn": "Listen live on TuneIn - World's largest audio platform with millions of listeners worldwide",
+      "descriptionAr": "استمع مباشرة عبر تيون إن - أكبر منصة صوتية في العالم مع ملايين المستمعين حول العالم",
+      "type": "single",
+      "icon": "/platforms/tunein.webp",
+      "iconType": "image",
+      "url": "https://tunein.com/radio/Rayan-FM-902-s214806/",
+      "external": true,
+      "priority": 2,
+      "status": "active",
+      "features": [
+        "Global reach",
+        "Cross-platform support",
+        "High quality audio",
+        "Popular radio directory"
+      ],
+      "featuresAr": [
+        "وصول عالمي",
+        "دعم متعدد المنصات",
+        "صوت عالي الجودة",
+        "دليل راديو شائع"
+      ]
+    },
+
+    {
       "id": "zeno-fm",
       "nameEn": "Zeno.FM",
       "nameAr": "زينو إف إم",
