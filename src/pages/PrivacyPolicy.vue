@@ -33,7 +33,7 @@
         >
           {{ $t("privacy.title") }}
         </h1>
-        <p class="text-xl text-gray-600 max-w-3xl mx-auto mb-8">
+        <p class="text-xl max-w-3xl mx-auto mb-8" style="color: #006b2c">
           {{ $t("privacy.subtitle") }}
         </p>
 
@@ -41,7 +41,7 @@
         <div
           class="inline-flex items-center bg-gradient-to-r from-primary/10 to-secondary/10 backdrop-blur-sm rounded-full px-6 py-3 border border-primary/20"
         >
-          <span class="text-sm font-semibold text-gray-700">
+          <span class="text-sm font-semibold" style="color: #006b2c">
             {{ $t("privacy.lastUpdated") }}: {{ $t("privacy.updateDate") }}
           </span>
         </div>
@@ -60,13 +60,13 @@
               📋
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold text-gray-800 mb-6">
+              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
                 {{ $t("privacy.introduction.title") }}
               </h2>
-              <p class="text-lg leading-relaxed text-gray-700 mb-4">
+              <p class="text-lg leading-relaxed mb-4" style="color: #006b2c">
                 {{ $t("privacy.introduction.content1") }}
               </p>
-              <p class="text-lg leading-relaxed text-gray-700">
+              <p class="text-lg leading-relaxed" style="color: #006b2c">
                 {{ $t("privacy.introduction.content2") }}
               </p>
             </div>
@@ -84,10 +84,10 @@
               📊
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold text-gray-800 mb-6">
+              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
                 {{ $t("privacy.infoCollection.title") }}
               </h2>
-              <p class="text-lg leading-relaxed text-gray-700 mb-6">
+              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
                 {{ $t("privacy.infoCollection.intro") }}
               </p>
               <div class="space-y-4">
@@ -95,11 +95,12 @@
                   class="bg-white/50 rounded-2xl p-6 border border-primary/10"
                 >
                   <h3
-                    class="text-xl font-semibold text-gray-800 mb-3 flex items-center"
+                    class="text-xl font-semibold mb-3 flex items-center"
+                    style="color: #003d7a"
                   >
                     {{ $t("privacy.infoCollection.personal.title") }}
                   </h3>
-                  <p class="text-gray-700">
+                  <p style="color: #006b2c">
                     {{ $t("privacy.infoCollection.personal.content") }}
                   </p>
                 </div>
@@ -107,11 +108,12 @@
                   class="bg-white/50 rounded-2xl p-6 border border-primary/10"
                 >
                   <h3
-                    class="text-xl font-semibold text-gray-800 mb-3 flex items-center"
+                    class="text-xl font-semibold mb-3 flex items-center"
+                    style="color: #003d7a"
                   >
                     {{ $t("privacy.infoCollection.technical.title") }}
                   </h3>
-                  <p class="text-gray-700">
+                  <p style="color: #006b2c">
                     {{ $t("privacy.infoCollection.technical.content") }}
                   </p>
                 </div>
@@ -119,11 +121,12 @@
                   class="bg-white/50 rounded-2xl p-6 border border-primary/10"
                 >
                   <h3
-                    class="text-xl font-semibold text-gray-800 mb-3 flex items-center"
+                    class="text-xl font-semibold mb-3 flex items-center"
+                    style="color: #003d7a"
                   >
                     {{ $t("privacy.infoCollection.interaction.title") }}
                   </h3>
-                  <p class="text-gray-700">
+                  <p style="color: #006b2c">
                     {{ $t("privacy.infoCollection.interaction.content") }}
                   </p>
                 </div>
@@ -143,10 +146,10 @@
               🎯
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold text-gray-800 mb-6">
+              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
                 {{ $t("privacy.usage.title") }}
               </h2>
-              <p class="text-lg leading-relaxed text-gray-700 mb-6">
+              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
                 {{ $t("privacy.usage.intro") }}
               </p>
               <div class="grid md:grid-cols-2 gap-4">
@@ -155,7 +158,7 @@
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">📻</div>
-                    <p class="text-gray-700 font-medium">
+                    <p class="font-medium" style="color: #006b2c">
                       {{ $t("privacy.usage.point1") }}
                     </p>
                   </div>
@@ -165,7 +168,7 @@
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">📬</div>
-                    <p class="text-gray-700 font-medium">
+                    <p class="font-medium" style="color: #006b2c">
                       {{ $t("privacy.usage.point2") }}
                     </p>
                   </div>
@@ -175,7 +178,7 @@
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">📈</div>
-                    <p class="text-gray-700 font-medium">
+                    <p class="font-medium" style="color: #006b2c">
                       {{ $t("privacy.usage.point3") }}
                     </p>
                   </div>
@@ -185,7 +188,7 @@
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">⚖️</div>
-                    <p class="text-gray-700 font-medium">
+                    <p class="font-medium" style="color: #006b2c">
                       {{ $t("privacy.usage.point4") }}
                     </p>
                   </div>
@@ -206,7 +209,7 @@
               🚫
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold text-gray-800 mb-6">
+              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
                 {{ $t("privacy.sharing.title") }}
               </h2>
               <div class="bg-red-50 border border-red-200 rounded-2xl p-6 mb-6">
@@ -214,7 +217,7 @@
                   {{ $t("privacy.sharing.guarantee") }}
                 </p>
               </div>
-              <p class="text-lg leading-relaxed text-gray-700 mb-6">
+              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
                 {{ $t("privacy.sharing.intro") }}
               </p>
               <div class="space-y-4">
@@ -224,7 +227,7 @@
                   >
                     🔧
                   </div>
-                  <p class="text-gray-700">
+                  <p style="color: #006b2c">
                     {{ $t("privacy.sharing.providers") }}
                   </p>
                 </div>
@@ -234,7 +237,7 @@
                   >
                     ⚖️
                   </div>
-                  <p class="text-gray-700">
+                  <p style="color: #006b2c">
                     {{ $t("privacy.sharing.legal") }}
                   </p>
                 </div>
@@ -254,13 +257,13 @@
               🍪
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold text-gray-800 mb-6">
+              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
                 {{ $t("privacy.cookies.title") }}
               </h2>
-              <p class="text-lg leading-relaxed text-gray-700 mb-4">
+              <p class="text-lg leading-relaxed mb-4" style="color: #006b2c">
                 {{ $t("privacy.cookies.content1") }}
               </p>
-              <p class="text-lg leading-relaxed text-gray-700">
+              <p class="text-lg leading-relaxed" style="color: #006b2c">
                 {{ $t("privacy.cookies.content2") }}
               </p>
             </div>
@@ -278,10 +281,10 @@
               ✅
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold text-gray-800 mb-6">
+              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
                 {{ $t("privacy.rights.title") }}
               </h2>
-              <p class="text-lg leading-relaxed text-gray-700 mb-6">
+              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
                 {{ $t("privacy.rights.intro") }}
               </p>
               <div class="grid md:grid-cols-1 gap-4">
@@ -289,7 +292,7 @@
                   class="flex items-center bg-green-50 rounded-2xl p-4 border border-green-200"
                 >
                   <div class="text-2xl mr-4">🔍</div>
-                  <p class="text-gray-700 font-medium">
+                  <p class="font-medium" style="color: #006b2c">
                     {{ $t("privacy.rights.access") }}
                   </p>
                 </div>
@@ -297,7 +300,7 @@
                   class="flex items-center bg-blue-50 rounded-2xl p-4 border border-blue-200"
                 >
                   <div class="text-2xl mr-4">✏️</div>
-                  <p class="text-gray-700 font-medium">
+                  <p class="font-medium" style="color: #006b2c">
                     {{ $t("privacy.rights.correction") }}
                   </p>
                 </div>
@@ -305,7 +308,7 @@
                   class="flex items-center bg-purple-50 rounded-2xl p-4 border border-purple-200"
                 >
                   <div class="text-2xl mr-4">🚫</div>
-                  <p class="text-gray-700 font-medium">
+                  <p class="font-medium" style="color: #006b2c">
                     {{ $t("privacy.rights.withdraw") }}
                   </p>
                 </div>
@@ -325,10 +328,10 @@
               📞
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold text-gray-800 mb-6">
+              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
                 {{ $t("privacy.contact.title") }}
               </h2>
-              <p class="text-lg leading-relaxed text-gray-700 mb-6">
+              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
                 {{ $t("privacy.contact.intro") }}
               </p>
               <div class="grid md:grid-cols-1 gap-4">
@@ -337,14 +340,14 @@
                 >
                   <div class="text-3xl mr-4">📧</div>
                   <div>
-                    <p class="text-gray-600 text-sm font-medium mb-1">
+                    <p class="text-sm font-medium mb-1" style="color: #006b2c">
                       {{ $t("privacy.contact.email") }}
                     </p>
                     <a
-                      href="mailto:privacy@rayanfm.net"
+                      href="mailto:info@rayanfm.net"
                       class="text-xl font-bold text-rayan-orange hover:text-rayan-purple transition-colors duration-300"
                     >
-                      privacy@rayanfm.net
+                      info@rayanfm.net
                     </a>
                   </div>
                 </div>
@@ -353,10 +356,10 @@
                 >
                   <div class="text-3xl mr-4">📍</div>
                   <div>
-                    <p class="text-gray-600 text-sm font-medium mb-1">
+                    <p class="text-sm font-medium mb-1" style="color: #006b2c">
                       {{ $t("privacy.contact.address") }}
                     </p>
-                    <p class="text-lg font-semibold text-gray-800">
+                    <p class="text-lg font-semibold" style="color: #003d7a">
                       {{ $t("privacy.contact.location") }}
                     </p>
                   </div>
@@ -373,11 +376,11 @@
           >
             <div class="text-3xl mr-4">🔒</div>
             <div class="text-left">
-              <p class="text-lg font-semibold text-gray-800 mb-1">
+              <p class="text-lg font-semibold mb-1" style="color: #003d7a">
                 © 2025 {{ $t("hero.title") }} -
                 {{ $t("footer.rights", { year: new Date().getFullYear() }) }}
               </p>
-              <p class="text-gray-600">
+              <p style="color: #006b2c">
                 {{ $t("privacy.footer.commitment") }}
               </p>
             </div>
