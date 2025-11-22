@@ -1,6 +1,29 @@
 {
   "platforms": [
     {
+      "id": "local-shaka-player",
+      "nameEn": "Direct Stream",
+      "nameAr": "البث المباشر",
+      "descriptionEn": "Listen live with our built-in high-quality player - Optimized for the best listening experience",
+      "descriptionAr": "استمع مباشرة عبر مشغلنا المدمج عالي الجودة - محسّن لأفضل تجربة استماع",
+      "type": "single",
+      "icon": "🎧",
+      "iconType": "text",
+      "url": "https://broadcast.shoutstream.co.uk:8078/stream",
+      "external": false,
+      "priority": 1,
+      "status": "active",
+      "action": "play-stream",
+      "features": [
+        "Built-in player",
+        "High quality audio",
+        "Optimized performance",
+        "Direct streaming"
+      ],
+      "featuresAr": ["مشغل مدمج", "صوت عالي الجودة", "أداء محسّن", "بث مباشر"]
+    },
+
+    {
       "id": "radio-garden",
       "nameEn": "Radio Garden",
       "nameAr": "راديو جاردن",
@@ -11,7 +34,7 @@
       "iconType": "image",
       "url": "https://radio.garden/listen/rayan-fm-90-2/Ot6m1nA3",
       "external": true,
-      "priority": 1,
+      "priority": 2,
       "status": "active",
       "features": [
         "Live streaming",
@@ -28,60 +51,6 @@
     },
 
     {
-      "id": "live-online-radio",
-      "nameEn": "Live Online Radio",
-      "nameAr": "لايف أونلاين راديو",
-      "descriptionEn": "Listen live on Live Online Radio - Comprehensive radio directory with easy access to stations worldwide",
-      "descriptionAr": "استمع مباشرة عبر لايف أونلاين راديو - دليل راديو شامل مع وصول سهل للمحطات في جميع أنحاء العالم",
-      "type": "single",
-      "icon": "LOR",
-      "iconType": "text",
-      "url": "https://liveonlineradio.net/rayan-fm",
-      "external": true,
-      "priority": 5,
-      "status": "active",
-      "features": [
-        "Radio directory",
-        "Easy navigation",
-        "Worldwide stations",
-        "User-friendly interface"
-      ],
-      "featuresAr": [
-        "دليل الراديو",
-        "تنقل سهل",
-        "محطات عالمية",
-        "واجهة سهلة الاستخدام"
-      ]
-    },
-
-    {
-      "id": "shoutstream",
-      "nameEn": "ShoutStream",
-      "nameAr": "شاوت ستريم",
-      "descriptionEn": "Listen live via ShoutStream - Professional streaming service with reliable audio quality and global reach",
-      "descriptionAr": "استمع مباشرة عبر شاوت ستريم - خدمة بث احترافية بجودة صوتية موثوقة ووصول عالمي",
-      "type": "single",
-      "icon": "SS",
-      "iconType": "text",
-      "url": "https://broadcast.shoutstream.co.uk/public/8078",
-      "external": true,
-      "priority": 4,
-      "status": "active",
-      "features": [
-        "Professional streaming",
-        "Reliable connection",
-        "High audio quality",
-        "Global accessibility"
-      ],
-      "featuresAr": [
-        "بث احترافي",
-        "اتصال موثوق",
-        "جودة صوتية عالية",
-        "إمكانية الوصول العالمي"
-      ]
-    },
-
-    {
       "id": "tunein",
       "nameEn": "TuneIn",
       "nameAr": "تيون إن",
@@ -92,7 +61,7 @@
       "iconType": "image",
       "url": "https://tunein.com/radio/Rayan-FM-902-s214806/",
       "external": true,
-      "priority": 2,
+      "priority": 3,
       "status": "active",
       "features": [
         "Global reach",
@@ -119,7 +88,7 @@
       "iconType": "text",
       "url": "https://zeno.fm/radio/rayan-fm/",
       "external": true,
-      "priority": 3,
+      "priority": 4,
       "status": "active",
       "features": [
         "High quality streaming",
@@ -132,6 +101,60 @@
         "محسّن للهاتف",
         "متاح على مدار الساعة",
         "منصة تفاعلية"
+      ]
+    },
+
+    {
+      "id": "shoutstream",
+      "nameEn": "ShoutStream",
+      "nameAr": "شاوت ستريم",
+      "descriptionEn": "Listen live via ShoutStream - Professional streaming service with reliable audio quality and global reach",
+      "descriptionAr": "استمع مباشرة عبر شاوت ستريم - خدمة بث احترافية بجودة صوتية موثوقة ووصول عالمي",
+      "type": "single",
+      "icon": "SS",
+      "iconType": "text",
+      "url": "https://broadcast.shoutstream.co.uk/public/8078",
+      "external": true,
+      "priority": 5,
+      "status": "active",
+      "features": [
+        "Professional streaming",
+        "Reliable connection",
+        "High audio quality",
+        "Global accessibility"
+      ],
+      "featuresAr": [
+        "بث احترافي",
+        "اتصال موثوق",
+        "جودة صوتية عالية",
+        "إمكانية الوصول العالمي"
+      ]
+    },
+
+    {
+      "id": "live-online-radio",
+      "nameEn": "Live Online Radio",
+      "nameAr": "لايف أونلاين راديو",
+      "descriptionEn": "Listen live on Live Online Radio - Comprehensive radio directory with easy access to stations worldwide",
+      "descriptionAr": "استمع مباشرة عبر لايف أونلاين راديو - دليل راديو شامل مع وصول سهل للمحطات في جميع أنحاء العالم",
+      "type": "single",
+      "icon": "LOR",
+      "iconType": "text",
+      "url": "https://liveonlineradio.net/rayan-fm",
+      "external": true,
+      "priority": 6,
+      "status": "active",
+      "features": [
+        "Radio directory",
+        "Easy navigation",
+        "Worldwide stations",
+        "User-friendly interface"
+      ],
+      "featuresAr": [
+        "دليل الراديو",
+        "تنقل سهل",
+        "محطات عالمية",
+        "واجهة سهلة الاستخدام"
       ]
     }
   ]

@@ -63,15 +63,21 @@
 
             <!-- Action Button/Links -->
             <div v-if="platform.type === 'single'" class="space-y-2">
+              <!-- Local Stream Player Button -->
+              <button
+                v-if="platform.action === 'play-stream'"
+                @click="handleStreamPlay"
+                class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full"
+              >
+                {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
+              </button>
+              <!-- External Platform Link -->
               <a
-                v-if="platform.url"
+                v-else-if="platform.url"
                 :href="platform.url"
                 :target="platform.external ? '_blank' : '_self'"
                 :rel="platform.external ? 'noopener noreferrer' : ''"
                 class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full"
-                @click="
-                  platform.action === 'play-stream' ? handleStreamPlay() : null
-                "
               >
                 {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
               </a>
