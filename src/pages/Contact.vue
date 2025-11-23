@@ -1,13 +1,17 @@
 <template>
   <!-- Hero Section - President's Message -->
   <section
-    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
+    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative flex flex-col items-center justify-center text-center"
     :style="{ backgroundImage: `url('${currentBackground}')` }"
   >
     <!-- Background overlay -->
     <div class="absolute inset-0" />
-    <div class="hero-content text-center text-white relative z-10">
-      <div class="max-w-4xl mx-auto px-4">
+    <div
+      class="hero-content text-center text-white relative z-10 flex flex-col items-center justify-center"
+    >
+      <div
+        class="max-w-4xl mx-auto px-4 flex flex-col items-center justify-center text-center"
+      >
         <h1
           class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
@@ -53,14 +57,20 @@
   </section>
 
   <!-- Contact Information Section -->
-  <section class="py-16 sm:py-20 bg-base-200">
-    <div class="container mx-auto px-4">
-      <div class="text-center mb-12 sm:mb-16">
+  <section
+    class="py-16 sm:py-20 bg-base-200 flex flex-col items-center justify-center text-center"
+  >
+    <div
+      class="container mx-auto px-4 flex flex-col items-center justify-center text-center"
+    >
+      <div
+        class="text-center mb-12 sm:mb-16 flex flex-col items-center justify-center"
+      >
         <h2 class="text-3xl sm:text-4xl font-bold mb-6">Reach Out to Us</h2>
       </div>
 
       <div
-        class="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-12 max-w-6xl mx-auto"
+        class="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-12 max-w-6xl mx-auto justify-items-center text-center"
       >
         <!-- Phone -->
         <div class="text-center group">
@@ -134,10 +144,18 @@
   </section>
 
   <!-- Contact Form Section -->
-  <section class="py-16 sm:py-20 bg-white">
-    <div class="container mx-auto px-4">
-      <div class="max-w-4xl mx-auto">
-        <div class="text-center mb-12">
+  <section
+    class="py-16 sm:py-20 bg-white flex flex-col items-center justify-center text-center"
+  >
+    <div
+      class="container mx-auto px-4 flex flex-col items-center justify-center text-center"
+    >
+      <div
+        class="max-w-4xl mx-auto flex flex-col items-center justify-center text-center"
+      >
+        <div
+          class="text-center mb-12 flex flex-col items-center justify-center"
+        >
           <h2
             class="text-3xl sm:text-4xl font-bold mb-4 text-gray-900"
             :class="{ 'arabic-font': $i18n.locale === 'ar' }"

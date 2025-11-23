@@ -1,27 +1,31 @@
 <template>
   <!-- Hero Section -->
   <section
-    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
+    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative flex flex-col items-center justify-center text-center"
     :style="{ backgroundImage: `url('${currentBackground}')` }"
   >
     <!-- Background overlay -->
     <div class="absolute inset-0" />
-    <div class="hero-content text-center text-white relative z-10">
-      <div class="max-w-4xl mx-auto px-4">
+    <div
+      class="hero-content text-center text-white relative z-10 flex flex-col items-center justify-center"
+    >
+      <div
+        class="max-w-4xl mx-auto px-4 flex flex-col items-center justify-center text-center"
+      >
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title text-center"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("about.heroTitle") }}
         </h1>
         <p
-          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
+          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle text-center"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("about.heroDescription1") }}
         </p>
         <p
-          class="mb-6 sm:mb-8 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
+          class="mb-6 sm:mb-8 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10 text-center"
           :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
         >
           {{ $t("about.heroDescription2") }}
@@ -31,14 +35,17 @@
   </section>
 
   <!-- Enhanced Statistics Section -->
-  <div id="statistics">
+  <div
+    id="statistics"
+    class="flex flex-col items-center justify-center text-center w-full"
+  >
     <StatisticsSection />
   </div>
 
   <!-- Mechanisms Section -->
   <section
     id="mechanisms"
-    class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
+    class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden flex flex-col items-center justify-center text-center"
   >
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
@@ -55,17 +62,23 @@
       />
     </div>
 
-    <div class="container mx-auto px-4 relative z-10">
-      <div class="max-w-6xl mx-auto">
+    <div
+      class="container mx-auto px-4 relative z-10 flex flex-col items-center justify-center text-center"
+    >
+      <div
+        class="max-w-6xl mx-auto flex flex-col items-center justify-center text-center"
+      >
         <!-- Enhanced Header -->
-        <div class="text-center mb-8 lg:mb-10">
+        <div
+          class="text-center mb-8 lg:mb-10 flex flex-col items-center justify-center"
+        >
           <h2
             class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent arabic-section-title"
             :class="{ 'arabic-font': $i18n.locale === 'ar' }"
           >
             {{ $t("about.mechanisms.title") }}
           </h2>
-          <div class="flex items-center justify-center mb-4">
+          <div class="flex items-center justify-center mb-4 w-full">
             <div
               class="w-16 h-1 bg-gradient-to-r from-primary to-secondary rounded-full"
             />
@@ -75,7 +88,7 @@
             />
           </div>
           <p
-            class="text-lg lg:text-xl text-gray-600 max-w-2xl mx-auto arabic-section-subtitle"
+            class="text-lg lg:text-xl text-gray-600 max-w-2xl mx-auto arabic-section-subtitle text-center"
             :class="{ 'arabic-font': $i18n.locale === 'ar' }"
           >
             {{ $t("about.mechanisms.description") }}
@@ -83,12 +96,14 @@
         </div>
 
         <!-- Mechanisms Grid -->
-        <div class="max-w-6xl mx-auto">
+        <div
+          class="max-w-6xl mx-auto flex flex-col items-center justify-center text-center"
+        >
           <div
-            class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 lg:p-6"
+            class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/30 p-4 lg:p-6 flex flex-col items-center justify-center text-center"
           >
             <div
-              class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3"
+              class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 w-full justify-items-center text-center"
             >
               <!-- Mechanism 1 -->
               <div
