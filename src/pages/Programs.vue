@@ -20,8 +20,8 @@
         >
           {{
             locale === "ar"
-              ? "مجموعة متنوعة من البرامج الثقافية والاجتماعية وتعرف على فريق العمل المميز"
-              : "A diverse collection of cultural and social programs and meet our amazing crew"
+              ? "مجموعة متنوعة من البرامج الثقافية والاجتماعية"
+              : "A diverse collection of cultural and social programs"
           }}
         </p>
         <p
