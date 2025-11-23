@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 3000 --host",
+    "dev:with-api": "concurrently \"npm run contact:server\" \"npm run dev\"",
+    "contact:server": "node contact-server.mjs",
     "build": "vite build",
     "build:local": "VITE_BASE=./ vite build",
     "build:static": "VITE_DEPLOY_TARGET=github-pages vite build",
@@ -17,6 +19,7 @@
     "start": "npm run build:ssr && npm run serve:ssr",
     "start:dev": "concurrently \"npm run dev\" \"sleep 5 && npm run serve:ssr:dev\"",
     "serve:ssr:dev": "tsx server/dynamic-rendering-server.ts",
+    "setup:email": "node scripts/setup-titan-email.mjs",
     "test:unit": "vitest",
     "type-check": "vue-tsc --noEmit",
     "deploy": "npm run build:static && npm run prepare-deploy && gh-pages -d dist",
@@ -26,6 +29,7 @@
     "lint:check": "eslint src --ext .js,.ts"
   },
   "dependencies": {
+    "@types/nodemailer": "^7.0.4",
     "@unhead/vue": "^1.1.29",
     "@vueuse/core": "^10.2.1",
     "axios": "^1.4.0",
@@ -34,6 +38,7 @@
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
+    "nodemailer": "^7.0.10",
     "pinia": "^2.1.4",
     "puppeteer": "^24.30.0",
     "shaka-player": "^4.16.9",
