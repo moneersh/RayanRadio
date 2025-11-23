@@ -113,14 +113,6 @@ export default defineConfig(({ command, mode }) => {
         strict: false,
         allow: [".."],
       },
-      // Proxy API routes to the contact server
-      proxy: {
-        "/api/contact": {
-          target: "http://localhost:3001",
-          changeOrigin: true,
-          secure: false,
-        },
-      },
       // Fix MIME type issues
       middlewareMode: false,
       headers: {

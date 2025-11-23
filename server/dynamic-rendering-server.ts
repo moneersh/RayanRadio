@@ -112,7 +112,13 @@ app.use(cors());
 app.use(express.json());
 
 // Contact form API endpoint
+app.options("/api/contact", cors());
 app.post("/api/contact", async (req, res) => {
+  // Set CORS headers
+  res.header("Access-Control-Allow-Origin", "*");
+  res.header("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.header("Access-Control-Allow-Headers", "Content-Type");
+
   try {
     const formData = req.body;
 
