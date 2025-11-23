@@ -112,15 +112,17 @@
         >
           <!-- Language Toggle -->
           <button
-            class="hidden sm:flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
+            class="hidden sm:flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative overflow-hidden"
             :title="isArabic ? 'English' : 'العربية'"
             @click="toggleLanguage"
           >
-            <span
-              class="text-sm font-bold text-white/90 group-hover:text-rayan-orange transition-colors duration-300 drop-shadow-md relative z-10"
-            >
-              {{ isArabic ? "EN" : "ع" }}
-            </span>
+            <img
+              :src="
+                isArabic ? '/assets/USAFlag.webp' : '/assets/DruzeStar.webp'
+              "
+              :alt="isArabic ? 'English' : 'العربية'"
+              class="w-8 h-6 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 relative z-10 shadow-sm"
+            />
             <!-- Gradient overlay for hover state -->
             <div
               class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl"
@@ -215,9 +217,19 @@
               <div class="flex items-center justify-center">
                 <!-- Mobile Language Toggle -->
                 <button
-                  class="flex items-center justify-center px-8 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold transition-all duration-500 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
+                  class="flex items-center justify-center space-x-3 px-8 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold transition-all duration-500 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
+                  :class="{ 'space-x-reverse': isArabic }"
                   @click="toggleLanguage"
                 >
+                  <img
+                    :src="
+                      isArabic
+                        ? '/assets/USAFlag.webp'
+                        : '/assets/DruzeStar.webp'
+                    "
+                    :alt="isArabic ? 'English' : 'العربية'"
+                    class="w-8 h-6 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 shadow-sm"
+                  />
                   <span class="relative z-10 text-lg">{{
                     isArabic ? "English" : "العربية"
                   }}</span>
