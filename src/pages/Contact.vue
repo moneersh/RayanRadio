@@ -132,9 +132,218 @@
       </div>
     </div>
   </section>
+
+  <!-- Contact Form Section -->
+  <section class="py-16 sm:py-20 bg-white">
+    <div class="container mx-auto px-4">
+      <div class="max-w-4xl mx-auto">
+        <div class="text-center mb-12">
+          <h2
+            class="text-3xl sm:text-4xl font-bold mb-4 text-gray-900"
+            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+          >
+            {{ $t("contact.form.title") }}
+          </h2>
+          <p
+            class="text-lg text-gray-600"
+            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+          >
+            {{ $t("contact.form.description") }}
+          </p>
+        </div>
+
+        <!-- Contact Form -->
+        <form class="space-y-6 contact-form p-8" @submit.prevent="submitForm">
+          <!-- Category Selection -->
+          <div>
+            <label
+              class="block text-sm font-medium text-gray-700 mb-2"
+              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+            >
+              {{ $t("contact.form.category.label") }} *
+            </label>
+            <select
+              v-model="form.category"
+              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
+              :class="{
+                'text-right': $i18n.locale === 'ar',
+                'border-red-500 error-field': errors.category,
+              }"
+              required
+            >
+              <option value="">
+                {{ $t("contact.form.category.placeholder") }}
+              </option>
+              <option value="general">
+                {{ $t("contact.form.category.general") }}
+              </option>
+              <option value="career">
+                {{ $t("contact.form.category.career") }}
+              </option>
+              <option value="support">
+                {{ $t("contact.form.category.support") }}
+              </option>
+            </select>
+            <span
+              v-if="errors.category"
+              class="text-red-500 text-sm mt-1 block"
+            >
+              {{ errors.category }}
+            </span>
+          </div>
+
+          <!-- Name and Email Row -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Name Field -->
+            <div>
+              <label
+                class="block text-sm font-medium text-gray-700 mb-2"
+                :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+              >
+                {{ $t("contact.form.name.label") }} *
+              </label>
+              <input
+                v-model="form.name"
+                type="text"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
+                :class="{
+                  'text-right': $i18n.locale === 'ar',
+                  'border-red-500 error-field': errors.name,
+                }"
+                :placeholder="$t('contact.form.name.placeholder')"
+                required
+              />
+              <span v-if="errors.name" class="text-red-500 text-sm mt-1 block">
+                {{ errors.name }}
+              </span>
+            </div>
+
+            <!-- Email Field -->
+            <div>
+              <label
+                class="block text-sm font-medium text-gray-700 mb-2"
+                :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+              >
+                {{ $t("contact.form.email.label") }} *
+              </label>
+              <input
+                v-model="form.email"
+                type="email"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
+                :class="{
+                  'text-right': $i18n.locale === 'ar',
+                  'border-red-500 error-field': errors.email,
+                }"
+                :placeholder="$t('contact.form.email.placeholder')"
+                required
+              />
+              <span v-if="errors.email" class="text-red-500 text-sm mt-1 block">
+                {{ errors.email }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Phone Field -->
+          <div>
+            <label
+              class="block text-sm font-medium text-gray-700 mb-2"
+              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+            >
+              {{ $t("contact.form.phone.label") }}
+            </label>
+            <input
+              v-model="form.phone"
+              type="tel"
+              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
+              :class="{ 'text-right': $i18n.locale === 'ar' }"
+              :placeholder="$t('contact.form.phone.placeholder')"
+            />
+          </div>
+
+          <!-- Message Field -->
+          <div>
+            <label
+              class="block text-sm font-medium text-gray-700 mb-2"
+              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
+            >
+              {{ $t("contact.form.message.label") }} *
+            </label>
+            <textarea
+              v-model="form.message"
+              rows="6"
+              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors resize-vertical"
+              :class="{
+                'text-right': $i18n.locale === 'ar',
+                'border-red-500 error-field': errors.message,
+              }"
+              :placeholder="$t('contact.form.message.placeholder')"
+              required
+            />
+            <span v-if="errors.message" class="text-red-500 text-sm mt-1 block">
+              {{ errors.message }}
+            </span>
+          </div>
+
+          <!-- Submit Button -->
+          <div class="text-center">
+            <button
+              type="submit"
+              :disabled="isSubmitting"
+              class="submit-button inline-flex items-center px-8 py-4 bg-primary text-white font-semibold rounded-lg hover:bg-primary-focus focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+            >
+              <span v-if="!isSubmitting">{{ $t("contact.form.submit") }}</span>
+              <span v-else class="flex items-center">
+                <svg
+                  class="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    class="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    stroke-width="4"
+                  />
+                  <path
+                    class="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  />
+                </svg>
+                {{ $t("contact.form.sending") }}
+              </span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Success/Error Messages -->
+        <div v-if="submitMessage" class="mt-6 text-center">
+          <div
+            v-if="submitSuccess"
+            class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg"
+            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+          >
+            {{ $t("contact.form.success") }}
+          </div>
+          <div
+            v-else
+            class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg"
+            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+          >
+            {{ $t("contact.form.error") }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 </template>
 
 <script setup lang="ts">
+import { ref, reactive } from "vue";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
@@ -143,6 +352,107 @@ const { t } = useI18n();
 
 // Random background
 const { currentBackground } = useRandomBackground();
+
+// Form state
+const form = reactive({
+  category: "",
+  name: "",
+  email: "",
+  phone: "",
+  message: "",
+});
+
+const errors = ref<Record<string, string>>({});
+const isSubmitting = ref(false);
+const submitMessage = ref(false);
+const submitSuccess = ref(false);
+
+// Email validation
+const isValidEmail = (email: string) => {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(email);
+};
+
+// Form validation
+const validateForm = () => {
+  const newErrors: Record<string, string> = {};
+
+  if (!form.category) {
+    newErrors.category = t("contact.form.required");
+  }
+
+  if (!form.name.trim()) {
+    newErrors.name = t("contact.form.required");
+  }
+
+  if (!form.email.trim()) {
+    newErrors.email = t("contact.form.required");
+  } else if (!isValidEmail(form.email)) {
+    newErrors.email = t("contact.form.emailInvalid");
+  }
+
+  if (!form.message.trim()) {
+    newErrors.message = t("contact.form.required");
+  }
+
+  errors.value = newErrors;
+  return Object.keys(newErrors).length === 0;
+};
+
+// Submit form
+const submitForm = async () => {
+  if (!validateForm()) {
+    return;
+  }
+
+  isSubmitting.value = true;
+  submitMessage.value = false;
+
+  try {
+    // Create the email data
+    const emailData = {
+      category: form.category,
+      name: form.name,
+      email: form.email,
+      phone: form.phone,
+      message: form.message,
+      timestamp: new Date().toISOString(),
+    };
+
+    // Send to backend
+    const response = await fetch("/api/contact", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(emailData),
+    });
+
+    if (response.ok) {
+      submitSuccess.value = true;
+      // Reset form on success
+      form.category = "";
+      form.name = "";
+      form.email = "";
+      form.phone = "";
+      form.message = "";
+      errors.value = {};
+    } else {
+      submitSuccess.value = false;
+    }
+  } catch (error) {
+    console.error("Error submitting form:", error);
+    submitSuccess.value = false;
+  } finally {
+    isSubmitting.value = false;
+    submitMessage.value = true;
+
+    // Hide message after 5 seconds
+    setTimeout(() => {
+      submitMessage.value = false;
+    }, 5000);
+  }
+};
 
 useSeo({
   title: t("contact.presidentTitle"),
@@ -333,5 +643,129 @@ useSeo({
     rgba(99, 102, 241, 0.05) 100%
   );
   pointer-events: none;
+}
+
+/* Contact Form Styles */
+.contact-form {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+/* Form field enhancements */
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+select,
+textarea {
+  transition: all 0.3s ease;
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="tel"]:focus,
+select:focus,
+textarea:focus {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(114, 86, 255, 0.15);
+}
+
+/* Custom select styling */
+select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  padding-right: 40px;
+}
+
+/* Submit button animation */
+.submit-button {
+  position: relative;
+  overflow: hidden;
+}
+
+.submit-button:before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.2),
+    transparent
+  );
+  transition: left 0.5s;
+}
+
+.submit-button:hover:before {
+  left: 100%;
+}
+
+/* Form validation styles */
+.error-field {
+  animation: shake 0.3s ease-in-out;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
+/* Success/Error message animations */
+.message-enter-active,
+.message-leave-active {
+  transition: all 0.3s ease;
+}
+
+.message-enter-from,
+.message-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+/* Arabic RTL support for form */
+.arabic-font input,
+.arabic-font textarea,
+.arabic-font select {
+  text-align: right;
+  direction: rtl;
+}
+
+.arabic-font label {
+  text-align: right;
+}
+
+/* Responsive form adjustments */
+@media (max-width: 768px) {
+  .contact-form {
+    margin: 0 1rem;
+    padding: 1.5rem;
+  }
+
+  input[type="text"],
+  input[type="email"],
+  input[type="tel"],
+  select,
+  textarea {
+    padding: 0.75rem;
+    font-size: 1rem;
+  }
+
+  .submit-button {
+    width: 100%;
+    padding: 1rem;
+  }
 }
 </style>
