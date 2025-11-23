@@ -134,7 +134,7 @@ const availableThemes = [
 
 // Computed properties
 const currentTitle = computed(
-  () => playerStore.currentTrack?.title || "Rayan FM 90.2 - Live Radio"
+  () => playerStore.currentTrack?.title || "Live Radio"
 );
 
 // Theme methods
