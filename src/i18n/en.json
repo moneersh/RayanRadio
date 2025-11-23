@@ -49,7 +49,40 @@
     "phone": "Phone",
     "email": "Email",
     "address": "Address",
-    "addressValue": "As Suwayda, Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze"
+    "addressValue": "As Suwayda, Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze",
+    "form": {
+      "title": "Send Us a Message",
+      "description": "Choose the appropriate category and send us your message. We'll get back to you as soon as possible.",
+      "category": {
+        "label": "Message Category",
+        "placeholder": "Please select a category",
+        "general": "General Inquiries",
+        "career": "Career Opportunities",
+        "support": "Technical Support"
+      },
+      "name": {
+        "label": "Full Name",
+        "placeholder": "Enter your full name"
+      },
+      "email": {
+        "label": "Email Address",
+        "placeholder": "Enter your email address"
+      },
+      "phone": {
+        "label": "Phone Number",
+        "placeholder": "Enter your phone number (optional)"
+      },
+      "message": {
+        "label": "Message",
+        "placeholder": "Write your message here..."
+      },
+      "submit": "Send Message",
+      "sending": "Sending...",
+      "success": "Message sent successfully! We'll get back to you soon.",
+      "error": "Failed to send message. Please try again.",
+      "required": "This field is required",
+      "emailInvalid": "Please enter a valid email address"
+    }
   },
   "player": {
     "play": "Play",
