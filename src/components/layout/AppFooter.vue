@@ -17,7 +17,7 @@
     </div>
 
     <div
-      class="relative container mx-auto px-6 py-8"
+      class="relative container mx-auto px-6 py-8 pb-20"
       :class="{ 'rtl-container': locale === 'ar' }"
     >
       <div
@@ -282,59 +282,38 @@
         />
 
         <div class="space-y-3">
-          <!-- Single Line Bottom Section with Copyright, Privacy, and Station Name -->
-          <div class="flex items-center justify-between text-xs">
-            <!-- Left: Privacy Policy -->
-            <div class="flex-shrink-0">
-              <router-link
-                to="/privacy-policy"
-                class="text-white/60 hover:text-white/90 underline transition-colors duration-300"
-              >
-                {{ locale === "en" ? "Privacy Policy" : "سياسة الخصوصية" }}
-              </router-link>
-            </div>
-
-            <!-- Center: Copyright -->
-            <div class="flex-1 text-center">
-              <p class="text-white/80 font-medium">
-                {{
-                  locale === "en"
-                    ? `© ${currentYear} Rayan FM - All Rights Reserved`
-                    : `© ${currentYear} إذاعة الريان - جميع الحقوق محفوظة`
-                }}
-              </p>
-            </div>
-
-            <!-- Right: Station Name -->
-            <div class="flex-shrink-0">
-              <div class="text-rayan-orange font-medium">
-                ✨
-                {{ locale === "en" ? "Rayan FM Radio" : "إذاعة راديو الريان" }}
-                ✨
-              </div>
-            </div>
+          <!-- Single Line Bottom Section with Centered Copyright -->
+          <div class="flex justify-center items-center text-xs">
+            <p class="text-white/80 font-medium text-center w-full">
+              {{
+                locale === "en"
+                  ? `© ${currentYear} Rayan FM - All Rights Reserved`
+                  : `© ${currentYear} إذاعة الريان - جميع الحقوق محفوظة`
+              }}
+            </p>
           </div>
 
           <!-- Deployment Attribution -->
           <div class="text-center border-t border-white/10 pt-3">
-            <p class="text-white/50 text-xs">
-              {{
-                locale === "en" ? "Website deployed by" : "تم نشر الموقع بواسطة"
-              }}
+            <!-- Removed duplicate deployment attribution -->
+            <p
+              class="text-white/40 text-xs mt-1 flex flex-wrap items-center gap-2"
+            >
+              <span v-if="locale === 'en'">Site published by</span>
+              <span v-else>تم نشر الموقع بواسطة</span>
               <a
                 href="https://bashaan.com/"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-white/70 hover:text-rayan-orange transition-colors duration-300 font-medium underline mx-1"
+                class="text-white/70 hover:text-rayan-orange transition-colors duration-300 font-medium underline mx-2"
               >
                 Al-Bashaan NGO
               </a>
-            </p>
-            <p class="text-white/40 text-xs mt-1">
-              {{ locale === "en" ? "Contact:" : "للتواصل:" }}
+              <span v-if="locale === 'en'">Contact:</span>
+              <span v-else>للتواصل:</span>
               <a
                 href="mailto:info@al-bashan.org"
-                class="text-white/60 hover:text-rayan-orange transition-colors duration-300 underline"
+                class="text-white/60 hover:text-rayan-orange transition-colors duration-300 underline mx-2"
               >
                 info@al-bashan.org
               </a>
