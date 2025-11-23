@@ -18,6 +18,7 @@ import {
   optimizePage,
   generateCacheKey,
 } from "./performance";
+import { sendEmail } from "./contact-api";
 import compression from "compression";
 import helmet from "helmet";
 import cors from "cors";
@@ -106,6 +107,44 @@ app.use(
 );
 app.use(compression());
 app.use(cors());
+
+// Parse JSON bodies
+app.use(express.json());
+
+// Contact form API endpoint
+app.post("/api/contact", async (req, res) => {
+  try {
+    const formData = req.body;
+
+    // Validate required fields
+    if (
+      !formData.category ||
+      !formData.name ||
+      !formData.email ||
+      !formData.message
+    ) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(formData.email)) {
+      return res.status(400).json({ error: "Invalid email format" });
+    }
+
+    // Send email
+    const success = await sendEmail(formData);
+
+    if (success) {
+      res.json({ message: "Email sent successfully" });
+    } else {
+      res.status(500).json({ error: "Failed to send email" });
+    }
+  } catch (error) {
+    console.error("Contact form error:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {
