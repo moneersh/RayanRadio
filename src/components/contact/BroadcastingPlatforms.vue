@@ -21,7 +21,7 @@
                   v-if="platform.iconType === 'image'"
                   :src="resolveIcon(platform.icon)"
                   :alt="locale === 'ar' ? platform.nameAr : platform.nameEn"
-                  class="object-contain rounded max-w-full max-h-full p-1"
+                  class="object-cover w-full h-full rounded-full"
                   @error="handleImageError($event, platform)"
                 />
                 <!-- Text Icon (fallback when no image/logo) -->
