@@ -246,16 +246,16 @@ const initPlayer = async () => {
       return;
     }
 
-    // Create media player instance
-    mediaPlayer = new shaka.Player(videoRef.value as any);
+    // Create media player instance using the new attach method
+    mediaPlayer = new shaka.Player();
+    await mediaPlayer.attach(videoRef.value as any);
 
     // Configure for live streaming with better compatibility
     mediaPlayer.configure({
       streaming: {
         bufferingGoal: 10, // Reduced for live streams
         rebufferingGoal: 5, // Reduced for live streams
-        autoLowLatencyMode: false, // Disable for compatibility
-        lowLatencyMode: false, // Disable for compatibility
+        lowLatencyMode: false, // Use lowLatencyMode instead of deprecated autoLowLatencyMode
         alwaysStreamText: false,
         startAtSegmentBoundary: false,
       },
