@@ -1,0 +1,7 @@
+[submodule "src/components/player/shaka-player"]
+	path = src/components/player/shaka-player
+	url = https://github.com/shaka-project/shaka-player.git
+
+[submodule "src/components/player/shaka-player-themes"]
+	path = src/components/player/shaka-player-themes
+	url = https://github.com/shaka-project/shaka-player-themes.git
