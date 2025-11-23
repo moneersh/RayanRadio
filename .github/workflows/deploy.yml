@@ -50,21 +50,26 @@ jobs:
         run: |
           # Copy essential files
           cp public/CNAME dist/CNAME || echo "No CNAME file to copy"
-          cp public/_headers dist/_headers || echo "No _headers file to copy"
           cp public/.nojekyll dist/.nojekyll || echo "No .nojekyll file to copy"
-
-          # Create Vue Router fallback
-          echo "/* /index.html 200" > dist/_redirects
-
-          # GitHub Pages 404 handling for custom domain
-          cp dist/index.html dist/404.html
 
           # Ensure .nojekyll exists to prevent Jekyll processing
           touch dist/.nojekyll
 
-          # Fix asset paths for custom domain - ensure all paths are absolute
-          find dist -name "*.html" -exec sed -i 's|href="/|href="/|g' {} \;
-          find dist -name "*.html" -exec sed -i 's|src="/|src="/|g' {} \;
+          # Verify our custom 404.html exists (don't overwrite it!)
+          if [ ! -f "dist/404.html" ]; then
+            echo "❌ Custom 404.html missing, copying from public/"
+            cp public/404.html dist/404.html
+          else
+            echo "✅ Custom 404.html already exists"
+          fi
+
+          # Verify manifest.json exists
+          if [ ! -f "dist/manifest.json" ]; then
+            echo "❌ manifest.json missing, copying from public/"
+            cp public/manifest.json dist/manifest.json
+          else
+            echo "✅ manifest.json exists"
+          fi
 
           echo "✅ Deployment files prepared"
 
