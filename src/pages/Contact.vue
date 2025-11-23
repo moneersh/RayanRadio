@@ -399,7 +399,7 @@ const validateForm = () => {
   return Object.keys(newErrors).length === 0;
 };
 
-// Submit form
+// Submit form using Formspree for GitHub Pages compatibility
 const submitForm = async () => {
   if (!validateForm()) {
     return;
@@ -409,23 +409,26 @@ const submitForm = async () => {
   submitMessage.value = false;
 
   try {
-    // Create the email data
-    const emailData = {
-      category: form.category,
-      name: form.name,
-      email: form.email,
-      phone: form.phone,
-      message: form.message,
-      timestamp: new Date().toISOString(),
-    };
+    // Create FormData for Formspree
+    const formData = new FormData();
+    formData.append("category", form.category);
+    formData.append("name", form.name);
+    formData.append("email", form.email);
+    formData.append("phone", form.phone || "");
+    formData.append("message", form.message);
+    formData.append("_replyto", form.email);
+    formData.append(
+      "_subject",
+      `New ${form.category} inquiry from ${form.name}`
+    );
 
-    // Send to backend
-    const response = await fetch("/api/contact", {
+    // Send to Formspree endpoint (replace with your actual form ID)
+    const response = await fetch("https://formspree.io/f/xdkorgnq", {
       method: "POST",
+      body: formData,
       headers: {
-        "Content-Type": "application/json",
+        Accept: "application/json",
       },
-      body: JSON.stringify(emailData),
     });
 
     if (response.ok) {
