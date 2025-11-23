@@ -422,8 +422,8 @@ const submitForm = async () => {
       `New ${form.category} inquiry from ${form.name}`
     );
 
-    // Send to Formspree endpoint (replace with your actual form ID)
-    const response = await fetch("https://formspree.io/f/xdkorgnq", {
+    // Send to Formspree endpoint
+    const response = await fetch("https://formspree.io/f/xwpzarae", {
       method: "POST",
       body: formData,
       headers: {
