@@ -292,33 +292,6 @@
               }}
             </p>
           </div>
-
-          <!-- Deployment Attribution -->
-          <div class="text-center border-t border-white/10 pt-3">
-            <!-- Removed duplicate deployment attribution -->
-            <p
-              class="text-white/40 text-xs mt-1 flex flex-wrap items-center gap-2"
-            >
-              <span v-if="locale === 'en'">Site published by</span>
-              <span v-else>تم نشر الموقع بواسطة</span>
-              <a
-                href="https://bashaan.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-white/70 hover:text-rayan-orange transition-colors duration-300 font-medium underline mx-2"
-              >
-                Al-Bashaan NGO
-              </a>
-              <span v-if="locale === 'en'">Contact:</span>
-              <span v-else>للتواصل:</span>
-              <a
-                href="mailto:info@al-bashan.org"
-                class="text-white/60 hover:text-rayan-orange transition-colors duration-300 underline mx-2"
-              >
-                info@al-bashan.org
-              </a>
-            </p>
-          </div>
         </div>
       </div>
     </div>
