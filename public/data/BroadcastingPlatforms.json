@@ -78,33 +78,6 @@
     },
 
     {
-      "id": "zeno-fm",
-      "nameEn": "Zeno.FM",
-      "nameAr": "زينو إف إم",
-      "descriptionEn": "Listen live on Zeno.FM - High quality online radio streaming platform with crystal clear audio",
-      "descriptionAr": "استمع مباشرة عبر زينو إف إم - منصة بث راديو عالية الجودة مع صوت نقي وواضح",
-      "type": "single",
-      "icon": "/assets/logos/zeno_Logo.png",
-      "iconType": "image",
-      "url": "https://zeno.fm/radio/rayan-fm/",
-      "external": true,
-      "priority": 4,
-      "status": "active",
-      "features": [
-        "High quality streaming",
-        "Mobile optimized",
-        "24/7 availability",
-        "Interactive platform"
-      ],
-      "featuresAr": [
-        "بث عالي الجودة",
-        "محسّن للهاتف",
-        "متاح على مدار الساعة",
-        "منصة تفاعلية"
-      ]
-    },
-
-    {
       "id": "shoutstream",
       "nameEn": "ShoutStream",
       "nameAr": "شاوت ستريم",
