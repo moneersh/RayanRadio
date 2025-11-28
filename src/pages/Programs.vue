@@ -38,9 +38,9 @@
     </div>
   </section>
 
-  <!-- Featured Programs Section -->
+  <!-- Categories Section -->
   <section
-    id="programs"
+    id="categories"
     class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
   >
     <!-- Background decorative elements -->
@@ -59,43 +59,57 @@
     </div>
 
     <div class="container mx-auto px-4 relative z-10">
-      <div class="max-w-6xl mx-auto">
-        <!-- Enhanced Header -->
-        <div class="text-center mb-8 lg:mb-12">
-          <h2
-            class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
-            :class="{ 'arabic-font': locale === 'ar' }"
-          >
-            {{ $t("programs.title") }}
-          </h2>
-          <div class="flex items-center justify-center mb-4">
-            <div
-              class="w-16 h-1 bg-gradient-to-r from-rayan-orange to-rayan-purple rounded-full"
-            />
-            <div class="w-3 h-3 bg-rayan-orange rounded-full mx-2" />
-            <div
-              class="w-16 h-1 bg-gradient-to-r from-rayan-purple to-rayan-orange rounded-full"
+      <!-- Categories Title -->
+      <div class="text-center mb-8 lg:mb-12">
+        <h2
+          class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          :class="{ 'arabic-font': locale === 'ar' }"
+        >
+          {{ locale === "ar" ? "الفئات" : "Categories" }}
+        </h2>
+      </div>
+      <!-- Categories Grid -->
+      <div class="max-w-7xl mx-auto mb-12">
+        <div
+          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
+        >
+          <div v-for="category in categories" :key="category.key" class="mt-8">
+            <img
+              :src="category.image"
+              alt="Category Image"
+              class="w-48 h-48 object-cover rounded-lg mx-auto"
             />
           </div>
-          <p
-            class="text-lg lg:text-xl text-gray-600 max-w-2xl mx-auto arabic-section-subtitle"
-            :class="{ 'arabic-font': locale === 'ar' }"
-          >
-            {{ $t("programs.subtitle") }}
-          </p>
         </div>
+      </div>
+      <!-- Separation -->
+      <div
+        class="w-full h-8 my-8 bg-gradient-to-r from-rayan-orange via-white to-rayan-purple rounded-full opacity-40"
+      />
+      <!-- Programs Title -->
+      <div class="text-center mb-8 lg:mb-12">
+        <h2
+          class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          :class="{ 'arabic-font': locale === 'ar' }"
+        >
+          {{ $t("programs.title") }}
+        </h2>
+      </div>
 
-        <!-- Programs Grid -->
-        <div class="max-w-7xl mx-auto">
+      <!-- Programs Grid -->
+      <div class="max-w-7xl mx-auto">
+        <div
+          class="bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-6 lg:p-8"
+        >
           <div
-            class="bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-6 lg:p-8"
+            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
           >
             <div
-              class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
+              v-for="program in featuredPrograms"
+              :key="program.id"
+              class="mb-4"
             >
               <ProgramCard
-                v-for="program in featuredPrograms"
-                :key="program.id"
                 :program="program"
                 class="transform hover:scale-105 transition-transform duration-300 hover:shadow-xl"
               />
@@ -233,6 +247,7 @@ import { useProgramsStore } from "../store/useProgramsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
+import { getCategoryImagePath } from "../utils/assets";
 
 const { locale, t } = useI18n();
 
@@ -243,6 +258,20 @@ const playerStore = usePlayerStore();
 const { currentBackground } = useRandomBackground();
 
 const featuredPrograms = computed(() => programsStore.featuredPrograms);
+
+const categories = computed(() => {
+  const categoryMap = new Map();
+  programsStore.programs.forEach((program) => {
+    if (program.category && !categoryMap.has(program.category)) {
+      categoryMap.set(program.category, {
+        key: program.category,
+        label: t(`programs.${program.category}`, program.category),
+        image: getCategoryImagePath(program.category) || "",
+      });
+    }
+  });
+  return Array.from(categoryMap.values());
+});
 
 const playLive = async () => {
   try {
