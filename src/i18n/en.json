@@ -32,7 +32,10 @@
     "culturalShows": "Cultural Shows",
     "interactive": "Interactive Programs",
     "heritage": "Heritage Programs",
-    "details": "View Details"
+    "details": "View Details",
+    "morning": "Morning",
+    "cultural": "Cultural",
+    "legal": "Legal"
   },
 
   "contact": {

@@ -32,7 +32,10 @@
     "culturalShows": "البرامج الثقافية",
     "interactive": "البرامج التفاعلية",
     "heritage": "برامج التراث",
-    "details": "عرض التفاصيل"
+    "details": "عرض التفاصيل",
+    "morning": "صباحي",
+    "cultural": "ثقافي",
+    "legal": "قانوني"
   },
 
   "contact": {
