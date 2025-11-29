@@ -19,6 +19,25 @@
   status = 200
   force = false
 
+# Exclude static files from SPA fallback
+[[redirects]]
+  from = "/manifest.json"
+  to = "/manifest.json"
+  status = 200
+  force = false
+
+[[redirects]]
+  from = "/assets/*"
+  to = "/assets/:splat"
+  status = 200
+  force = false
+
+[[redirects]]
+  from = "/favicon.ico"
+  to = "/favicon.ico"
+  status = 200
+  force = false
+
 # Headers for security and performance
 [[headers]]
   for = "/*"
