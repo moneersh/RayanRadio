@@ -39,53 +39,13 @@
   </section>
 
   <!-- Categories Section -->
+  <CategoryGrid />
+
+  <!-- Programs Section -->
   <section
-    id="categories"
     class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
   >
-    <!-- Background decorative elements -->
-    <div class="absolute inset-0 opacity-10">
-      <div
-        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full blur-3xl animate-pulse"
-      />
-      <div
-        class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
-        style="animation-delay: 1s"
-      />
-      <div
-        class="absolute top-1/2 left-1/4 w-24 h-24 bg-gradient-to-br from-primary to-rayan-orange rounded-full blur-xl animate-pulse"
-        style="animation-delay: 2s"
-      />
-    </div>
-
     <div class="container mx-auto px-4 relative z-10">
-      <!-- Categories Title -->
-      <div class="text-center mb-8 lg:mb-12">
-        <h2
-          class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
-          :class="{ 'arabic-font': locale === 'ar' }"
-        >
-          {{ locale === "ar" ? "الفئات" : "Categories" }}
-        </h2>
-      </div>
-      <!-- Categories Grid -->
-      <div class="max-w-7xl mx-auto mb-12">
-        <div
-          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
-        >
-          <div v-for="category in categories" :key="category.key" class="mt-8">
-            <img
-              :src="category.image"
-              alt="Category Image"
-              class="w-48 h-48 object-cover rounded-lg mx-auto"
-            />
-          </div>
-        </div>
-      </div>
-      <!-- Separation -->
-      <div
-        class="w-full h-8 my-8 bg-gradient-to-r from-rayan-orange via-white to-rayan-purple rounded-full opacity-40"
-      />
       <!-- Programs Title -->
       <div class="text-center mb-8 lg:mb-12">
         <h2
@@ -243,11 +203,11 @@ import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import ProgramCard from "../components/cards/ProgramCard.vue";
 import StaffTeam from "../components/about/StaffTeam.vue";
+import CategoryGrid from "../components/category/CategoryGrid.vue";
 import { useProgramsStore } from "../store/useProgramsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
-import { getCategoryImagePath } from "../utils/assets";
 
 const { locale, t } = useI18n();
 
@@ -258,20 +218,6 @@ const playerStore = usePlayerStore();
 const { currentBackground } = useRandomBackground();
 
 const featuredPrograms = computed(() => programsStore.featuredPrograms);
-
-const categories = computed(() => {
-  const categoryMap = new Map();
-  programsStore.programs.forEach((program) => {
-    if (program.category && !categoryMap.has(program.category)) {
-      categoryMap.set(program.category, {
-        key: program.category,
-        label: t(`programs.${program.category}`, program.category),
-        image: getCategoryImagePath(program.category) || "",
-      });
-    }
-  });
-  return Array.from(categoryMap.values());
-});
 
 const playLive = async () => {
   try {
@@ -295,7 +241,19 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* Fade In Up Animation */
+/* Hero Section Enhancements */
+.hero {
+  min-height: 60vh;
+  background-attachment: fixed;
+  background-size: cover;
+  background-position: center;
+}
+
+.hero-content {
+  padding: 1.5rem 1rem;
+  animation: fadeInUp 1s ease-out;
+}
+
 @keyframes fadeInUp {
   from {
     opacity: 0;
@@ -307,43 +265,7 @@ onMounted(() => {
   }
 }
 
-/* Apply fade in animation to hero content */
-.hero-content {
-  animation: fadeInUp 1s ease-out;
-}
-
-/* Apply fade in animation to program cards */
-.program-card {
-  animation: fadeInUp 0.8s ease-out;
-  animation-fill-mode: both;
-}
-
-/* Stagger animation for multiple cards */
-.program-card:nth-child(1) {
-  animation-delay: 0.1s;
-}
-.program-card:nth-child(2) {
-  animation-delay: 0.2s;
-}
-.program-card:nth-child(3) {
-  animation-delay: 0.3s;
-}
-.program-card:nth-child(4) {
-  animation-delay: 0.4s;
-}
-.program-card:nth-child(5) {
-  animation-delay: 0.5s;
-}
-.program-card:nth-child(6) {
-  animation-delay: 0.6s;
-}
-
-/* Apply fade in animation to sections */
-section {
-  animation: fadeInUp 0.8s ease-out;
-}
-
-/* Enhanced Arabic Typography */
+/* Enhanced Arabic Typography for About Sections */
 .arabic-font {
   font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
   text-rendering: optimizeLegibility;
@@ -351,6 +273,7 @@ section {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Typography Enhancements */
 .arabic-title.arabic-font {
   font-family: "Amiri", "Cairo", "Tajawal", serif;
   font-weight: 900;
@@ -373,13 +296,75 @@ section {
   letter-spacing: 0.01em;
 }
 
-/* Hero Section Enhancements */
-.hero {
-  min-height: 60vh;
-  align-items: center;
-  background-attachment: fixed;
-  background-size: cover;
-  background-position: center;
+.arabic-section-title {
+  position: relative;
+}
+
+.arabic-section-title.arabic-font {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.arabic-text.arabic-font {
+  font-size: 1.125rem;
+  line-height: 2;
+  letter-spacing: 0.01em;
+  font-weight: 500;
+  text-align: right;
+  direction: rtl;
+}
+
+/* Enhanced spacing and visual effects */
+.group:hover .arabic-section-title {
+  transform: translateX(-2px);
+  transition: transform 0.3s ease;
+}
+
+.arabic-text {
+  text-justify: inter-word;
+  hyphens: auto;
+}
+
+/* Better contrast and readability */
+.prose {
+  max-width: none;
+}
+
+.prose p {
+  margin-bottom: 0;
+}
+
+/* Enhanced card hover effects */
+.group:hover {
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+}
+
+/* Icon spacing and animation improvements */
+.flex-shrink-0 {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[dir="rtl"] .flex-shrink-0 {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+/* Better gap spacing for Arabic layouts */
+.gap-6 {
+  gap: 2rem;
+}
+
+.gap-8 {
+  gap: 2.5rem;
+}
+
+@media (min-width: 1024px) {
+  .lg\:gap-8 {
+    gap: 3rem;
+  }
 }
 
 /* Enhanced responsive design */
@@ -405,15 +390,311 @@ section {
     padding: 0.75rem !important;
     margin-bottom: 1.5rem !important;
   }
+
+  .arabic-text.arabic-font {
+    font-size: 1rem;
+    line-height: 1.8;
+  }
+
+  .arabic-section-title.arabic-font {
+    font-size: 1.5rem;
+    line-height: 1.2;
+  }
 }
 
 @media (max-width: 640px) {
+  .hero-content {
+    padding: 1rem;
+  }
+
   .arabic-title {
     font-size: 2rem !important;
   }
 
   .arabic-subtitle {
     font-size: 1.125rem !important;
+  }
+}
+
+/* Background Elements Animation */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  33% {
+    transform: translateY(-10px) rotate(1deg);
+  }
+  66% {
+    transform: translateY(-5px) rotate(-1deg);
+  }
+}
+
+.animate-pulse {
+  animation: float 6s ease-in-out infinite;
+}
+
+/* Gradient Text Enhancements */
+.bg-gradient-to-r {
+  background-size: 200% 200%;
+  animation: gradientShift 4s ease infinite;
+}
+
+@keyframes gradientShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Text selection styling for Arabic */
+.arabic-font::selection {
+  background: rgba(255, 165, 0, 0.25);
+  color: inherit;
+}
+
+.arabic-font::-moz-selection {
+  background: rgba(255, 165, 0, 0.25);
+  color: inherit;
+}
+
+/* Enhanced Programs Section Styling */
+.arabic-programs-title.arabic-font {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.arabic-programs-subtitle.arabic-font {
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.program-card {
+  border-radius: 12px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.program-card:hover {
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+}
+
+.arabic-program-title.arabic-font {
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+/* Compact Programs Grid */
+.grid {
+  grid-template-columns: 1fr;
+}
+
+/* Enhanced responsive spacing */
+@media (min-width: 768px) {
+  .program-card {
+    padding: 1.25rem;
+  }
+}
+
+/* Enhanced Shadow System */
+.shadow-lg {
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.shadow-xl {
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+}
+
+.shadow-2xl {
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
+}
+
+.hover\:shadow-2xl:hover {
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
+}
+
+/* Card Enhancements */
+.group:hover {
+  transform: translateY(-8px);
+}
+
+.card-body {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Better truncation for Arabic text */
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Status badge improvements */
+.bg-green-100 {
+  background-color: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.text-green-800 {
+  color: rgb(22, 101, 52);
+}
+
+/* CTA Button styling */
+.arabic-cta-button {
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+  border-radius: 12px;
+}
+
+.arabic-cta-button:hover {
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+}
+
+/* RTL adjustments for icons and spacing */
+[dir="rtl"] .flex-shrink-0 {
+  margin-left: auto;
+  margin-right: 0;
+}
+
+[dir="rtl"] .ml-4 {
+  margin-left: 0;
+  margin-right: 1rem;
+}
+
+[dir="rtl"] .mr-3 {
+  margin-right: 0;
+  margin-left: 0.75rem;
+}
+
+[dir="rtl"] .ml-3 {
+  margin-left: 0;
+  margin-right: 0.75rem;
+}
+
+/* Enhanced gap system for programs */
+.gap-4 {
+  gap: 1rem;
+}
+
+/* Text clamp utility for better text overflow handling */
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Ensure text containers don't overflow */
+.program-card {
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.program-card .truncate {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Mobile-specific adjustments */
+@media (max-width: 640px) {
+  .program-card {
+    min-height: auto;
+    padding: 0.75rem !important;
+  }
+
+  .program-card .flex-1 {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .program-card .arabic-program-title {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+
+  .program-card .text-xs {
+    font-size: 0.75rem;
+  }
+}
+
+/* Text direction utilities for opposite direction */
+.text-left {
+  text-align: left;
+  direction: ltr;
+}
+
+.text-right {
+  text-align: right;
+  direction: rtl;
+}
+
+/* Flex direction adjustments for RTL */
+.text-right .flex {
+  flex-direction: row-reverse;
+}
+
+.text-left .flex {
+  flex-direction: row;
+}
+
+/* Better Arabic text rendering */
+.arabic-font {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Enhanced blur effects */
+.backdrop-blur-sm {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Section transitions */
+section {
+  animation: sectionFadeIn 0.8s ease-out;
+}
+
+@keyframes sectionFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Performance optimizations */
+.transform {
+  transform: translateZ(0);
+}
+
+/* Enhanced accessibility */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Focus states for better accessibility */
+.group:focus-within {
+  outline: 2px solid rgba(59, 130, 246, 0.5);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .lg\:gap-3 {
+    gap: 0.75rem;
   }
 }
 </style>
