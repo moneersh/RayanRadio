@@ -10,6 +10,7 @@ declare module 'vue' {
     AppFooter: typeof import('./src/components/layout/AppFooter.vue')['default']
     AppHeader: typeof import('./src/components/layout/AppHeader.vue')['default']
     BroadcastingPlatforms: typeof import('./src/components/contact/BroadcastingPlatforms.vue')['default']
+    CategoryGrid: typeof import('./src/components/category/CategoryGrid.vue')['default']
     PlayerBar: typeof import('./src/components/podcast/PlayerBar.vue')['default']
     ProgramCard: typeof import('./src/components/cards/ProgramCard.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
