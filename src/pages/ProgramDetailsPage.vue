@@ -13,11 +13,10 @@
           </h1>
           <div
             class="animate-spin inline-block w-8 h-8 border-4 border-rayan-orange border-t-transparent rounded-full"
-          ></div>
+          />
         </div>
       </div>
     </main>
-    <AppFooter />
   </div>
 </template>
 
@@ -26,10 +25,8 @@ import { computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import AppHeader from "../components/layout/AppHeader.vue";
-import AppFooter from "../components/layout/AppFooter.vue";
 import ProgramDetails from "../components/programs/ProgramDetails.vue";
 import { useProgramsStore } from "../store/useProgramsStore";
-import type { Program } from "../types/content";
 
 const route = useRoute();
 const { locale } = useI18n();
