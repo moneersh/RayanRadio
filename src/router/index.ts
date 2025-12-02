@@ -36,6 +36,11 @@ const router = createRouter({
     },
     { path: "/Programs", redirect: "/programs" },
     {
+      path: "/programs/:id",
+      name: "program-details",
+      component: () => import("../pages/ProgramDetailsPage.vue"),
+    },
+    {
       path: "/contact",
       name: "contact",
       component: () => import("../pages/Contact.vue"),
