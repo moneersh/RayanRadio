@@ -12,43 +12,38 @@
   status = 200
   force = false
 
-# Exclude static files from SPA fallback
+# Exclude static files from SPA fallback (order matters - specific rules first)
 [[redirects]]
   from = "/manifest.json"
   to = "/manifest.json"
   status = 200
-  force = false
-
-[[redirects]]
-  from = "/assets/*"
-  to = "/assets/:splat"
-  status = 200
-  force = false
+  conditions = {Accepts = ["application/json", "application/manifest+json"]}
 
 [[redirects]]
   from = "/favicon.ico"
   to = "/favicon.ico"
   status = 200
-  force = false
+
+[[redirects]]
+  from = "/assets/*"
+  to = "/assets/:splat"
+  status = 200
 
 [[redirects]]
   from = "/images/*"
   to = "/images/:splat"
   status = 200
-  force = false
 
 [[redirects]]
   from = "/data/*"
   to = "/data/:splat"
   status = 200
-  force = false
 
 # SPA fallback - serve index.html for client-side routing (MUST BE LAST)
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
-  force = false
 
 # Headers for security and performance
 [[headers]]
