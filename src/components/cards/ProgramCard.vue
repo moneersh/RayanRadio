@@ -4,7 +4,9 @@
     @click="openDetails"
   >
     <!-- Image Container -->
-    <div class="relative w-full h-80 bg-gray-300 overflow-hidden">
+    <div
+      class="relative w-full h-80 sm:h-96 lg:h-80 bg-gray-300 overflow-hidden"
+    >
       <img
         :src="getImagePath(program.image)"
         :alt="localizedTitle"
@@ -14,27 +16,25 @@
       />
       <!-- Overlay -->
       <div
-        class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col items-end justify-end"
+        class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col items-center justify-end pb-8 px-6"
       >
-        <div class="w-full p-8">
-          <h3
-            class="text-white font-black text-2xl drop-shadow-lg mb-3"
-            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+        <h3
+          class="text-white font-black text-2xl sm:text-3xl drop-shadow-lg mb-4 text-center"
+          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+        >
+          {{ localizedTitle }}
+        </h3>
+        <div class="flex flex-wrap gap-2 justify-center w-full">
+          <span
+            class="inline-flex items-center gap-1 bg-white/20 backdrop-blur-sm text-white px-4 py-2 rounded-full text-sm font-semibold text-center"
           >
-            {{ localizedTitle }}
-          </h3>
-          <div class="flex flex-wrap gap-2">
-            <span
-              class="inline-flex items-center gap-1 bg-white/20 backdrop-blur-sm text-white px-3 py-1 rounded-full text-xs font-semibold"
-            >
-              🎙️ {{ localizedHost }}
-            </span>
-            <span
-              class="inline-flex items-center gap-1 bg-white/20 backdrop-blur-sm text-white px-3 py-1 rounded-full text-xs font-semibold"
-            >
-              📅 {{ localizedSchedule }}
-            </span>
-          </div>
+            🎙️ {{ localizedHost }}
+          </span>
+          <span
+            class="inline-flex items-center gap-1 bg-white/20 backdrop-blur-sm text-white px-4 py-2 rounded-full text-sm font-semibold text-center"
+          >
+            📅 {{ localizedSchedule }}
+          </span>
         </div>
       </div>
     </div>
