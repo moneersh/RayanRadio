@@ -1,58 +1,42 @@
 <template>
   <div
-    class="card bg-white border border-rayan-gray shadow-xl hover:shadow-2xl hover:border-rayan-orange/50 transition-all duration-300 overflow-hidden group"
+    class="group relative overflow-hidden rounded-3xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:-translate-y-2 cursor-pointer"
+    @click="openDetails"
   >
-    <figure class="w-full h-64 overflow-hidden relative">
+    <!-- Image Container -->
+    <div class="relative w-full h-80 bg-gray-300 overflow-hidden">
       <img
         :src="getImagePath(program.image)"
         :alt="localizedTitle"
-        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
         loading="lazy"
         @error="handleImageError"
       />
+      <!-- Overlay -->
       <div
-        class="absolute inset-0 bg-gradient-to-t from-rayan-purple/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-      />
-    </figure>
-    <div class="card-body p-6">
-      <h2
-        class="card-title text-xl font-bold mb-3 text-rayan-purple group-hover:text-rayan-orange transition-colors duration-300"
-        :class="{
-          'arabic-font text-left': $i18n.locale === 'ar',
-          'text-right': $i18n.locale === 'en',
-        }"
+        class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col items-end justify-end"
       >
-        {{ localizedTitle }}
-      </h2>
-      <div class="space-y-2 mb-4">
-        <p
-          class="text-sm text-rayan-dark/70 flex items-center"
-          :class="{
-            'arabic-font text-left': $i18n.locale === 'ar',
-            'text-right': $i18n.locale === 'en',
-          }"
-        >
-          {{ $t("programs.host") }}: {{ localizedHost }}
-        </p>
-        <p
-          class="text-sm text-rayan-dark/70 flex items-center"
-          :class="{
-            'arabic-font text-left': $i18n.locale === 'ar',
-            'text-right': $i18n.locale === 'en',
-          }"
-        >
-          {{ $t("programs.schedule") }}: {{ localizedSchedule }}
-        </p>
+        <div class="w-full p-8">
+          <h3
+            class="text-white font-black text-2xl drop-shadow-lg mb-3"
+            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+          >
+            {{ localizedTitle }}
+          </h3>
+          <div class="flex flex-wrap gap-2">
+            <span
+              class="inline-flex items-center gap-1 bg-white/20 backdrop-blur-sm text-white px-3 py-1 rounded-full text-xs font-semibold"
+            >
+              🎙️ {{ localizedHost }}
+            </span>
+            <span
+              class="inline-flex items-center gap-1 bg-white/20 backdrop-blur-sm text-white px-3 py-1 rounded-full text-xs font-semibold"
+            >
+              📅 {{ localizedSchedule }}
+            </span>
+          </div>
+        </div>
       </div>
-      <p
-        class="text-sm leading-relaxed text-rayan-dark/80"
-        :class="{
-          'arabic-font text-left': $i18n.locale === 'ar',
-          'text-right': $i18n.locale === 'en',
-        }"
-      >
-        {{ localizedDescription }}
-      </p>
     </div>
   </div>
 </template>
@@ -61,6 +45,7 @@
 import type { Program } from "../../types/content";
 import { useI18n } from "vue-i18n";
 import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
 import { getImagePath } from "../../utils/assets";
 
 interface Props {
@@ -69,6 +54,7 @@ interface Props {
 
 const props = defineProps<Props>();
 const { locale } = useI18n();
+const router = useRouter();
 
 // Reactive state for image error handling
 const hasImageError = ref(false);
@@ -78,12 +64,6 @@ const localizedTitle = computed(() => {
   return locale.value === "en"
     ? props.program.titleEn || props.program.title
     : props.program.title;
-});
-
-const localizedDescription = computed(() => {
-  return locale.value === "en"
-    ? props.program.descriptionEn || props.program.description
-    : props.program.description;
 });
 
 const localizedHost = computed(() => {
@@ -105,5 +85,13 @@ const handleImageError = (event: Event) => {
     img.style.display = "none";
   }
   hasImageError.value = true;
+};
+
+// Navigate to program details
+const openDetails = () => {
+  router.push({
+    name: "program-details",
+    params: { id: props.program.id },
+  });
 };
 </script>

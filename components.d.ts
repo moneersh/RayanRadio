@@ -13,6 +13,7 @@ declare module 'vue' {
     CategoryGrid: typeof import('./src/components/category/CategoryGrid.vue')['default']
     PlayerBar: typeof import('./src/components/podcast/PlayerBar.vue')['default']
     ProgramCard: typeof import('./src/components/cards/ProgramCard.vue')['default']
+    ProgramDetails: typeof import('./src/components/programs/ProgramDetails.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     ShakaPlayerBar: typeof import('./src/components/player/ShakaPlayerBar.vue')['default']

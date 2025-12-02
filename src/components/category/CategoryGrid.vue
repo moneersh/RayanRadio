@@ -47,23 +47,23 @@
           <div
             v-for="category in categoryImages"
             :key="category.name"
-            class="group relative overflow-hidden rounded-2xl shadow-lg hover:shadow-2xl transition-all duration-300 hover:scale-105"
+            class="group relative overflow-hidden rounded-3xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:-translate-y-2"
           >
             <!-- Image Container -->
-            <div class="relative w-full h-64 bg-gray-200 overflow-hidden">
+            <div class="relative w-full h-80 bg-gray-300 overflow-hidden">
               <img
                 :src="category.path"
                 :alt="category.label"
-                class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
               />
               <!-- Overlay -->
               <div
-                class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end"
+                class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex items-end"
               >
-                <div class="w-full p-6">
+                <div class="w-full p-8">
                   <h3
-                    class="text-white font-bold text-lg"
-                    :class="{ 'arabic-font text-right': locale === 'ar' }"
+                    class="text-white font-black text-2xl drop-shadow-lg"
+                    :class="{ 'arabic-font': locale === 'ar' }"
                   >
                     {{ category.label }}
                   </h3>

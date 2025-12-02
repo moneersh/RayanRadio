@@ -59,22 +59,13 @@
       <!-- Programs Grid -->
       <div class="max-w-7xl mx-auto">
         <div
-          class="bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-6 lg:p-8"
+          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
         >
-          <div
-            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
-          >
-            <div
-              v-for="program in featuredPrograms"
-              :key="program.id"
-              class="mb-4"
-            >
-              <ProgramCard
-                :program="program"
-                class="transform hover:scale-105 transition-transform duration-300 hover:shadow-xl"
-              />
-            </div>
-          </div>
+          <ProgramCard
+            v-for="program in featuredPrograms"
+            :key="program.id"
+            :program="program"
+          />
         </div>
       </div>
     </div>
