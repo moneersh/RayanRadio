@@ -43,23 +43,26 @@
 
   <!-- Programs Section -->
   <section
-    class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
+    class="py-16 sm:py-20 lg:py-28 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
   >
-    <div class="container mx-auto px-4 relative z-10">
+    <div class="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
       <!-- Programs Title -->
-      <div class="text-center mb-8 lg:mb-12">
+      <div class="text-center mb-12 sm:mb-16 lg:mb-20">
         <h2
-          class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          class="text-4xl sm:text-5xl lg:text-6xl font-black mb-4 sm:mb-6 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{ $t("programs.title") }}
         </h2>
+        <div
+          class="h-1 w-24 bg-gradient-to-r from-rayan-orange to-rayan-purple rounded-full mx-auto mt-4"
+        />
       </div>
 
       <!-- Programs Grid -->
       <div class="max-w-7xl mx-auto">
         <div
-          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 lg:gap-10"
         >
           <ProgramCard
             v-for="program in featuredPrograms"
@@ -228,6 +231,8 @@ useSeo({
 
 onMounted(() => {
   programsStore.fetchPrograms();
+  // Scroll to top when page loads/refreshes
+  window.scrollTo(0, 0);
 });
 </script>
 

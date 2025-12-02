@@ -1,7 +1,7 @@
 <template>
   <section
     id="categories"
-    class="py-12 lg:py-16 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
+    class="py-16 sm:py-20 lg:py-28 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
   >
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
@@ -18,17 +18,20 @@
       />
     </div>
 
-    <div class="container mx-auto px-4 relative z-10">
+    <div class="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
       <!-- Categories Title -->
-      <div class="text-center mb-8 lg:mb-12">
+      <div class="text-center mb-12 sm:mb-16 lg:mb-20">
         <h2
-          class="text-3xl lg:text-4xl font-black mb-4 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          class="text-4xl sm:text-5xl lg:text-6xl font-black mb-4 sm:mb-6 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{ locale === "ar" ? "الفئات" : "Categories" }}
         </h2>
+        <div
+          class="h-1 w-24 bg-gradient-to-r from-rayan-orange to-rayan-purple rounded-full mx-auto mt-4 mb-6"
+        />
         <p
-          class="text-lg text-gray-600"
+          class="text-lg sm:text-xl text-gray-600 max-w-2xl mx-auto"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{
@@ -42,15 +45,17 @@
       <!-- Categories Grid -->
       <div class="max-w-7xl mx-auto">
         <div
-          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 lg:gap-10"
         >
           <div
             v-for="category in categoryImages"
             :key="category.name"
-            class="group relative overflow-hidden rounded-3xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:-translate-y-2"
+            class="group relative overflow-hidden rounded-3xl shadow-2xl hover:shadow-3xl transition-all duration-500 hover:-translate-y-2 cursor-pointer"
           >
             <!-- Image Container -->
-            <div class="relative w-full h-80 bg-gray-300 overflow-hidden">
+            <div
+              class="relative w-full h-80 sm:h-96 lg:h-full bg-gray-300 overflow-hidden"
+            >
               <img
                 :src="category.path"
                 :alt="category.label"
@@ -58,16 +63,14 @@
               />
               <!-- Overlay -->
               <div
-                class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex items-end"
+                class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col items-center justify-end pb-8 px-6"
               >
-                <div class="w-full p-8">
-                  <h3
-                    class="text-white font-black text-2xl drop-shadow-lg"
-                    :class="{ 'arabic-font': locale === 'ar' }"
-                  >
-                    {{ category.label }}
-                  </h3>
-                </div>
+                <h3
+                  class="text-white font-black text-2xl sm:text-3xl drop-shadow-lg text-center"
+                  :class="{ 'arabic-font': locale === 'ar' }"
+                >
+                  {{ category.label }}
+                </h3>
               </div>
             </div>
           </div>
