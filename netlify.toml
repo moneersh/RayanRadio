@@ -12,13 +12,6 @@
   status = 200
   force = false
 
-# SPA fallback - serve index.html for client-side routing
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-  force = false
-
 # Exclude static files from SPA fallback
 [[redirects]]
   from = "/manifest.json"
@@ -44,22 +37,44 @@
   status = 200
   force = false
 
+[[redirects]]
+  from = "/data/*"
+  to = "/data/:splat"
+  status = 200
+  force = false
+
+# SPA fallback - serve index.html for client-side routing (MUST BE LAST)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+  force = false
+
 # Headers for security and performance
 [[headers]]
   for = "/*"
   [headers.values]
-    X-Frame-Options = "DENY"
+    X-Frame-Options = "SAMEORIGIN"
     X-XSS-Protection = "1; mode=block"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(), microphone=(), camera=()"
+    Access-Control-Allow-Origin = "*"
+
+# HTML pages - no cache
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Content-Type = "text/html; charset=utf-8"
 
 # Manifest.json headers
 [[headers]]
   for = "/manifest.json"
   [headers.values]
     Content-Type = "application/json"
-    Cache-Control = "public, max-age=86400"
+    Cache-Control = "public, max-age=3600"
+    Access-Control-Allow-Origin = "*"
 
 # Static assets caching
 [[headers]]
@@ -72,12 +87,16 @@
   for = "/images/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+    Access-Control-Allow-Origin = "*"
+    Content-Type = "image/webp"
 
 # Data caching
 [[headers]]
   for = "/data/*"
   [headers.values]
     Cache-Control = "public, max-age=3600"
+    Content-Type = "application/json"
+    Access-Control-Allow-Origin = "*"
 
 # PWA service worker
 [[headers]]
@@ -85,6 +104,7 @@
   [headers.values]
     Content-Type = "application/javascript"
     Cache-Control = "public, max-age=0, must-revalidate"
+    Access-Control-Allow-Origin = "*"
 
 # Environment variables for build
 [build.environment]
