@@ -160,5 +160,23 @@
     "duration": "ساعة واحدة",
     "frequency": "أسبوعياً",
     "tags": ["شعر نبطي", "تراث", "ثقافة", "أدب"]
+  },
+  {
+    "id": "10",
+    "title": "حكيلي عن بلدي",
+    "titleEn": "Tell Me About My Country",
+    "description": "فقرة أسبوعيّة تأخذكم في رحلة دافئة عبر مدن وقُرى سوريا… نغوص فيها بتاريخ الأماكن، ونشمّ رائحة ترابها، ونتعرّف على جغرافيتها، عاداتها، وناسها الطيبين. من الشمال للجنوب… من الساحل للبادية… نروي الحكايات اللي صنعت جمال سوريا وحضارتها، ونرجّع ننبض الأماكن اللي مرّ عليها الزمن وما غاب عنها الوفا. حكيلي عن بلدي، رحلة ذاكرة وهوية… تُحكى بقلب",
+    "descriptionEn": "A weekly segment that takes you on a warm journey through Syrian cities and villages... we delve into the history of places, smell the scent of its soil, and learn about its geography, customs, and kind people. From north to south... from coast to desert... we tell the stories that created Syria's beauty and civilization, and revive the pulse of places where time has passed but loyalty never faded. Tell Me About My Country, a journey of memory and identity... told from the heart",
+    "slug": "7keli-3an-baladi",
+    "host": "راما عبد الكريم",
+    "hostEn": "Rama Abdul Kareem",
+    "schedule": "كل أسبوع",
+    "scheduleEn": "Weekly",
+    "image": "images/programs/E7keli3anBaladi.webp",
+    "isActive": true,
+    "category": "heritage",
+    "duration": "فقرة",
+    "frequency": "أسبوعياً",
+    "tags": ["تراث", "جغرافيا", "تاريخ", "سوريا", "ثقافة"]
   }
 ]
