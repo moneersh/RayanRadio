@@ -1,11 +1,13 @@
 <template>
   <!-- Hero Section -->
   <section
-    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
+    class="hero py-12 sm:py-16 md:py-20 lg:py-24 xl:py-28 bg-cover bg-center bg-no-repeat relative"
     :style="{ backgroundImage: `url('${currentBackground}')` }"
   >
-    <!-- Background overlay -->
-    <div class="absolute inset-0" />
+    <!-- Background overlay with gradient -->
+    <div
+      class="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70"
+    />
     <div class="hero-content text-center text-white relative z-10">
       <div class="max-w-4xl mx-auto px-4">
         <h1
@@ -43,7 +45,7 @@
 
   <!-- Programs Section -->
   <section
-    class="py-16 sm:py-20 lg:py-28 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
+    class="py-12 sm:py-16 md:py-20 lg:py-24 xl:py-28 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
   >
     <div class="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
       <!-- Programs Title -->
@@ -76,7 +78,7 @@
 
   <!-- Enhanced Call to Action -->
   <section
-    class="py-20 bg-gradient-to-br from-rayan-light via-white to-rayan-orange/10 relative overflow-hidden"
+    class="py-12 sm:py-16 md:py-20 lg:py-24 xl:py-28 bg-gradient-to-br from-rayan-light via-white to-rayan-orange/10 relative overflow-hidden"
   >
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
@@ -231,17 +233,24 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* Hero Section Enhancements */
+/* ========================================
+   HERO SECTION
+   ======================================== */
 .hero {
-  min-height: 60vh;
+  min-height: 70vh;
   background-attachment: fixed;
   background-size: cover;
   background-position: center;
+  position: relative;
 }
 
 .hero-content {
-  padding: 1.5rem 1rem;
+  padding: 3rem 1.5rem;
   animation: fadeInUp 1s ease-out;
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @keyframes fadeInUp {
@@ -255,7 +264,9 @@ onMounted(() => {
   }
 }
 
-/* Enhanced Arabic Typography for About Sections */
+/* ========================================
+   TYPOGRAPHY SYSTEM
+   ======================================== */
 .arabic-font {
   font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
   text-rendering: optimizeLegibility;
@@ -263,27 +274,47 @@ onMounted(() => {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Typography Enhancements */
+/* Hero Typography - Responsive Scaling */
+.arabic-title {
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-shadow:
+    2px 2px 8px rgba(0, 0, 0, 0.4),
+    0 0 20px rgba(255, 165, 0, 0.3);
+  transition: all 0.3s ease;
+}
+
 .arabic-title.arabic-font {
   font-family: "Amiri", "Cairo", "Tajawal", serif;
-  font-weight: 900;
+  letter-spacing: 0.01em;
   line-height: 1.2;
-  letter-spacing: 0.02em;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.arabic-subtitle {
+  font-weight: 700;
+  line-height: 1.5;
+  text-shadow:
+    1px 1px 4px rgba(0, 0, 0, 0.3),
+    0 0 15px rgba(255, 255, 255, 0.2);
+  margin-top: 1rem;
 }
 
 .arabic-subtitle.arabic-font {
   font-family: "Cairo", "Tajawal", sans-serif;
-  font-weight: 700;
-  line-height: 1.4;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+  line-height: 1.6;
+}
+
+.arabic-description {
+  font-weight: 500;
+  line-height: 1.8;
+  letter-spacing: 0.01em;
+  max-width: 100%;
 }
 
 .arabic-description.arabic-font {
   font-family: "Cairo", "Tajawal", sans-serif;
-  font-weight: 500;
-  line-height: 1.8;
-  letter-spacing: 0.01em;
+  line-height: 2;
 }
 
 .arabic-section-title {
@@ -357,11 +388,72 @@ onMounted(() => {
   }
 }
 
-/* Enhanced responsive design */
-@media (max-width: 768px) {
+/* ========================================
+   RESPONSIVE BREAKPOINTS
+   ======================================== */
+
+/* Extra Large Screens (1536px+) */
+@media (min-width: 1536px) {
   .hero {
-    min-height: 50vh;
+    min-height: 75vh;
+  }
+
+  .hero-content {
+    padding: 4rem 2rem;
+  }
+}
+
+/* Large Screens (1024px - 1535px) */
+@media (min-width: 1024px) and (max-width: 1535px) {
+  .hero {
+    min-height: 70vh;
+  }
+
+  .hero-content {
+    padding: 3rem 1.5rem;
+  }
+}
+
+/* Tablet Landscape (768px - 1023px) */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .hero {
+    min-height: 60vh;
     background-attachment: scroll;
+  }
+
+  .hero-content {
+    padding: 2.5rem 1.5rem;
+    min-height: 55vh;
+  }
+
+  .arabic-title {
+    font-size: 3rem !important;
+    line-height: 1.15 !important;
+    margin-bottom: 1.25rem !important;
+  }
+
+  .arabic-subtitle {
+    font-size: 1.5rem !important;
+    margin-bottom: 1rem !important;
+  }
+
+  .arabic-description {
+    font-size: 1.125rem !important;
+    padding: 1rem 1.25rem !important;
+    margin-bottom: 1.5rem !important;
+  }
+}
+
+/* Tablet Portrait (640px - 767px) */
+@media (min-width: 640px) and (max-width: 767px) {
+  .hero {
+    min-height: 55vh;
+    background-attachment: scroll;
+  }
+
+  .hero-content {
+    padding: 2rem 1.25rem;
+    min-height: 50vh;
   }
 
   .arabic-title {
@@ -371,38 +463,94 @@ onMounted(() => {
   }
 
   .arabic-subtitle {
+    font-size: 1.35rem !important;
+    margin-bottom: 0.875rem !important;
+  }
+
+  .arabic-description {
+    font-size: 1rem !important;
+    padding: 0.875rem 1rem !important;
+    margin-bottom: 1.25rem !important;
+  }
+
+  .arabic-section-title {
+    font-size: 2rem !important;
+  }
+}
+
+/* Mobile Large (480px - 639px) */
+@media (min-width: 480px) and (max-width: 639px) {
+  .hero {
+    min-height: 50vh;
+    background-attachment: scroll;
+  }
+
+  .hero-content {
+    padding: 1.75rem 1rem;
+    min-height: 45vh;
+  }
+
+  .arabic-title {
+    font-size: 2.25rem !important;
+    line-height: 1.2 !important;
+    margin-bottom: 0.875rem !important;
+  }
+
+  .arabic-subtitle {
     font-size: 1.25rem !important;
     margin-bottom: 0.75rem !important;
   }
 
   .arabic-description {
-    font-size: 1rem !important;
+    font-size: 0.95rem !important;
     padding: 0.75rem !important;
-    margin-bottom: 1.5rem !important;
+    margin-bottom: 1rem !important;
   }
 
-  .arabic-text.arabic-font {
-    font-size: 1rem;
-    line-height: 1.8;
-  }
-
-  .arabic-section-title.arabic-font {
-    font-size: 1.5rem;
-    line-height: 1.2;
+  .arabic-section-title {
+    font-size: 1.75rem !important;
   }
 }
 
-@media (max-width: 640px) {
+/* Mobile Small (320px - 479px) */
+@media (max-width: 479px) {
+  .hero {
+    min-height: 45vh;
+    background-attachment: scroll;
+  }
+
   .hero-content {
-    padding: 1rem;
+    padding: 1.5rem 0.75rem;
+    min-height: 40vh;
   }
 
   .arabic-title {
-    font-size: 2rem !important;
+    font-size: 1.875rem !important;
+    line-height: 1.25 !important;
+    margin-bottom: 0.75rem !important;
   }
 
   .arabic-subtitle {
     font-size: 1.125rem !important;
+    margin-bottom: 0.625rem !important;
+    line-height: 1.4 !important;
+  }
+
+  .arabic-description {
+    font-size: 0.875rem !important;
+    padding: 0.625rem 0.75rem !important;
+    margin-bottom: 0.875rem !important;
+    line-height: 1.6 !important;
+  }
+
+  .arabic-section-title {
+    font-size: 1.5rem !important;
+    line-height: 1.3 !important;
+  }
+
+  .arabic-text.arabic-font {
+    font-size: 0.9rem;
+    line-height: 1.7;
   }
 }
 
@@ -491,29 +639,49 @@ onMounted(() => {
   }
 }
 
-/* Enhanced Shadow System */
+/* ========================================
+   SHADOW & ELEVATION SYSTEM
+   ======================================== */
 .shadow-lg {
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 10px 25px rgba(0, 0, 0, 0.1),
+    0 4px 6px rgba(0, 0, 0, 0.05);
 }
 
 .shadow-xl {
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 20px 40px rgba(0, 0, 0, 0.1),
+    0 8px 12px rgba(0, 0, 0, 0.05);
 }
 
 .shadow-2xl {
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
+  box-shadow:
+    0 25px 50px rgba(0, 0, 0, 0.15),
+    0 10px 20px rgba(0, 0, 0, 0.08);
 }
 
 .hover\:shadow-2xl:hover {
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
+  box-shadow:
+    0 30px 60px rgba(0, 0, 0, 0.2),
+    0 15px 25px rgba(0, 0, 0, 0.1);
 }
 
-/* Card Enhancements */
+/* ========================================
+   CARD & INTERACTION SYSTEM
+   ======================================== */
 .group:hover {
   transform: translateY(-8px);
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .card-body {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Smooth hover transitions for all interactive elements */
+button,
+a,
+.group {
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -591,11 +759,36 @@ onMounted(() => {
   overflow: hidden;
 }
 
-/* Mobile-specific adjustments */
-@media (max-width: 640px) {
+/* ========================================
+   PROGRAM CARDS - RESPONSIVE GRID
+   ======================================== */
+
+/* Desktop & Large Screens */
+@media (min-width: 1024px) {
+  .program-card {
+    min-height: 20rem;
+    padding: 1.5rem;
+  }
+}
+
+/* Tablet */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .program-card {
+    min-height: 18rem;
+    padding: 1.25rem;
+  }
+
+  .program-card .arabic-program-title {
+    font-size: 1.125rem;
+    line-height: 1.3;
+  }
+}
+
+/* Mobile */
+@media (max-width: 639px) {
   .program-card {
     min-height: auto;
-    padding: 0.75rem !important;
+    padding: 0.875rem !important;
   }
 
   .program-card .flex-1 {
@@ -667,24 +860,119 @@ section {
   transform: translateZ(0);
 }
 
-/* Enhanced accessibility */
+/* ========================================
+   ACCESSIBILITY & PERFORMANCE
+   ======================================== */
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Focus states for better accessibility */
-.group:focus-within {
-  outline: 2px solid rgba(59, 130, 246, 0.5);
-  outline-offset: 2px;
+/* Focus states for keyboard navigation */
+.group:focus-within,
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgba(255, 165, 0, 0.6);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+/* High contrast mode support */
+@media (prefers-contrast: high) {
+  .arabic-title,
+  .arabic-subtitle {
+    text-shadow: none;
+  }
+
+  button,
+  a {
+    border: 2px solid currentColor;
+  }
+}
+
+/* ========================================
+   CONTAINER & SPACING SYSTEM
+   ======================================== */
+.container {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .container {
+    max-width: 640px;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .container {
+    max-width: 768px;
+  }
 }
 
 @media (min-width: 1024px) {
+  .container {
+    max-width: 1024px;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+
   .lg\:gap-3 {
     gap: 0.75rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .container {
+    max-width: 1280px;
+  }
+}
+
+@media (min-width: 1536px) {
+  .container {
+    max-width: 1536px;
+  }
+}
+
+/* ========================================
+   CALL TO ACTION SECTION - RESPONSIVE
+   ======================================== */
+@media (max-width: 639px) {
+  /* CTA buttons stack on mobile */
+  .flex.flex-col.sm\:flex-row {
+    gap: 1rem;
+  }
+
+  /* Adjust button sizes for mobile */
+  button {
+    width: 100%;
+    max-width: 320px;
+    padding: 1rem 2rem !important;
+    font-size: 1rem !important;
+  }
+
+  /* Status indicator adjustments */
+  .flex.justify-center.items-center.space-x-6 {
+    flex-direction: column;
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  /* CTA buttons side by side on tablets */
+  button {
+    padding: 1.25rem 2.5rem !important;
   }
 }
 </style>
