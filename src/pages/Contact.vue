@@ -56,93 +56,6 @@
     </div>
   </section>
 
-  <!-- Contact Information Section -->
-  <section
-    class="py-16 sm:py-20 bg-base-200 flex flex-col items-center justify-center text-center"
-  >
-    <div
-      class="container mx-auto px-4 flex flex-col items-center justify-center text-center"
-    >
-      <div
-        class="text-center mb-12 sm:mb-16 flex flex-col items-center justify-center"
-      >
-        <h2 class="text-3xl sm:text-4xl font-bold mb-6">Reach Out to Us</h2>
-      </div>
-
-      <div
-        class="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-12 max-w-6xl mx-auto justify-items-center text-center"
-      >
-        <!-- Phone -->
-        <div class="text-center group">
-          <a
-            href="tel:+971555986871"
-            class="inline-block hover:scale-110 transition-transform duration-300"
-          >
-            <div
-              class="w-24 h-24 sm:w-32 sm:h-32 mx-auto mb-6 bg-primary/10 rounded-full flex items-center justify-center group-hover:bg-primary/20 transition-colors duration-300"
-            >
-              <svg
-                class="w-12 h-12 sm:w-16 sm:h-16 text-primary group-hover:text-primary-focus transition-colors duration-300"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"
-                />
-              </svg>
-            </div>
-          </a>
-        </div>
-
-        <!-- WhatsApp -->
-        <div class="text-center group">
-          <a
-            href="https://wa.me/971555986871"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-block hover:scale-110 transition-transform duration-300"
-          >
-            <div
-              class="w-24 h-24 sm:w-32 sm:h-32 mx-auto mb-6 bg-green-100 rounded-full flex items-center justify-center group-hover:bg-green-200 transition-colors duration-300"
-            >
-              <svg
-                class="w-12 h-12 sm:w-16 sm:h-16 text-green-600 group-hover:text-green-700 transition-colors duration-300"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488"
-                />
-              </svg>
-            </div>
-          </a>
-        </div>
-
-        <!-- Email -->
-        <div class="text-center group">
-          <a
-            href="mailto:info@rayanfm.net"
-            class="inline-block hover:scale-110 transition-transform duration-300"
-          >
-            <div
-              class="w-24 h-24 sm:w-32 sm:h-32 mx-auto mb-6 bg-secondary/10 rounded-full flex items-center justify-center group-hover:bg-secondary/20 transition-colors duration-300"
-            >
-              <svg
-                class="w-12 h-12 sm:w-16 sm:h-16 text-secondary group-hover:text-secondary-focus transition-colors duration-300"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"
-                />
-              </svg>
-            </div>
-          </a>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <!-- Contact Form Section -->
   <section
     class="py-16 sm:py-20 bg-white flex flex-col items-center justify-center text-center"
@@ -302,15 +215,31 @@
             </span>
           </div>
 
-          <!-- Submit Button -->
-          <div class="text-center">
+          <!-- Submit Buttons -->
+          <div class="flex flex-col sm:flex-row gap-4 justify-center">
+            <!-- WhatsApp Button -->
             <button
-              type="submit"
+              type="button"
               :disabled="isSubmitting"
-              class="submit-button inline-flex items-center px-8 py-4 bg-primary text-white font-semibold rounded-lg hover:bg-primary-focus focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              class="submit-button inline-flex items-center justify-center px-8 py-4 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+              @click="submitViaWhatsApp"
             >
-              <span v-if="!isSubmitting">{{ $t("contact.form.submit") }}</span>
+              <span
+                v-if="!isSubmitting || submitMethod !== 'whatsapp'"
+                class="flex items-center"
+              >
+                <svg
+                  class="w-5 h-5 mr-2"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488"
+                  />
+                </svg>
+                Send via WhatsApp
+              </span>
               <span v-else class="flex items-center">
                 <svg
                   class="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
@@ -332,7 +261,54 @@
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                   />
                 </svg>
-                {{ $t("contact.form.sending") }}
+                Opening WhatsApp...
+              </span>
+            </button>
+
+            <!-- Email Button -->
+            <button
+              type="submit"
+              :disabled="isSubmitting"
+              class="submit-button inline-flex items-center justify-center px-8 py-4 bg-primary text-white font-semibold rounded-lg hover:bg-primary-focus focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              :class="{ 'arabic-font': $i18n.locale === 'ar' }"
+            >
+              <span
+                v-if="!isSubmitting || submitMethod !== 'email'"
+                class="flex items-center"
+              >
+                <svg
+                  class="w-5 h-5 mr-2"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"
+                  />
+                </svg>
+                Send via Email
+              </span>
+              <span v-else class="flex items-center">
+                <svg
+                  class="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    class="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    stroke-width="4"
+                  />
+                  <path
+                    class="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  />
+                </svg>
+                Sending Email...
               </span>
             </button>
           </div>
@@ -342,17 +318,45 @@
         <div v-if="submitMessage" class="mt-6 text-center">
           <div
             v-if="submitSuccess"
-            class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg"
+            class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg flex items-center justify-center"
             :class="{ 'arabic-font': $i18n.locale === 'ar' }"
           >
-            {{ $t("contact.form.success") }}
+            <svg
+              v-if="submitMethod === 'whatsapp'"
+              class="w-5 h-5 mr-2 text-green-600"
+              fill="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488"
+              />
+            </svg>
+            <svg
+              v-else
+              class="w-5 h-5 mr-2 text-green-600"
+              fill="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+            </svg>
+            <span v-if="submitMethod === 'whatsapp'">
+              WhatsApp opened successfully! Your message is ready to send.
+            </span>
+            <span v-else>
+              {{ $t("contact.form.success") }}
+            </span>
           </div>
           <div
             v-else
             class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg"
             :class="{ 'arabic-font': $i18n.locale === 'ar' }"
           >
-            {{ $t("contact.form.error") }}
+            <span v-if="submitMethod === 'whatsapp'">
+              Failed to open WhatsApp. Please try again or contact us directly.
+            </span>
+            <span v-else>
+              {{ $t("contact.form.error") }}
+            </span>
           </div>
         </div>
       </div>
@@ -384,6 +388,7 @@ const errors = ref<Record<string, string>>({});
 const isSubmitting = ref(false);
 const submitMessage = ref(false);
 const submitSuccess = ref(false);
+const submitMethod = ref<"whatsapp" | "email" | "">("");
 
 // Email validation
 const isValidEmail = (email: string) => {
@@ -417,13 +422,76 @@ const validateForm = () => {
   return Object.keys(newErrors).length === 0;
 };
 
-// Submit form using Formspree for GitHub Pages compatibility
+// Submit via WhatsApp
+const submitViaWhatsApp = async () => {
+  if (!validateForm()) {
+    return;
+  }
+
+  isSubmitting.value = true;
+  submitMethod.value = "whatsapp";
+
+  try {
+    // Format message for WhatsApp
+    const whatsappMessage = `
+*New ${form.category.toUpperCase()} Inquiry*
+
+*Name:* ${form.name}
+*Email:* ${form.email}
+${form.phone ? `*Phone:* ${form.phone}` : ""}
+
+*Message:*
+${form.message}
+    `.trim();
+
+    // WhatsApp number (remove spaces and special characters)
+    const whatsappNumber = "971555986871";
+
+    // Create WhatsApp link
+    const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
+
+    // Open WhatsApp in new tab
+    window.open(whatsappUrl, "_blank");
+
+    // Show success message
+    submitSuccess.value = true;
+    submitMessage.value = true;
+
+    // Reset form on success
+    form.category = "";
+    form.name = "";
+    form.email = "";
+    form.phone = "";
+    form.message = "";
+    errors.value = {};
+
+    // Hide message after 5 seconds
+    setTimeout(() => {
+      submitMessage.value = false;
+      submitMethod.value = "";
+    }, 5000);
+  } catch {
+    submitSuccess.value = false;
+    submitMessage.value = true;
+
+    // Hide message after 5 seconds
+    setTimeout(() => {
+      submitMessage.value = false;
+      submitMethod.value = "";
+    }, 5000);
+  } finally {
+    isSubmitting.value = false;
+  }
+};
+
+// Submit via Email (Formspree)
 const submitForm = async () => {
   if (!validateForm()) {
     return;
   }
 
   isSubmitting.value = true;
+  submitMethod.value = "email";
   submitMessage.value = false;
 
   try {
@@ -461,8 +529,7 @@ const submitForm = async () => {
     } else {
       submitSuccess.value = false;
     }
-  } catch (error) {
-    console.error("Error submitting form:", error);
+  } catch {
     submitSuccess.value = false;
   } finally {
     isSubmitting.value = false;
@@ -471,6 +538,7 @@ const submitForm = async () => {
     // Hide message after 5 seconds
     setTimeout(() => {
       submitMessage.value = false;
+      submitMethod.value = "";
     }, 5000);
   }
 };
@@ -664,6 +732,33 @@ useSeo({
     rgba(99, 102, 241, 0.05) 100%
   );
   pointer-events: none;
+}
+
+/* WhatsApp Generator Styles */
+.whatsapp-generator-form {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  border: 2px solid #e5e7eb;
+}
+
+.whatsapp-generator-form input,
+.whatsapp-generator-form textarea {
+  transition: all 0.3s ease;
+}
+
+.whatsapp-generator-form input:focus,
+.whatsapp-generator-form textarea:focus {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.15);
+}
+
+/* QR Code Container */
+#qrCodeContainer canvas,
+#qrCodeContainer img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
 }
 
 /* Contact Form Styles */
