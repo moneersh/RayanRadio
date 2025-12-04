@@ -1,7 +1,7 @@
 <template>
   <!-- Footer -->
   <footer
-    class="relative bg-gradient-to-br from-rayan-dark via-rayan-purple to-rayan-dark text-white overflow-hidden"
+    class="relative bg-gradient-to-br from-rayan-dark via-rayan-purple to-rayan-dark text-white overflow-hidden pb-20 sm:pb-24"
   >
     <!-- Decorative Background Elements -->
     <div class="absolute inset-0 opacity-10">
@@ -17,36 +17,38 @@
     </div>
 
     <div
-      class="relative container mx-auto px-6 py-8 pb-20"
+      class="relative container mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8"
       :class="{ 'rtl-container': locale === 'ar' }"
     >
       <div
-        class="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-6xl mx-auto"
+        class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-5xl mx-auto"
         :class="{ 'rtl-grid': locale === 'ar' }"
       >
         <!-- About Section -->
-        <div class="space-y-4">
-          <div class="flex items-center mb-4">
+        <div class="space-y-3">
+          <div class="flex items-center mb-3">
             <div
-              class="w-2 h-12 bg-gradient-to-b from-rayan-orange to-rayan-purple rounded-full mr-4 shadow-lg"
+              class="w-1.5 h-8 bg-gradient-to-b from-rayan-orange to-rayan-purple rounded-full mr-3 shadow-lg"
             />
             <h3
-              class="font-bold text-2xl bg-gradient-to-r from-white via-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+              class="font-bold text-lg sm:text-xl bg-gradient-to-r from-white via-rayan-orange to-rayan-purple bg-clip-text text-transparent"
             >
               {{ $t("footer.about") }}
             </h3>
           </div>
           <p
-            class="text-base leading-relaxed text-white/90 mb-4 max-w-2xl font-medium"
+            class="text-sm sm:text-base leading-relaxed text-white/90 mb-3 max-w-2xl"
           >
             {{ $t("footer.description") }}
           </p>
 
           <!-- Enhanced Social Media Section -->
-          <div class="space-y-3">
-            <h4 class="font-bold text-lg text-white mb-3 flex items-center">
+          <div class="space-y-2">
+            <h4
+              class="font-semibold text-sm sm:text-base text-white mb-2 flex items-center"
+            >
               <svg
-                class="w-5 h-5 mr-2 text-rayan-orange"
+                class="w-4 h-4 mr-2 text-rayan-orange"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -56,18 +58,18 @@
               </svg>
               {{ $t("footer.followUs") }}
             </h4>
-            <div class="flex gap-3 flex-wrap">
+            <div class="flex gap-2 flex-wrap">
               <!-- Facebook -->
               <a
                 v-if="siteStore.settings.socialMedia.facebook"
                 :href="siteStore.settings.socialMedia.facebook"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Facebook"
               >
                 <svg
-                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -84,13 +86,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.instagram"
                 :href="siteStore.settings.socialMedia.instagram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Instagram"
               >
                 <svg
-                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -107,13 +109,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.youtube"
                 :href="siteStore.settings.socialMedia.youtube"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="YouTube"
               >
                 <svg
-                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -130,13 +132,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.telegram"
                 :href="siteStore.settings.socialMedia.telegram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Telegram"
               >
                 <svg
-                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -153,13 +155,13 @@
               <a
                 v-if="siteStore.settings.socialMedia.whatsapp"
                 :href="siteStore.settings.socialMedia.whatsapp"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="WhatsApp"
               >
                 <svg
-                  class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -176,14 +178,16 @@
         </div>
 
         <!-- Enhanced Quick Links -->
-        <div class="space-y-4">
-          <div class="flex items-center mb-4">
+        <div class="space-y-3">
+          <div class="flex items-center mb-3">
             <div
-              class="w-2 h-12 bg-gradient-to-b from-rayan-purple to-rayan-orange rounded-full mr-4 shadow-lg"
+              class="w-1.5 h-8 bg-gradient-to-b from-rayan-purple to-rayan-orange rounded-full mr-3 shadow-lg"
             />
-            <h3 class="font-bold text-2xl text-white flex items-center">
+            <h3
+              class="font-bold text-lg sm:text-xl text-white flex items-center"
+            >
               <svg
-                class="w-6 h-6 mr-2 text-rayan-orange"
+                class="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-rayan-orange"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -194,14 +198,14 @@
               {{ $t("footer.quickLinks") }}
             </h3>
           </div>
-          <div class="flex gap-3 flex-wrap">
+          <div class="flex gap-2 flex-wrap">
             <router-link
               to="/"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
               title="{{ $t('nav.home') }}"
             >
               <svg
-                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -214,11 +218,11 @@
 
             <router-link
               to="/about"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
               title="{{ $t('nav.about') }}"
             >
               <svg
-                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -233,11 +237,11 @@
 
             <router-link
               to="/programs#programs"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:-rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
               title="Programs"
             >
               <svg
-                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -252,11 +256,11 @@
 
             <router-link
               to="/contact"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-2xl p-2 transition-all duration-500 hover:scale-125 hover:shadow-2xl hover:rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
               title="{{ $t('nav.contact') }}"
             >
               <svg
-                class="w-5 h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -276,21 +280,52 @@
       </div>
 
       <!-- Enhanced Bottom Section -->
-      <div class="relative mt-8 pt-4">
+      <div class="relative mt-4 sm:mt-6 pt-3 sm:pt-4">
         <div
           class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
         />
 
-        <div class="space-y-3">
-          <!-- Single Line Bottom Section with Centered Copyright -->
-          <div class="flex justify-center items-center text-xs">
-            <p class="text-white/80 font-medium text-center w-full">
+        <div
+          class="flex flex-col sm:flex-row justify-between items-center gap-3 sm:gap-4"
+        >
+          <!-- Copyright - Left Side -->
+          <div class="text-left order-2 sm:order-1">
+            <p class="text-white/80 text-xs sm:text-sm">
               {{
                 locale === "en"
                   ? `© ${currentYear} Rayan FM - All Rights Reserved`
                   : `© ${currentYear} إذاعة الريان - جميع الحقوق محفوظة`
               }}
             </p>
+          </div>
+
+          <!-- Created By - Right Side -->
+          <div class="text-center sm:text-right order-1 sm:order-2">
+            <p class="text-white/90 text-xs sm:text-sm font-medium">
+              {{
+                locale === "en"
+                  ? "Created by Al-Bashaan NGO"
+                  : "تم التطوير بواسطة جمعية الباشان"
+              }}
+            </p>
+            <a
+              href="mailto:info@al-bashan.org"
+              class="text-rayan-orange hover:text-rayan-orange/80 text-xs sm:text-sm transition-colors duration-300 inline-flex items-center gap-1 mt-1"
+            >
+              <svg
+                class="w-3 h-3 sm:w-4 sm:h-4"
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path
+                  d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"
+                />
+                <path
+                  d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"
+                />
+              </svg>
+              info@al-bashan.org
+            </a>
           </div>
         </div>
       </div>
@@ -369,171 +404,17 @@ const currentYear = new Date().getFullYear();
   animation: float 10s ease-in-out infinite;
 }
 
-/* Enhanced Arabic text spacing and styling */
+/* RTL (Arabic) Support - Matching English Style */
 [dir="rtl"] {
   font-family: "Cairo", "Noto Sans Arabic", sans-serif;
 }
 
-[dir="rtl"] .space-y-3 > * + * {
-  margin-top: 1rem;
-  margin-right: 0.5rem;
-}
-
-[dir="rtl"] .space-y-4 > * + * {
-  margin-top: 1.25rem;
-  margin-right: 0.75rem;
-}
-
-[dir="rtl"] .space-y-5 > * + * {
-  margin-top: 1.5rem;
-  margin-right: 1rem;
-}
-
-[dir="rtl"] .space-y-6 > * + * {
-  margin-top: 1.75rem;
-  margin-right: 1rem;
-}
-
-/* Enhanced Arabic text rendering with better spacing */
-[dir="rtl"] p,
-[dir="rtl"] span,
-[dir="rtl"] a,
-[dir="rtl"] div {
-  letter-spacing: 0.02em;
-  word-spacing: 0.1em;
-  line-height: 1.6;
-  margin-bottom: 0.25rem;
-}
-
-[dir="rtl"] h1,
-[dir="rtl"] h2,
-[dir="rtl"] h3,
-[dir="rtl"] h4 {
-  letter-spacing: 0.04em;
-  word-spacing: 0.15em;
-  line-height: 1.5;
-  margin-bottom: 0.75rem;
-  margin-top: 0.5rem;
-}
-
-/* Arabic-specific grid and flex spacing */
-[dir="rtl"] .grid {
-  gap: 2rem;
-}
-
-[dir="rtl"] .flex {
-  gap: 0.75rem;
-}
-
-[dir="rtl"] .flex-col {
-  gap: 1rem;
-}
-
-/* Enhanced padding and margins for Arabic cards */
-[dir="rtl"] .bg-white\/5,
-[dir="rtl"] .bg-white\/10,
-[dir="rtl"] .backdrop-blur-sm {
-  padding: 1rem;
-  margin: 0.25rem 0;
-}
-
-/* Better Arabic link styling */
-[dir="rtl"] a {
-  transition: all 0.3s ease;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.375rem;
-}
-
-[dir="rtl"] a:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-  transform: translateX(-0.25rem);
-}
-
-/* Arabic navigation improvements */
-[dir="rtl"] nav {
-  padding-right: 1rem;
-}
-
-[dir="rtl"] nav a {
-  margin: 0.5rem 0;
-  padding-right: 1rem;
-}
-
-/* Copyright and bottom section Arabic styling */
-[dir="rtl"] .text-center {
-  text-align: right;
-  padding-right: 1rem;
-}
-
-[dir="rtl"] .justify-between {
-  justify-content: space-between;
-  padding: 0 1.5rem;
-}
-
-/* Arabic container and grid enhancements */
+/* RTL container and grid - same as English */
 .rtl-container {
-  padding-left: 2rem;
-  padding-right: 2rem;
   direction: rtl;
 }
 
 .rtl-grid {
-  gap: 3rem;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-}
-
-/* Privacy policy link styling */
-[dir="rtl"] .text-center a {
-  text-align: center;
-  padding: 0.25rem 0.5rem;
-}
-
-[dir="rtl"] .text-center a:hover {
-  background-color: rgba(255, 255, 255, 0.05);
-  border-radius: 0.375rem;
-}
-
-@media (min-width: 768px) {
-  .rtl-grid {
-    gap: 3.5rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .rtl-grid {
-    gap: 4rem;
-  }
-}
-
-/* Arabic section spacing */
-[dir="rtl"] .lg\:col-span-2 {
-  padding-left: 2rem;
-  margin-bottom: 2rem;
-}
-
-/* Enhanced Arabic social media section */
-[dir="rtl"] .flex.gap-3 {
-  gap: 1.25rem;
-  justify-content: flex-start;
-  margin-top: 1rem;
-}
-
-/* Arabic quick links styling */
-[dir="rtl"] nav.space-y-3 {
-  padding-right: 1.5rem;
-}
-
-[dir="rtl"] nav.space-y-3 a {
-  display: block;
-  padding: 0.75rem 1rem;
-  margin: 0.75rem 0;
-  border-radius: 0.5rem;
-  transition: all 0.3s ease;
-}
-
-[dir="rtl"] nav.space-y-3 a:hover {
-  background-color: rgba(255, 255, 255, 0.15);
-  transform: translateX(-0.5rem);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  direction: rtl;
 }
 </style>
