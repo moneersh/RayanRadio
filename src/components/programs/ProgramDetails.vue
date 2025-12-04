@@ -96,29 +96,8 @@
               {{ localizedTitle }}
             </h1>
 
-            <!-- Host and Schedule -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-              <div
-                class="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-rayan-orange/20 shadow-lg"
-              >
-                <div class="flex items-start gap-4">
-                  <div class="text-4xl">🎙️</div>
-                  <div>
-                    <p
-                      class="text-sm font-semibold text-rayan-orange uppercase tracking-wide mb-2"
-                      :class="{ 'arabic-font': locale === 'ar' }"
-                    >
-                      {{ $t("programs.host") }}
-                    </p>
-                    <p
-                      class="text-xl font-bold text-rayan-purple"
-                      :class="{ 'arabic-font': locale === 'ar' }"
-                    >
-                      {{ localizedHost }}
-                    </p>
-                  </div>
-                </div>
-              </div>
+            <!-- Schedule -->
+            <div class="mb-8">
               <div
                 class="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-rayan-purple/20 shadow-lg"
               >
@@ -221,12 +200,6 @@ const localizedDescription = computed(() => {
   return locale.value === "en"
     ? props.program.descriptionEn || props.program.description
     : props.program.description;
-});
-
-const localizedHost = computed(() => {
-  return locale.value === "en"
-    ? props.program.hostEn || props.program.host
-    : props.program.host;
 });
 
 const localizedSchedule = computed(() => {
