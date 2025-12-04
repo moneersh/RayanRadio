@@ -12,22 +12,22 @@
         class="absolute top-0 right-0 w-32 h-32 bg-rayan-purple rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-2000"
       />
     </div>
-    <div class="relative container mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between h-20 lg:h-24">
+    <div class="relative container mx-auto px-3 sm:px-4 lg:px-6">
+      <div class="flex items-center justify-between h-14 sm:h-16 lg:h-20">
         <!-- Logo Section -->
         <div class="flex-shrink-0 flex items-center">
           <router-link
             to="/"
-            class="flex items-center space-x-4 group"
+            class="flex items-center space-x-2 sm:space-x-3 group"
             :class="{ 'space-x-reverse': isArabic }"
           >
             <!-- Rayan FM Logo -->
             <div
-              class="relative w-16 h-16 lg:w-20 lg:h-20 group-hover:scale-105 transition-transform duration-300"
+              class="relative w-10 h-10 sm:w-12 sm:h-12 lg:w-16 lg:h-16 group-hover:scale-105 transition-transform duration-300"
             >
               <!-- Logo Image with Brand Styling -->
               <div
-                class="relative w-full h-full rounded-2xl overflow-hidden shadow-2xl bg-gradient-to-br from-white/20 to-white/5 backdrop-blur-md ring-2 ring-rayan-orange/50 group-hover:ring-rayan-orange/80 transition-all duration-500 group-hover:scale-110"
+                class="relative w-full h-full rounded-xl lg:rounded-2xl overflow-hidden shadow-xl bg-gradient-to-br from-white/20 to-white/5 backdrop-blur-md ring-1 sm:ring-2 ring-rayan-orange/50 group-hover:ring-rayan-orange/80 transition-all duration-500 group-hover:scale-110"
               >
                 <img
                   v-if="!logoError"
@@ -39,46 +39,46 @@
                 <!-- Fallback with same styling if logo fails to load -->
                 <div
                   v-if="logoError"
-                  class="absolute inset-0 rounded-2xl bg-gradient-to-br from-rayan-orange to-rayan-purple shadow-2xl flex items-center justify-center"
+                  class="absolute inset-0 rounded-xl lg:rounded-2xl bg-gradient-to-br from-rayan-orange to-rayan-purple shadow-xl flex items-center justify-center"
                 >
                   <div
-                    class="w-8 h-8 lg:w-10 lg:h-10 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner"
+                    class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 bg-white/20 backdrop-blur-sm rounded-lg flex items-center justify-center shadow-inner"
                   >
                     <span
-                      class="text-white font-black text-lg lg:text-xl drop-shadow-lg"
+                      class="text-white font-black text-sm sm:text-base lg:text-lg drop-shadow-lg"
                       >R</span
                     >
                   </div>
                 </div>
                 <!-- Glass overlay effect -->
                 <div
-                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl"
+                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl lg:rounded-2xl"
                 />
               </div>
-              <!-- Enhanced sound waves animation -->
+              <!-- Enhanced sound waves animation - hidden on mobile -->
               <div
-                class="absolute inset-0 rounded-2xl border-2 border-rayan-orange/40 animate-ping"
+                class="hidden sm:block absolute inset-0 rounded-xl lg:rounded-2xl border-2 border-rayan-orange/40 animate-ping"
               />
               <div
-                class="absolute inset-0 rounded-2xl border border-rayan-purple/30 animate-pulse animation-delay-1000"
+                class="hidden sm:block absolute inset-0 rounded-xl lg:rounded-2xl border border-rayan-purple/30 animate-pulse animation-delay-1000"
               />
             </div>
 
             <!-- Brand Text -->
             <div class="flex flex-col">
               <h1
-                class="text-2xl lg:text-3xl font-black bg-gradient-to-r from-white via-rayan-orange to-white bg-clip-text text-transparent leading-tight drop-shadow-lg"
+                class="text-base sm:text-xl lg:text-2xl font-black bg-gradient-to-r from-white via-rayan-orange to-white bg-clip-text text-transparent leading-tight drop-shadow-lg"
                 :class="{ 'font-arabic': isArabic, 'font-display': !isArabic }"
               >
                 {{ isArabic ? "راديو الريان" : "Rayan FM" }}
               </h1>
               <div
-                class="flex items-center space-x-2 -mt-1"
+                class="flex items-center space-x-1 sm:space-x-2 -mt-0.5"
                 :class="{ 'space-x-reverse': isArabic }"
               >
                 <span
-                  class="text-sm lg:text-base font-bold text-white/90 drop-shadow-md tracking-wide"
-                  >FM 90.2 MHz</span
+                  class="text-xs sm:text-sm lg:text-base font-bold text-white/90 drop-shadow-md tracking-wide"
+                  >FM 90.2</span
                 >
               </div>
             </div>
@@ -87,32 +87,32 @@
 
         <!-- Desktop Navigation -->
         <nav
-          class="hidden lg:flex items-center space-x-8"
+          class="hidden lg:flex items-center space-x-4 xl:space-x-6"
           :class="{ 'space-x-reverse': isArabic }"
         >
           <router-link
             v-for="item in navItems"
             :key="item.path"
             :to="item.path"
-            class="group relative px-6 py-3 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-2xl text-white/90 hover:text-white font-semibold transition-all duration-500 hover:scale-105 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50"
+            class="group relative px-4 py-2 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-xl text-white/90 hover:text-white text-sm font-semibold transition-all duration-500 hover:scale-105 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50"
             active-class="bg-gradient-to-r from-rayan-orange to-rayan-purple text-white border-rayan-orange/80 shadow-lg"
           >
             {{ t(item.key) }}
             <!-- Gradient overlay for hover state -->
             <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl"
+              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
             />
           </router-link>
         </nav>
 
         <!-- Right Side Actions -->
         <div
-          class="flex items-center space-x-4"
+          class="flex items-center space-x-2 sm:space-x-3"
           :class="{ 'space-x-reverse': isArabic }"
         >
           <!-- Language Toggle -->
           <button
-            class="hidden sm:flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative overflow-hidden"
+            class="hidden sm:flex items-center justify-center w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative overflow-hidden"
             :title="isArabic ? 'English' : 'العربية'"
             @click="toggleLanguage"
           >
@@ -121,17 +121,17 @@
                 isArabic ? '/assets/USAFlag.webp' : '/assets/DruzeStar.webp'
               "
               :alt="isArabic ? 'English' : 'العربية'"
-              class="w-8 h-6 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 relative z-10 shadow-sm"
+              class="w-6 h-5 lg:w-7 lg:h-5 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 relative z-10 shadow-sm"
             />
             <!-- Gradient overlay for hover state -->
             <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl"
+              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
             />
           </button>
 
           <!-- Mobile Menu Button -->
           <button
-            class="lg:hidden flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
+            class="lg:hidden flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
             :class="{
               'bg-gradient-to-r from-rayan-orange to-rayan-purple text-white border-rayan-orange/80 shadow-lg':
                 isMobileMenuOpen,
@@ -139,7 +139,7 @@
             @click="toggleMobileMenu"
           >
             <svg
-              class="w-6 h-6 transition-transform duration-500 text-white/90 group-hover:text-rayan-orange drop-shadow-md relative z-10"
+              class="w-5 h-5 sm:w-6 sm:h-6 transition-transform duration-500 text-white/90 group-hover:text-rayan-orange drop-shadow-md relative z-10"
               :class="{ 'rotate-180': isMobileMenuOpen }"
               fill="none"
               stroke="currentColor"
@@ -162,7 +162,7 @@
             </svg>
             <!-- Gradient overlay for hover state -->
             <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl"
+              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
             />
           </button>
         </div>
@@ -181,20 +181,20 @@
           v-if="isMobileMenuOpen"
           class="lg:hidden border-t border-rayan-orange/30 bg-gradient-to-br from-rayan-dark/95 via-rayan-purple/95 to-rayan-dark/95 backdrop-blur-xl"
         >
-          <div class="px-4 py-6 space-y-4">
+          <div class="px-3 py-4 space-y-3">
             <!-- Mobile Navigation Links -->
             <div class="space-y-2">
               <router-link
                 v-for="item in navItems"
                 :key="item.path"
                 :to="item.path"
-                class="group flex items-center justify-between w-full px-6 py-4 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-2xl text-white/90 hover:text-white transition-all duration-500 hover:scale-105 hover:shadow-lg border border-white/10 hover:border-rayan-orange/50"
+                class="group flex items-center justify-between w-full px-4 py-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-xl text-white/90 hover:text-white transition-all duration-500 hover:scale-105 hover:shadow-lg border border-white/10 hover:border-rayan-orange/50"
                 active-class="bg-gradient-to-r from-rayan-orange to-rayan-purple text-white border-rayan-orange/80 shadow-lg"
                 @click="closeMobileMenu"
               >
-                <span class="font-semibold text-lg">{{ t(item.key) }}</span>
+                <span class="font-semibold text-base">{{ t(item.key) }}</span>
                 <svg
-                  class="w-5 h-5 text-white/60 group-hover:text-rayan-orange transition-colors duration-300"
+                  class="w-4 h-4 text-white/60 group-hover:text-rayan-orange transition-colors duration-300"
                   :class="{ 'rotate-180': isArabic }"
                   fill="currentColor"
                   viewBox="0 0 20 20"
@@ -207,17 +207,17 @@
                 </svg>
                 <!-- Gradient overlay for hover state -->
                 <div
-                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl"
+                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
                 />
               </router-link>
             </div>
 
             <!-- Mobile Actions -->
-            <div class="pt-6 border-t border-white/20">
+            <div class="pt-4 border-t border-white/20">
               <div class="flex items-center justify-center">
                 <!-- Mobile Language Toggle -->
                 <button
-                  class="flex items-center justify-center space-x-3 px-8 py-4 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold transition-all duration-500 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
+                  class="flex items-center justify-center space-x-2 px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold transition-all duration-500 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
                   :class="{ 'space-x-reverse': isArabic }"
                   @click="toggleLanguage"
                 >
@@ -228,14 +228,14 @@
                         : '/assets/DruzeStar.webp'
                     "
                     :alt="isArabic ? 'English' : 'العربية'"
-                    class="w-8 h-6 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 shadow-sm"
+                    class="w-7 h-5 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 shadow-sm"
                   />
-                  <span class="relative z-10 text-lg">{{
+                  <span class="relative z-10 text-base">{{
                     isArabic ? "English" : "العربية"
                   }}</span>
                   <!-- Gradient overlay for hover state -->
                   <div
-                    class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl"
+                    class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
                   />
                 </button>
               </div>
@@ -247,7 +247,7 @@
   </header>
 
   <!-- Header Spacer -->
-  <div class="h-20 lg:h-24" />
+  <div class="h-14 sm:h-16 lg:h-20" />
 </template>
 
 <script setup lang="ts">
