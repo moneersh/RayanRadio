@@ -302,11 +302,16 @@
           <!-- Created By - Right Side -->
           <div class="text-center sm:text-right order-1 sm:order-2">
             <p class="text-white/90 text-xs sm:text-sm font-medium">
-              {{
-                locale === "en"
-                  ? "Created by Al-Bashaan NGO"
-                  : "تم التطوير بواسطة جمعية الباشاان"
-              }}
+              <span v-if="locale === 'en'">Created by </span>
+              <span v-else>تم التطوير بواسطة </span>
+              <a
+                href="https://bashaan.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-rayan-orange hover:text-rayan-orange/80 transition-colors duration-300 underline decoration-rayan-orange/50 hover:decoration-rayan-orange"
+              >
+                {{ locale === "en" ? "Al-Bashaan NGO" : "جمعية الباشاان" }}
+              </a>
             </p>
             <a
               href="mailto:info@al-bashan.org"
