@@ -12,7 +12,7 @@
           class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
-          {{ locale === "ar" ? "البرامج والفريق" : "Programs & Crew" }}
+          {{ locale === "ar" ? "البرامج" : "Programs" }}
         </h1>
         <p
           class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
@@ -185,18 +185,12 @@
       </div>
     </div>
   </section>
-
-  <!-- Staff Team Section -->
-  <div id="team">
-    <StaffTeam />
-  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import ProgramCard from "../components/cards/ProgramCard.vue";
-import StaffTeam from "../components/about/StaffTeam.vue";
 import CategoryGrid from "../components/category/CategoryGrid.vue";
 import { useProgramsStore } from "../store/useProgramsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
