@@ -112,20 +112,20 @@
         >
           <!-- Language Toggle -->
           <button
-            class="hidden sm:flex items-center justify-center w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative overflow-hidden"
-            :title="isArabic ? 'English' : 'العربية'"
+            class="hidden sm:flex items-center justify-center w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-300 hover:scale-105 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative overflow-hidden"
+            :title="isArabic ? 'Switch to English' : 'التبديل إلى العربية'"
             @click="toggleLanguage"
           >
             <img
               :src="
                 isArabic ? '/assets/USAFlag.webp' : '/assets/DruzeStar.webp'
               "
-              :alt="isArabic ? 'English' : 'العربية'"
-              class="w-6 h-5 lg:w-7 lg:h-5 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 relative z-10 shadow-sm"
+              :alt="isArabic ? 'EN' : 'AR'"
+              class="w-5 h-4 lg:w-6 lg:h-5 object-cover rounded group-hover:scale-110 transition-transform duration-300 relative z-10 shadow-sm"
             />
             <!-- Gradient overlay for hover state -->
             <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
+              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
             />
           </button>
 
@@ -213,11 +213,11 @@
             </div>
 
             <!-- Mobile Actions -->
-            <div class="pt-4 border-t border-white/20">
+            <div class="pt-3 border-t border-white/20">
               <div class="flex items-center justify-center">
                 <!-- Mobile Language Toggle -->
                 <button
-                  class="flex items-center justify-center space-x-2 px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold transition-all duration-500 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
+                  class="flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm text-white font-semibold text-sm transition-all duration-300 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
                   :class="{ 'space-x-reverse': isArabic }"
                   @click="toggleLanguage"
                 >
@@ -227,15 +227,15 @@
                         ? '/assets/USAFlag.webp'
                         : '/assets/DruzeStar.webp'
                     "
-                    :alt="isArabic ? 'English' : 'العربية'"
-                    class="w-7 h-5 object-cover rounded-md group-hover:scale-110 transition-transform duration-300 shadow-sm"
+                    :alt="isArabic ? 'EN' : 'AR'"
+                    class="w-6 h-4 object-cover rounded group-hover:scale-110 transition-transform duration-300 shadow-sm"
                   />
-                  <span class="relative z-10 text-base">{{
+                  <span class="relative z-10">{{
                     isArabic ? "English" : "العربية"
                   }}</span>
                   <!-- Gradient overlay for hover state -->
                   <div
-                    class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
+                    class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
                   />
                 </button>
               </div>
