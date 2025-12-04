@@ -73,8 +73,7 @@
                 {{ isArabic ? "راديو الريان" : "Rayan FM" }}
               </h1>
               <span
-                class="text-xs sm:text-sm lg:text-base font-bold text-white/90 drop-shadow-md tracking-wide"
-                >FM 90.2</span>
+                class="text-xs sm:text-sm lg:text-base font-bold text-white/90 drop-shadow-md tracking-wide"> FM 90.2</span>
             </div>
           </router-link>
         </div>
