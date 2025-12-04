@@ -178,8 +178,8 @@
         </div>
 
         <!-- Enhanced Quick Links -->
-        <div class="space-y-3">
-          <div class="flex items-center mb-3">
+        <div class="space-y-3 text-right">
+          <div class="flex items-center mb-3 justify-end">
             <div
               class="w-1.5 h-8 bg-gradient-to-b from-rayan-purple to-rayan-orange rounded-full mr-3 shadow-lg"
             />
@@ -198,7 +198,7 @@
               {{ $t("footer.quickLinks") }}
             </h3>
           </div>
-          <div class="flex gap-2 flex-wrap">
+          <div class="flex gap-2 flex-wrap justify-end">
             <router-link
               to="/"
               class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
