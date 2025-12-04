@@ -275,6 +275,25 @@
                 class="absolute inset-0 rounded-2xl bg-gradient-to-r from-green-500/30 to-blue-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
               />
             </router-link>
+
+            <router-link
+              to="/privacy-policy"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
+              title="Privacy Policy"
+            >
+              <svg
+                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"
+                />
+              </svg>
+              <div
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-blue-500/30 to-purple-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+              />
+            </router-link>
           </div>
         </div>
       </div>
