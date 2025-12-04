@@ -17,15 +17,15 @@
     </div>
 
     <div
-      class="relative container mx-auto px-3 sm:px-4 lg:px-6 py-6 sm:py-8"
+      class="relative container mx-auto px-3 sm:px-4 lg:px-6 py-3 sm:py-4"
       :class="{ 'rtl-container': locale === 'ar' }"
     >
       <div
-        class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-5xl mx-auto"
+        class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 max-w-5xl mx-auto"
         :class="{ 'rtl-grid': locale === 'ar' }"
       >
         <!-- About Section -->
-        <div class="space-y-3">
+        <div class="space-y-2">
           <div class="flex items-center mb-3">
             <div
               class="w-1.5 h-8 bg-gradient-to-b from-rayan-orange to-rayan-purple rounded-full mr-3 shadow-lg"
@@ -178,7 +178,7 @@
         </div>
 
         <!-- Enhanced Quick Links -->
-        <div class="space-y-3 text-right">
+        <div class="space-y-2 text-right">
           <div class="flex items-center mb-3 justify-end">
             <div
               class="w-1.5 h-8 bg-gradient-to-b from-rayan-purple to-rayan-orange rounded-full mr-3 shadow-lg"
@@ -280,13 +280,13 @@
       </div>
 
       <!-- Enhanced Bottom Section -->
-      <div class="relative mt-4 sm:mt-6 pt-3 sm:pt-4">
+      <div class="relative mt-2 sm:mt-3 pt-2 sm:pt-3">
         <div
           class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
         />
 
         <div
-          class="flex flex-col sm:flex-row justify-between items-center gap-3 sm:gap-4"
+          class="flex flex-col sm:flex-row justify-between items-center gap-1 sm:gap-2"
         >
           <!-- Copyright - Left Side -->
           <div class="text-left order-2 sm:order-1">
