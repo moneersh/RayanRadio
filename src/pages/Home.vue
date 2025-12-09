@@ -151,16 +151,13 @@
               to="/about"
               class="group inline-flex items-center bg-gradient-to-r from-rayan-orange via-primary to-rayan-purple text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
             >
-              <div class="text-xl mr-3 group-hover:animate-bounce">📖</div>
-              <div>
-                <div>{{ $t("hero.learnMore") }}</div>
-                <div class="text-xs opacity-90">
-                  {{
-                    $t("hero.title") === "إذاعة الريان"
-                      ? "اكتشف المزيد عنا"
-                      : "Discover More About Us"
-                  }}
-                </div>
+              <div
+                class="text-xl mr-3 group-hover:animate-bounce flex-shrink-0"
+              >
+                📖
+              </div>
+              <div class="whitespace-nowrap">
+                {{ $t("hero.learnMore") }}
               </div>
               <svg
                 class="w-5 h-5 ml-3 group-hover:translate-x-2 transition-transform duration-300"
@@ -182,22 +179,17 @@
               to="/programs"
               class="group inline-flex items-center bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
             >
-              <div class="text-xl mr-3 group-hover:animate-bounce">📻</div>
-              <div>
-                <div class="font-bold">
-                  {{
-                    $t("hero.title") === "إذاعة الريان"
-                      ? "عرض جميع البرامج"
-                      : "Display All Programs"
-                  }}
-                </div>
-                <div class="text-xs opacity-90">
-                  {{
-                    $t("hero.title") === "إذاعة الريان"
-                      ? "مع الصور والتفاصيل"
-                      : "With Images & Details"
-                  }}
-                </div>
+              <div
+                class="text-xl mr-3 group-hover:animate-bounce flex-shrink-0"
+              >
+                📻
+              </div>
+              <div class="whitespace-nowrap">
+                {{
+                  $t("hero.title") === "إذاعة الريان"
+                    ? "عرض جميع البرامج"
+                    : "Display All Programs"
+                }}
               </div>
               <svg
                 class="w-5 h-5 ml-3 group-hover:translate-x-2 transition-transform duration-300"

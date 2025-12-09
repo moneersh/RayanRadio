@@ -160,11 +160,18 @@
 
             <!-- Listen Button -->
             <button
-              class="w-full bg-gradient-to-r from-rayan-orange via-rayan-purple to-rayan-orange text-white px-8 py-6 rounded-2xl font-black text-lg transition-all duration-500 shadow-2xl hover:shadow-3xl hover:scale-105 transform group"
+              class="w-full bg-gradient-to-r from-rayan-orange via-rayan-purple to-rayan-orange text-white px-6 sm:px-8 py-4 sm:py-6 rounded-2xl font-black text-base sm:text-lg transition-all duration-500 shadow-2xl hover:shadow-3xl hover:scale-105 transform group flex items-center justify-center"
             >
-              <div class="flex items-center justify-center gap-3">
-                <span class="text-3xl group-hover:animate-bounce">🎧</span>
-                <span>{{ locale === "ar" ? "استمع الآن" : "Listen Now" }}</span>
+              <div
+                class="flex items-center justify-center gap-2 sm:gap-3 whitespace-nowrap"
+              >
+                <span
+                  class="text-2xl sm:text-3xl group-hover:animate-bounce flex-shrink-0"
+                  >🎧</span
+                >
+                <span class="leading-tight">{{
+                  locale === "ar" ? "استمع الآن" : "Listen Now"
+                }}</span>
               </div>
             </button>
           </div>
