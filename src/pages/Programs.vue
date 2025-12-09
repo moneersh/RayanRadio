@@ -114,7 +114,8 @@
       >
         <!-- Enhanced Live Stream Button -->
         <button
-          class="group relative bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-6 sm:px-12 py-4 sm:py-6 rounded-2xl font-bold text-base sm:text-lg transition-all duration-500 hover:scale-110 hover:shadow-2xl transform hover:-translate-y-2 overflow-hidden flex items-center justify-center min-w-0 w-full sm:w-auto max-w-full"
+          class="group relative bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-6 sm:px-12 py-4 sm:py-6 rounded-2xl font-bold text-base sm:text-lg transition-all duration-500 hover:scale-110 hover:shadow-2xl transform hover:-translate-y-2 overflow-hidden w-full sm:w-auto text-center mx-auto"
+          style="max-width: 952px"
           @click="playLive"
         >
           <!-- Animated background -->
@@ -131,20 +132,18 @@
 
           <!-- Button content -->
           <div
-            class="relative flex items-center justify-center gap-2 sm:gap-3 whitespace-nowrap"
+            class="relative flex flex-col items-center justify-center gap-1 mx-auto"
           >
-            <div
-              class="text-2xl sm:text-3xl group-hover:animate-bounce flex-shrink-0"
-            >
-              🎧
-            </div>
-            <div class="flex flex-col items-start">
-              <div class="text-base sm:text-xl font-bold leading-tight">
+            <div class="flex items-center justify-center gap-2">
+              <span class="text-2xl sm:text-3xl group-hover:animate-bounce">
+                🎧
+              </span>
+              <span class="text-base sm:text-xl font-bold whitespace-nowrap">
                 {{ t("player.liveStream") }}
-              </div>
-              <div class="text-xs sm:text-sm opacity-90 leading-tight">
-                {{ t("hero.clickToListen") }}
-              </div>
+              </span>
+            </div>
+            <div class="text-xs sm:text-sm opacity-90">
+              {{ t("hero.clickToListen") }}
             </div>
           </div>
 
@@ -990,10 +989,28 @@ a:focus-visible {
 @media (max-width: 768px) {
   button {
     text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .arabic-cta-button {
     text-align: center;
+  }
+}
+
+/* Additional centering for screens 757px and below */
+@media (max-width: 757px) {
+  button {
+    text-align: center !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  button > div {
+    margin-left: auto !important;
+    margin-right: auto !important;
   }
 }
 </style>
