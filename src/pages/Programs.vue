@@ -114,7 +114,7 @@
       >
         <!-- Enhanced Live Stream Button -->
         <button
-          class="group relative bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-12 py-6 rounded-2xl font-bold text-lg transition-all duration-500 hover:scale-110 hover:shadow-2xl transform hover:-translate-y-2 overflow-hidden"
+          class="group relative bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-6 sm:px-12 py-4 sm:py-6 rounded-2xl font-bold text-base sm:text-lg transition-all duration-500 hover:scale-110 hover:shadow-2xl transform hover:-translate-y-2 overflow-hidden flex items-center justify-center min-w-0 w-full sm:w-auto max-w-full"
           @click="playLive"
         >
           <!-- Animated background -->
@@ -130,13 +130,19 @@
           </div>
 
           <!-- Button content -->
-          <div class="relative flex items-center justify-center">
-            <div class="text-3xl mr-3 group-hover:animate-bounce">🎧</div>
-            <div>
-              <div class="text-xl font-bold">
+          <div
+            class="relative flex items-center justify-center gap-2 sm:gap-3 whitespace-nowrap"
+          >
+            <div
+              class="text-2xl sm:text-3xl group-hover:animate-bounce flex-shrink-0"
+            >
+              🎧
+            </div>
+            <div class="flex flex-col items-start">
+              <div class="text-base sm:text-xl font-bold leading-tight">
                 {{ t("player.liveStream") }}
               </div>
-              <div class="text-sm opacity-90">
+              <div class="text-xs sm:text-sm opacity-90 leading-tight">
                 {{ t("hero.clickToListen") }}
               </div>
             </div>
@@ -150,15 +156,21 @@
 
         <!-- Download App Button -->
         <button
-          class="group bg-white hover:bg-gray-50 text-gray-800 px-10 py-6 rounded-2xl font-semibold text-lg transition-all duration-300 hover:scale-105 hover:shadow-xl border-2 border-gray-200 hover:border-primary/30"
+          class="group bg-white hover:bg-gray-50 text-gray-800 px-6 sm:px-10 py-4 sm:py-6 rounded-2xl font-semibold text-base sm:text-lg transition-all duration-300 hover:scale-105 hover:shadow-xl border-2 border-gray-200 hover:border-primary/30 flex items-center justify-center min-w-0 w-full sm:w-auto max-w-full"
         >
-          <div class="flex items-center justify-center">
-            <div class="text-2xl mr-3 group-hover:animate-bounce">📱</div>
-            <div>
-              <div class="font-bold">
+          <div
+            class="flex items-center justify-center gap-2 sm:gap-3 whitespace-nowrap"
+          >
+            <div
+              class="text-xl sm:text-2xl group-hover:animate-bounce flex-shrink-0"
+            >
+              📱
+            </div>
+            <div class="flex flex-col items-start">
+              <div class="font-bold leading-tight">
                 {{ locale === "ar" ? "تحميل التطبيق" : "Download App" }}
               </div>
-              <div class="text-sm text-gray-600">
+              <div class="text-xs sm:text-sm text-gray-600 leading-tight">
                 {{ locale === "ar" ? "قريباً" : "Coming Soon" }}
               </div>
             </div>
@@ -954,12 +966,10 @@ a:focus-visible {
     gap: 1rem;
   }
 
-  /* Adjust button sizes for mobile */
+  /* Adjust button sizes for mobile - removed max-width to prevent wrapping */
   button {
     width: 100%;
-    max-width: 320px;
-    padding: 1rem 2rem !important;
-    font-size: 1rem !important;
+    text-align: center;
   }
 
   /* Status indicator adjustments */

@@ -67,7 +67,7 @@
               <button
                 v-if="platform.action === 'play-stream'"
                 @click="handleStreamPlay"
-                class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full"
+                class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap"
               >
                 {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
               </button>
@@ -77,7 +77,7 @@
                 :href="platform.url"
                 :target="platform.external ? '_blank' : '_self'"
                 :rel="platform.external ? 'noopener noreferrer' : ''"
-                class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full"
+                class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap"
               >
                 {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
               </a>
