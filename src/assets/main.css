@@ -3,6 +3,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Font Loading Optimization - Fallback fonts for slow networks */
+@font-face {
+  font-family: "Material Icons Fallback";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local("Segoe UI Symbol"), local("Apple Color Emoji");
+  unicode-range: U+E000-F8FF;
+}
+
 /* RTL Support */
 [dir="rtl"] {
   --tw-space-x-reverse: 1;
