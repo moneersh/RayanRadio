@@ -422,6 +422,16 @@ const handlePlayStream = async () => {
   .arabic-subtitle {
     font-size: 1.125rem !important;
   }
+
+  /* Ensure buttons have centered text on mobile */
+  button {
+    text-align: center;
+  }
+
+  .arabic-cta-button {
+    text-align: center;
+    width: 100%;
+  }
 }
 
 /* Background Elements Animation */

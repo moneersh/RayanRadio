@@ -63,7 +63,7 @@
               <a
                 v-if="siteStore.settings.socialMedia.facebook"
                 :href="siteStore.settings.socialMedia.facebook"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Facebook"
@@ -86,7 +86,7 @@
               <a
                 v-if="siteStore.settings.socialMedia.instagram"
                 :href="siteStore.settings.socialMedia.instagram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Instagram"
@@ -109,7 +109,7 @@
               <a
                 v-if="siteStore.settings.socialMedia.youtube"
                 :href="siteStore.settings.socialMedia.youtube"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="YouTube"
@@ -132,7 +132,7 @@
               <a
                 v-if="siteStore.settings.socialMedia.telegram"
                 :href="siteStore.settings.socialMedia.telegram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Telegram"
@@ -155,7 +155,7 @@
               <a
                 v-if="siteStore.settings.socialMedia.whatsapp"
                 :href="siteStore.settings.socialMedia.whatsapp"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
+                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="WhatsApp"
@@ -201,7 +201,7 @@
           <div class="flex gap-2 flex-wrap justify-end">
             <router-link
               to="/"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
               title="{{ $t('nav.home') }}"
             >
               <svg
@@ -218,7 +218,7 @@
 
             <router-link
               to="/about"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
               title="{{ $t('nav.about') }}"
             >
               <svg
@@ -237,7 +237,7 @@
 
             <router-link
               to="/programs#programs"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
               title="Programs"
             >
               <svg
@@ -256,7 +256,7 @@
 
             <router-link
               to="/contact"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
               title="{{ $t('nav.contact') }}"
             >
               <svg
@@ -278,7 +278,7 @@
 
             <router-link
               to="/privacy-policy"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3"
+              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
               title="Privacy Policy"
             >
               <svg
