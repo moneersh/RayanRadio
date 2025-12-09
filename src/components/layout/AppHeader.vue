@@ -18,8 +18,7 @@
         <div class="flex-shrink-0 flex items-center">
           <router-link
             to="/"
-            class="flex items-center space-x-3 sm:space-x-4 lg:space-x-8 group"
-            :class="{ 'space-x-reverse': isArabic }"
+            class="flex items-center gap-3 sm:gap-4 lg:gap-8 group"
           >
             <!-- Rayan FM Logo -->
             <div
@@ -73,7 +72,10 @@
                 {{ isArabic ? "راديو الريان" : "Rayan FM" }}
               </h1>
               <span
-                class="text-xs sm:text-sm lg:text-base font-bold text-white/90 drop-shadow-md tracking-wide"> FM 90.2</span>
+                class="text-xs sm:text-sm lg:text-base font-bold text-white/90 drop-shadow-md tracking-wide"
+              >
+                FM 90.2</span
+              >
             </div>
           </router-link>
         </div>
