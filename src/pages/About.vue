@@ -958,6 +958,11 @@ useSeo({
   .arabic-subtitle {
     font-size: 1.125rem !important;
   }
+
+  /* Ensure buttons have centered text on mobile */
+  button {
+    text-align: center;
+  }
 }
 
 /* Background Elements Animation */

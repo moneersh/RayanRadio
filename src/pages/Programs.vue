@@ -975,4 +975,15 @@ a:focus-visible {
     padding: 1.25rem 2.5rem !important;
   }
 }
+
+/* Ensure all buttons have centered text */
+@media (max-width: 768px) {
+  button {
+    text-align: center;
+  }
+
+  .arabic-cta-button {
+    text-align: center;
+  }
+}
 </style>

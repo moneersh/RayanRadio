@@ -882,6 +882,11 @@ select {
   .submit-button {
     width: 100%;
     padding: 1rem;
+    text-align: center;
+  }
+
+  button {
+    text-align: center;
   }
 }
 </style>
