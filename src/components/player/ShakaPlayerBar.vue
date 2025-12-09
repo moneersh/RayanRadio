@@ -440,8 +440,8 @@ defineExpose({
 </script>
 
 <style scoped>
-/* Import Material Icons */
-@import url("https://fonts.googleapis.com/css2?family=Material+Icons");
+/* Material Icons - Optimized loading with font-display: swap */
+@import url("https://fonts.googleapis.com/css2?family=Material+Icons&display=swap");
 
 /* ==========================================================================
    MEDIA PLAYER THEMES - MULTIPLE COLORFUL THEMES
@@ -1256,9 +1256,11 @@ defineExpose({
    MATERIAL ICONS
    ========================================================================== */
 .material-icons {
-  font-family: "Material Icons";
+  font-family:
+    "Material Icons", "Segoe UI Symbol", "Apple Color Emoji", sans-serif;
   font-weight: normal;
   font-style: normal;
+  font-display: swap;
   line-height: 1;
   letter-spacing: normal;
   text-transform: none;
