@@ -86,12 +86,12 @@ export default defineConfig(({ command, mode }) => {
     // Path resolution (Nuxt-like aliases)
     resolve: {
       alias: {
-        "@": fileURLToPath(new URL("./src", import.meta.url)),
-        "~": fileURLToPath(new URL("./", import.meta.url)),
-        "~~": fileURLToPath(new URL("./", import.meta.url)),
-        "@@": fileURLToPath(new URL("./", import.meta.url)),
-        assets: fileURLToPath(new URL("./src/assets", import.meta.url)),
-        public: fileURLToPath(new URL("./public", import.meta.url)),
+        "@": fileURLToPath(new URL("../src", import.meta.url)),
+        "~": fileURLToPath(new URL("../", import.meta.url)),
+        "~~": fileURLToPath(new URL("../", import.meta.url)),
+        "@@": fileURLToPath(new URL("../", import.meta.url)),
+        assets: fileURLToPath(new URL("../src/assets", import.meta.url)),
+        public: fileURLToPath(new URL("../public", import.meta.url)),
       },
     },
 
