@@ -217,16 +217,22 @@ import { usePlayerStore } from "../store/usePlayerStore";
 import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.vue";
+import { useI18n } from "vue-i18n";
 
 const playerStore = usePlayerStore();
+const { t } = useI18n();
 
 // Random background
 const { currentBackground } = useRandomBackground();
 
-// SEO
+// SEO with comprehensive metadata
 useSeo({
-  title: "الرئيسية",
-  description: "إذاعة الريّان - صوت الحق والإسلام",
+  title: t("pages.home.metaTitle"),
+  description: t("pages.home.metaDescription"),
+  keywords: t("pages.home.keywords").split(", "),
+  ogTitle: t("pages.home.ogTitle"),
+  ogDescription: t("pages.home.ogDescription"),
+  type: "website",
 });
 
 // Handle stream play action from BroadcastingPlatforms component

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+
+  <!-- Home Page - Highest Priority -->
+  <url>
+    <loc>https://rayanfm.net/</loc>
+    <lastmod>2025-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://rayanfm.net/?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rayanfm.net/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rayanfm.net/"/>
+  </url>
+
+  <!-- About Page -->
+  <url>
+    <loc>https://rayanfm.net/about</loc>
+    <lastmod>2025-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://rayanfm.net/about?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rayanfm.net/about?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rayanfm.net/about"/>
+  </url>
+
+  <!-- Programs Page -->
+  <url>
+    <loc>https://rayanfm.net/programs</loc>
+    <lastmod>2025-12-10</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://rayanfm.net/programs?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rayanfm.net/programs?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rayanfm.net/programs"/>
+  </url>
+
+  <!-- Contact Page -->
+  <url>
+    <loc>https://rayanfm.net/contact</loc>
+    <lastmod>2025-12-10</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://rayanfm.net/contact?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rayanfm.net/contact?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rayanfm.net/contact"/>
+  </url>
+
+  <!-- Privacy Policy Page -->
+  <url>
+    <loc>https://rayanfm.net/privacy-policy</loc>
+    <lastmod>2025-12-10</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://rayanfm.net/privacy-policy?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rayanfm.net/privacy-policy?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rayanfm.net/privacy-policy"/>
+  </url>
+
+</urlset>

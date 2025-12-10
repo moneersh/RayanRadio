@@ -543,9 +543,18 @@ const submitForm = async () => {
   }
 };
 
+// SEO with comprehensive metadata
 useSeo({
-  title: t("contact.presidentTitle"),
-  description: t("contact.presidentMessage"),
+  title: t("pages.contact.metaTitle"),
+  description: t("pages.contact.metaDescription"),
+  keywords: t("pages.contact.keywords").split(", "),
+  ogTitle: t("pages.contact.ogTitle"),
+  ogDescription: t("pages.contact.ogDescription"),
+  type: "website",
+  breadcrumbs: [
+    { name: t("nav.home"), url: "/" },
+    { name: t("nav.contact"), url: "/contact" },
+  ],
 });
 </script>
 
