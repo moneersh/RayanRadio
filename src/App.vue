@@ -5,6 +5,7 @@ import { onMounted, ref, onUnmounted } from "vue";
 import { useSiteStore } from "./store/useSiteStore";
 import { usePlayerStore } from "./store/usePlayerStore";
 import { useRtl } from "./composables/useRtl";
+import { useSeo } from "./composables/useSeo";
 import AppHeader from "./components/layout/AppHeader.vue";
 import AppFooter from "./components/layout/AppFooter.vue";
 import ShakaPlayerBar from "./components/player/ShakaPlayerBar.vue";
@@ -13,6 +14,13 @@ const siteStore = useSiteStore();
 const playerStore = usePlayerStore();
 const { setLanguage } = useRtl();
 const shakaPlayerRef = ref<InstanceType<typeof ShakaPlayerBar> | null>(null);
+
+// Global SEO - This provides base metadata for all pages
+useSeo({
+  title: "", // Empty title means use base site name from i18n
+  description: "", // Empty description means use base description from i18n
+  type: "website",
+});
 
 // Flag to prevent recursive calls
 let isShowingPlayer = false;
@@ -90,7 +98,7 @@ defineExpose({
     class="bg-gradient-to-br from-rayan-light via-white to-rayan-gray min-h-screen"
   >
     <AppHeader />
-    <main class="min-h-screen ">
+    <main class="min-h-screen">
       <RouterView />
     </main>
     <AppFooter />

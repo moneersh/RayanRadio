@@ -837,9 +837,18 @@ const { t } = useI18n();
 // Random background
 const { currentBackground } = useRandomBackground();
 
+// SEO with comprehensive metadata
 useSeo({
-  title: t("about.title"),
-  description: t("about.heroDescription1"),
+  title: t("pages.about.metaTitle"),
+  description: t("pages.about.metaDescription"),
+  keywords: t("pages.about.keywords").split(", "),
+  ogTitle: t("pages.about.ogTitle"),
+  ogDescription: t("pages.about.ogDescription"),
+  type: "website",
+  breadcrumbs: [
+    { name: t("nav.home"), url: "/" },
+    { name: t("nav.about"), url: "/about" },
+  ],
 });
 </script>
 

@@ -15,16 +15,28 @@ interface SeoOptions {
   keywordsEn?: string[];
   structuredData?: Record<string, unknown>;
   breadcrumbs?: Array<{ name: string; url: string }>;
+  ogTitle?: string;
+  ogDescription?: string;
+  twitterTitle?: string;
+  twitterDescription?: string;
+  noindex?: boolean;
+  canonicalUrl?: string;
 }
 
 export function useSeo(options: SeoOptions = {}) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   const isArabic = computed(() => locale.value === "ar");
   const baseUrl = "https://rayanfm.net";
 
+  // Get base SEO configuration from i18n
+  const siteName = computed(() => t("seo.siteName"));
+  const seoAuthor = computed(() => t("seo.author"));
+  const twitterHandle = computed(() => t("seo.twitterHandle"));
+  const baseKeywords = computed(() => t("seo.keywords"));
+
   const seoTitle = computed(() => {
-    const baseTitle = isArabic.value ? "إذاعة الریّان" : "Rayan Radio";
+    const baseTitle = siteName.value;
     const currentTitle = isArabic.value
       ? options.title
       : options.titleEn || options.title;
@@ -32,59 +44,21 @@ export function useSeo(options: SeoOptions = {}) {
   });
 
   const seoDescription = computed(() => {
-    const defaultDesc = isArabic.value
-      ? "أول راديو خاص في جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي من السويداء"
-      : "Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze's first private radio specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda";
-
+    const defaultDesc = t("seo.baseDescription");
     return isArabic.value
       ? options.description || defaultDesc
       : options.descriptionEn || options.description || defaultDesc;
   });
 
   const seoKeywords = computed(() => {
-    const defaultKeywords = isArabic.value
-      ? [
-          "إذاعة الريان",
-          "راديو جبل الباشاان",
-          "راديو السهل",
-          "راديو جنوب لبنان",
-          "راديو دروز اسرائيل",
-          "راديو الاردن",
-          "تراث جبل الباشاان",
-          "شعر نبطي",
-          "موروث شعبي",
-          "السويداء",
-          "حوران",
-          "بادية الشام",
-          "القنيطرة",
-          "الجولان الإسرائيلي",
-          "إذاعة تراثية",
-          "برامج ثقافية",
-          "FM 90.2",
-        ]
-      : [
-          "Rayan Radio",
-          "Al-bashaan mountain Radio",
-          "Al-bashaan plain Radio",
-          "South Lebanon Radio",
-          "Druze Israel Radio",
-          "Jordan Radio",
-          "Al-bashaan mountain Heritage",
-          "Nabati Poetry",
-          "Folk Traditions",
-          "As-Suwayda",
-          "Jabal al-Arab",
-          "Hauran",
-          "Heritage Radio",
-          "Cultural Programs",
-          "FM 90.2",
-        ];
+    const defaultKeywords = baseKeywords.value;
+    const customKeywords = isArabic.value
+      ? options.keywords
+      : options.keywordsEn || options.keywords;
 
-    const currentKeywords = isArabic.value
-      ? options.keywords || defaultKeywords
-      : options.keywordsEn || options.keywords || defaultKeywords;
-
-    return currentKeywords.join(", ");
+    return customKeywords
+      ? `${customKeywords.join(", ")}, ${defaultKeywords}`
+      : defaultKeywords;
   });
 
   const seoImage = computed(
@@ -93,15 +67,28 @@ export function useSeo(options: SeoOptions = {}) {
 
   const seoUrl = computed(
     () =>
+      options.canonicalUrl ||
       options.url ||
       (typeof window !== "undefined" ? window.location.href : baseUrl)
+  );
+
+  // Open Graph titles and descriptions (can be different from meta)
+  const ogTitle = computed(() => options.ogTitle || seoTitle.value);
+  const ogDescription = computed(
+    () => options.ogDescription || seoDescription.value
+  );
+
+  // Twitter Card titles and descriptions
+  const twitterTitle = computed(() => options.twitterTitle || ogTitle.value);
+  const twitterDescription = computed(
+    () => options.twitterDescription || ogDescription.value
   );
 
   // Generate structured data for the organization
   const organizationStructuredData = computed(() => ({
     "@context": "https://schema.org",
     "@type": "RadioStation",
-    name: isArabic.value ? "إذاعة الریّان" : "Rayan Radio",
+    name: siteName.value,
     alternateName: "Rayan FM",
     url: baseUrl,
     logo: `${baseUrl}${getImagePath("images/logo.png")}`,
@@ -134,6 +121,19 @@ export function useSeo(options: SeoOptions = {}) {
       isArabic.value ? "شعر نبطي" : "Nabati Poetry",
       isArabic.value ? "موروث ثقافي" : "Cultural Heritage",
     ],
+    sameAs: [
+      "https://www.facebook.com/RayanRadioFM",
+      "https://twitter.com/RayanRadio",
+      "https://www.instagram.com/rayanradio",
+      "https://www.youtube.com/@rayanradio",
+    ],
+    contactPoint: {
+      "@type": "ContactPoint",
+      telephone: "+963-16-222222",
+      contactType: "customer service",
+      areaServed: "SY",
+      availableLanguage: ["ar", "en"],
+    },
   }));
 
   // Generate breadcrumb structured data
@@ -171,36 +171,49 @@ export function useSeo(options: SeoOptions = {}) {
 
   useHead({
     title: seoTitle.value,
+    htmlAttrs: {
+      lang: isArabic.value ? "ar" : "en",
+      dir: isArabic.value ? "rtl" : "ltr",
+    },
     meta: [
+      // Basic meta tags
       { name: "description", content: seoDescription },
       { name: "keywords", content: seoKeywords },
-      { name: "author", content: "إذاعة الریّان - Rayan Radio" },
-      { name: "robots", content: "index, follow" },
+      { name: "author", content: seoAuthor },
+      {
+        name: "robots",
+        content: options.noindex ? "noindex, nofollow" : "index, follow",
+      },
       { name: "language", content: isArabic.value ? "Arabic" : "English" },
       { name: "geo.region", content: "SY-SW" },
-      {
-        name: "geo.placename",
-        content:
-          "As-Suwayda, Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze",
-      },
+      { name: "geo.placename", content: "As-Suwayda, Al-bashaan mountain" },
+      { name: "geo.position", content: "32.7;36.6" },
+      { name: "ICBM", content: "32.7, 36.6" },
 
-      // Open Graph
-      { property: "og:title", content: seoTitle },
-      { property: "og:description", content: seoDescription },
+      // Open Graph meta tags
+      { property: "og:title", content: ogTitle },
+      { property: "og:description", content: ogDescription },
       { property: "og:image", content: seoImage },
+      { property: "og:image:alt", content: t("seo.ogImageAlt") },
       { property: "og:url", content: seoUrl },
       { property: "og:type", content: options.type || "website" },
       { property: "og:locale", content: isArabic.value ? "ar_SY" : "en_US" },
-      { property: "og:site_name", content: "إذاعة الریّان - Rayan Radio" },
+      {
+        property: "og:locale:alternate",
+        content: isArabic.value ? "en_US" : "ar_SY",
+      },
+      { property: "og:site_name", content: siteName },
 
-      // Twitter
+      // Twitter Card meta tags
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: seoTitle },
-      { name: "twitter:description", content: seoDescription },
+      { name: "twitter:site", content: twitterHandle },
+      { name: "twitter:creator", content: twitterHandle },
+      { name: "twitter:title", content: twitterTitle },
+      { name: "twitter:description", content: twitterDescription },
       { name: "twitter:image", content: seoImage },
-      { name: "twitter:site", content: "@RayanRadio" },
+      { name: "twitter:image:alt", content: t("seo.ogImageAlt") },
 
-      // Additional meta
+      // Mobile & PWA meta tags
       { name: "theme-color", content: "#F97316" },
       { name: "application-name", content: "Rayan FM" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
@@ -210,16 +223,36 @@ export function useSeo(options: SeoOptions = {}) {
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "msapplication-TileColor", content: "#F97316" },
       { name: "msapplication-tap-highlight", content: "no" },
+
+      // Additional SEO tags
+      { name: "revisit-after", content: "7 days" },
+      { name: "distribution", content: "global" },
+      { name: "rating", content: "general" },
+      { name: "HandheldFriendly", content: "True" },
+      { name: "MobileOptimized", content: "320" },
     ],
 
     link: [
+      // Canonical URL
       { rel: "canonical", href: seoUrl },
+
+      // Alternate language versions (hreflang)
       { rel: "alternate", hreflang: "ar", href: `${baseUrl}/?lang=ar` },
       { rel: "alternate", hreflang: "en", href: `${baseUrl}/?lang=en` },
       { rel: "alternate", hreflang: "x-default", href: baseUrl },
+
+      // Icons and manifest
       { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "manifest", href: "/manifest.json" },
+
+      // Preconnect for performance
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      {
+        rel: "preconnect",
+        href: "https://fonts.gstatic.com",
+        crossorigin: "anonymous",
+      },
+      { rel: "dns-prefetch", href: "https://www.google-analytics.com" },
     ],
 
     script: allStructuredData.value.map((data) => ({
@@ -237,6 +270,10 @@ export function useSeo(options: SeoOptions = {}) {
       (options.structuredData = data),
     setBreadcrumbs: (breadcrumbs: Array<{ name: string; url: string }>) =>
       (options.breadcrumbs = breadcrumbs),
+    setOgTitle: (title: string) => (options.ogTitle = title),
+    setOgDescription: (description: string) =>
+      (options.ogDescription = description),
+    setKeywords: (keywords: string[]) => (options.keywords = keywords),
     organizationData: organizationStructuredData,
     allStructuredData,
   };

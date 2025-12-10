@@ -1,7 +1,7 @@
 {
-  "name": "إذاعة الریّان FM 90.2 | أول راديو خاص في جبل الباشاان",
+  "name": "إذاعة الریّان FM 90.2 | Rayan Radio - Heritage & Culture",
   "short_name": "إذاعة الریّان",
-  "description": "أول راديو خاص في جبل الباشاان والسهل إلى جنوب لبنان و هضبه الجولان  إلى الاردن.  متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي من السويداء",
+  "description": "أول راديو خاص في جبل الباشاان متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي - The first private radio in Al-bashaan mountain specializing in heritage revival and Nabati poetry",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -10,16 +10,28 @@
   "theme_color": "#F97316",
   "lang": "ar",
   "dir": "rtl",
-  "categories": ["entertainment", "music", "news", "education"],
-  "keywords": "إذاعة الريان، راديو جبل الباشاان، تراث شعبي، شعر نبطي، موروث ثقافي، السويداء، حوران، لبنان، الجولان، الأردن، الإمارات، أبناء السويداء، بادية الشام، القنيطرة، جبل العرب، درعا، بصرى الشام، راديو دروز، إذاعة تراثية، برامج ثقافية، موسيقى شعبية، تراث الأجداد، FM 90.2، Rayan Radio، Al-bashaan mountain radio، Druze radio، Heritage radio، Nabati poetry، Folk traditions، As-Suwayda radio، Hauran radio، South Lebanon radio، Jordan radio، UAE radio، Cultural programs، Traditional music، Folk heritage، Ancestral traditions، FM 90.2، Radio station Syria، Middle East radio، Arabic heritage، Cultural revival",
+  "categories": ["entertainment", "music", "news", "education", "lifestyle"],
+  "keywords": "إذاعة الريان، راديو جبل الباشاان، تراث شعبي، شعر نبطي، موروث ثقافي، السويداء، حوران، جبل العرب، إذاعة تراثية، برامج ثقافية، FM 90.2، Rayan Radio، Al-bashaan mountain radio، Heritage radio، Nabati poetry، Folk traditions، Cultural programs، FM 90.2، Syrian radio، Arabic heritage، Cultural revival",
   "iarc_rating_id": "e84b072d-71b3-4d3e-86ae-31a8ce4e53b7",
   "prefer_related_applications": false,
+  "related_applications": [],
   "icons": [
     {
       "src": "/favicon.ico",
       "sizes": "16x16 32x32 48x48",
       "type": "image/x-icon",
       "purpose": "any"
+    },
+    {
+      "src": "/logo.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any maskable"
     }
-  ]
+  ],
+  "serviceworker": {
+    "src": "/sw.js",
+    "scope": "/",
+    "update_via_cache": "none"
+  }
 }

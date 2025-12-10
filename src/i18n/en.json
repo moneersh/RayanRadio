@@ -180,23 +180,58 @@
     "morningShow": "Morning Show",
     "lightOfGuidance": "Light of Guidance"
   },
+  "seo": {
+    "siteName": "Rayan Radio",
+    "siteNameArabic": "إذاعة الریّان",
+    "tagline": "A Melody on Every String - Heritage & Culture Radio",
+    "baseDescription": "The first private radio in Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda",
+    "keywords": "Rayan Radio, Al-bashaan mountain Radio, Al-bashaan plain Radio, South Lebanon Radio, Druze Israel Radio, Jordan Radio, Al-bashaan mountain Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Hauran, Heritage Radio, Cultural Programs, FM 90.2",
+    "author": "Rayan Radio",
+    "twitterHandle": "{'@'}RayanRadio",
+    "facebookPage": "RayanRadioFM",
+    "ogImage": "/images/og-image-en.jpg",
+    "ogImageAlt": "Rayan Radio Logo - Heritage & Culture Radio"
+  },
   "pages": {
     "home": {
-      "metaTitle": "Home - Rayan Radio",
-      "metaDescription": "Rayan Radio - The Most Popular Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze Radio in the Southern Region"
+      "metaTitle": "Home - Rayan Radio | Al-bashaan mountain Radio FM 90.2",
+      "metaDescription": "Listen to Rayan Radio - The first private radio in Al-bashaan mountain specializing in heritage and Nabati poetry. Diverse cultural and social programs on FM 90.2",
+      "keywords": "Rayan Radio, Al-bashaan mountain radio, live streaming, FM 90.2, folk heritage, Nabati poetry, As-Suwayda",
+      "ogTitle": "Rayan Radio - A Melody on Every String",
+      "ogDescription": "The first private radio in Al-bashaan mountain specializing in heritage revival and folk traditions. Listen now on FM 90.2"
     },
     "about": {
-      "metaTitle": "About Radio - Rayan Radio",
-      "metaDescription": "Learn about Rayan Radio - our vision, mission, and distinguished team"
+      "metaTitle": "About Radio - Rayan Radio | Our Vision & Mission",
+      "metaDescription": "Discover Rayan Radio - Founded in 2009 as the first private radio in Al-bashaan mountain. Our vision, mission, and distinguished team",
+      "keywords": "About Rayan Radio, radio vision, radio mission, team members, radio history, As-Suwayda",
+      "ogTitle": "About Rayan Radio - Heritage & Culture Radio",
+      "ogDescription": "Since 2009, we've been reviving heritage and delivering distinguished media content to Al-bashaan mountain and the southern region"
     },
     "programs": {
-      "metaTitle": "Programs - Rayan Radio",
-      "metaDescription": "Browse the diverse range of programs at Rayan Radio"
+      "metaTitle": "Programs - Rayan Radio | Diverse Cultural & Social Programs",
+      "metaDescription": "Explore Rayan Radio's diverse programs - morning shows, cultural programs, heritage programs, and interactive content. Quality programming that meets community interests",
+      "keywords": "Rayan Radio programs, morning shows, cultural programs, heritage programs, interactive programs, Nabati poetry, folk heritage",
+      "ogTitle": "Rayan Radio Programs - Diversity & Quality",
+      "ogDescription": "A diverse collection of cultural and social programs reflecting both heritage and modernity"
     },
-
+    "programDetails": {
+      "metaTitleTemplate": "{programName} - Rayan Radio",
+      "metaDescriptionTemplate": "Listen to {programName} on Rayan Radio. {description}",
+      "ogTitleTemplate": "{programName} - A Program on Rayan Radio"
+    },
     "contact": {
-      "metaTitle": "Contact Us - Rayan Radio",
-      "metaDescription": "Get in touch with Rayan Radio team - contact information and address"
+      "metaTitle": "Contact Us - Rayan Radio | Get in Touch",
+      "metaDescription": "Contact Rayan Radio team - contact information, address, email, and phone. We're here to answer your questions and suggestions",
+      "keywords": "contact us, reach Rayan Radio, radio address, radio phone, radio email, As-Suwayda",
+      "ogTitle": "Contact Rayan Radio",
+      "ogDescription": "We're here to answer your questions and suggestions. Contact us today"
+    },
+    "privacyPolicy": {
+      "metaTitle": "Privacy Policy - Rayan Radio",
+      "metaDescription": "Read Rayan Radio's privacy policy. We are committed to protecting your privacy and personal information",
+      "keywords": "privacy policy, data protection, listener privacy, Rayan Radio",
+      "ogTitle": "Privacy Policy - Rayan Radio",
+      "ogDescription": "Our commitment to protecting your privacy and personal information"
     },
     "editorialStandards": {
       "title": "Editorial Standards",

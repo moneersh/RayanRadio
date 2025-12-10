@@ -461,15 +461,25 @@
 <script setup lang="ts">
 import { useSeo } from "@/composables/useSeo";
 import { useRandomBackground } from "@/composables/useRandomBackground";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 // Random background
 const { currentBackground } = useRandomBackground();
 
-// SEO
+// SEO with comprehensive metadata
 useSeo({
-  title: "سياسة الخصوصية - Privacy Policy",
-  description:
-    "سياسة الخصوصية الخاصة بإذاعة الريان - Privacy Policy for Rayan FM",
+  title: t("pages.privacyPolicy.metaTitle"),
+  description: t("pages.privacyPolicy.metaDescription"),
+  keywords: t("pages.privacyPolicy.keywords").split(", "),
+  ogTitle: t("pages.privacyPolicy.ogTitle"),
+  ogDescription: t("pages.privacyPolicy.ogDescription"),
+  type: "article",
+  breadcrumbs: [
+    { name: t("nav.home"), url: "/" },
+    { name: t("privacy.title"), url: "/privacy-policy" },
+  ],
 });
 </script>
 
