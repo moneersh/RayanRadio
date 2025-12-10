@@ -9,9 +9,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     AppFooter: typeof import('./src/components/layout/AppFooter.vue')['default']
     AppHeader: typeof import('./src/components/layout/AppHeader.vue')['default']
-    BaseButton: typeof import('./src/components/common/BaseButton.vue')['default']
     BroadcastingPlatforms: typeof import('./src/components/contact/BroadcastingPlatforms.vue')['default']
-    ButtonExamples: typeof import('./src/components/common/ButtonExamples.vue')['default']
     CategoryGrid: typeof import('./src/components/category/CategoryGrid.vue')['default']
     PlayerBar: typeof import('./src/components/podcast/PlayerBar.vue')['default']
     ProgramCard: typeof import('./src/components/cards/ProgramCard.vue')['default']
