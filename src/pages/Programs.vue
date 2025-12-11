@@ -1,13 +1,11 @@
 <template>
   <!-- Hero Section -->
   <section
-    class="hero py-12 sm:py-16 md:py-20 lg:py-24 xl:py-28 bg-cover bg-center bg-no-repeat relative"
+    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
     :style="{ backgroundImage: `url('${currentBackground}')` }"
   >
-    <!-- Background overlay with gradient -->
-    <div
-      class="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70"
-    />
+    <!-- Background overlay -->
+    <div class="absolute inset-0" />
     <div class="hero-content text-center text-white relative z-10">
       <div class="max-w-4xl mx-auto px-4">
         <h1
@@ -93,14 +91,20 @@
       />
     </div>
 
-    <div class="container mx-auto px-4 text-center relative z-10">
-      <div class="mb-12">
+    <div
+      class="container mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10"
+    >
+      <div class="mb-16">
         <h2
-          class="text-4xl md:text-5xl font-black text-rayan-purple mb-6 bg-gradient-to-r from-rayan-purple to-rayan-orange bg-clip-text text-transparent"
+          class="text-4xl sm:text-5xl md:text-6xl font-black mb-6 bg-gradient-to-r from-rayan-purple via-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
         </h2>
-        <p class="text-xl text-rayan-dark/80 max-w-2xl mx-auto">
+        <p
+          class="text-lg sm:text-xl md:text-2xl text-gray-700 max-w-3xl mx-auto leading-relaxed arabic-text"
+          :class="{ 'arabic-font': locale === 'ar' }"
+        >
           {{
             locale === "ar"
               ? "انضم إلينا واستمع إلى أفضل البرامج مباشرة من إذاعة الريان"
@@ -110,12 +114,11 @@
       </div>
 
       <div
-        class="flex flex-col sm:flex-row gap-6 justify-center items-center mb-16"
+        class="flex flex-col sm:flex-row gap-4 sm:gap-6 justify-center items-stretch sm:items-center mb-12"
       >
         <!-- Enhanced Live Stream Button -->
         <button
-          class="group relative bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-6 sm:px-12 py-4 sm:py-6 rounded-2xl font-bold text-base sm:text-lg transition-all duration-500 hover:scale-110 hover:shadow-2xl transform hover:-translate-y-2 overflow-hidden w-full sm:w-auto text-center mx-auto"
-          style="max-width: 952px"
+          class="group relative bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 sm:px-12 py-5 sm:py-6 rounded-2xl font-bold text-lg sm:text-xl transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1 overflow-hidden w-full sm:w-auto text-center shadow-xl"
           @click="playLive"
         >
           <!-- Animated background -->
@@ -124,52 +127,58 @@
           />
 
           <!-- Live indicator -->
-          <div class="absolute top-2 right-2 flex items-center">
-            <span class="text-xs font-medium">{{
-              locale === "ar" ? "مباشر" : "LIVE"
-            }}</span>
+          <div class="absolute top-3 right-3 flex items-center">
+            <span class="relative flex h-3 w-3">
+              <span
+                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"
+              ></span>
+              <span
+                class="relative inline-flex rounded-full h-3 w-3 bg-red-500"
+              ></span>
+            </span>
           </div>
 
           <!-- Button content -->
-          <div
-            class="relative flex flex-col items-center justify-center gap-1 mx-auto"
-          >
-            <div class="flex items-center justify-center gap-2">
-              <span class="text-2xl sm:text-3xl group-hover:animate-bounce">
-                🎧
-              </span>
-              <span class="text-base sm:text-xl font-bold whitespace-nowrap">
-                {{ t("player.liveStream") }}
-              </span>
-            </div>
-            <div class="text-xs sm:text-sm opacity-90">
-              {{ t("hero.clickToListen") }}
-            </div>
+          <div class="relative flex items-center justify-center gap-3 mx-auto">
+            <span
+              class="text-3xl sm:text-4xl group-hover:scale-110 transition-transform duration-300"
+            >
+              🎧
+            </span>
+            <span
+              class="text-xl sm:text-2xl font-black whitespace-nowrap arabic-font"
+              :class="{ 'arabic-font': locale === 'ar' }"
+            >
+              {{ t("player.liveStream") }}
+            </span>
           </div>
 
           <!-- Ripple effect -->
           <div
-            class="absolute inset-0 rounded-2xl opacity-30 group-hover:animate-ping bg-white"
+            class="absolute inset-0 rounded-2xl opacity-20 group-hover:animate-ping bg-white pointer-events-none"
           />
         </button>
 
         <!-- Download App Button -->
         <button
-          class="group bg-white hover:bg-gray-50 text-gray-800 px-6 sm:px-10 py-4 sm:py-6 rounded-2xl font-semibold text-base sm:text-lg transition-all duration-300 hover:scale-105 hover:shadow-xl border-2 border-gray-200 hover:border-primary/30 flex items-center justify-center min-w-0 w-full sm:w-auto max-w-full"
+          class="group bg-white hover:bg-gray-50 text-gray-800 px-8 sm:px-12 py-5 sm:py-6 rounded-2xl font-bold text-lg sm:text-xl transition-all duration-300 hover:scale-105 hover:shadow-xl border-2 border-gray-300 hover:border-rayan-orange/50 flex items-center justify-center w-full sm:w-auto shadow-lg"
         >
-          <div
-            class="flex items-center justify-center gap-2 sm:gap-3 whitespace-nowrap"
-          >
+          <div class="flex items-center justify-center gap-3 whitespace-nowrap">
             <div
-              class="text-xl sm:text-2xl group-hover:animate-bounce flex-shrink-0"
+              class="text-3xl sm:text-4xl group-hover:scale-110 transition-transform duration-300 flex-shrink-0"
             >
               📱
             </div>
             <div class="flex flex-col items-start">
-              <div class="font-bold leading-tight">
+              <div
+                class="font-black leading-tight text-lg sm:text-xl arabic-font"
+                :class="{ 'arabic-font': locale === 'ar' }"
+              >
                 {{ locale === "ar" ? "تحميل التطبيق" : "Download App" }}
               </div>
-              <div class="text-xs sm:text-sm text-gray-600 leading-tight">
+              <div
+                class="text-sm sm:text-base text-gray-500 leading-tight font-semibold"
+              >
                 {{ locale === "ar" ? "قريباً" : "Coming Soon" }}
               </div>
             </div>
@@ -179,21 +188,37 @@
 
       <!-- Live Status Indicator -->
       <div
-        class="flex justify-center items-center space-x-6"
-        :class="{ 'space-x-reverse': locale === 'ar' }"
+        class="flex flex-col sm:flex-row justify-center items-center gap-4 sm:gap-6"
       >
         <div
-          class="flex items-center bg-green-100 text-green-800 px-6 py-3 rounded-full"
+          class="flex items-center gap-2 bg-gradient-to-r from-green-50 to-emerald-50 text-green-700 px-6 py-3 rounded-full border-2 border-green-200 shadow-md"
         >
-          <span class="font-semibold">{{
-            locale === "ar" ? "الإذاعة متصلة" : "Radio Online"
-          }}</span>
+          <span class="relative flex h-3 w-3">
+            <span
+              class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"
+            ></span>
+            <span
+              class="relative inline-flex rounded-full h-3 w-3 bg-green-500"
+            ></span>
+          </span>
+          <span
+            class="font-bold text-base arabic-font"
+            :class="{ 'arabic-font': locale === 'ar' }"
+            >{{ locale === "ar" ? "الإذاعة متصلة" : "Radio Online" }}</span
+          >
         </div>
-        <div class="text-gray-600">
-          <span class="font-medium">{{
-            locale === "ar" ? "المستمعون الآن:" : "Listeners Now:"
-          }}</span>
-          <span class="font-bold text-primary ml-2">1,247+</span>
+        <div
+          class="flex items-center gap-2 bg-gradient-to-r from-blue-50 to-indigo-50 px-6 py-3 rounded-full border-2 border-blue-200 shadow-md"
+        >
+          <span
+            class="font-semibold text-gray-700 arabic-font"
+            :class="{ 'arabic-font': locale === 'ar' }"
+            >{{ locale === "ar" ? "المستمعون الآن:" : "Listeners Now:" }}</span
+          >
+          <span
+            class="font-black text-xl bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+            >1,247+</span
+          >
         </div>
       </div>
     </div>
@@ -256,20 +281,15 @@ onMounted(() => {
    HERO SECTION
    ======================================== */
 .hero {
-  min-height: 70vh;
+  min-height: 60vh;
   background-attachment: fixed;
   background-size: cover;
   background-position: center;
-  position: relative;
 }
 
 .hero-content {
-  padding: 3rem 1.5rem;
+  padding: 1.5rem 1rem;
   animation: fadeInUp 1s ease-out;
-  min-height: 60vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 @keyframes fadeInUp {
@@ -411,68 +431,11 @@ onMounted(() => {
    RESPONSIVE BREAKPOINTS
    ======================================== */
 
-/* Extra Large Screens (1536px+) */
-@media (min-width: 1536px) {
+/* Tablet and Mobile */
+@media (max-width: 768px) {
   .hero {
-    min-height: 75vh;
-  }
-
-  .hero-content {
-    padding: 4rem 2rem;
-  }
-}
-
-/* Large Screens (1024px - 1535px) */
-@media (min-width: 1024px) and (max-width: 1535px) {
-  .hero {
-    min-height: 70vh;
-  }
-
-  .hero-content {
-    padding: 3rem 1.5rem;
-  }
-}
-
-/* Tablet Landscape (768px - 1023px) */
-@media (min-width: 768px) and (max-width: 1023px) {
-  .hero {
-    min-height: 60vh;
-    background-attachment: scroll;
-  }
-
-  .hero-content {
-    padding: 2.5rem 1.5rem;
-    min-height: 55vh;
-  }
-
-  .arabic-title {
-    font-size: 3rem !important;
-    line-height: 1.15 !important;
-    margin-bottom: 1.25rem !important;
-  }
-
-  .arabic-subtitle {
-    font-size: 1.5rem !important;
-    margin-bottom: 1rem !important;
-  }
-
-  .arabic-description {
-    font-size: 1.125rem !important;
-    padding: 1rem 1.25rem !important;
-    margin-bottom: 1.5rem !important;
-  }
-}
-
-/* Tablet Portrait (640px - 767px) */
-@media (min-width: 640px) and (max-width: 767px) {
-  .hero {
-    min-height: 55vh;
-    background-attachment: scroll;
-  }
-
-  .hero-content {
-    padding: 2rem 1.25rem;
     min-height: 50vh;
+    background-attachment: scroll;
   }
 
   .arabic-title {
@@ -482,94 +445,48 @@ onMounted(() => {
   }
 
   .arabic-subtitle {
-    font-size: 1.35rem !important;
-    margin-bottom: 0.875rem !important;
-  }
-
-  .arabic-description {
-    font-size: 1rem !important;
-    padding: 0.875rem 1rem !important;
-    margin-bottom: 1.25rem !important;
-  }
-
-  .arabic-section-title {
-    font-size: 2rem !important;
-  }
-}
-
-/* Mobile Large (480px - 639px) */
-@media (min-width: 480px) and (max-width: 639px) {
-  .hero {
-    min-height: 50vh;
-    background-attachment: scroll;
-  }
-
-  .hero-content {
-    padding: 1.75rem 1rem;
-    min-height: 45vh;
-  }
-
-  .arabic-title {
-    font-size: 2.25rem !important;
-    line-height: 1.2 !important;
-    margin-bottom: 0.875rem !important;
-  }
-
-  .arabic-subtitle {
     font-size: 1.25rem !important;
     margin-bottom: 0.75rem !important;
   }
 
   .arabic-description {
-    font-size: 0.95rem !important;
+    font-size: 1rem !important;
     padding: 0.75rem !important;
-    margin-bottom: 1rem !important;
+    margin-bottom: 1.5rem !important;
   }
 
-  .arabic-section-title {
-    font-size: 1.75rem !important;
+  .arabic-text.arabic-font {
+    font-size: 1rem;
+    line-height: 1.8;
+  }
+
+  .arabic-section-title.arabic-font {
+    font-size: 1.5rem;
+    line-height: 1.2;
   }
 }
 
-/* Mobile Small (320px - 479px) */
-@media (max-width: 479px) {
-  .hero {
-    min-height: 45vh;
-    background-attachment: scroll;
-  }
-
+@media (max-width: 640px) {
   .hero-content {
-    padding: 1.5rem 0.75rem;
-    min-height: 40vh;
+    padding: 1rem;
   }
 
   .arabic-title {
-    font-size: 1.875rem !important;
-    line-height: 1.25 !important;
-    margin-bottom: 0.75rem !important;
+    font-size: 2rem !important;
   }
 
   .arabic-subtitle {
     font-size: 1.125rem !important;
-    margin-bottom: 0.625rem !important;
-    line-height: 1.4 !important;
   }
 
-  .arabic-description {
-    font-size: 0.875rem !important;
-    padding: 0.625rem 0.75rem !important;
-    margin-bottom: 0.875rem !important;
-    line-height: 1.6 !important;
+  /* Ensure buttons have centered text on mobile */
+  button {
+    text-align: center;
   }
 
-  .arabic-section-title {
-    font-size: 1.5rem !important;
-    line-height: 1.3 !important;
-  }
-
-  .arabic-text.arabic-font {
-    font-size: 0.9rem;
-    line-height: 1.7;
+  .arabic-cta-button {
+    text-align: center;
+    width: 100%;
   }
 }
 
