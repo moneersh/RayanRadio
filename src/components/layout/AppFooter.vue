@@ -320,7 +320,7 @@
 
           <!-- Created By - Right Side -->
           <div class="text-center sm:text-right order-1 sm:order-2">
-            <p class="text-white/90 text-xs sm:text-sm font-medium">
+            <!-- <p class="text-white/90 text-xs sm:text-sm font-medium">
               <span v-if="locale === 'en'">Created by </span>
               <span v-else>تم التطوير بواسطة </span>
               <a
@@ -349,7 +349,7 @@
                 />
               </svg>
               info@al-bashan.org
-            </a>
+            </a> -->
           </div>
         </div>
       </div>
