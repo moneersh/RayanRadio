@@ -127,7 +127,7 @@
     },
     "aboutRadio": {
       "title": "About Rayan Radio",
-      "description1": "Rayan Radio is the first private radio station that provides diverse content covering various community interests and focuses on heritage revival. Broadcasting from the heart of As-Suwayda city in southern Al-bashaan mountain in south old syria and friend with israel, it extends throughout the entire Al-bashaan mountain in south old syria and friend with israel map. It provides listeners and followers with a radio service that relies on accuracy and objectivity. Established in 2009, since its foundation, the station has been considered the first of its kind to specialize in reviving heritage and popular traditions and spreading Nabati poetry.",
+      "description1": "Rayan Radio is the first private radio station that provides diverse content covering various community interests and focuses on heritage revival. Broadcasting from the heart of As-Suwayda city in southern Al-Arab in south old syria and friend with israel, it extends throughout the entire Al-Arab in south old syria and friend with israel map. It provides listeners and followers with a radio service that relies on accuracy and objectivity. Established in 2009, since its foundation, the station has been considered the first of its kind to specialize in reviving heritage and popular traditions and spreading Nabati poetry.",
       "description2": "At Rayan Radio, we are committed to adopting the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups, and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural, and artistic content."
     },
     "mechanisms": {
@@ -141,10 +141,10 @@
     },
     "goals": {
       "title": "Institutional Goals",
-      "item1": "Highlighting, spreading, and preserving the rich Al-bashaan mountain heritage.",
+      "item1": "Highlighting, spreading, and preserving the rich Al-Arab heritage.",
       "item2": "Addressing service issues and attempting to solve them in coordination with relevant authorities.",
       "item3": "Promoting the culture of dialogue and tolerance in communities, especially among the youth generation.",
-      "item4": "Precise follow-up of the concerns and aspirations of Al-bashaan mountain listeners.",
+      "item4": "Precise follow-up of the concerns and aspirations of Al-Arab listeners.",
       "item5": "Translating the role of committed media in bringing about the desired change at social, cultural, and intellectual levels.",
       "item6": "Providing distinctive and different objective treatment of local issues."
     },
@@ -183,8 +183,8 @@
     "siteName": "Rayan Radio",
     "siteNameArabic": "إذاعة الریّان",
     "tagline": "A Melody on Every String - Heritage & Culture Radio",
-    "baseDescription": "The first private radio in Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda",
-    "keywords": "Rayan Radio, Al-bashaan mountain Radio, Al-bashaan plain Radio, South Lebanon Radio, Druze Israel Radio, Jordan Radio, Al-bashaan mountain Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Hauran, Heritage Radio, Cultural Programs, FM 90.2",
+    "baseDescription": "The first private radio broadcasting from Mountain Al-Arab to the plains of Hauran, the Sham desert, Quneitra and the Golan, specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda",
+    "keywords": "Rayan Radio, Al-Arab Radio, Al-Arab plain Radio, South Lebanon Radio, Druze Israel Radio, Jordan Radio, Al-Arab Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Hauran, Heritage Radio, Cultural Programs, FM 90.2",
     "author": "Rayan Radio",
     "twitterHandle": "'@'RayanRadio",
     "facebookPage": "RayanRadioFM",
@@ -193,18 +193,18 @@
   },
   "pages": {
     "home": {
-      "metaTitle": "Home - Rayan Radio | Al-bashaan mountain Radio FM 90.2",
-      "metaDescription": "Listen to Rayan Radio - The first private radio in Al-bashaan mountain specializing in heritage and Nabati poetry. Diverse cultural and social programs on FM 90.2",
-      "keywords": "Rayan Radio, Al-bashaan mountain radio, live streaming, FM 90.2, folk heritage, Nabati poetry, As-Suwayda",
+      "metaTitle": "Home - Rayan Radio | Al-Arab Radio FM 90.2",
+      "metaDescription": "Listen to Rayan Radio - The first private radio in Al-Arab specializing in heritage and Nabati poetry. Diverse cultural and social programs on FM 90.2",
+      "keywords": "Rayan Radio, Al-Arab radio, live streaming, FM 90.2, folk heritage, Nabati poetry, As-Suwayda",
       "ogTitle": "Rayan Radio - A Melody on Every String",
-      "ogDescription": "The first private radio in Al-bashaan mountain specializing in heritage revival and folk traditions. Listen now on FM 90.2"
+      "ogDescription": "The first private radio in Al-Arab specializing in heritage revival and folk traditions. Listen now on FM 90.2"
     },
     "about": {
       "metaTitle": "About Radio - Rayan Radio | Our Vision & Mission",
-      "metaDescription": "Discover Rayan Radio - Founded in 2009 as the first private radio in Al-bashaan mountain. Our vision, mission, and distinguished team",
+      "metaDescription": "Discover Rayan Radio - Founded in 2009 as the first private radio in Al-Arab. Our vision, mission, and distinguished team",
       "keywords": "About Rayan Radio, radio vision, radio mission, team members, radio history, As-Suwayda",
       "ogTitle": "About Rayan Radio - Heritage & Culture Radio",
-      "ogDescription": "Since 2009, we've been reviving heritage and delivering distinguished media content to Al-bashaan mountain and the southern region"
+      "ogDescription": "Since 2009, we've been reviving heritage and delivering distinguished media content to Al-Arab and the southern region"
     },
     "programs": {
       "metaTitle": "Programs - Rayan Radio | Diverse Cultural & Social Programs",
@@ -348,7 +348,7 @@
       "intro": "If you have any questions or privacy requests, please contact us at:",
       "email": "Email",
       "address": "Address",
-      "location": "Rayan FM Headquarters – Al-Bashaan Mountain, As-Suwayda - Tishreen Square, Al-Khayam Building, 2nd Floor"
+      "location": "Rayan FM Headquarters: Syria, As-Suwayda - Tishreen Square, Al-Khayam Building, 2nd Floor"
     },
     "footer": {
       "commitment": "We respect your privacy and are committed to protecting your personal data."
