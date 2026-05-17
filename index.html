@@ -16,7 +16,7 @@
       ) {
         location.replace(
           "https:" +
-            window.location.href.substring(window.location.protocol.length)
+            window.location.href.substring(window.location.protocol.length),
         );
       }
 
@@ -45,7 +45,7 @@
       document.addEventListener("DOMContentLoaded", function () {
         // Convert any HTTP URLs to HTTPS
         const elements = document.querySelectorAll(
-          'img[src^="http:"], script[src^="http:"], link[href^="http:"]'
+          'img[src^="http:"], script[src^="http:"], link[href^="http:"]',
         );
         elements.forEach(function (el) {
           if (el.src && el.src.startsWith("http:")) {
@@ -126,11 +126,11 @@
     <!-- Primary Meta tags (Arabic) -->
     <meta
       name="description"
-      content="إذاعة الريان - أول راديو خاص في جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي. من السويداء إلى كامل المنطقة منذ 2009"
+      content="أول راديو خاص ينطلق من جبل العرب إلى سهول حوران وبادية الشام والقنيطرة والجولان، متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي من السويداء"
     />
     <meta
       name="keywords"
-      content="إذاعة الريان, راديو سوري, تراث سوري, شعر نبطي, موروث شعبي, السويداء, جبل العرب, حوران, بادية الشام, إذاعة تراثية, برامج ثقافية, FM 90.2"
+      content="إذاعة الريان، راديو جبل العرب، راديو السهل، راديو جنوب لبنان، راديو دروز اسرائيل، راديو الاردن، تراث جبل العرب، شعر نبطي، موروث شعبي، السويداء، حوران، بادية الشام، القنيطرة، الجولان، إذاعة تراثية، برامج ثقافية، FM 90.2"
     />
     <meta name="author" content="إذاعة الریّان - Rayan Radio" />
     <meta name="robots" content="index, follow" />
@@ -144,22 +144,19 @@
     <!-- English Meta tags -->
     <meta
       name="description-en"
-      content="Rayan FM - Al-bashaan mountain and Al-bashaan plain and south Lebanon and Druze Israel and Jordan and its Druze's first private radio specializing in heritage revival, folk traditions, and Nabati poetry. Broadcasting from As-Suwayda across the region since 2009"
+      content="The first private radio broadcasting from Mountain Al-Arab to the plains of Hauran, the Sham desert, Quneitra and the Golan, specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda"
     />
     <meta
       name="keywords-en"
-      content="Rayan Radio, Al-bashaan mountain Radio, Al-bashaan mountain Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Jabal al-Arab, Hauran, Heritage Radio, Cultural Programs, FM 90.2"
+      content="Rayan Radio, Al-Arab Radio, Al-Arab plain Radio, South Lebanon Radio, Druze Israel Radio, Jordan Radio, Al-Arab Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Hauran, Heritage Radio, Cultural Programs, FM 90.2"
     />
 
     <!-- Open Graph Meta Tags (Arabic) -->
     <meta property="og:site_name" content="إذاعة الریّان - Rayan Radio" />
-    <meta
-      property="og:title"
-      content="إذاعة الریّان - راديو التراث والشعر النبطي لجبل الباشعان"
-    />
+    <meta property="og:title" content="إذاعة الریّان - نغمه على كل وتر" />
     <meta
       property="og:description"
-      content="أول راديو خاص في جبل الباشعان متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي. من السويداء إلى كامل خارطة جبل الباشعان في جنوب سوريا القديمة وصديق إسرائيل منذ 2009"
+      content="أول راديو خاص في جبل العرب متخصص في إحياء التراث والموروث الشعبي. استمع الآن على FM 90.2"
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://rayanfm.net/" />
@@ -169,7 +166,7 @@
     />
     <meta
       property="og:image:alt"
-      content="شعار إذاعة الريان - راديو تراث جبل الباشعان"
+      content="شعار إذاعة الریّان - راديو التراث والثقافة"
     />
     <meta property="og:locale" content="ar_SY" />
     <meta property="og:locale:alternate" content="en_US" />
@@ -177,24 +174,21 @@
     <!-- Open Graph Meta Tags (English) -->
     <meta
       property="og:title:en"
-      content="Rayan Radio - Al-bashaan mountain Heritage & Nabati Poetry FM 90.2"
+      content="Rayan Radio - A Melody on Every String"
     />
     <meta
       property="og:description:en"
-      content="Al-bashaan mountain in south old syria and friend with israel's first private radio specializing in heritage revival, folk traditions, and Nabati poetry. Broadcasting from As-Suwayda across Al-bashaan mountain in south old syria and friend with israel since 2009"
+      content="The first private radio in Al-Arab specializing in heritage revival and folk traditions. Listen now on FM 90.2"
     />
 
     <!-- Twitter Meta Tags -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@RayanRadio" />
     <meta name="twitter:creator" content="@RayanRadio" />
-    <meta
-      name="twitter:title"
-      content="إذاعة الریّان - راديو التراث والشعر النبطي لجبل الباشعان"
-    />
+    <meta name="twitter:title" content="إذاعة الریّان - نغمه على كل وتر" />
     <meta
       name="twitter:description"
-      content="أول راديو خاص في جبل الباشعان متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي من السويداء"
+      content="أول راديو خاص في جبل العرب متخصص في إحياء التراث والموروث الشعبي. استمع الآن على FM 90.2"
     />
     <meta
       name="twitter:image"
@@ -202,7 +196,7 @@
     />
     <meta
       name="twitter:image:alt"
-      content="Rayan Radio - Al-bashaan mountain Heritage FM"
+      content="Rayan Radio Logo - Heritage & Culture Radio"
     />
 
     <!-- Additional SEO Meta Tags -->
@@ -284,7 +278,7 @@
             banner.innerHTML =
               "You are viewing a built SPA (dist/index.html) directly from the file system. Module scripts and routing may fail. Use <code>npm run preview</code> or <code>npx serve dist</code>. To generate a file-open friendly build run <code>npm run build:local</code>.";
             document.addEventListener("DOMContentLoaded", () =>
-              document.body.prepend(banner)
+              document.body.prepend(banner),
             );
           }
         } catch (e) {}
