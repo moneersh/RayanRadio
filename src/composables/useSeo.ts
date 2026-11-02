@@ -33,14 +33,18 @@ export function useSeo(options: SeoOptions = {}) {
   const siteName = computed(() => t("seo.siteName"));
   const seoAuthor = computed(() => t("seo.author"));
   const twitterHandle = computed(() => t("seo.twitterHandle"));
-  const baseKeywords = computed(() => t("seo.keywords"));
 
   const seoTitle = computed(() => {
-    const baseTitle = siteName.value;
     const currentTitle = isArabic.value
       ? options.title
       : options.titleEn || options.title;
-    return currentTitle ? `${currentTitle} | ${baseTitle}` : baseTitle;
+    if (!currentTitle) {
+      return siteName.value;
+    }
+
+    return currentTitle.includes(siteName.value)
+      ? currentTitle
+      : `${currentTitle} | ${siteName.value}`;
   });
 
   const seoDescription = computed(() => {
@@ -51,37 +55,42 @@ export function useSeo(options: SeoOptions = {}) {
   });
 
   const seoKeywords = computed(() => {
-    const defaultKeywords = baseKeywords.value;
-    const customKeywords = isArabic.value
-      ? options.keywords
-      : options.keywordsEn || options.keywords;
+    const defaultKeywords = t("seo.keywords")
+      .split(",")
+      .map((keyword) => keyword.trim())
+      .filter(Boolean);
+    const customKeywords =
+      (isArabic.value
+        ? options.keywords
+        : options.keywordsEn || options.keywords) ?? [];
 
-    return customKeywords
-      ? `${customKeywords.join(", ")}, ${defaultKeywords}`
-      : defaultKeywords;
+    return [...new Set([...customKeywords, ...defaultKeywords])]
+      .map((keyword) => keyword.trim())
+      .filter(Boolean)
+      .join(", ");
   });
 
   const seoImage = computed(
-    () => options.image || `${baseUrl}${getImagePath("images/og-image.jpg")}`
+    () => options.image || `${baseUrl}${getImagePath("images/og-image.jpg")}`,
   );
 
   const seoUrl = computed(
     () =>
       options.canonicalUrl ||
       options.url ||
-      (typeof window !== "undefined" ? window.location.href : baseUrl)
+      (typeof window !== "undefined" ? window.location.href : baseUrl),
   );
 
   // Open Graph titles and descriptions (can be different from meta)
   const ogTitle = computed(() => options.ogTitle || seoTitle.value);
   const ogDescription = computed(
-    () => options.ogDescription || seoDescription.value
+    () => options.ogDescription || seoDescription.value,
   );
 
   // Twitter Card titles and descriptions
   const twitterTitle = computed(() => options.twitterTitle || ogTitle.value);
   const twitterDescription = computed(
-    () => options.twitterDescription || ogDescription.value
+    () => options.twitterDescription || ogDescription.value,
   );
 
   // Generate structured data for the organization
