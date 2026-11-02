@@ -1,7 +1,7 @@
 <template>
   <!-- Footer -->
   <footer
-    class="relative bg-gradient-to-br from-rayan-dark via-rayan-purple to-rayan-dark text-white overflow-hidden pb-20 sm:pb-24"
+    class="relative bg-gradient-to-br from-rayan-dark via-rayan-royal to-rayan-dark text-white overflow-hidden pb-20 sm:pb-24"
   >
     <!-- Decorative Background Elements -->
     <div class="absolute inset-0 opacity-10">
@@ -9,7 +9,7 @@
         class="absolute top-0 left-0 w-72 h-72 bg-rayan-orange rounded-full mix-blend-multiply filter blur-xl animate-pulse"
       />
       <div
-        class="absolute top-0 right-0 w-72 h-72 bg-rayan-purple rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-2000"
+        class="absolute top-0 right-0 w-72 h-72 bg-rayan-blue rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-2000"
       />
       <div
         class="absolute bottom-0 left-1/3 w-72 h-72 bg-rayan-orange rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-4000"
@@ -28,10 +28,10 @@
         <div class="space-y-2">
           <div class="flex items-center mb-3">
             <div
-              class="w-1.5 h-8 bg-gradient-to-b from-rayan-orange to-rayan-purple rounded-full mr-3 shadow-lg"
+              class="w-1.5 h-8 bg-gradient-to-b from-rayan-orange to-rayan-blue rounded-full mr-3 shadow-lg"
             />
             <h3
-              class="font-bold text-lg sm:text-xl bg-gradient-to-r from-white via-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+              class="font-bold text-lg sm:text-xl bg-gradient-to-r from-white via-rayan-orange to-rayan-blue bg-clip-text text-transparent"
             >
               {{ $t("footer.about") }}
             </h3>
@@ -181,7 +181,7 @@
         <div class="space-y-2 text-right">
           <div class="flex items-center mb-3 justify-end">
             <div
-              class="w-1.5 h-8 bg-gradient-to-b from-rayan-purple to-rayan-orange rounded-full mr-3 shadow-lg"
+              class="w-1.5 h-8 bg-gradient-to-b from-rayan-blue to-rayan-orange rounded-full mr-3 shadow-lg"
             />
             <h3
               class="font-bold text-lg sm:text-xl text-white flex items-center"
@@ -212,7 +212,7 @@
                 <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
               </svg>
               <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-purple/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-blue/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
               />
             </router-link>
 
@@ -231,7 +231,7 @@
                 />
               </svg>
               <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-purple/30 to-rayan-orange/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-blue/30 to-rayan-orange/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
               />
             </router-link>
 
@@ -250,7 +250,7 @@
                 />
               </svg>
               <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-purple/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-blue/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
               />
             </router-link>
 

@@ -13,7 +13,7 @@
         class="max-w-4xl mx-auto px-4 flex flex-col items-center justify-center text-center"
       >
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title text-center"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title text-center"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("about.heroTitle") }}
@@ -50,7 +50,7 @@
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
       <div
-        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full blur-3xl animate-pulse"
+        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
       />
       <div
         class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
@@ -111,13 +111,13 @@
               >
                 <!-- Decorative gradient overlay -->
                 <div
-                  class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-purple/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                  class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-blue/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                 />
                 <div
                   class="flex flex-col items-center justify-center text-center gap-3 relative z-10 w-full"
                 >
                   <div
-                    class="w-10 h-10 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-lg flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-all duration-300 flex-shrink-0"
+                    class="w-10 h-10 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-lg flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-all duration-300 flex-shrink-0"
                   >
                     <span class="text-lg block text-center leading-none"
                       >💡</span

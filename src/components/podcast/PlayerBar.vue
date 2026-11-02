@@ -13,10 +13,10 @@
     <!-- Animated Background Elements -->
     <div class="absolute inset-0 overflow-hidden">
       <div
-        class="absolute -top-20 -left-20 w-40 h-40 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 rounded-full blur-3xl animate-pulse"
+        class="absolute -top-20 -left-20 w-40 h-40 bg-gradient-to-r from-rayan-orange/20 to-rayan-blue/20 rounded-full blur-3xl animate-pulse"
       />
       <div
-        class="absolute -top-20 -right-20 w-40 h-40 bg-gradient-to-r from-rayan-purple/20 to-rayan-orange/20 rounded-full blur-3xl animate-pulse"
+        class="absolute -top-20 -right-20 w-40 h-40 bg-gradient-to-r from-rayan-blue/20 to-rayan-orange/20 rounded-full blur-3xl animate-pulse"
         style="animation-delay: 1s"
       />
     </div>
@@ -29,7 +29,7 @@
           <!-- Album Art / Radio Logo -->
           <div class="relative group">
             <div
-              class="w-16 h-16 rounded-2xl overflow-hidden bg-gradient-to-br from-rayan-orange to-rayan-purple shadow-2xl ring-2 ring-rayan-orange/30 group-hover:ring-rayan-orange/50 transition-all duration-300 group-hover:scale-105"
+              class="w-16 h-16 rounded-2xl overflow-hidden bg-gradient-to-br from-rayan-orange to-rayan-blue shadow-2xl ring-2 ring-rayan-orange/30 group-hover:ring-rayan-orange/50 transition-all duration-300 group-hover:scale-105"
             >
               <img
                 v-if="playerStore.currentTrack.image"
@@ -59,7 +59,7 @@
 
           <!-- Track Details -->
           <div class="flex-1 min-w-0">
-            <h4 class="font-bold text-rayan-purple text-lg truncate mb-1">
+            <h4 class="font-bold text-rayan-blue text-lg truncate mb-1">
               {{ playerStore.currentTrackTitle }}
             </h4>
             <div
@@ -79,7 +79,7 @@
             disabled
           >
             <svg
-              class="w-5 h-5 text-rayan-purple group-hover:text-rayan-orange transition-colors duration-300"
+              class="w-5 h-5 text-rayan-blue group-hover:text-rayan-orange transition-colors duration-300"
               fill="currentColor"
               viewBox="0 0 24 24"
             >
@@ -89,12 +89,12 @@
 
           <!-- Main Play/Pause Button -->
           <button
-            class="group relative w-14 h-14 rounded-full bg-gradient-to-r from-rayan-orange via-rayan-orange to-rayan-purple shadow-2xl hover:shadow-rayan-orange/50 transition-all duration-300 hover:scale-110 transform active:scale-95"
+            class="group relative w-14 h-14 rounded-full bg-gradient-to-r from-rayan-orange via-rayan-orange to-rayan-blue shadow-2xl hover:shadow-rayan-orange/50 transition-all duration-300 hover:scale-110 transform active:scale-95"
             @click="playerStore.togglePlay()"
           >
             <!-- Button Glow Effect -->
             <div
-              class="absolute inset-0 rounded-full bg-gradient-to-r from-rayan-orange to-rayan-purple opacity-0 group-hover:opacity-30 blur transition-opacity duration-300"
+              class="absolute inset-0 rounded-full bg-gradient-to-r from-rayan-orange to-rayan-blue opacity-0 group-hover:opacity-30 blur transition-opacity duration-300"
             />
 
             <!-- Play/Pause Icon -->
@@ -126,7 +126,7 @@
             @click="playerStore.stop()"
           >
             <svg
-              class="w-5 h-5 text-rayan-purple group-hover:text-rayan-orange"
+              class="w-5 h-5 text-rayan-blue group-hover:text-rayan-orange"
               fill="currentColor"
               viewBox="0 0 24 24"
             >
@@ -142,18 +142,18 @@
             v-if="!playerStore.isLive && playerStore.currentTrack.duration"
             class="hidden md:flex items-center space-x-3 flex-1 max-w-xs"
           >
-            <span class="text-xs text-rayan-purple/70 font-mono">
+            <span class="text-xs text-rayan-blue/70 font-mono">
               {{ formatTime(playerStore.currentTrack.currentTime || 0) }}
             </span>
             <div
               class="flex-1 h-2 bg-rayan-gray rounded-full overflow-hidden cursor-pointer group"
             >
               <div
-                class="h-full bg-gradient-to-r from-rayan-orange to-rayan-purple rounded-full transition-all duration-300 group-hover:shadow-lg"
+                class="h-full bg-gradient-to-r from-rayan-orange to-rayan-blue rounded-full transition-all duration-300 group-hover:shadow-lg"
                 :style="{ width: `${playerStore.progress}%` }"
               />
             </div>
-            <span class="text-xs text-rayan-purple/70 font-mono">
+            <span class="text-xs text-rayan-blue/70 font-mono">
               {{ formatTime(playerStore.currentTrack.duration || 0) }}
             </span>
           </div>
@@ -163,7 +163,7 @@
             class="hidden sm:flex items-center space-x-3 bg-rayan-gray rounded-full px-4 py-2 backdrop-blur-sm"
           >
             <svg
-              class="w-5 h-5 text-rayan-purple"
+              class="w-5 h-5 text-rayan-blue"
               fill="currentColor"
               viewBox="0 0 24 24"
             >
@@ -189,7 +189,7 @@
             @click="toggleVisibility()"
           >
             <svg
-              class="w-5 h-5 text-rayan-purple group-hover:text-rayan-orange transition-all duration-300"
+              class="w-5 h-5 text-rayan-blue group-hover:text-rayan-orange transition-all duration-300"
               :class="{ 'rotate-180': !isVisible }"
               fill="none"
               stroke="currentColor"
@@ -210,7 +210,7 @@
             @click="playerStore.stop()"
           >
             <svg
-              class="w-5 h-5 text-rayan-purple group-hover:text-rayan-orange"
+              class="w-5 h-5 text-rayan-blue group-hover:text-rayan-orange"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -267,7 +267,7 @@ const formatTime = (seconds: number): string => {
 <style scoped>
 /* Custom Volume Slider Styles */
 .volume-slider {
-  background: linear-gradient(to right, #f28c00 0%, #652b91 100%);
+  background: linear-gradient(to right, #F57E20 0%, #25397C 100%);
   background-size: var(--value, 80%) 100%;
   background-repeat: no-repeat;
 }
@@ -283,31 +283,31 @@ const formatTime = (seconds: number): string => {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #f28c00, #652b91);
+  background: linear-gradient(135deg, #F57E20, #25397C);
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(242, 140, 0, 0.4);
+  box-shadow: 0 2px 8px rgba(245, 126, 32, 0.4);
   transition: all 0.3s ease;
 }
 
 .volume-slider::-webkit-slider-thumb:hover {
   transform: scale(1.2);
-  box-shadow: 0 4px 12px rgba(242, 140, 0, 0.6);
+  box-shadow: 0 4px 12px rgba(245, 126, 32, 0.6);
 }
 
 .volume-slider::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #f28c00, #652b91);
+  background: linear-gradient(135deg, #F57E20, #25397C);
   cursor: pointer;
   border: none;
-  box-shadow: 0 2px 8px rgba(242, 140, 0, 0.4);
+  box-shadow: 0 2px 8px rgba(245, 126, 32, 0.4);
   transition: all 0.3s ease;
 }
 
 .volume-slider::-moz-range-thumb:hover {
   transform: scale(1.2);
-  box-shadow: 0 4px 12px rgba(242, 140, 0, 0.6);
+  box-shadow: 0 4px 12px rgba(245, 126, 32, 0.6);
 }
 
 /* Animation for the player bar entrance */

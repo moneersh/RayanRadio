@@ -2,6 +2,7 @@ import { useHead } from "@unhead/vue";
 import { computed } from "vue";
 import { getImagePath } from "../utils/assets";
 import { useI18n } from "vue-i18n";
+import logoUrl from "../assets/logos/logo.png";
 
 interface SeoOptions {
   title?: string;
@@ -100,7 +101,7 @@ export function useSeo(options: SeoOptions = {}) {
     name: siteName.value,
     alternateName: "Rayan FM",
     url: baseUrl,
-    logo: `${baseUrl}${getImagePath("images/logo.png")}`,
+    logo: new URL(logoUrl, `${baseUrl}/`).href,
     description: seoDescription.value,
     address: {
       "@type": "PostalAddress",
@@ -223,14 +224,14 @@ export function useSeo(options: SeoOptions = {}) {
       { name: "twitter:image:alt", content: t("seo.ogImageAlt") },
 
       // Mobile & PWA meta tags
-      { name: "theme-color", content: "#F97316" },
+      { name: "theme-color", content: "#25397C" },
       { name: "application-name", content: "Rayan FM" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { name: "apple-mobile-web-app-title", content: "Rayan FM" },
       { name: "format-detection", content: "telephone=no" },
       { name: "mobile-web-app-capable", content: "yes" },
-      { name: "msapplication-TileColor", content: "#F97316" },
+      { name: "msapplication-TileColor", content: "#25397C" },
       { name: "msapplication-tap-highlight", content: "no" },
 
       // Additional SEO tags

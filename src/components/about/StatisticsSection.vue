@@ -1,6 +1,6 @@
 <template>
   <section
-    class="py-20 bg-gradient-to-br from-rayan-purple/10 via-rayan-orange/5 to-rayan-purple/10 relative overflow-hidden"
+    class="py-20 bg-gradient-to-br from-rayan-blue/10 via-rayan-orange/5 to-rayan-blue/10 relative overflow-hidden"
   >
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
@@ -8,7 +8,7 @@
         class="absolute top-20 left-20 w-32 h-32 bg-rayan-orange rounded-full blur-xl animate-pulse"
       />
       <div
-        class="absolute bottom-20 right-20 w-24 h-24 bg-rayan-purple rounded-full blur-xl animate-pulse"
+        class="absolute bottom-20 right-20 w-24 h-24 bg-rayan-blue rounded-full blur-xl animate-pulse"
       />
       <div
         class="absolute top-1/2 left-1/3 w-40 h-40 bg-rayan-orange/30 rounded-full blur-2xl animate-bounce"
@@ -19,7 +19,7 @@
       <!-- Section Header -->
       <div class="text-center mb-16">
         <h2
-          class="text-4xl md:text-5xl font-black mb-6 bg-gradient-to-r from-rayan-purple to-rayan-orange bg-clip-text text-transparent"
+          class="text-4xl md:text-5xl font-black mb-6 bg-gradient-to-r from-rayan-blue to-rayan-orange bg-clip-text text-transparent"
         >
           {{
             locale === "ar"
@@ -46,7 +46,7 @@
             <!-- Icon -->
             <div class="flex justify-center mb-6">
               <div
-                class="w-20 h-20 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full flex items-center justify-center shadow-lg group-hover:animate-pulse"
+                class="w-20 h-20 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full flex items-center justify-center shadow-lg group-hover:animate-pulse"
               >
                 <svg
                   class="w-10 h-10 text-white"
@@ -63,7 +63,7 @@
             <!-- Number -->
             <div class="stat-value text-center mb-4">
               <span
-                class="text-5xl md:text-6xl font-black bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+                class="text-5xl md:text-6xl font-black bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
               >
                 {{ Math.round(animatedYears) }}
               </span>
@@ -91,12 +91,12 @@
         <!-- Listeners -->
         <div class="group relative">
           <div
-            class="stat bg-white/80 backdrop-blur-sm shadow-2xl hover:shadow-3xl transition-all duration-500 p-8 rounded-3xl border border-rayan-purple/20 hover:border-rayan-purple/50 transform hover:scale-105 hover:-translate-y-4"
+            class="stat bg-white/80 backdrop-blur-sm shadow-2xl hover:shadow-3xl transition-all duration-500 p-8 rounded-3xl border border-rayan-blue/20 hover:border-rayan-blue/50 transform hover:scale-105 hover:-translate-y-4"
           >
             <!-- Icon -->
             <div class="flex justify-center mb-6">
               <div
-                class="w-20 h-20 bg-gradient-to-br from-rayan-purple to-rayan-orange rounded-full flex items-center justify-center shadow-lg group-hover:animate-pulse"
+                class="w-20 h-20 bg-gradient-to-br from-rayan-blue to-rayan-orange rounded-full flex items-center justify-center shadow-lg group-hover:animate-pulse"
               >
                 <svg
                   class="w-10 h-10 text-white"
@@ -113,11 +113,11 @@
             <!-- Number -->
             <div class="stat-value text-center mb-4">
               <span
-                class="text-4xl md:text-5xl font-black bg-gradient-to-r from-rayan-purple to-rayan-orange bg-clip-text text-transparent"
+                class="text-4xl md:text-5xl font-black bg-gradient-to-r from-rayan-blue to-rayan-orange bg-clip-text text-transparent"
               >
                 {{ formatNumber(animatedListeners) }}
               </span>
-              <span class="text-2xl font-bold text-rayan-purple">+</span>
+              <span class="text-2xl font-bold text-rayan-blue">+</span>
             </div>
 
             <!-- Label -->
@@ -146,7 +146,7 @@
             <!-- Icon -->
             <div class="flex justify-center mb-6">
               <div
-                class="w-20 h-20 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full flex items-center justify-center shadow-lg group-hover:animate-pulse"
+                class="w-20 h-20 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full flex items-center justify-center shadow-lg group-hover:animate-pulse"
               >
                 <svg
                   class="w-10 h-10 text-white"
@@ -163,7 +163,7 @@
             <!-- Number -->
             <div class="stat-value text-center mb-4">
               <span
-                class="text-4xl md:text-5xl font-black bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+                class="text-4xl md:text-5xl font-black bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
               >
                 {{ formatNumber(animatedGuests) }}
               </span>
@@ -205,9 +205,9 @@
         </div>
 
         <div
-          class="text-center p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-rayan-purple/10 hover:border-rayan-purple/30 transition-all duration-300"
+          class="text-center p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-rayan-blue/10 hover:border-rayan-blue/30 transition-all duration-300"
         >
-          <div class="text-3xl font-bold text-rayan-purple mb-2">24/7</div>
+          <div class="text-3xl font-bold text-rayan-blue mb-2">24/7</div>
           <div class="text-sm font-medium text-rayan-dark">
             {{ locale === "ar" ? "بث مستمر" : "Live Broadcasting" }}
           </div>
@@ -225,9 +225,9 @@
         </div>
 
         <div
-          class="text-center p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-rayan-purple/10 hover:border-rayan-purple/30 transition-all duration-300"
+          class="text-center p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-rayan-blue/10 hover:border-rayan-blue/30 transition-all duration-300"
         >
-          <div class="text-3xl font-bold text-rayan-purple mb-2">90.2</div>
+          <div class="text-3xl font-bold text-rayan-blue mb-2">90.2</div>
           <div class="text-sm font-medium text-rayan-dark">
             {{ locale === "ar" ? "تردد إف إم" : "FM Frequency" }}
           </div>

@@ -13,7 +13,7 @@
         class="max-w-4xl mx-auto px-4 flex flex-col items-center justify-center text-center"
       >
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("contact.presidentTitle") }}
@@ -691,14 +691,14 @@ useSeo({
 
 /* Advanced Player Integration Styles */
 .shaka-player-container {
-  background: linear-gradient(135deg, #7256ff 0%, #6366f1 100%);
+  background: linear-gradient(135deg, #25397C 0%, #1A4D9F 100%);
 }
 
 /* Zeno Player Custom Styling */
 .zeno-player-wrapper zeno-player {
-  --primary-color: #7256ff;
-  --secondary-color: #6366f1;
-  --accent-color: #8b5cf6;
+  --primary-color: #25397C;
+  --secondary-color: #1A4D9F;
+  --accent-color: #F57E20;
   border-radius: 8px;
   width: 100%;
   height: 100%;
@@ -737,8 +737,8 @@ useSeo({
   bottom: 0;
   background: linear-gradient(
     45deg,
-    rgba(114, 86, 255, 0.05) 0%,
-    rgba(99, 102, 241, 0.05) 100%
+    rgba(37, 57, 124, 0.05) 0%,
+    rgba(26, 77, 159, 0.05) 100%
   );
   pointer-events: none;
 }
@@ -792,7 +792,7 @@ input[type="tel"]:focus,
 select:focus,
 textarea:focus {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(114, 86, 255, 0.15);
+  box-shadow: 0 4px 12px rgba(37, 57, 124, 0.15);
 }
 
 /* Custom select styling */

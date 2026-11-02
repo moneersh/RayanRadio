@@ -6,7 +6,7 @@
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
       <div
-        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full blur-3xl animate-pulse"
+        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
       />
       <div
         class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
@@ -22,13 +22,13 @@
       <!-- Categories Title -->
       <div class="text-center mb-12 sm:mb-16 lg:mb-20">
         <h2
-          class="text-4xl sm:text-5xl lg:text-6xl font-black mb-4 sm:mb-6 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          class="text-4xl sm:text-5xl lg:text-6xl font-black mb-4 sm:mb-6 bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent arabic-section-title"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{ locale === "ar" ? "الفئات" : "Categories" }}
         </h2>
         <div
-          class="h-1 w-24 bg-gradient-to-r from-rayan-orange to-rayan-purple rounded-full mx-auto mt-4 mb-6"
+          class="h-1 w-24 bg-gradient-to-r from-rayan-orange to-rayan-blue rounded-full mx-auto mt-4 mb-6"
         />
         <p
           class="text-lg sm:text-xl text-gray-600 max-w-2xl mx-auto"

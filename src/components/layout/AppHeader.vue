@@ -1,6 +1,6 @@
 <template>
   <header
-    class="fixed top-0 left-0 right-0 z-50 bg-gradient-to-br from-rayan-dark/95 via-rayan-purple/95 to-rayan-dark/95 backdrop-blur-xl border-b border-rayan-orange/30 shadow-2xl overflow-hidden"
+    class="fixed top-0 left-0 right-0 z-50 bg-gradient-to-br from-rayan-dark/95 via-rayan-royal/95 to-rayan-dark/95 backdrop-blur-xl border-b border-rayan-orange/30 shadow-2xl overflow-hidden"
     :class="{ 'rtl-header': isArabic }"
   >
     <!-- Decorative Background Elements -->
@@ -9,7 +9,7 @@
         class="absolute top-0 left-0 w-32 h-32 bg-rayan-orange rounded-full mix-blend-multiply filter blur-xl animate-pulse"
       />
       <div
-        class="absolute top-0 right-0 w-32 h-32 bg-rayan-purple rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-2000"
+        class="absolute top-0 right-0 w-32 h-32 bg-rayan-blue rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-2000"
       />
     </div>
     <div class="relative container mx-auto px-3 sm:px-4 lg:px-6">
@@ -32,13 +32,13 @@
                   v-if="!logoError"
                   :src="logoUrl"
                   alt="Rayan FM Logo"
-                  class="w-full h-full object-cover"
+                  class="w-full h-full object-contain"
                   @error="handleLogoError"
                 />
                 <!-- Fallback with same styling if logo fails to load -->
                 <div
                   v-if="logoError"
-                  class="absolute inset-0 rounded-xl lg:rounded-2xl bg-gradient-to-br from-rayan-orange to-rayan-purple shadow-xl flex items-center justify-center"
+                  class="absolute inset-0 rounded-xl lg:rounded-2xl bg-gradient-to-br from-rayan-orange to-rayan-blue shadow-xl flex items-center justify-center"
                 >
                   <div
                     class="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 bg-white/20 backdrop-blur-sm rounded-lg flex items-center justify-center shadow-inner"
@@ -51,7 +51,7 @@
                 </div>
                 <!-- Glass overlay effect -->
                 <div
-                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl lg:rounded-2xl"
+                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-blue/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl lg:rounded-2xl"
                 />
               </div>
               <!-- Enhanced sound waves animation - hidden on mobile -->
@@ -59,7 +59,7 @@
                 class="hidden sm:block absolute inset-0 rounded-xl lg:rounded-2xl border-2 border-rayan-orange/40 animate-ping"
               />
               <div
-                class="hidden sm:block absolute inset-0 rounded-xl lg:rounded-2xl border border-rayan-purple/30 animate-pulse animation-delay-1000"
+                class="hidden sm:block absolute inset-0 rounded-xl lg:rounded-2xl border border-rayan-blue/30 animate-pulse animation-delay-1000"
               />
             </div>
 
@@ -90,12 +90,12 @@
             :key="item.path"
             :to="item.path"
             class="group relative px-4 py-2 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-xl text-white/90 hover:text-white text-sm font-semibold transition-all duration-500 hover:scale-105 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50"
-            active-class="bg-gradient-to-r from-rayan-orange to-rayan-purple text-white border-rayan-orange/80 shadow-lg"
+            active-class="bg-gradient-to-r from-rayan-orange to-rayan-blue text-white border-rayan-orange/80 shadow-lg"
           >
             {{ t(item.key) }}
             <!-- Gradient overlay for hover state -->
             <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
+              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-blue/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
             />
           </router-link>
         </nav>
@@ -120,7 +120,7 @@
             />
             <!-- Gradient overlay for hover state -->
             <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
+              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-blue/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
             />
           </button>
 
@@ -128,7 +128,7 @@
           <button
             class="lg:hidden flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm transition-all duration-500 hover:scale-110 hover:shadow-lg border border-white/20 hover:border-rayan-orange/50 group relative"
             :class="{
-              'bg-gradient-to-r from-rayan-orange to-rayan-purple text-white border-rayan-orange/80 shadow-lg':
+              'bg-gradient-to-r from-rayan-orange to-rayan-blue text-white border-rayan-orange/80 shadow-lg':
                 isMobileMenuOpen,
             }"
             @click="toggleMobileMenu"
@@ -157,7 +157,7 @@
             </svg>
             <!-- Gradient overlay for hover state -->
             <div
-              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
+              class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-blue/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
             />
           </button>
         </div>
@@ -174,7 +174,7 @@
       >
         <div
           v-if="isMobileMenuOpen"
-          class="lg:hidden border-t border-rayan-orange/30 bg-gradient-to-br from-rayan-dark/95 via-rayan-purple/95 to-rayan-dark/95 backdrop-blur-xl"
+          class="lg:hidden border-t border-rayan-orange/30 bg-gradient-to-br from-rayan-dark/95 via-rayan-royal/95 to-rayan-dark/95 backdrop-blur-xl"
         >
           <div class="px-3 py-4 space-y-3">
             <!-- Mobile Navigation Links -->
@@ -184,7 +184,7 @@
                 :key="item.path"
                 :to="item.path"
                 class="group flex items-center justify-between w-full px-4 py-3 bg-white/5 hover:bg-white/15 backdrop-blur-sm rounded-xl text-white/90 hover:text-white transition-all duration-500 hover:scale-105 hover:shadow-lg border border-white/10 hover:border-rayan-orange/50"
-                active-class="bg-gradient-to-r from-rayan-orange to-rayan-purple text-white border-rayan-orange/80 shadow-lg"
+                active-class="bg-gradient-to-r from-rayan-orange to-rayan-blue text-white border-rayan-orange/80 shadow-lg"
                 @click="closeMobileMenu"
               >
                 <span class="font-semibold text-base">{{ t(item.key) }}</span>
@@ -202,7 +202,7 @@
                 </svg>
                 <!-- Gradient overlay for hover state -->
                 <div
-                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
+                  class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-blue/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl"
                 />
               </router-link>
             </div>
@@ -230,7 +230,7 @@
                   }}</span>
                   <!-- Gradient overlay for hover state -->
                   <div
-                    class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-purple/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
+                    class="absolute inset-0 bg-gradient-to-r from-rayan-orange/20 to-rayan-blue/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
                   />
                 </button>
               </div>
@@ -249,10 +249,7 @@
 import { ref, watch, computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../../store/useSiteStore";
-import { getAssetPath } from "../../utils/assets";
-
-// Logo URL using Vite's base configuration
-const logoUrl = ref(getAssetPath("logo.webp"));
+import logoUrl from "../../assets/logos/logo.png";
 
 // Use i18n and site store - same approach as footer
 const { t, locale } = useI18n();

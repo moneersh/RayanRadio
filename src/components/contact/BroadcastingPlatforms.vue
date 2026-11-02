@@ -14,7 +14,7 @@
             <!-- Icon -->
             <div class="flex justify-center mb-4">
               <div
-                class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-purple flex items-center justify-center overflow-hidden"
+                class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden"
               >
                 <!-- Image Icon -->
                 <img
@@ -48,12 +48,12 @@
             </div>
 
             <!-- Platform Name -->
-            <h3 class="text-xl font-bold mb-2 text-rayan-purple">
+            <h3 class="text-xl font-bold mb-2 text-rayan-blue">
               {{ locale === "ar" ? platform.nameAr : platform.nameEn }}
             </h3>
 
             <!-- Description -->
-            <p class="text-sm text-rayan-purple/70 mb-4">
+            <p class="text-sm text-rayan-blue/70 mb-4">
               {{
                 locale === "ar"
                   ? platform.descriptionAr
@@ -81,7 +81,7 @@
               >
                 {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
               </a>
-              <div v-else class="text-sm text-rayan-purple/70">
+              <div v-else class="text-sm text-rayan-blue/70">
                 {{
                   platform.id === "fm-frequency"
                     ? locale === "ar"

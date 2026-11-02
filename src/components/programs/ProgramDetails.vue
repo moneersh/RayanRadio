@@ -5,7 +5,7 @@
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
       <div
-        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full blur-3xl animate-pulse"
+        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
       />
       <div
         class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
@@ -17,7 +17,7 @@
       <!-- Navigation Back Button -->
       <div class="mb-8">
         <button
-          class="group inline-flex items-center gap-2 bg-white/80 hover:bg-white text-rayan-purple px-6 py-3 rounded-2xl font-semibold transition-all duration-300 shadow-lg hover:shadow-xl"
+          class="group inline-flex items-center gap-2 bg-white/80 hover:bg-white text-rayan-blue px-6 py-3 rounded-2xl font-semibold transition-all duration-300 shadow-lg hover:shadow-xl"
           @click="goBack"
         >
           <svg
@@ -51,7 +51,7 @@
                 class="w-full h-96 object-cover"
               />
               <div
-                class="bg-gradient-to-br from-rayan-purple to-rayan-orange p-8 text-white"
+                class="bg-gradient-to-br from-rayan-blue to-rayan-orange p-8 text-white"
               >
                 <h3 class="text-lg font-bold mb-4">
                   {{ locale === "ar" ? "معلومات البرنامج" : "Program Info" }}
@@ -90,7 +90,7 @@
           <div class="lg:col-span-2">
             <!-- Title -->
             <h1
-              class="text-4xl lg:text-5xl font-black mb-6 text-rayan-purple"
+              class="text-4xl lg:text-5xl font-black mb-6 text-rayan-blue"
               :class="{ 'arabic-font': locale === 'ar' }"
             >
               {{ localizedTitle }}
@@ -99,13 +99,13 @@
             <!-- Schedule -->
             <div class="mb-8">
               <div
-                class="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-rayan-purple/20 shadow-lg"
+                class="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-rayan-blue/20 shadow-lg"
               >
                 <div class="flex items-start gap-4">
                   <div class="text-4xl">📅</div>
                   <div>
                     <p
-                      class="text-sm font-semibold text-rayan-purple uppercase tracking-wide mb-2"
+                      class="text-sm font-semibold text-rayan-blue uppercase tracking-wide mb-2"
                       :class="{ 'arabic-font': locale === 'ar' }"
                     >
                       {{ $t("programs.schedule") }}
@@ -126,7 +126,7 @@
               class="bg-white/90 backdrop-blur-sm rounded-2xl p-8 border border-gray-200/50 shadow-lg mb-8"
             >
               <h2
-                class="text-2xl font-black text-rayan-purple mb-6"
+                class="text-2xl font-black text-rayan-blue mb-6"
                 :class="{ 'arabic-font': locale === 'ar' }"
               >
                 {{ locale === "ar" ? "وصف البرنامج" : "Program Description" }}
@@ -142,7 +142,7 @@
             <!-- Tags -->
             <div v-if="program.tags && program.tags.length > 0" class="mb-8">
               <h3
-                class="text-xl font-bold text-rayan-purple mb-4"
+                class="text-xl font-bold text-rayan-blue mb-4"
                 :class="{ 'arabic-font': locale === 'ar' }"
               >
                 {{ locale === "ar" ? "الوسوم" : "Tags" }}
@@ -151,7 +151,7 @@
                 <span
                   v-for="(tag, index) in program.tags"
                   :key="index"
-                  class="bg-gradient-to-r from-rayan-orange to-rayan-purple text-white px-6 py-2 rounded-full font-semibold text-sm shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
+                  class="bg-gradient-to-r from-rayan-orange to-rayan-blue text-white px-6 py-2 rounded-full font-semibold text-sm shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
                 >
                   {{ tag }}
                 </span>
@@ -160,7 +160,7 @@
 
             <!-- Listen Button -->
             <button
-              class="w-full bg-gradient-to-r from-rayan-orange via-rayan-purple to-rayan-orange text-white px-6 sm:px-8 py-4 sm:py-6 rounded-2xl font-black text-base sm:text-lg transition-all duration-500 shadow-2xl hover:shadow-3xl hover:scale-105 transform group flex items-center justify-center"
+              class="w-full bg-gradient-to-r from-rayan-orange via-rayan-blue to-rayan-orange text-white px-6 sm:px-8 py-4 sm:py-6 rounded-2xl font-black text-base sm:text-lg transition-all duration-500 shadow-2xl hover:shadow-3xl hover:scale-105 transform group flex items-center justify-center"
             >
               <div
                 class="flex items-center justify-center gap-2 sm:gap-3 whitespace-nowrap"
