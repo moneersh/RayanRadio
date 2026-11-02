@@ -103,24 +103,29 @@
   padding-bottom: clamp(3rem, 8vw, 6rem);
 }
 
-/* Custom radio button colors for Druze theme */
+/* Shared brand colors and cultural illustration colors */
 :root {
+  --rayan-blue: #25397C;
+  --rayan-royal: #1A4D9F;
+  --rayan-orange: #F57E20;
+  --rayan-orange-deep: #F06225;
   /* Druze star / flag colors */
   --druze-green: #009639; /* al-ʿAql (Intelligence) */
   --druze-red: #d7141a; /* an-Nafs (Soul) */
   --druze-yellow: #ffd700; /* al-Kalima (Word) */
   --druze-blue: #0057b7; /* as-Sābiq (Precedent) */
   --druze-white: #ffffff; /* at-Tali (Immanence) */
-  --shaka-purple: #7256ff;
-  --shaka-purple-light: #8b5cf6;
 }
 
-/* DaisyUI theme customization for Druze colors */
-[data-theme="light"] {
-  --primary: var(--druze-green);
+/* Brand variables for custom controls; DaisyUI colors live in tailwind.config.js. */
+[data-theme="light"],
+[data-theme="rayanfm"] {
+  --primary: var(--rayan-blue);
+  --primary-focus: var(--rayan-royal);
   --primary-content: #ffffff;
-  --secondary: var(--druze-yellow);
-  --accent: var(--druze-blue);
+  --secondary: var(--rayan-royal);
+  --accent: var(--rayan-orange);
+  --accent-focus: var(--rayan-orange-deep);
 }
 
 /* Druze star part styling */
@@ -140,23 +145,15 @@
   fill: var(--druze-white);
 }
 
-/* Shaka Player theme integration */
-[data-theme="rayanfm"] {
-  --primary: var(--shaka-purple);
-  --primary-focus: var(--shaka-purple-light);
-  --secondary: var(--druze-yellow);
-  --accent: var(--druze-blue);
-}
-
 /* Enhanced focus states for accessibility */
 *:focus {
-  outline: 2px solid var(--shaka-purple);
+  outline: 2px solid var(--rayan-royal);
   outline-offset: 2px;
 }
 
 button:focus,
 a:focus {
-  outline: 2px solid var(--shaka-purple);
+  outline: 2px solid var(--rayan-royal);
   outline-offset: 3px;
   border-radius: 0.375rem;
 }

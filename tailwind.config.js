@@ -9,11 +9,13 @@ module.exports = {
     extend: {
       colors: {
         rayan: {
-          purple: '#652B91',   // main accent (headphones, text)
-          orange: '#F28C00',   // logo center
-          dark: '#1A0B2E',     // background or footer
-          light: '#F9F5FF',    // light background
-          gray: '#E3D9F5',     // subtle borders
+          blue: '#25397C',
+          royal: '#1A4D9F',
+          orange: '#F57E20',
+          'orange-deep': '#F06225',
+          dark: '#25397C',
+          light: '#F5F7FC',
+          gray: '#DEE5F3',
         },
       },
     },
@@ -28,16 +30,23 @@ module.exports = {
     themes: [
       {
         rayanfm: {
-          "primary": "#F28C00",        // rayan-orange
-          "secondary": "#652B91",      // rayan-purple
-          "accent": "#F28C00",         // rayan-orange
-          "neutral": "#1A0B2E",        // rayan-dark
-          "base-100": "#F9F5FF",       // rayan-light
-          "base-200": "#E3D9F5",       // rayan-gray
-          "base-300": "#1A0B2E",       // rayan-dark
-          "info": "#652B91",           // rayan-purple
+          "primary": "#25397C",
+          "primary-focus": "#1A4D9F",
+          "primary-content": "#FFFFFF",
+          "secondary": "#1A4D9F",
+          "secondary-content": "#FFFFFF",
+          "accent": "#F57E20",
+          "accent-focus": "#F06225",
+          "accent-content": "#25397C",
+          "neutral": "#25397C",
+          "neutral-content": "#FFFFFF",
+          "base-100": "#F5F7FC",
+          "base-200": "#DEE5F3",
+          "base-300": "#C6D2E9",
+          "base-content": "#25397C",
+          "info": "#1A4D9F",
           "success": "#10b981",        // green
-          "warning": "#F28C00",        // rayan-orange
+          "warning": "#F57E20",
           "error": "#ef4444",          // red
         },
       },

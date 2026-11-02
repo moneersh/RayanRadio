@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import type { SiteSettings } from "../types/content";
-import { getImagePath } from "../utils/assets";
+import logoUrl from "../assets/logos/logo.png";
 
 interface SiteState {
   settings: SiteSettings;
@@ -18,7 +18,7 @@ export const useSiteStore = defineStore("site", {
         "إذاعة جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها الأكثر انتشاراً في المنطقة الجنوبية",
       descriptionEn:
         "The Most Popular Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze Radio in the Southern Region",
-      logo: getImagePath("logo.webp"),
+      logo: logoUrl,
       favicon: "/favicon.ico",
       socialMedia: {
         facebook: "https://www.facebook.com/RayanFMRadio",

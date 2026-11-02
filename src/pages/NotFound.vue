@@ -1,12 +1,12 @@
 <template>
   <div
-    class="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 via-purple-900 to-indigo-900"
+    class="min-h-screen flex items-center justify-center bg-gradient-to-br from-rayan-dark via-rayan-blue to-rayan-royal"
   >
     <div class="max-w-md mx-auto text-center px-6">
       <div class="mb-8">
         <h1 class="text-9xl font-bold text-white mb-4">404</h1>
         <div
-          class="w-24 h-1 bg-gradient-to-r from-blue-400 to-purple-400 mx-auto mb-8"
+          class="w-24 h-1 bg-gradient-to-r from-rayan-orange to-rayan-orange-deep mx-auto mb-8"
         />
       </div>
       <div class="mb-8">
@@ -20,7 +20,7 @@
       <div class="space-y-4">
         <router-link
           to="/"
-          class="inline-block bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white font-bold py-3 px-8 rounded-full transition-all duration-300 transform hover:scale-105 hover:shadow-lg"
+          class="inline-block bg-gradient-to-r from-rayan-blue to-rayan-royal hover:from-rayan-royal hover:to-rayan-blue text-white font-bold py-3 px-8 rounded-full transition-all duration-300 transform hover:scale-105 hover:shadow-lg"
         >
           {{ $t("404.goHome") }}
         </router-link>

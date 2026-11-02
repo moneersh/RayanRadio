@@ -596,45 +596,45 @@ defineExpose({
    THEME 1: RAYAN (Default Brand Theme)
    ========================================================================== */
 .shaka-theme-rayan .shaka-bg-gradient {
-  background: linear-gradient(135deg, #652b91 0%, #1a0b2e 50%, #652b91 100%);
+  background: linear-gradient(135deg, #25397C 0%, #1A4D9F 50%, #25397C 100%);
   opacity: 0.95;
 }
 
 .shaka-theme-rayan .shaka-text-light {
-  color: #f9f5ff;
+  color: #F5F7FC;
 }
 
 .shaka-theme-rayan .shaka-text-secondary {
-  color: #e3d9f5;
+  color: #DEE5F3;
 }
 
 .shaka-theme-rayan .shaka-btn-primary {
-  background: linear-gradient(135deg, #f28c00 0%, #ff9500 100%);
+  background: linear-gradient(135deg, #F57E20 0%, #F06225 100%);
   color: #ffffff;
   border: none;
-  box-shadow: 0 4px 15px rgba(242, 140, 0, 0.4);
+  box-shadow: 0 4px 15px rgba(245, 126, 32, 0.4);
 }
 
 .shaka-theme-rayan .shaka-btn-primary:hover {
-  background: linear-gradient(135deg, #ff9500 0%, #ffaa00 100%);
-  box-shadow: 0 6px 20px rgba(242, 140, 0, 0.6);
+  background: linear-gradient(135deg, #F06225 0%, #F57E20 100%);
+  box-shadow: 0 6px 20px rgba(245, 126, 32, 0.6);
 }
 
 .shaka-theme-rayan .shaka-btn-secondary {
-  background: rgba(233, 217, 245, 0.1);
-  color: #e9d9f5;
-  border: 1px solid rgba(233, 217, 245, 0.2);
+  background: rgba(222, 229, 243, 0.1);
+  color: #DEE5F3;
+  border: 1px solid rgba(222, 229, 243, 0.2);
 }
 
 .shaka-theme-rayan .shaka-btn-secondary:hover {
-  background: rgba(233, 217, 245, 0.2);
-  color: #f28c00;
-  border-color: rgba(242, 140, 0, 0.3);
+  background: rgba(222, 229, 243, 0.2);
+  color: #F57E20;
+  border-color: rgba(245, 126, 32, 0.3);
 }
 
 .shaka-theme-rayan .shaka-btn-close {
   background: rgba(255, 255, 255, 0.1);
-  color: #e9d9f5;
+  color: #DEE5F3;
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -645,11 +645,11 @@ defineExpose({
 
 /* Range Input Theme Colors */
 .shaka-theme-rayan .shaka-volume-slider::-webkit-slider-thumb {
-  background: #f28c00;
+  background: #F57E20;
 }
 
 .shaka-theme-rayan .shaka-volume-slider::-moz-range-thumb {
-  background: #f28c00;
+  background: #F57E20;
 }
 
 /* ==========================================================================

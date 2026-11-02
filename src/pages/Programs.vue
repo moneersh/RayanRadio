@@ -9,7 +9,7 @@
     <div class="hero-content text-center text-white relative z-10">
       <div class="max-w-4xl mx-auto px-4">
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{ locale === "ar" ? "البرامج" : "Programs" }}
@@ -49,13 +49,13 @@
       <!-- Programs Title -->
       <div class="text-center mb-12 sm:mb-16 lg:mb-20">
         <h2
-          class="text-4xl sm:text-5xl lg:text-6xl font-black mb-4 sm:mb-6 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          class="text-4xl sm:text-5xl lg:text-6xl font-black mb-4 sm:mb-6 bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent arabic-section-title"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{ $t("programs.title") }}
         </h2>
         <div
-          class="h-1 w-24 bg-gradient-to-r from-rayan-orange to-rayan-purple rounded-full mx-auto mt-4"
+          class="h-1 w-24 bg-gradient-to-r from-rayan-orange to-rayan-blue rounded-full mx-auto mt-4"
         />
       </div>
 
@@ -84,7 +84,7 @@
         class="absolute top-10 left-10 w-32 h-32 bg-rayan-orange rounded-full blur-xl"
       />
       <div
-        class="absolute bottom-10 right-10 w-24 h-24 bg-rayan-purple rounded-full blur-xl"
+        class="absolute bottom-10 right-10 w-24 h-24 bg-rayan-blue rounded-full blur-xl"
       />
       <div
         class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-rayan-orange rounded-full blur-2xl"
@@ -96,7 +96,7 @@
     >
       <div class="mb-16">
         <h2
-          class="text-4xl sm:text-5xl md:text-6xl font-black mb-6 bg-gradient-to-r from-rayan-purple via-rayan-orange to-rayan-purple bg-clip-text text-transparent arabic-section-title"
+          class="text-4xl sm:text-5xl md:text-6xl font-black mb-6 bg-gradient-to-r from-rayan-blue via-rayan-orange to-rayan-blue bg-clip-text text-transparent arabic-section-title"
           :class="{ 'arabic-font': locale === 'ar' }"
         >
           {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
@@ -123,7 +123,7 @@
         >
           <!-- Animated background -->
           <div
-            class="absolute inset-0 bg-gradient-to-r from-red-500 via-pink-500 to-purple-500 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+            class="absolute inset-0 bg-gradient-to-r from-rayan-orange via-rayan-orange-deep to-rayan-blue opacity-0 group-hover:opacity-100 transition-opacity duration-500"
           />
 
           <!-- Live indicator -->
@@ -208,7 +208,7 @@
           >
         </div>
         <div
-          class="flex items-center gap-2 bg-gradient-to-r from-blue-50 to-indigo-50 px-6 py-3 rounded-full border-2 border-blue-200 shadow-md"
+          class="flex items-center gap-2 bg-gradient-to-r from-rayan-light to-rayan-gray px-6 py-3 rounded-full border-2 border-blue-200 shadow-md"
         >
           <span
             class="font-semibold text-gray-700 arabic-font"
@@ -216,7 +216,7 @@
             >{{ locale === "ar" ? "المستمعون الآن:" : "Listeners Now:" }}</span
           >
           <span
-            class="font-black text-xl bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+            class="font-black text-xl bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
             >1,247+</span
           >
         </div>
@@ -320,7 +320,7 @@ onMounted(() => {
   letter-spacing: -0.02em;
   text-shadow:
     2px 2px 8px rgba(0, 0, 0, 0.4),
-    0 0 20px rgba(255, 165, 0, 0.3);
+    0 0 20px rgba(245, 126, 32, 0.3);
   transition: all 0.3s ease;
 }
 
@@ -526,12 +526,12 @@ onMounted(() => {
 
 /* Text selection styling for Arabic */
 .arabic-font::selection {
-  background: rgba(255, 165, 0, 0.25);
+  background: rgba(245, 126, 32, 0.25);
   color: inherit;
 }
 
 .arabic-font::-moz-selection {
-  background: rgba(255, 165, 0, 0.25);
+  background: rgba(245, 126, 32, 0.25);
   color: inherit;
 }
 
@@ -814,7 +814,7 @@ section {
 .group:focus-within,
 button:focus-visible,
 a:focus-visible {
-  outline: 3px solid rgba(255, 165, 0, 0.6);
+  outline: 3px solid rgba(245, 126, 32, 0.6);
   outline-offset: 3px;
   border-radius: 0.5rem;
 }

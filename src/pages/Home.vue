@@ -9,7 +9,7 @@
     <div class="hero-content text-center text-white relative z-10">
       <div class="max-w-4xl mx-auto px-4">
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("hero.title") }}
@@ -40,7 +40,7 @@
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
       <div
-        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full blur-3xl animate-pulse"
+        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
       />
       <div
         class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
@@ -64,12 +64,12 @@
           >
             <!-- Decorative gradient overlay -->
             <div
-              class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-purple/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+              class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-blue/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
             />
 
             <div class="flex items-start gap-6 lg:gap-8 relative z-10">
               <div
-                class="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-3xl flex items-center justify-center text-white text-3xl lg:text-4xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
+                class="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-3xl flex items-center justify-center text-white text-3xl lg:text-4xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
               >
                 🎙️
               </div>
@@ -149,7 +149,7 @@
             <!-- Learn More Button -->
             <router-link
               to="/about"
-              class="group inline-flex items-center bg-gradient-to-r from-rayan-orange via-primary to-rayan-purple text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
+              class="group inline-flex items-center bg-gradient-to-r from-rayan-orange via-primary to-rayan-blue text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
             >
               <div
                 class="text-xl mr-3 group-hover:animate-bounce flex-shrink-0"
@@ -468,12 +468,12 @@ const handlePlayStream = async () => {
 
 /* Text selection styling for Arabic */
 .arabic-font::selection {
-  background: rgba(255, 165, 0, 0.25);
+  background: rgba(245, 126, 32, 0.25);
   color: inherit;
 }
 
 .arabic-font::-moz-selection {
-  background: rgba(255, 165, 0, 0.25);
+  background: rgba(245, 126, 32, 0.25);
   color: inherit;
 }
 

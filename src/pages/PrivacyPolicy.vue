@@ -26,7 +26,7 @@
         </div>
 
         <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-purple bg-clip-text text-transparent arabic-title"
+          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
           :class="{ 'arabic-font': $i18n.locale === 'ar' }"
         >
           {{ $t("privacy.title") }}
@@ -69,7 +69,7 @@
     <!-- Background decorative elements -->
     <div class="absolute inset-0 opacity-10">
       <div
-        class="absolute top-20 left-20 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-full blur-3xl animate-pulse"
+        class="absolute top-20 left-20 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
       />
       <div
         class="absolute bottom-20 right-20 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse animation-delay-2000"
@@ -84,17 +84,17 @@
       <div class="max-w-4xl mx-auto">
         <!-- Introduction Section -->
         <div
-          class="bg-gradient-to-br from-white/95 via-white/90 to-rayan-orange/5 backdrop-blur-md rounded-3xl shadow-2xl border border-white/30 p-8 md:p-12 mb-8 hover:shadow-[0_20px_60px_rgba(255,107,0,0.3)] hover:scale-[1.02] transition-all duration-500"
+          class="bg-gradient-to-br from-white/95 via-white/90 to-rayan-orange/5 backdrop-blur-md rounded-3xl shadow-2xl border border-white/30 p-8 md:p-12 mb-8 hover:shadow-[0_20px_60px_rgba(245,126,32,0.3)] hover:scale-[1.02] transition-all duration-500"
         >
           <div class="flex items-start mb-6">
             <div
-              class="w-14 h-14 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-2xl flex items-center justify-center text-white text-3xl mr-6 flex-shrink-0 shadow-lg"
+              class="w-14 h-14 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-2xl flex items-center justify-center text-white text-3xl mr-6 flex-shrink-0 shadow-lg"
             >
               📋
             </div>
             <div class="flex-1">
               <h2
-                class="text-3xl md:text-4xl font-bold mb-6 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+                class="text-3xl md:text-4xl font-bold mb-6 bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
               >
                 {{ $t("privacy.introduction.title") }}
               </h2>
@@ -119,10 +119,10 @@
               📊
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
+              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.infoCollection.title") }}
               </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
+              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.infoCollection.intro") }}
               </p>
               <div class="space-y-4">
@@ -131,11 +131,11 @@
                 >
                   <h3
                     class="text-xl font-semibold mb-3 flex items-center"
-                    style="color: #003d7a"
+                    style="color: var(--rayan-blue)"
                   >
                     {{ $t("privacy.infoCollection.personal.title") }}
                   </h3>
-                  <p style="color: #006b2c">
+                  <p style="color: var(--rayan-blue)">
                     {{ $t("privacy.infoCollection.personal.content") }}
                   </p>
                 </div>
@@ -144,11 +144,11 @@
                 >
                   <h3
                     class="text-xl font-semibold mb-3 flex items-center"
-                    style="color: #003d7a"
+                    style="color: var(--rayan-blue)"
                   >
                     {{ $t("privacy.infoCollection.technical.title") }}
                   </h3>
-                  <p style="color: #006b2c">
+                  <p style="color: var(--rayan-blue)">
                     {{ $t("privacy.infoCollection.technical.content") }}
                   </p>
                 </div>
@@ -157,11 +157,11 @@
                 >
                   <h3
                     class="text-xl font-semibold mb-3 flex items-center"
-                    style="color: #003d7a"
+                    style="color: var(--rayan-blue)"
                   >
                     {{ $t("privacy.infoCollection.interaction.title") }}
                   </h3>
-                  <p style="color: #006b2c">
+                  <p style="color: var(--rayan-blue)">
                     {{ $t("privacy.infoCollection.interaction.content") }}
                   </p>
                 </div>
@@ -176,24 +176,24 @@
         >
           <div class="flex items-start mb-6">
             <div
-              class="w-12 h-12 bg-gradient-to-br from-primary to-rayan-purple rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
+              class="w-12 h-12 bg-gradient-to-br from-primary to-rayan-blue rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
             >
               🎯
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
+              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.usage.title") }}
               </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
+              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.usage.intro") }}
               </p>
               <div class="grid md:grid-cols-2 gap-4">
                 <div
-                  class="bg-gradient-to-br from-rayan-orange/10 to-rayan-purple/10 rounded-2xl p-6 border border-rayan-orange/20"
+                  class="bg-gradient-to-br from-rayan-orange/10 to-rayan-blue/10 rounded-2xl p-6 border border-rayan-orange/20"
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">📻</div>
-                    <p class="font-medium" style="color: #006b2c">
+                    <p class="font-medium" style="color: var(--rayan-blue)">
                       {{ $t("privacy.usage.point1") }}
                     </p>
                   </div>
@@ -203,7 +203,7 @@
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">📬</div>
-                    <p class="font-medium" style="color: #006b2c">
+                    <p class="font-medium" style="color: var(--rayan-blue)">
                       {{ $t("privacy.usage.point2") }}
                     </p>
                   </div>
@@ -213,7 +213,7 @@
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">📈</div>
-                    <p class="font-medium" style="color: #006b2c">
+                    <p class="font-medium" style="color: var(--rayan-blue)">
                       {{ $t("privacy.usage.point3") }}
                     </p>
                   </div>
@@ -223,7 +223,7 @@
                 >
                   <div class="flex items-center mb-3">
                     <div class="text-2xl mr-3">⚖️</div>
-                    <p class="font-medium" style="color: #006b2c">
+                    <p class="font-medium" style="color: var(--rayan-blue)">
                       {{ $t("privacy.usage.point4") }}
                     </p>
                   </div>
@@ -244,7 +244,7 @@
               🚫
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
+              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.sharing.title") }}
               </h2>
               <div class="bg-red-50 border border-red-200 rounded-2xl p-6 mb-6">
@@ -252,7 +252,7 @@
                   {{ $t("privacy.sharing.guarantee") }}
                 </p>
               </div>
-              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
+              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.sharing.intro") }}
               </p>
               <div class="space-y-4">
@@ -262,7 +262,7 @@
                   >
                     🔧
                   </div>
-                  <p style="color: #006b2c">
+                  <p style="color: var(--rayan-blue)">
                     {{ $t("privacy.sharing.providers") }}
                   </p>
                 </div>
@@ -272,7 +272,7 @@
                   >
                     ⚖️
                   </div>
-                  <p style="color: #006b2c">
+                  <p style="color: var(--rayan-blue)">
                     {{ $t("privacy.sharing.legal") }}
                   </p>
                 </div>
@@ -292,13 +292,13 @@
               🍪
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
+              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.cookies.title") }}
               </h2>
-              <p class="text-lg leading-relaxed mb-4" style="color: #006b2c">
+              <p class="text-lg leading-relaxed mb-4" style="color: var(--rayan-blue)">
                 {{ $t("privacy.cookies.content1") }}
               </p>
-              <p class="text-lg leading-relaxed" style="color: #006b2c">
+              <p class="text-lg leading-relaxed" style="color: var(--rayan-blue)">
                 {{ $t("privacy.cookies.content2") }}
               </p>
             </div>
@@ -316,10 +316,10 @@
               ✅
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
+              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.rights.title") }}
               </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
+              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.rights.intro") }}
               </p>
               <div class="grid md:grid-cols-1 gap-4">
@@ -327,7 +327,7 @@
                   class="flex items-center bg-green-50 rounded-2xl p-4 border border-green-200"
                 >
                   <div class="text-2xl mr-4">🔍</div>
-                  <p class="font-medium" style="color: #006b2c">
+                  <p class="font-medium" style="color: var(--rayan-blue)">
                     {{ $t("privacy.rights.access") }}
                   </p>
                 </div>
@@ -335,15 +335,15 @@
                   class="flex items-center bg-blue-50 rounded-2xl p-4 border border-blue-200"
                 >
                   <div class="text-2xl mr-4">✏️</div>
-                  <p class="font-medium" style="color: #006b2c">
+                  <p class="font-medium" style="color: var(--rayan-blue)">
                     {{ $t("privacy.rights.correction") }}
                   </p>
                 </div>
                 <div
-                  class="flex items-center bg-purple-50 rounded-2xl p-4 border border-purple-200"
+                  class="flex items-center bg-rayan-light rounded-2xl p-4 border border-rayan-gray"
                 >
                   <div class="text-2xl mr-4">🚫</div>
-                  <p class="font-medium" style="color: #006b2c">
+                  <p class="font-medium" style="color: var(--rayan-blue)">
                     {{ $t("privacy.rights.withdraw") }}
                   </p>
                 </div>
@@ -358,29 +358,29 @@
         >
           <div class="flex items-start mb-6">
             <div
-              class="w-12 h-12 bg-gradient-to-br from-rayan-orange to-rayan-purple rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
+              class="w-12 h-12 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
             >
               📞
             </div>
             <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: #003d7a">
+              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.contact.title") }}
               </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: #006b2c">
+              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
                 {{ $t("privacy.contact.intro") }}
               </p>
               <div class="grid md:grid-cols-1 gap-4">
                 <div
-                  class="flex items-center bg-gradient-to-r from-rayan-orange/10 to-rayan-purple/10 rounded-2xl p-6 border border-rayan-orange/20"
+                  class="flex items-center bg-gradient-to-r from-rayan-orange/10 to-rayan-blue/10 rounded-2xl p-6 border border-rayan-orange/20"
                 >
                   <div class="text-3xl mr-4">📧</div>
                   <div>
-                    <p class="text-sm font-medium mb-1" style="color: #006b2c">
+                    <p class="text-sm font-medium mb-1" style="color: var(--rayan-blue)">
                       {{ $t("privacy.contact.email") }}
                     </p>
                     <a
                       href="mailto:info@rayanfm.net"
-                      class="text-xl font-bold text-rayan-orange hover:text-rayan-purple transition-colors duration-300"
+                      class="text-xl font-bold text-rayan-orange hover:text-rayan-blue transition-colors duration-300"
                     >
                       info@rayanfm.net
                     </a>
@@ -391,10 +391,10 @@
                 >
                   <div class="text-3xl mr-4">📍</div>
                   <div>
-                    <p class="text-sm font-medium mb-1" style="color: #006b2c">
+                    <p class="text-sm font-medium mb-1" style="color: var(--rayan-blue)">
                       {{ $t("privacy.contact.address") }}
                     </p>
-                    <p class="text-lg font-semibold" style="color: #003d7a">
+                    <p class="text-lg font-semibold" style="color: var(--rayan-blue)">
                       {{ $t("privacy.contact.location") }}
                     </p>
                   </div>
@@ -407,12 +407,12 @@
         <!-- Footer Note -->
         <div class="text-center mt-16 mb-8">
           <div
-            class="inline-flex items-center bg-gradient-to-r from-white/90 to-white/80 backdrop-blur-md rounded-2xl p-6 shadow-2xl border border-white/30 hover:shadow-[0_20px_60px_rgba(255,107,0,0.2)] transition-all duration-300"
+            class="inline-flex items-center bg-gradient-to-r from-white/90 to-white/80 backdrop-blur-md rounded-2xl p-6 shadow-2xl border border-white/30 hover:shadow-[0_20px_60px_rgba(245,126,32,0.2)] transition-all duration-300"
           >
             <div class="text-4xl mr-4">🔒</div>
             <div class="text-left">
               <p
-                class="text-lg font-semibold mb-1 bg-gradient-to-r from-rayan-orange to-rayan-purple bg-clip-text text-transparent"
+                class="text-lg font-semibold mb-1 bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
               >
                 © 2025 {{ $t("hero.title") }} -
                 {{ $t("footer.rights", { year: new Date().getFullYear() }) }}
@@ -428,7 +428,7 @@
         <div class="text-center mt-12 mb-8">
           <router-link
             to="/"
-            class="group inline-flex items-center gap-3 bg-gradient-to-r from-rayan-orange to-rayan-purple hover:from-rayan-purple hover:to-rayan-orange text-white font-bold px-8 py-4 rounded-full shadow-2xl hover:shadow-[0_20px_60px_rgba(255,107,0,0.4)] transform hover:scale-110 transition-all duration-300"
+            class="group inline-flex items-center gap-3 bg-gradient-to-r from-rayan-orange to-rayan-blue hover:from-rayan-blue hover:to-rayan-orange text-white font-bold px-8 py-4 rounded-full shadow-2xl hover:shadow-[0_20px_60px_rgba(245,126,32,0.4)] transform hover:scale-110 transition-all duration-300"
           >
             <svg
               class="w-6 h-6 transform group-hover:-translate-x-1 transition-transform duration-300"

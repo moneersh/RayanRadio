@@ -8,7 +8,7 @@
         class="min-h-screen flex items-center justify-center bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5"
       >
         <div class="text-center">
-          <h1 class="text-3xl font-black text-rayan-purple mb-4">
+          <h1 class="text-3xl font-black text-rayan-blue mb-4">
             {{ locale === "ar" ? "جاري التحميل..." : "Loading..." }}
           </h1>
           <div
