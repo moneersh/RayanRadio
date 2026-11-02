@@ -15,13 +15,15 @@
             <div class="flex justify-center mb-4">
               <div
                 class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden"
+                :class="{ 'bg-white bg-none': platform.id === 'local-shaka-player' }"
               >
                 <!-- Image Icon -->
                 <img
                   v-if="platform.iconType === 'image'"
-                  :src="resolveIcon(platform.icon)"
+                  :src="platform.id === 'local-shaka-player' ? logoUrl : resolveIcon(platform.icon)"
                   :alt="locale === 'ar' ? platform.nameAr : platform.nameEn"
-                  class="object-cover w-full h-full rounded-full"
+                  class="w-full h-full"
+                  :class="platform.id === 'local-shaka-player' ? 'object-contain p-2' : 'object-cover rounded-full'"
                   @error="handleImageError($event, platform)"
                 />
                 <!-- Text Icon (fallback when no image/logo) -->
@@ -133,6 +135,7 @@
 import { ref, h, onMounted, type VNode } from "vue";
 import { useI18n } from "vue-i18n";
 import { getAssetPath } from "../../utils/assets";
+import logoUrl from "../../assets/logos/logo.png";
 
 const { locale } = useI18n();
 
