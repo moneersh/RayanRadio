@@ -13,7 +13,7 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
               {{ t('hero.listenLive') }}
             </button>
-            <router-link to="/programs" class="home-button button-glass">{{ t('hero.explorePrograms') }}</router-link>
+            <router-link :to="localizedPath('/programs', locale)" class="home-button button-glass">{{ t('hero.explorePrograms') }}</router-link>
           </div>
         </div>
         <div class="hero-dial" aria-hidden="true" dir="ltr">
@@ -44,7 +44,7 @@
             <span class="section-mark" aria-hidden="true" />
             <h2 id="home-story-title">{{ t('footer.about') }}</h2>
           </div>
-          <router-link to="/about" class="story-link">
+          <router-link :to="localizedPath('/about', locale)" class="story-link">
             {{ t('hero.learnMore') }}
             <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
           </router-link>
@@ -66,7 +66,7 @@
           </article>
         </div>
         <div class="story-actions">
-          <router-link to="/programs" class="home-button button-blue">
+          <router-link :to="localizedPath('/programs', locale)" class="home-button button-blue">
             {{ t('programs.viewAll') }}
             <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
           </router-link>
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../seo/site";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
@@ -90,14 +91,7 @@ const { t, locale } = useI18n();
 const { currentBackground } = useRandomBackground();
 
 // SEO with comprehensive metadata
-useSeo({
-  title: t("pages.home.metaTitle"),
-  description: t("pages.home.metaDescription"),
-  keywords: t("pages.home.keywords").split(", "),
-  ogTitle: t("pages.home.ogTitle"),
-  ogDescription: t("pages.home.ogDescription"),
-  type: "website",
-});
+useSeo();
 
 // Handle stream play action from BroadcastingPlatforms component
 const handlePlayStream = async () => {

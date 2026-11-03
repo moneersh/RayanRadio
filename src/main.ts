@@ -46,8 +46,10 @@ app.use(pinia);
 import i18n from "./i18n";
 app.use(i18n);
 
-// Error boundary for mount
+// Keep readable prerendered HTML until the initial language route is ready.
+router.isReady().then(() => {
 try {
+  document.head.querySelectorAll("[data-seo-prerender]").forEach(tag => tag.remove());
   app.mount("#app");
 } catch (error) {
   console.error("Failed to mount app:", error);
@@ -64,3 +66,4 @@ try {
     </div>
   `;
 }
+});

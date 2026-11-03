@@ -23,10 +23,10 @@
       "purpose": "any"
     },
     {
-      "src": "/logo.webp",
-      "sizes": "512x512",
-      "type": "image/webp",
-      "purpose": "any maskable"
+      "src": "/assets/logos/rayan_Logo.png",
+      "sizes": "557x776",
+      "type": "image/png",
+      "purpose": "any"
     }
   ],
   "serviceworker": {

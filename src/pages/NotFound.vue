@@ -13,16 +13,16 @@
         <h1 id="not-found-title">{{ t('404.title') }}</h1>
         <p class="error-description">{{ t('404.description') }}</p>
         <div class="error-actions">
-          <router-link to="/" class="home-button">
+          <router-link :to="localizedPath('/', locale)" class="home-button">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" /></svg>
             {{ t('404.goHome') }}
           </router-link>
           <button type="button" class="back-button" @click="goBack">{{ t('404.goBack') }}</button>
         </div>
         <nav class="helpful-links" :aria-label="t('footer.quickLinks')">
-          <router-link to="/programs">{{ t('nav.programs') }}</router-link>
-          <router-link to="/about">{{ t('nav.about') }}</router-link>
-          <router-link to="/contact">{{ t('nav.contact') }}</router-link>
+          <router-link :to="localizedPath('/programs', locale)">{{ t('nav.programs') }}</router-link>
+          <router-link :to="localizedPath('/about', locale)">{{ t('nav.about') }}</router-link>
+          <router-link :to="localizedPath('/contact', locale)">{{ t('nav.contact') }}</router-link>
         </nav>
       </div>
     </div>
@@ -30,17 +30,18 @@
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../seo/site";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useSeo } from "../composables/useSeo";
 
 const router = useRouter();
 const { t, locale } = useI18n();
-useSeo({ title: `404 — ${t('404.title')}`, description: t('404.description'), noindex: true });
+useSeo();
 
 const goBack = () => {
   if (window.history.length > 1) router.go(-1);
-  else router.push("/");
+  else router.push(localizedPath("/", locale.value));
 };
 </script>
 

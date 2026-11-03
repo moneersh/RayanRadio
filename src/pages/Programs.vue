@@ -88,18 +88,7 @@ const playLive = async () => {
 };
 
 // SEO with comprehensive metadata
-useSeo({
-  title: t("pages.programs.metaTitle"),
-  description: t("pages.programs.metaDescription"),
-  keywords: t("pages.programs.keywords").split(", "),
-  ogTitle: t("pages.programs.ogTitle"),
-  ogDescription: t("pages.programs.ogDescription"),
-  type: "website",
-  breadcrumbs: [
-    { name: t("nav.home"), url: "/" },
-    { name: t("nav.programs"), url: "/programs" },
-  ],
-});
+useSeo();
 
 onMounted(() => {
   programsStore.fetchPrograms();

@@ -7,7 +7,7 @@
     "../node_modules/.auto-imports-type/auto-imports.d.ts",
     "../node_modules/.auto-imports-type/components.d.ts"
   ],
-  "exclude": ["../src/**/__tests__/*"],
+  "exclude": ["../src/**/__tests__/*", "../src/components/player/shaka-player/**", "../src/components/player/shaka-player-themes/**"],
   "compilerOptions": {
     "composite": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],

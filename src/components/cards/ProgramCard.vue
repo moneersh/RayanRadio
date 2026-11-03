@@ -1,5 +1,5 @@
 <template>
-  <router-link :to="{ name: 'program-details', params: { id: program.id } }" class="program-card">
+  <router-link :to="localizedPath(`/programs/${program.id}`, locale)" class="program-card">
     <div class="program-image" :class="{ 'image-fallback': hasImageError }">
       <img v-if="!hasImageError" :src="getImagePath(program.image)" :alt="localizedTitle" loading="lazy" @error="hasImageError = true" />
       <img v-else :src="logoUrl" alt="Rayan FM" class="fallback-logo" />
@@ -18,6 +18,7 @@
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../../seo/site";
 import type { Program } from "../../types/content";
 import { useI18n } from "vue-i18n";
 import { computed, ref } from "vue";

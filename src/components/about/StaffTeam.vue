@@ -78,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import initialStaffData from "../../../public/data/staff.json";
 import { ref, computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { getAssetPath, getImagePath } from "../../utils/assets";
@@ -111,8 +112,8 @@ interface StaffData {
   members: StaffMember[];
 }
 
-const staffData = ref<StaffData | null>(null);
-const loading = ref(true);
+const staffData = ref<StaffData | null>(initialStaffData);
+const loading = ref(false);
 
 // Computed properties for localized content
 const teamTitle = computed(() => {
@@ -189,11 +190,10 @@ const getInitials = (name: string): string => {
 };
 
 // Handle image loading errors
-const handleImageError = (event: Event, member: any) => {
+const handleImageError = (event: Event) => {
   const target = event.target as HTMLImageElement;
   if (target && target.style) {
     target.style.display = "none";
   }
-  member.showFallback = true;
 };
 </script>

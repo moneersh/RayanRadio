@@ -1,7 +1,7 @@
 <template>
   <section class="program-detail" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
     <div class="detail-container container mx-auto">
-      <router-link to="/programs#programs" class="back-link">
+      <router-link :to="localizedPath('/programs#programs', locale)" class="back-link">
         <svg class="back-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg>
         {{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}
       </router-link>
@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../../seo/site";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Program } from "../../types/content";

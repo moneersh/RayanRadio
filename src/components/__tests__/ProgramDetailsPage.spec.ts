@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia } from 'pinia';
+import { createHead } from '@unhead/vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import ProgramDetailsPage from '../../pages/ProgramDetailsPage.vue';
@@ -13,12 +14,12 @@ vi.mock('../../store/usePlayerStore', () => ({ usePlayerStore: () => ({ playLive
 
 async function setup(id: string, locale = 'en') {
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    { path: '/programs/:id', name: 'program-details', component: ProgramDetailsPage },
-    { path: '/programs', component: { template: '<div>Programs</div>' } },
+    { path: '/programs/:id', alias: '/en/programs/:id', name: 'program-details', component: ProgramDetailsPage },
+    { path: '/programs', alias: '/en/programs', component: { template: '<div>Programs</div>' } },
   ] });
   await router.push(`/programs/${id}`);
   await router.isReady();
-  return mount(ProgramDetailsPage, { global: { plugins: [createPinia(), router, createI18n({ legacy: false, locale, messages: { en, ar } })] } });
+  return mount(ProgramDetailsPage, { global: { plugins: [createPinia(), createHead(), router, createI18n({ legacy: false, locale, messages: { en, ar } })] } });
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });

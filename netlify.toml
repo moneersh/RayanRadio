@@ -105,3 +105,19 @@
 [build.environment]
   NODE_VERSION = "18"
   NPM_VERSION = "9"
+# Machine-readable discovery files must not inherit the SPA HTML MIME type.
+[[headers]]
+  for = "/sitemap.xml"
+  [headers.values]
+    Content-Type = "application/xml; charset=utf-8"
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/robots.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+
+[[headers]]
+  for = "/llms.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"

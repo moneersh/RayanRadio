@@ -95,18 +95,7 @@ const standards = ["accuracy", "neutrality", "credibility", "objectivity", "priv
 const { currentBackground } = useRandomBackground();
 
 // SEO with comprehensive metadata
-useSeo({
-  title: t("pages.about.metaTitle"),
-  description: t("pages.about.metaDescription"),
-  keywords: t("pages.about.keywords").split(", "),
-  ogTitle: t("pages.about.ogTitle"),
-  ogDescription: t("pages.about.ogDescription"),
-  type: "website",
-  breadcrumbs: [
-    { name: t("nav.home"), url: "/" },
-    { name: t("nav.about"), url: "/about" },
-  ],
-});
+useSeo();
 </script>
 
 <style scoped>
