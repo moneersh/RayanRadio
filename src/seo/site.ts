@@ -4,11 +4,13 @@ import programs from '../../public/data/programs.json';
 
 export const SITE_URL = 'https://rayanfm.net';
 export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan_Logo.png`;
+export const WHATSAPP_CHANNEL = 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l';
 export const SOCIAL_LINKS = [
   'https://www.facebook.com/RayanFMRadio',
   'https://www.youtube.com/@RayanFMRadio',
   'https://www.instagram.com/rayanfm.90.2/',
   'https://t.me/RayanFMRadio',
+  WHATSAPP_CHANNEL,
 ];
 export type SiteLocale = 'ar' | 'en';
 export const activePrograms = programs.filter(program => program.isActive);

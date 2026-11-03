@@ -63,6 +63,7 @@ export interface SiteSettings {
     youtube?: string;
     telegram?: string;
     whatsapp?: string;
+    whatsappChannel?: string;
   };
   contact: {
     email: string;
