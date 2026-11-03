@@ -15,14 +15,16 @@
       "image": "images/staff/rama1.webp",
       "speciality": "morning-shows",
       "experience": "5+ years",
-      "programs": ["صباحك مع راما"],
+      "programs": [
+        "صباحك مع راما"
+      ],
       "bio": {
         "ar": "منتجة ومقدمة برامج متميزة في إذاعة الريان، تتميز بصوتها العذب وحضورها المميز في البرامج الصباحية",
         "en": "Distinguished program producer and host at Rayan Radio, known for her sweet voice and exceptional presence in morning shows"
       }
     },
     {
-      "id": "2", 
+      "id": "2",
       "nameAr": "مازن أبو حمدان",
       "nameEn": "Mazen Abu Hamdan",
       "positionAr": "مدير تقني",
@@ -36,47 +38,20 @@
       }
     },
     {
-      "id": "3",
-      "nameAr": "رواد حسون", 
-      "nameEn": "Rawad Hasoun",
-      "positionAr": "منتج ومخرج برامج",
-      "positionEn": "Program Producer & Director",
-      "image": "images/staff/rawad.webp",
-      "speciality": "program-production",
-      "experience": "8+ years",
-      "bio": {
-        "ar": "منتج ومخرج برامج خبير في إنتاج وإخراج البرامج الإذاعية المتنوعة",
-        "en": "Expert program producer and director specializing in diverse radio program production"
-      }
-    },
-    {
       "id": "4",
       "nameAr": "صفاء جودية",
-      "nameEn": "Safaa Joudieh", 
+      "nameEn": "Safaa Joudieh",
       "positionAr": "مسؤولة الشؤون القانونية",
       "positionEn": "Legal Affairs Officer",
       "image": "images/staff/safaa1.webp",
       "speciality": "legal-affairs",
       "experience": "12+ years",
-      "programs": ["نافذة على القانون"],
+      "programs": [
+        "نافذة على القانون"
+      ],
       "bio": {
         "ar": "مسؤولة الشؤون القانونية ومقدمة برنامج نافذة على القانون، تقدم الاستشارات القانونية للمستمعين",
         "en": "Legal Affairs Officer and host of 'Window on Law' program, providing legal consultations to listeners"
-      }
-    },
-    {
-      "id": "5",
-      "nameAr": "منار مرشد",
-      "nameEn": "Manar Murshid",
-      "positionAr": "منتجة ومقدمة برامج",
-      "positionEn": "Program Producer & Host", 
-      "image": "images/staff/MANAR1.webp",
-      "speciality": "cultural-programs",
-      "experience": "6+ years",
-      "programs": ["نباهم"],
-      "bio": {
-        "ar": "منتجة ومقدمة برامج ثقافية واجتماعية، تتميز بقدرتها على مناقشة القضايا المعاصرة",
-        "en": "Cultural and social program producer and host, distinguished by her ability to discuss contemporary issues"
       }
     },
     {
@@ -94,34 +69,6 @@
       }
     },
     {
-      "id": "7",
-      "nameAr": "شيرين العقباني",
-      "nameEn": "Shireen Al-Aqbani",
-      "positionAr": "معلقة ومقدمة برامج",
-      "positionEn": "Commentator & Program Host",
-      "image": "images/staff/shireen1.webp",
-      "speciality": "hosting",
-      "experience": "5+ years",
-      "bio": {
-        "ar": "معلقة ومقدمة برامج موهوبة تجمع بين الخبرة والأسلوب المتميز في التقديم",
-        "en": "Talented commentator and program host combining experience with distinctive presentation style"
-      }
-    },
-    {
-      "id": "8",
-      "nameAr": "هبة دوارة",
-      "nameEn": "Heba Dawara",
-      "positionAr": "مديرة وسائل التواصل الاجتماعي",
-      "positionEn": "Social Media Manager",
-      "image": "images/staff/HEBA1.webp",
-      "speciality": "social-media",
-      "experience": "3+ years",
-      "bio": {
-        "ar": "مديرة وسائل التواصل الاجتماعي المسؤولة عن إدارة المحتوى الرقمي والتفاعل مع الجمهور",
-        "en": "Social Media Manager responsible for digital content management and audience engagement"
-      }
-    },
-    {
       "id": "9",
       "nameAr": "أكرم أبو الفضل",
       "nameEn": "Akram Abu Al-Fadl",
@@ -134,62 +81,37 @@
         "ar": "المدير المالي المسؤول عن إدارة الشؤون المالية والإدارية في الإذاعة",
         "en": "Financial Manager responsible for managing financial and administrative affairs at the radio station"
       }
-    },
-    {
-      "id": "10",
-      "nameAr": "عصام العوار",
-      "nameEn": "Issam Al-Aawar",
-      "positionAr": "منتج برامج",
-      "positionEn": "Program Producer",
-      "image": "images/staff/ISSAM1.webp",
-      "speciality": "program-production",
-      "experience": "7+ years",
-      "bio": {
-        "ar": "منتج برامج محترف متخصص في إنتاج البرامج الإذاعية المتنوعة",
-        "en": "Professional program producer specializing in diverse radio program production"
-      }
-    },
-    {
-      "id": "11",
-      "nameAr": "نوراس أبو حسون",
-      "nameEn": "Nawras Abu Hasoun",
-      "positionAr": "دي جي",
-      "positionEn": "DJ",
-      "image": "images/staff/NAWRAS1.webp",
-      "speciality": "music",
-      "experience": "4+ years",
-      "bio": {
-        "ar": "دي جي محترف متخصص في تقديم الموسيقى والأغاني المتنوعة",
-        "en": "Professional DJ specializing in presenting diverse music and songs"
-      }
     }
   ],
   "departments": [
     {
       "nameAr": "قسم الإنتاج والتقديم",
       "nameEn": "Production & Hosting Department",
-      "memberIds": ["1", "3", "5", "6", "7", "10"]
+      "memberIds": [
+        "1",
+        "6"
+      ]
     },
     {
       "nameAr": "قسم الإدارة والتشغيل",
-      "nameEn": "Management & Operations Department", 
-      "memberIds": ["2", "8", "9"]
+      "nameEn": "Management & Operations Department",
+      "memberIds": [
+        "2",
+        "9"
+      ]
     },
     {
       "nameAr": "قسم الشؤون القانونية",
       "nameEn": "Legal Affairs Department",
-      "memberIds": ["4"]
-    },
-    {
-      "nameAr": "قسم الموسيقى والترفيه",
-      "nameEn": "Music & Entertainment Department",
-      "memberIds": ["11"]
+      "memberIds": [
+        "4"
+      ]
     }
   ],
   "metadata": {
-    "totalMembers": 11,
-    "departments": 4,
-    "lastUpdated": "2025-10-07",
+    "totalMembers": 5,
+    "departments": 3,
+    "lastUpdated": "2026-11-02",
     "version": "1.0.0"
   }
 }
