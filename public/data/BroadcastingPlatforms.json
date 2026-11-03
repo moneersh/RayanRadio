@@ -7,7 +7,7 @@
       "descriptionEn": "Listen live with our built-in high-quality player - Optimized for the best listening experience",
       "descriptionAr": "استمع مباشرة عبر مشغلنا المدمج عالي الجودة - محسّن لأفضل تجربة استماع",
       "type": "single",
-      "icon": "/assets/logos/rayan_Logo.jpg",
+      "icon": "/assets/logos/rayan_Logo.png",
       "iconType": "image",
       "url": "https://broadcast.shoutstream.co.uk:8078/stream",
       "external": false,

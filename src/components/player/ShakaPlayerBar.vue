@@ -1,95 +1,87 @@
 <template>
-  <!-- Audio Player Container - Always Visible at Bottom -->
   <div
     ref="shakaContainer"
-    class="shaka-player-container fixed bottom-0 left-0 right-0 z-[9999] transition-transform duration-300"
-    :class="`shaka-theme-${currentTheme}`"
-    style="
-      display: flex !important;
-      visibility: visible !important;
-      position: fixed !important;
-      bottom: 0 !important;
-      z-index: 9999 !important;
-    "
+    class="shaka-player-container"
+    :class="[`shaka-theme-${currentTheme}`, { 'is-playing': isPlaying }]"
+    :dir="isArabic ? 'rtl' : 'ltr'"
+    role="region"
+    :aria-label="$t('player.liveStream')"
   >
-    <!-- Dynamic Background Gradient -->
-    <div class="shaka-bg-gradient absolute inset-0" />
-
-    <!-- Video Element (hidden for audio) -->
+    <div class="shaka-bg-gradient" aria-hidden="true" />
     <video ref="videoRef" class="hidden" playsinline preload="auto" muted />
 
-    <!-- Player Controls Container -->
-    <div
-      class="shaka-controls-container container mx-auto px-4 sm:px-6 lg:px-8"
-    >
-      <!-- Station Info Section -->
-      <div class="shaka-station-info flex items-center flex-1 min-w-0">
-        <!-- Live Indicator -->
-        <div class="flex items-center gap-2">
-          <span
-            class="shaka-text-light text-sm font-semibold uppercase tracking-wide"
-          >
-            {{ $t("player.live") }}
-          </span>
-        </div>
-
-        <!-- Station Title -->
-        <div class="flex-1 min-w-0">
-          <h3 class="shaka-text-light font-bold text-lg truncate">
-            {{ currentTitle }}
-          </h3>
-          <p class="shaka-text-secondary text-xs">FM 90.2</p>
+    <div class="shaka-controls-container container mx-auto">
+      <div class="shaka-station-info">
+        <span class="station-logo">
+          <img v-if="!logoError" :src="logoUrl" alt="Rayan FM" width="40" height="56" @error="logoError = true" />
+          <span v-else>R</span>
+        </span>
+        <div class="station-copy">
+          <h3 class="shaka-text-light">{{ currentTitle }}</h3>
+          <div class="station-meta">
+            <span class="station-frequency shaka-text-secondary" dir="ltr">FM 90.2</span>
+            <span class="live-badge shaka-text-secondary" :title="$t('player.liveStream')">
+              <span class="live-dot" aria-hidden="true" />
+              <span class="live-label">{{ $t('player.liveStream') }}</span>
+            </span>
+          </div>
         </div>
       </div>
 
-      <!-- Control Buttons Section -->
-      <div class="shaka-controls-button-panel flex items-center">
-        <!-- Play/Pause Button -->
+      <div class="shaka-controls-button-panel">
         <button
+          type="button"
           :aria-label="isPlaying ? $t('player.pause') : $t('player.play')"
-          class="shaka-btn-primary shaka-play-button flex items-center justify-center transition-all duration-200"
+          :title="isPlaying ? $t('player.pause') : $t('player.play')"
+          class="shaka-btn-primary shaka-play-button"
           @click="togglePlay()"
         >
-          <i v-if="!isPlaying" class="material-icons text-xl"> play_arrow </i>
-          <i v-else class="material-icons text-xl"> pause </i>
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path v-if="!isPlaying" d="M8 5v14l11-7z" />
+            <path v-else d="M6 5h4v14H6zm8 0h4v14h-4z" />
+          </svg>
         </button>
 
-        <!-- Volume Controls -->
-        <div class="shaka-volume-controls flex items-center">
+        <div class="shaka-volume-controls">
           <button
+            type="button"
             :aria-label="isMuted ? $t('player.unmute') : $t('player.mute')"
-            class="shaka-btn-secondary shaka-mute-button flex items-center justify-center transition-all duration-200"
+            :title="isMuted ? $t('player.unmute') : $t('player.mute')"
+            class="shaka-btn-secondary shaka-mute-button"
             @click="toggleMute()"
           >
-            <i v-if="!isMuted" class="material-icons text-lg"> volume_up </i>
-            <i v-else class="material-icons text-lg"> volume_off </i>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 4 6 8H3v8h3l5 4z" />
+              <path v-if="!isMuted" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+              <path v-else d="m16 9 6 6m-6 0 6-6" />
+            </svg>
           </button>
-
-          <!-- Volume Slider -->
-          <div class="volume-control-container hidden md:flex">
+          <div class="volume-control-container">
             <input
               type="range"
               class="shaka-volume-slider"
               :class="{ 'rtl-slider': isArabic }"
+              :aria-label="$t('player.volume')"
               min="0"
               max="1"
               step="0.05"
-              :value="
-                isMuted ? (isArabic ? 1 : 0) : isArabic ? 1 - volume : volume
-              "
+              :value="isMuted ? (isArabic ? 1 : 0) : isArabic ? 1 - volume : volume"
               @input="handleVolumeChange"
             />
           </div>
         </div>
 
-        <!-- Theme Selector Button -->
         <button
-          :aria-label="'Current theme: ' + currentTheme"
-          class="shaka-btn-secondary shaka-theme-button flex items-center justify-center transition-all duration-200"
-          title="Change Theme"
+          type="button"
+          :aria-label="(isArabic ? 'تغيير المظهر: ' : 'Change theme: ') + currentTheme"
+          class="shaka-btn-secondary shaka-theme-button"
+          :title="isArabic ? 'تغيير المظهر' : 'Change theme'"
           @click="cycleTheme()"
         >
-          <i class="material-icons"> palette </i>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.4-3.4 1.5 1.5 0 0 1 1.1-2.6H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9Z" />
+            <circle cx="7.5" cy="10" r=".8" fill="currentColor" /><circle cx="11" cy="7" r=".8" fill="currentColor" /><circle cx="15.5" cy="8" r=".8" fill="currentColor" />
+          </svg>
         </button>
       </div>
     </div>
@@ -102,6 +94,9 @@ import { ref, computed, onMounted, watch } from "vue";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useI18n } from "vue-i18n";
 import shaka from "shaka-player";
+import logoUrl from "../../assets/logos/logo.png";
+
+const logoError = ref(false);
 
 const { locale } = useI18n();
 const playerStore = usePlayerStore();
@@ -440,157 +435,76 @@ defineExpose({
 </script>
 
 <style scoped>
-/* Material Icons - Optimized loading with font-display: swap */
-@import url("https://fonts.googleapis.com/css2?family=Material+Icons&display=swap");
-
-/* ==========================================================================
-   MEDIA PLAYER THEMES - MULTIPLE COLORFUL THEMES
-   ========================================================================== */
-
-/* Base Player Container */
+/* Shared layout; color variations below remain available through the theme control. */
 .shaka-player-container {
-  position: fixed !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  display: flex !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  z-index: 9999 !important;
-  font-family: "Roboto", "Poppins", "Inter", sans-serif;
-  font-weight: 500;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-  -webkit-user-select: none;
-  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(10px);
-  height: 80px;
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  z-index: 9999;
+  height: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  font-family: inherit;
+  border-top: 1px solid rgb(255 255 255 / 20%);
+  box-shadow: 0 -6px 28px rgb(0 0 0 / 15%);
+  background: #25397C;
+  isolation: isolate;
 }
-
-/* Controls Container */
+.shaka-bg-gradient { position: absolute; inset: 0; z-index: -1; }
 .shaka-controls-container {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 80px;
-  position: relative;
-  z-index: 10;
+  gap: 28px;
+  height: 84px;
+  padding-inline: 24px;
 }
-
-/* Station Info Section */
-.shaka-station-info {
-  margin-right: clamp(16px, 4vw, 24px);
-  padding-right: clamp(16px, 4vw, 24px);
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-  gap: clamp(8px, 2vw, 16px);
+.shaka-station-info { display: flex; align-items: center; flex: 1; min-width: 0; gap: 14px; }
+.station-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 60px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #fff;
+  color: #25397C;
+  font-weight: 800;
 }
-
-/* Controls Button Panel */
-.shaka-controls-button-panel {
-  gap: clamp(8px, 2vw, 16px);
-}
-
-.shaka-controls-button-panel > * {
-  margin: 2px;
-  padding: 0 clamp(4px, 1vw, 8px);
-}
-
-/* Button Base Styles */
-.shaka-play-button {
-  width: clamp(48px, 12vw, 56px);
-  height: clamp(48px, 12vw, 56px);
-  border-radius: 50%;
-  margin-right: clamp(12px, 3vw, 20px);
-}
-
-.shaka-mute-button,
-.shaka-theme-button,
-.shaka-close-button {
-  width: clamp(40px, 10vw, 48px);
-  height: clamp(40px, 10vw, 48px);
-  border-radius: 50%;
-}
-
-/* Volume Controls */
-.shaka-volume-controls {
-  margin-right: clamp(8px, 2vw, 16px);
-  gap: clamp(8px, 2vw, 12px);
-}
-
-.volume-control-container {
-  margin-left: clamp(8px, 2vw, 16px);
-}
-
-/* Icons */
-.material-icons {
-  font-size: clamp(18px, 4vw, 20px);
-  line-height: 1;
-}
-
-.shaka-play-button .material-icons {
-  font-size: clamp(22px, 5vw, 26px);
-}
-
-/* Text Spacing */
+.station-logo img { width: 100%; height: 100%; object-fit: contain; }
+.station-copy { min-width: 0; }
 .shaka-station-info h3 {
-  margin: 0 0 clamp(2px, 0.5vw, 4px) 0;
-  line-height: 1.2;
-  font-size: clamp(16px, 3.5vw, 18px);
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
-.shaka-station-info p {
-  margin: 0;
-  line-height: 1;
-  font-size: clamp(12px, 2.5vw, 14px);
+.station-meta { display: flex; align-items: center; gap: 12px; }
+.station-frequency { font: 500 11px/1.5 "Inter", "Segoe UI", sans-serif; letter-spacing: 0.07em; }
+.live-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.65; }
+.is-playing .live-dot { background: #F57E20; opacity: 1; box-shadow: 0 0 0 3px rgb(245 126 32 / 15%); }
+.shaka-controls-button-panel { display: flex; align-items: center; flex-shrink: 0; gap: 16px; }
+.shaka-play-button, .shaka-mute-button, .shaka-theme-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
 }
-
-/* Range Input Styles */
-.shaka-volume-slider {
-  width: clamp(80px, 15vw, 120px);
-  height: 4px;
-  cursor: pointer;
-  margin: 0 clamp(4px, 1vw, 8px);
-}
-
-/* RTL Support for Arabic - Flip the slider direction */
-.shaka-volume-slider.rtl-slider {
-  direction: rtl;
-  transform: scaleX(-1);
-}
-
-/* Webkit slider styling */
-.shaka-volume-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.shaka-volume-slider::-webkit-slider-track {
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* Firefox slider styling */
-.shaka-volume-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  cursor: pointer;
-  border: none;
-  transition: all 0.2s ease;
-}
-
-.shaka-volume-slider::-moz-range-track {
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.2);
-}
+.shaka-play-button { width: 52px; height: 52px; border-radius: 50%; }
+.shaka-mute-button, .shaka-theme-button { width: 44px; height: 44px; border-radius: 12px; }
+.shaka-volume-controls { display: flex; align-items: center; gap: 12px; }
+.volume-control-container { display: flex; align-items: center; width: 112px; }
+.shaka-theme-button { margin-inline-start: 4px; }
+.shaka-volume-slider { min-height: 0; margin: 0; }
+.shaka-volume-slider.rtl-slider { direction: rtl; transform: scaleX(-1); }
+.shaka-volume-slider::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; cursor: pointer; }
+.shaka-volume-slider::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; cursor: pointer; }
 
 /* ==========================================================================
    THEME 1: RAYAN (Default Brand Theme)
@@ -1252,82 +1166,30 @@ defineExpose({
   animation: pulse-orange 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* ==========================================================================
-   MATERIAL ICONS
-   ========================================================================== */
-.material-icons {
-  font-family:
-    "Material Icons", "Segoe UI Symbol", "Apple Color Emoji", sans-serif;
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: "liga";
-  font-feature-settings: "liga";
-  -webkit-font-smoothing: antialiased;
+/* Responsive layout and controls */
+@media (max-width: 767px) {
+  .shaka-controls-container { gap: 16px; padding-inline: 20px; }
+  .volume-control-container { display: none; }
+  .shaka-controls-button-panel { gap: 10px; }
 }
-
-/* ==========================================================================
-   RESPONSIVE DESIGN
-   ========================================================================== */
-@media (max-width: 640px) {
-  .volume-control-container {
-    display: none;
-  }
-
-  .shaka-controls-container {
-    padding-left: 1rem;
-    padding-right: 1rem;
-    height: 72px;
-  }
-
-  .shaka-controls-button-panel {
-    gap: 0.5rem;
-  }
-
-  .shaka-play-button {
-    width: 44px;
-    height: 44px;
-    margin-right: 8px;
-  }
-
-  .shaka-mute-button,
-  .shaka-theme-button,
-  .shaka-close-button {
-    width: 36px;
-    height: 36px;
-  }
-
-  .material-icons {
-    font-size: 16px;
-  }
-
-  .shaka-play-button .material-icons {
-    font-size: 20px;
-  }
-
-  .shaka-station-info {
-    margin-right: 12px;
-    padding-right: 12px;
-  }
-}
-
-/* RTL Support */
-[dir="rtl"] .flex {
-  flex-direction: row-reverse;
+@media (max-width: 480px) {
+  .shaka-player-container { height: calc(76px + env(safe-area-inset-bottom)); }
+  .shaka-controls-container { height: 76px; padding-inline: 12px; gap: 10px; }
+  .shaka-station-info { gap: 10px; }
+  .station-logo { width: 36px; height: 48px; border-radius: 7px; }
+  .shaka-station-info h3 { font-size: 13px; margin-bottom: 4px; }
+  .station-meta { gap: 8px; }
+  .live-label { display: none; }
+  .shaka-controls-button-panel { gap: 6px; }
+  .shaka-play-button { width: 44px; height: 44px; }
+  .shaka-theme-button { margin-inline-start: 0; }
 }
 
 /* Focus States for Accessibility */
-.shaka-btn-primary:focus,
-.shaka-btn-secondary:focus,
-.shaka-btn-close:focus,
-.shaka-volume-slider:focus {
+.shaka-btn-primary:focus-visible,
+.shaka-btn-secondary:focus-visible,
+.shaka-btn-close:focus-visible,
+.shaka-volume-slider:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }

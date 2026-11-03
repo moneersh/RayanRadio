@@ -1,367 +1,107 @@
 <template>
-  <!-- Hero Section - President's Message -->
-  <section
-    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative flex flex-col items-center justify-center text-center"
-    :style="{ backgroundImage: `url('${currentBackground}')` }"
-  >
-    <!-- Background overlay -->
-    <div class="absolute inset-0" />
-    <div
-      class="hero-content text-center text-white relative z-10 flex flex-col items-center justify-center"
-    >
-      <div
-        class="max-w-4xl mx-auto px-4 flex flex-col items-center justify-center text-center"
-      >
-        <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("contact.presidentTitle") }}
-        </h1>
+  <div class="contact-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+    <section class="contact-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
+      <div class="hero-shade" aria-hidden="true" />
+      <div class="contact-container container mx-auto">
+        <span class="hero-eyebrow" dir="ltr">RAYAN FM · 90.2</span>
+        <h1>{{ t('contact.title') }}</h1>
+        <p>{{ t('contact.subtitle') }}</p>
+        <a href="#contact-form" class="hero-contact-link">
+          {{ t('contact.form.title') }}
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6" /></svg>
+        </a>
+      </div>
+    </section>
 
-        <p
-          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("contact.presidentMessage") }}
-        </p>
+    <section class="contact-section">
+      <div class="contact-container container mx-auto contact-layout">
+        <aside class="contact-info" aria-labelledby="contact-info-title">
+          <span class="section-mark" aria-hidden="true" />
+          <h2 id="contact-info-title">{{ t('contact.reachUs') }}</h2>
+          <p>{{ t('contact.connectMessage') }}</p>
+          <a class="contact-channel" :href="`mailto:${siteStore.settings.contact.email}`">
+            <span class="channel-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 7 9 6 9-6" /></svg>
+            </span>
+            <span class="channel-copy"><span class="channel-label">{{ t('contact.email') }}</span><span class="channel-value" dir="ltr">{{ siteStore.settings.contact.email }}</span></span>
+          </a>
+          <a class="contact-channel" :href="`tel:${siteStore.settings.contact.phone.replace(/\s/g, '')}`">
+            <span class="channel-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h3l2 5-2 2a15 15 0 0 0 5 5l2-2 5 2v3a3 3 0 0 1-3 3A18 18 0 0 1 3 6a3 3 0 0 1 3-3Z" /></svg>
+            </span>
+            <span class="channel-copy"><span class="channel-label">{{ t('contact.phone') }}</span><span class="channel-value" dir="ltr">{{ siteStore.settings.contact.phone }}</span></span>
+          </a>
+        </aside>
 
-        <div
-          class="prose prose-lg mx-auto text-center leading-relaxed space-y-4 sm:space-y-6"
-        >
-          <p
-            class="mb-4 sm:mb-5 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
-            :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-          >
-            {{ $t("contact.presidentMessage2") }}
-          </p>
-
-          <p
-            class="mb-4 sm:mb-5 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
-            :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-          >
-            {{ $t("contact.presidentMessage3") }}
-          </p>
-
-          <div class="text-center mt-6 sm:mt-8">
-            <p
-              class="text-base sm:text-lg font-semibold italic text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
-              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-            >
-              {{ $t("contact.presidentClosing") }}
-            </p>
+        <div id="contact-form" class="form-panel">
+          <div class="form-heading">
+            <h2>{{ t('contact.form.title') }}</h2>
+            <p>{{ t('contact.form.description') }}</p>
+          </div>
+          <form class="contact-form" :aria-busy="isSubmitting" @submit.prevent="submitForm">
+            <div class="form-field">
+              <label for="contact-category">{{ t('contact.form.category.label') }} <span aria-hidden="true">*</span></label>
+              <select id="contact-category" v-model="form.category" name="category" required :aria-invalid="!!errors.category" :aria-describedby="errors.category ? 'category-error' : undefined">
+                <option value="" disabled>{{ t('contact.form.category.placeholder') }}</option>
+                <option v-for="category in ['general', 'career', 'support']" :key="category" :value="category">{{ t(`contact.form.category.${category}`) }}</option>
+              </select>
+              <span v-if="errors.category" id="category-error" class="field-error">{{ errors.category }}</span>
+            </div>
+            <div class="form-row">
+              <div class="form-field">
+                <label for="contact-name">{{ t('contact.form.name.label') }} <span aria-hidden="true">*</span></label>
+                <input id="contact-name" v-model="form.name" name="name" type="text" autocomplete="name" :placeholder="t('contact.form.name.placeholder')" required :aria-invalid="!!errors.name" :aria-describedby="errors.name ? 'name-error' : undefined" />
+                <span v-if="errors.name" id="name-error" class="field-error">{{ errors.name }}</span>
+              </div>
+              <div class="form-field">
+                <label for="contact-email">{{ t('contact.form.email.label') }} <span aria-hidden="true">*</span></label>
+                <input id="contact-email" v-model="form.email" name="email" type="email" autocomplete="email" dir="ltr" :placeholder="t('contact.form.email.placeholder')" required :aria-invalid="!!errors.email" :aria-describedby="errors.email ? 'email-error' : undefined" />
+                <span v-if="errors.email" id="email-error" class="field-error">{{ errors.email }}</span>
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="contact-phone">{{ t('contact.form.phone.label') }}</label>
+              <input id="contact-phone" v-model="form.phone" name="phone" type="tel" autocomplete="tel" dir="ltr" :placeholder="t('contact.form.phone.placeholder')" />
+            </div>
+            <div class="form-field">
+              <label for="contact-message">{{ t('contact.form.message.label') }} <span aria-hidden="true">*</span></label>
+              <textarea id="contact-message" v-model="form.message" name="message" rows="6" :placeholder="t('contact.form.message.placeholder')" required :aria-invalid="!!errors.message" :aria-describedby="errors.message ? 'message-error' : undefined" />
+              <span v-if="errors.message" id="message-error" class="field-error">{{ errors.message }}</span>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="contact-button email-button" :disabled="isSubmitting">
+                <span v-if="isSubmitting && submitMethod === 'email'" class="loading loading-spinner loading-xs" aria-hidden="true" />
+                <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 7 9 6 9-6" /></svg>
+                {{ t(isSubmitting && submitMethod === 'email' ? 'contact.form.sending' : 'contact.form.sendEmail') }}
+              </button>
+              <button type="button" class="contact-button whatsapp-button" :disabled="isSubmitting" @click="submitViaWhatsApp">
+                <span v-if="isSubmitting && submitMethod === 'whatsapp'" class="loading loading-spinner loading-xs" aria-hidden="true" />
+                <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l1.9-5.4A8.5 8.5 0 1 1 21 11.5Z" /><path d="M8 8c0 4 4 7 7 7l1-2-3-1-1 1-2-2 1-1-1-3z" /></svg>
+                {{ t(isSubmitting && submitMethod === 'whatsapp' ? 'contact.form.openingWhatsApp' : 'contact.form.sendWhatsApp') }}
+              </button>
+            </div>
+          </form>
+          <div v-if="submitMessage" class="form-feedback" :class="submitSuccess ? 'feedback-success' : 'feedback-error'" :role="submitSuccess ? 'status' : 'alert'">
+            {{ t(submitMethod === 'whatsapp' ? (submitSuccess ? 'contact.form.whatsAppReady' : 'contact.form.whatsAppError') : (submitSuccess ? 'contact.form.success' : 'contact.form.error')) }}
           </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Contact Form Section -->
-  <section
-    class="py-16 sm:py-20 bg-white flex flex-col items-center justify-center text-center"
-  >
-    <div
-      class="container mx-auto px-4 flex flex-col items-center justify-center text-center"
-    >
-      <div
-        class="max-w-4xl mx-auto flex flex-col items-center justify-center text-center"
-      >
-        <div
-          class="text-center mb-12 flex flex-col items-center justify-center"
-        >
-          <h2
-            class="text-3xl sm:text-4xl font-bold mb-4 text-gray-900"
-            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-          >
-            {{ $t("contact.form.title") }}
-          </h2>
-          <p
-            class="text-lg text-gray-600"
-            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-          >
-            {{ $t("contact.form.description") }}
-          </p>
-        </div>
-
-        <!-- Contact Form -->
-        <form class="space-y-6 contact-form p-8" @submit.prevent="submitForm">
-          <!-- Category Selection -->
-          <div>
-            <label
-              class="block text-sm font-medium text-gray-700 mb-2"
-              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-            >
-              {{ $t("contact.form.category.label") }} *
-            </label>
-            <select
-              v-model="form.category"
-              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
-              :class="{
-                'text-right': $i18n.locale === 'ar',
-                'border-red-500 error-field': errors.category,
-              }"
-              required
-            >
-              <option value="">
-                {{ $t("contact.form.category.placeholder") }}
-              </option>
-              <option value="general">
-                {{ $t("contact.form.category.general") }}
-              </option>
-              <option value="career">
-                {{ $t("contact.form.category.career") }}
-              </option>
-              <option value="support">
-                {{ $t("contact.form.category.support") }}
-              </option>
-            </select>
-            <span
-              v-if="errors.category"
-              class="text-red-500 text-sm mt-1 block"
-            >
-              {{ errors.category }}
-            </span>
+    <section class="chairman-section">
+      <div class="contact-container container mx-auto">
+        <details class="chairman-message">
+          <summary>{{ t('contact.presidentTitle') }}<span class="summary-icon" aria-hidden="true">+</span></summary>
+          <div class="chairman-copy">
+            <p>{{ t('contact.presidentMessage') }}</p>
+            <p>{{ t('contact.presidentMessage2') }}</p>
+            <p>{{ t('contact.presidentMessage3') }}</p>
+            <p class="chairman-closing">{{ t('contact.presidentClosing') }}</p>
           </div>
-
-          <!-- Name and Email Row -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <!-- Name Field -->
-            <div>
-              <label
-                class="block text-sm font-medium text-gray-700 mb-2"
-                :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-              >
-                {{ $t("contact.form.name.label") }} *
-              </label>
-              <input
-                v-model="form.name"
-                type="text"
-                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
-                :class="{
-                  'text-right': $i18n.locale === 'ar',
-                  'border-red-500 error-field': errors.name,
-                }"
-                :placeholder="$t('contact.form.name.placeholder')"
-                required
-              />
-              <span v-if="errors.name" class="text-red-500 text-sm mt-1 block">
-                {{ errors.name }}
-              </span>
-            </div>
-
-            <!-- Email Field -->
-            <div>
-              <label
-                class="block text-sm font-medium text-gray-700 mb-2"
-                :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-              >
-                {{ $t("contact.form.email.label") }} *
-              </label>
-              <input
-                v-model="form.email"
-                type="email"
-                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
-                :class="{
-                  'text-right': $i18n.locale === 'ar',
-                  'border-red-500 error-field': errors.email,
-                }"
-                :placeholder="$t('contact.form.email.placeholder')"
-                required
-              />
-              <span v-if="errors.email" class="text-red-500 text-sm mt-1 block">
-                {{ errors.email }}
-              </span>
-            </div>
-          </div>
-
-          <!-- Phone Field -->
-          <div>
-            <label
-              class="block text-sm font-medium text-gray-700 mb-2"
-              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-            >
-              {{ $t("contact.form.phone.label") }}
-            </label>
-            <input
-              v-model="form.phone"
-              type="tel"
-              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors"
-              :class="{ 'text-right': $i18n.locale === 'ar' }"
-              :placeholder="$t('contact.form.phone.placeholder')"
-            />
-          </div>
-
-          <!-- Message Field -->
-          <div>
-            <label
-              class="block text-sm font-medium text-gray-700 mb-2"
-              :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-            >
-              {{ $t("contact.form.message.label") }} *
-            </label>
-            <textarea
-              v-model="form.message"
-              rows="6"
-              class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-colors resize-vertical"
-              :class="{
-                'text-right': $i18n.locale === 'ar',
-                'border-red-500 error-field': errors.message,
-              }"
-              :placeholder="$t('contact.form.message.placeholder')"
-              required
-            />
-            <span v-if="errors.message" class="text-red-500 text-sm mt-1 block">
-              {{ errors.message }}
-            </span>
-          </div>
-
-          <!-- Submit Buttons -->
-          <div class="flex flex-col sm:flex-row gap-4 justify-center">
-            <!-- WhatsApp Button -->
-            <button
-              type="button"
-              :disabled="isSubmitting"
-              class="submit-button inline-flex items-center justify-center px-8 py-4 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-              @click="submitViaWhatsApp"
-            >
-              <span
-                v-if="!isSubmitting || submitMethod !== 'whatsapp'"
-                class="flex items-center"
-              >
-                <svg
-                  class="w-5 h-5 mr-2"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488"
-                  />
-                </svg>
-                Send via WhatsApp
-              </span>
-              <span v-else class="flex items-center">
-                <svg
-                  class="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    class="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    stroke-width="4"
-                  />
-                  <path
-                    class="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                Opening WhatsApp...
-              </span>
-            </button>
-
-            <!-- Email Button -->
-            <button
-              type="submit"
-              :disabled="isSubmitting"
-              class="submit-button inline-flex items-center justify-center px-8 py-4 bg-primary text-white font-semibold rounded-lg hover:bg-primary-focus focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-            >
-              <span
-                v-if="!isSubmitting || submitMethod !== 'email'"
-                class="flex items-center"
-              >
-                <svg
-                  class="w-5 h-5 mr-2"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"
-                  />
-                </svg>
-                Send via Email
-              </span>
-              <span v-else class="flex items-center">
-                <svg
-                  class="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    class="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    stroke-width="4"
-                  />
-                  <path
-                    class="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  />
-                </svg>
-                Sending Email...
-              </span>
-            </button>
-          </div>
-        </form>
-
-        <!-- Success/Error Messages -->
-        <div v-if="submitMessage" class="mt-6 text-center">
-          <div
-            v-if="submitSuccess"
-            class="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-lg flex items-center justify-center"
-            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-          >
-            <svg
-              v-if="submitMethod === 'whatsapp'"
-              class="w-5 h-5 mr-2 text-green-600"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488"
-              />
-            </svg>
-            <svg
-              v-else
-              class="w-5 h-5 mr-2 text-green-600"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
-            </svg>
-            <span v-if="submitMethod === 'whatsapp'">
-              WhatsApp opened successfully! Your message is ready to send.
-            </span>
-            <span v-else>
-              {{ $t("contact.form.success") }}
-            </span>
-          </div>
-          <div
-            v-else
-            class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg"
-            :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-          >
-            <span v-if="submitMethod === 'whatsapp'">
-              Failed to open WhatsApp. Please try again or contact us directly.
-            </span>
-            <span v-else>
-              {{ $t("contact.form.error") }}
-            </span>
-          </div>
-        </div>
+        </details>
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -369,8 +109,10 @@ import { ref, reactive } from "vue";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
+import { useSiteStore } from "../store/useSiteStore";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const siteStore = useSiteStore();
 
 // Random background
 const { currentBackground } = useRandomBackground();
@@ -559,343 +301,74 @@ useSeo({
 </script>
 
 <style scoped>
-/* Hero Section Enhancements */
-.hero {
-  min-height: 60vh;
-  display: flex;
-  align-items: center;
-  background-attachment: fixed;
-  background-size: cover;
-  background-position: center;
+.contact-page { color: #25397C; background: #F5F7FC; }
+.contact-container { padding-inline: 24px; }
+.contact-hero { position: relative; isolation: isolate; background-size: cover; background-position: center; background-color: #25397C; color: #fff; padding-block: 64px; }
+.hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 87%), rgb(26 77 159 / 72%)); }
+.hero-eyebrow { display: inline-flex; color: #ffb47b; font: 600 12px/1.5 "Inter", sans-serif; letter-spacing: 0.16em; margin-bottom: 16px; }
+.contact-hero h1 { font-size: clamp(36px, 4.5vw, 56px); font-weight: 800; line-height: 1.4; margin: 0 0 14px; }
+.contact-hero p { color: #e0e8f7; font-size: 18px; line-height: 1.9; margin: 0; }
+.hero-contact-link { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; margin-top: 26px; padding: 12px 22px; border-radius: 12px; background: #F57E20; color: #172656; font-size: 14px; font-weight: 700; text-decoration: none; transition: background 180ms ease; }
+.hero-contact-link:hover { background: #ffa356; }
+.contact-section { padding-block: 64px 40px; }
+.contact-layout { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr); align-items: start; gap: 48px; }
+.contact-info { padding-top: 8px; }
+.section-mark { display: block; width: 32px; height: 4px; border-radius: 3px; background: #F57E20; margin-bottom: 16px; }
+.contact-info h2, .form-heading h2 { font-size: clamp(24px, 2.5vw, 30px); font-weight: 800; line-height: 1.5; margin: 0 0 12px; }
+.contact-info > p, .form-heading p { font-size: 15px; line-height: 1.9; color: #4a5d82; margin: 0; }
+.contact-info > p { margin-bottom: 28px; }
+.contact-channel { display: flex; align-items: center; gap: 14px; padding: 18px 0; border-top: 1px solid #DEE5F3; color: #25397C; text-decoration: none; }
+.channel-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 12px; background: #e8edf8; }
+.channel-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.channel-label { color: #4a5d82; font-size: 12px; }
+.channel-value { display: inline-flex; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.contact-channel:hover .channel-value { text-decoration: underline; text-underline-offset: 4px; }
+.form-panel { padding: 36px; border: 1px solid #DEE5F3; border-radius: 20px; background: #fff; box-shadow: 0 8px 28px rgb(37 57 124 / 4%); scroll-margin-top: 120px; }
+.form-heading { margin-bottom: 28px; }
+.contact-form { display: grid; gap: 22px; }
+.form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.form-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.form-field label { font-size: 13px; font-weight: 600; }
+.form-field label span { color: #a8480d; }
+.form-field :is(input, select, textarea) { width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid #c5cfe1; border-radius: 10px; background: #fbfcff; color: #25397C; font: inherit; font-size: 15px; line-height: 1.6; transition: border-color 180ms ease, box-shadow 180ms ease; }
+.form-field select { padding-inline-end: 28px; }
+.form-field textarea { resize: vertical; min-height: 160px; }
+.form-field :is(input, textarea)::placeholder { color: #697893; opacity: 1; }
+.form-field :is(input, select, textarea):focus { outline: none; border-color: #1A4D9F; box-shadow: 0 0 0 3px rgb(26 77 159 / 12%); }
+.form-field [aria-invalid="true"] { border-color: #c03636; }
+.field-error { color: #b42323; font-size: 12px; line-height: 1.6; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 4px; }
+.contact-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 20px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 180ms ease; }
+.email-button { background: #25397C; color: #fff; }
+.email-button:hover { background: #1A4D9F; }
+.whatsapp-button { background: #fff; color: #176344; border-color: #b4d6c6; }
+.whatsapp-button:hover { background: #edf8f1; }
+.contact-button:disabled { opacity: 0.6; cursor: wait; }
+.form-feedback { padding: 16px; margin-top: 20px; border: 1px solid; border-radius: 12px; font-size: 14px; line-height: 1.8; }
+.feedback-success { background: #edf8f1; color: #176344; border-color: #b4d6c6; }
+.feedback-error { background: #fff1f1; color: #a42626; border-color: #ecc3c3; }
+.chairman-section { padding-bottom: 64px; }
+.chairman-message { border: 1px solid #DEE5F3; border-radius: 16px; background: #fff; }
+.chairman-message summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 28px; cursor: pointer; list-style: none; font-size: 17px; font-weight: 700; }
+.chairman-message summary::-webkit-details-marker { display: none; }
+.summary-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; background: #edf1fa; font-size: 22px; font-weight: 400; }
+.chairman-message[open] .summary-icon { transform: rotate(45deg); }
+.chairman-copy { border-top: 1px solid #edf1fa; padding: 24px 28px; }
+.chairman-copy p { max-width: 90ch; margin: 0 0 16px; font-size: 15px; line-height: 2; color: #4a5d82; }
+.chairman-copy .chairman-closing { color: #25397C; font-weight: 600; margin-bottom: 0; }
+.contact-page :is(a, button, summary):focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 10px; }
+@media (max-width: 1023px) { .contact-layout { gap: 28px; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr); } .form-panel { padding: 28px; } .form-row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767px) {
+  .contact-container { padding-inline: 20px; }
+  .contact-hero { padding-block: 44px; }
+  .contact-hero p { font-size: 16px; }
+  .contact-section { padding-block: 40px 28px; }
+  .contact-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .form-panel { padding: 24px; border-radius: 16px; }
+  .form-actions { flex-direction: column; }
+  .chairman-section { padding-bottom: 40px; }
+  .chairman-message summary { padding: 20px; font-size: 15px; }
+  .chairman-copy { padding: 20px; }
 }
-
-.hero-content {
-  padding: 1.5rem 1rem;
-  animation: fadeInUp 1s ease-out;
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Typography Enhancements */
-.arabic-title.arabic-font {
-  font-family: "Amiri", "Cairo", "Tajawal", serif;
-  font-weight: 900;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
-}
-
-.arabic-subtitle.arabic-font {
-  font-family: "Cairo", "Tajawal", sans-serif;
-  font-weight: 700;
-  line-height: 1.4;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-.arabic-description.arabic-font {
-  font-family: "Cairo", "Tajawal", sans-serif;
-  font-weight: 500;
-  line-height: 1.8;
-  letter-spacing: 0.01em;
-}
-
-/* Enhanced responsive design */
-@media (max-width: 768px) {
-  .hero {
-    min-height: 50vh;
-    background-attachment: scroll;
-  }
-
-  .arabic-title {
-    font-size: 2.5rem !important;
-    line-height: 1.2 !important;
-    margin-bottom: 1rem !important;
-  }
-
-  .arabic-subtitle {
-    font-size: 1.25rem !important;
-    margin-bottom: 0.75rem !important;
-  }
-
-  .arabic-description {
-    font-size: 1rem !important;
-    padding: 0.75rem !important;
-    margin-bottom: 1.5rem !important;
-  }
-}
-
-@media (max-width: 640px) {
-  .hero-content {
-    padding: 1rem;
-  }
-
-  .arabic-title {
-    font-size: 2rem !important;
-  }
-
-  .arabic-subtitle {
-    font-size: 1.125rem !important;
-  }
-}
-
-/* Gradient Text Enhancements */
-.bg-gradient-to-r {
-  background-size: 200% 200%;
-  animation: gradientShift 4s ease infinite;
-}
-
-@keyframes gradientShift {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-
-/* Better Arabic text rendering */
-.arabic-font {
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Enhanced blur effects */
-.backdrop-blur-sm {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Enhanced color palette support */
-.bg-white\/90 {
-  background-color: rgba(255, 255, 255, 0.9);
-}
-
-.text-white\/90 {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.border-white\/10 {
-  border-color: rgba(255, 255, 255, 0.1);
-}
-
-/* Advanced Player Integration Styles */
-.shaka-player-container {
-  background: linear-gradient(135deg, #25397C 0%, #1A4D9F 100%);
-}
-
-/* Zeno Player Custom Styling */
-.zeno-player-wrapper zeno-player {
-  --primary-color: #25397C;
-  --secondary-color: #1A4D9F;
-  --accent-color: #F57E20;
-  border-radius: 8px;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-/* Live indicator animation */
-@keyframes shakaLive {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.6;
-    transform: scale(1.1);
-  }
-}
-
-.animate-shaka-live {
-  animation: shakaLive 2s ease-in-out infinite;
-}
-
-/* Enhanced player container */
-.player-wrapper {
-  background: linear-gradient(135deg, #f8fafc 0%, #e0e7ff 100%);
-  position: relative;
-}
-
-.player-wrapper::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(
-    45deg,
-    rgba(37, 57, 124, 0.05) 0%,
-    rgba(26, 77, 159, 0.05) 100%
-  );
-  pointer-events: none;
-}
-
-/* WhatsApp Generator Styles */
-.whatsapp-generator-form {
-  background: white;
-  border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-  border: 2px solid #e5e7eb;
-}
-
-.whatsapp-generator-form input,
-.whatsapp-generator-form textarea {
-  transition: all 0.3s ease;
-}
-
-.whatsapp-generator-form input:focus,
-.whatsapp-generator-form textarea:focus {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.15);
-}
-
-/* QR Code Container */
-#qrCodeContainer canvas,
-#qrCodeContainer img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 8px;
-}
-
-/* Contact Form Styles */
-.contact-form {
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-}
-
-/* Form field enhancements */
-input[type="text"],
-input[type="email"],
-input[type="tel"],
-select,
-textarea {
-  transition: all 0.3s ease;
-}
-
-input[type="text"]:focus,
-input[type="email"]:focus,
-input[type="tel"]:focus,
-select:focus,
-textarea:focus {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(37, 57, 124, 0.15);
-}
-
-/* Custom select styling */
-select {
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
-  background-position: right 12px center;
-  background-repeat: no-repeat;
-  background-size: 16px;
-  padding-right: 40px;
-}
-
-/* Submit button animation */
-.submit-button {
-  position: relative;
-  overflow: hidden;
-}
-
-.submit-button:before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.2),
-    transparent
-  );
-  transition: left 0.5s;
-}
-
-.submit-button:hover:before {
-  left: 100%;
-}
-
-/* Form validation styles */
-.error-field {
-  animation: shake 0.3s ease-in-out;
-}
-
-@keyframes shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(-5px);
-  }
-  75% {
-    transform: translateX(5px);
-  }
-}
-
-/* Success/Error message animations */
-.message-enter-active,
-.message-leave-active {
-  transition: all 0.3s ease;
-}
-
-.message-enter-from,
-.message-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-/* Arabic RTL support for form */
-.arabic-font input,
-.arabic-font textarea,
-.arabic-font select {
-  text-align: right;
-  direction: rtl;
-}
-
-.arabic-font label {
-  text-align: right;
-}
-
-/* Responsive form adjustments */
-@media (max-width: 768px) {
-  .contact-form {
-    margin: 0 1rem;
-    padding: 1.5rem;
-  }
-
-  input[type="text"],
-  input[type="email"],
-  input[type="tel"],
-  select,
-  textarea {
-    padding: 0.75rem;
-    font-size: 1rem;
-  }
-
-  .submit-button {
-    width: 100%;
-    padding: 1rem;
-    text-align: center;
-  }
-
-  button {
-    text-align: center;
-  }
-}
+@media (prefers-reduced-motion: reduce) { .contact-page * { transition: none !important; } }
 </style>

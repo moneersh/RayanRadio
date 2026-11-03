@@ -1,444 +1,235 @@
 <template>
-  <!-- Footer -->
-  <footer
-    class="relative bg-gradient-to-br from-rayan-dark via-rayan-royal to-rayan-dark text-white overflow-hidden pb-20 sm:pb-24"
-  >
-    <!-- Decorative Background Elements -->
-    <div class="absolute inset-0 opacity-10">
-      <div
-        class="absolute top-0 left-0 w-72 h-72 bg-rayan-orange rounded-full mix-blend-multiply filter blur-xl animate-pulse"
-      />
-      <div
-        class="absolute top-0 right-0 w-72 h-72 bg-rayan-blue rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-2000"
-      />
-      <div
-        class="absolute bottom-0 left-1/3 w-72 h-72 bg-rayan-orange rounded-full mix-blend-multiply filter blur-xl animate-pulse animation-delay-4000"
-      />
-    </div>
+  <footer class="site-footer" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+    <div class="footer-inner container mx-auto">
+      <div class="footer-grid">
+        <section class="footer-about" aria-labelledby="footer-about-title">
+          <router-link to="/" class="footer-brand" :aria-label="locale === 'ar' ? 'راديو الريان' : 'Rayan FM'">
+            <span class="footer-logo">
+              <img v-if="!logoError" :src="logoUrl" alt="Rayan FM" width="46" height="64" @error="logoError = true" />
+              <span v-else class="logo-fallback">R</span>
+            </span>
+            <span class="brand-copy">
+              <span class="brand-name">{{ locale === 'ar' ? 'راديو الريان' : 'Rayan FM' }}</span>
+              <span class="brand-frequency" dir="ltr"><span aria-hidden="true" />FM 90.2</span>
+            </span>
+          </router-link>
+          <h2 id="footer-about-title" class="about-title">{{ t('footer.about') }}</h2>
+          <p class="footer-description">{{ t('footer.description') }}</p>
+        </section>
 
-    <div
-      class="relative container mx-auto px-3 sm:px-4 lg:px-6 py-3 sm:py-4"
-      :class="{ 'rtl-container': locale === 'ar' }"
-    >
-      <div
-        class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 max-w-5xl mx-auto"
-        :class="{ 'rtl-grid': locale === 'ar' }"
-      >
-        <!-- About Section -->
-        <div class="space-y-2">
-          <div class="flex items-center mb-3">
-            <div
-              class="w-1.5 h-8 bg-gradient-to-b from-rayan-orange to-rayan-blue rounded-full mr-3 shadow-lg"
-            />
-            <h3
-              class="font-bold text-lg sm:text-xl bg-gradient-to-r from-white via-rayan-orange to-rayan-blue bg-clip-text text-transparent"
-            >
-              {{ $t("footer.about") }}
-            </h3>
+        <nav class="footer-navigation" aria-labelledby="footer-links-title">
+          <h2 id="footer-links-title" class="footer-title">{{ t('footer.quickLinks') }}</h2>
+          <ul class="footer-links">
+            <li v-for="link in quickLinks" :key="link.path">
+              <router-link :to="link.path">
+                <span>{{ t(link.key) }}</span>
+                <svg class="link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </router-link>
+            </li>
+          </ul>
+        </nav>
+
+        <section class="footer-social" aria-labelledby="footer-social-title">
+          <h2 id="footer-social-title" class="footer-title">{{ t('footer.followUs') }}</h2>
+          <div class="social-links">
+            <template v-for="social in socialItems" :key="social.key">
+              <a
+                v-if="siteStore.settings.socialMedia[social.key]"
+                :href="siteStore.settings.socialMedia[social.key]"
+                class="social-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="social.name"
+                :title="social.name"
+              >
+                <svg v-if="social.key === 'instagram'" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path :d="social.path" /></svg>
+              </a>
+            </template>
           </div>
-          <p
-            class="text-sm sm:text-base leading-relaxed text-white/90 mb-3 max-w-2xl"
-          >
-            {{ $t("footer.description") }}
-          </p>
-
-          <!-- Enhanced Social Media Section -->
-          <div class="space-y-2">
-            <h4
-              class="font-semibold text-sm sm:text-base text-white mb-2 flex items-center"
-            >
-              <svg
-                class="w-4 h-4 mr-2 text-rayan-orange"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
-                />
-              </svg>
-              {{ $t("footer.followUs") }}
-            </h4>
-            <div class="flex gap-2 flex-wrap">
-              <!-- Facebook -->
-              <a
-                v-if="siteStore.settings.socialMedia.facebook"
-                :href="siteStore.settings.socialMedia.facebook"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Facebook"
-              >
-                <svg
-                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
-                  />
-                </svg>
-                <div
-                  class="absolute inset-0 rounded-2xl bg-gradient-to-r from-blue-400/30 to-blue-600/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                />
-              </a>
-
-              <!-- Instagram -->
-              <a
-                v-if="siteStore.settings.socialMedia.instagram"
-                :href="siteStore.settings.socialMedia.instagram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Instagram"
-              >
-                <svg
-                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 6.621 5.367 11.988 11.988 11.988s11.987-5.367 11.987-11.988C24.004 5.367 18.637.001 12.017.001zM8.449 16.988c-2.508 0-4.537-2.03-4.537-4.538s2.029-4.537 4.537-4.537 4.538 2.029 4.538 4.537-2.03 4.538-4.538 4.538zm7.424 0c-2.508 0-4.537-2.03-4.537-4.538s2.029-4.537 4.537-4.537 4.538 2.029 4.538 4.537-2.03 4.538-4.538 4.538z"
-                  />
-                </svg>
-                <div
-                  class="absolute inset-0 rounded-2xl bg-gradient-to-r from-pink-400/30 to-purple-600/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                />
-              </a>
-
-              <!-- YouTube -->
-              <a
-                v-if="siteStore.settings.socialMedia.youtube"
-                :href="siteStore.settings.socialMedia.youtube"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="YouTube"
-              >
-                <svg
-                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"
-                  />
-                </svg>
-                <div
-                  class="absolute inset-0 rounded-2xl bg-gradient-to-r from-red-400/30 to-red-600/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                />
-              </a>
-
-              <!-- Telegram -->
-              <a
-                v-if="siteStore.settings.socialMedia.telegram"
-                :href="siteStore.settings.socialMedia.telegram"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Telegram"
-              >
-                <svg
-                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M11.944 0C5.348 0 0 5.348 0 11.944s5.348 11.944 11.944 11.944 11.944-5.348 11.944-11.944S18.54 0 11.944 0zm4.618 7.703l-1.73 8.165c-.13.596-.469.744-.95.463l-2.625-1.934-1.267 1.22c-.14.14-.259.259-.532.259l.19-2.683 4.87-4.4c.212-.188-.046-.293-.329-.106l-6.026 3.796-2.596-.811c-.564-.177-.576-.564.118-.834l10.15-3.914c.469-.177.881.106.727.835z"
-                  />
-                </svg>
-                <div
-                  class="absolute inset-0 rounded-2xl bg-gradient-to-r from-blue-400/30 to-cyan-600/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                />
-              </a>
-
-              <!-- WhatsApp -->
-              <a
-                v-if="siteStore.settings.socialMedia.whatsapp"
-                :href="siteStore.settings.socialMedia.whatsapp"
-                class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="WhatsApp"
-              >
-                <svg
-                  class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                  fill="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488"
-                  />
-                </svg>
-                <div
-                  class="absolute inset-0 rounded-2xl bg-gradient-to-r from-green-400/30 to-green-600/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                />
-              </a>
-            </div>
+          <div class="frequency-card" dir="ltr" aria-label="FM 90.2">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4" />
+            </svg>
+            <span class="frequency-number">90.2 <span>FM</span></span>
           </div>
-        </div>
-
-        <!-- Enhanced Quick Links -->
-        <div class="space-y-2 text-right">
-          <div class="flex items-center mb-3 justify-end">
-            <div
-              class="w-1.5 h-8 bg-gradient-to-b from-rayan-blue to-rayan-orange rounded-full mr-3 shadow-lg"
-            />
-            <h3
-              class="font-bold text-lg sm:text-xl text-white flex items-center"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-rayan-orange"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
-                />
-              </svg>
-              {{ $t("footer.quickLinks") }}
-            </h3>
-          </div>
-          <div class="flex gap-2 flex-wrap justify-end">
-            <router-link
-              to="/"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-              title="{{ $t('nav.home') }}"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
-              </svg>
-              <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-blue/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-            </router-link>
-
-            <router-link
-              to="/about"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-              title="{{ $t('nav.about') }}"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
-                />
-              </svg>
-              <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-blue/30 to-rayan-orange/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-            </router-link>
-
-            <router-link
-              to="/programs#programs"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-              title="Programs"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"
-                />
-              </svg>
-              <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-rayan-orange/30 to-rayan-blue/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-            </router-link>
-
-            <router-link
-              to="/contact"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-              title="{{ $t('nav.contact') }}"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"
-                />
-                <path
-                  d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"
-                />
-              </svg>
-              <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-green-500/30 to-blue-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-            </router-link>
-
-            <router-link
-              to="/privacy-policy"
-              class="group relative bg-gradient-to-br from-white/10 to-white/5 hover:from-white/20 hover:to-white/10 backdrop-blur-md rounded-xl p-2 transition-all duration-300 hover:scale-110 hover:shadow-lg hover:-rotate-3 flex items-center justify-center w-10 h-10 sm:w-12 sm:h-12"
-              title="Privacy Policy"
-            >
-              <svg
-                class="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:text-rayan-orange transition-all duration-300 drop-shadow-lg"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"
-                />
-              </svg>
-              <div
-                class="absolute inset-0 rounded-2xl bg-gradient-to-r from-blue-500/30 to-purple-500/30 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-              />
-            </router-link>
-          </div>
-        </div>
+        </section>
       </div>
 
-      <!-- Enhanced Bottom Section -->
-      <div class="relative mt-2 sm:mt-3 pt-2 sm:pt-3">
-        <div
-          class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
-        />
-
-        <div
-          class="flex flex-col sm:flex-row justify-between items-center gap-1 sm:gap-2"
-        >
-          <!-- Copyright - Left Side -->
-          <div class="text-left order-2 sm:order-1">
-            <p class="text-white/80 text-xs sm:text-sm">
-              {{
-                locale === "en"
-                  ? `© ${currentYear} Rayan FM - All Rights Reserved`
-                  : `© ${currentYear} إذاعة الريان - جميع الحقوق محفوظة`
-              }}
-            </p>
-          </div>
-
-          <!-- Created By - Right Side -->
-          <div class="text-center sm:text-right order-1 sm:order-2">
-            <!-- <p class="text-white/90 text-xs sm:text-sm font-medium">
-              <span v-if="locale === 'en'">Created by </span>
-              <span v-else>تم التطوير بواسطة </span>
-              <a
-                href="https://bashaan.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-rayan-orange hover:text-rayan-orange/80 transition-colors duration-300 underline decoration-rayan-orange/50 hover:decoration-rayan-orange"
-              >
-                {{ locale === "en" ? "Al-Bashaan NGO" : "جمعية الباشاان" }}
-              </a>
-            </p>
-            <a
-              href="mailto:info@al-bashan.org"
-              class="text-rayan-orange hover:text-rayan-orange/80 text-xs sm:text-sm transition-colors duration-300 inline-flex items-center gap-1 mt-1"
-            >
-              <svg
-                class="w-3 h-3 sm:w-4 sm:h-4"
-                fill="currentColor"
-                viewBox="0 0 20 20"
-              >
-                <path
-                  d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"
-                />
-                <path
-                  d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"
-                />
-              </svg>
-              info@al-bashan.org
-            </a> -->
-          </div>
-        </div>
+      <div class="footer-bottom">
+        <p>{{ locale === 'en' ? `© ${currentYear} Rayan FM — All Rights Reserved` : `© ${currentYear} إذاعة الريان — جميع الحقوق محفوظة` }}</p>
+        <router-link to="/privacy-policy">{{ t('privacy.title') }}</router-link>
       </div>
     </div>
   </footer>
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../../store/useSiteStore";
+import logoUrl from "../../assets/logos/logo.png";
 
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 const siteStore = useSiteStore();
-
-// Dynamic year for copyright
+const logoError = ref(false);
 const currentYear = new Date().getFullYear();
+const quickLinks = [
+  { path: "/", key: "nav.home" },
+  { path: "/about", key: "nav.about" },
+  { path: "/programs#programs", key: "nav.programs" },
+  { path: "/contact", key: "nav.contact" },
+];
+const socialItems = [
+  {
+    "key": "facebook",
+    "name": "Facebook",
+    "path": "M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
+  },
+  {
+    "key": "instagram",
+    "name": "Instagram",
+    "path": "M12.017 0C5.396 0 .029 5.367.029 11.987c0 6.621 5.367 11.988 11.988 11.988s11.987-5.367 11.987-11.988C24.004 5.367 18.637.001 12.017.001zM8.449 16.988c-2.508 0-4.537-2.03-4.537-4.538s2.029-4.537 4.537-4.537 4.538 2.029 4.538 4.537-2.03 4.538-4.538 4.538zm7.424 0c-2.508 0-4.537-2.03-4.537-4.538s2.029-4.537 4.537-4.537 4.538 2.029 4.538 4.537-2.03 4.538-4.538 4.538z"
+  },
+  {
+    "key": "youtube",
+    "name": "YouTube",
+    "path": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"
+  },
+  {
+    "key": "telegram",
+    "name": "Telegram",
+    "path": "M11.944 0C5.348 0 0 5.348 0 11.944s5.348 11.944 11.944 11.944 11.944-5.348 11.944-11.944S18.54 0 11.944 0zm4.618 7.703l-1.73 8.165c-.13.596-.469.744-.95.463l-2.625-1.934-1.267 1.22c-.14.14-.259.259-.532.259l.19-2.683 4.87-4.4c.212-.188-.046-.293-.329-.106l-6.026 3.796-2.596-.811c-.564-.177-.576-.564.118-.834l10.15-3.914c.469-.177.881.106.727.835z"
+  },
+  {
+    "key": "whatsapp",
+    "name": "WhatsApp",
+    "path": "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488"
+  }
+] as const;
 </script>
 
 <style scoped>
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
+.site-footer {
+  position: relative;
+  color: #fff;
+  background: linear-gradient(120deg, #25397C 25%, #1A4D9F 100%);
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }
-
-@keyframes pulse-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 5px rgba(255, 255, 255, 0.1);
-  }
-  50% {
-    box-shadow:
-      0 0 20px rgba(255, 255, 255, 0.3),
-      0 0 30px rgba(255, 255, 255, 0.1);
-  }
+.site-footer::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, #F57E20, #F06225);
 }
-
-.animation-delay-2000 {
-  animation-delay: 2s;
+.footer-inner { padding: 52px 24px 0; }
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  gap: 64px;
+  padding-bottom: 40px;
 }
-
-.animation-delay-4000 {
-  animation-delay: 4s;
+.footer-brand { display: inline-flex; align-items: center; gap: 14px; margin-bottom: 24px; text-decoration: none; }
+.footer-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 72px;
+  padding: 5px;
+  border-radius: 12px;
+  background: #fff;
+  flex-shrink: 0;
 }
-
-/* Custom hover effects */
-.group:hover .backdrop-blur-sm {
-  backdrop-filter: blur(8px);
+.footer-logo img { width: 100%; height: 100%; object-fit: contain; }
+.logo-fallback { color: #25397C; font-size: 28px; font-weight: 800; }
+.brand-copy { display: flex; flex-direction: column; gap: 5px; }
+.brand-name { color: #fff; font-size: 23px; font-weight: 800; line-height: 1.4; }
+.brand-frequency { display: inline-flex; align-items: center; align-self: flex-start; gap: 7px; font-family: "Inter", "Segoe UI", sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; color: #e0e8f8; }
+.brand-frequency span { width: 6px; height: 6px; border-radius: 50%; background: #F57E20; }
+.about-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; color: #fff; }
+.footer-description { max-width: 44ch; font-size: 14px; line-height: 1.95; color: #dce5f7; margin: 0; }
+.footer-title { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; margin: 8px 0 24px; color: #fff; }
+.footer-title::before { content: ""; height: 16px; width: 3px; border-radius: 3px; background: #F57E20; }
+.footer-links { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; }
+.footer-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-inline: -10px;
+  font-size: 14px;
+  text-decoration: none;
+  color: #dce5f7;
+  transition: background 180ms ease, color 180ms ease;
 }
-
-/* Gradient text animation */
-.bg-clip-text {
-  background-clip: text;
-  -webkit-background-clip: text;
+.footer-links a:hover { color: #fff; background: rgb(255 255 255 / 8%); }
+.link-arrow { color: #F57E20; opacity: 0.8; flex-shrink: 0; }
+[dir="rtl"] .link-arrow { transform: rotate(180deg); }
+.social-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 12px;
+  color: #fff;
+  background: rgb(255 255 255 / 5%);
+  transition: color 180ms ease, background 180ms ease, border-color 180ms ease;
 }
-
-/* Enhanced social media hover effects */
-.group:hover svg {
-  filter: drop-shadow(0 0 8px currentColor);
+.social-link:hover { color: #F57E20; border-color: #F57E20; background: rgb(255 255 255 / 10%); }
+.frequency-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 14px 18px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 14px;
+  background: rgb(0 0 0 / 6%);
+  color: #F57E20;
 }
-
-/* Floating animation for decorative elements */
-.absolute.top-0.left-0 {
-  animation: float 6s ease-in-out infinite;
+.frequency-number { color: #fff; font: 700 26px/1.2 "Inter", "Segoe UI", sans-serif; letter-spacing: -0.03em; }
+.frequency-number span { font-size: 12px; letter-spacing: 0.08em; color: #dce5f7; margin-inline-start: 3px; }
+.footer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 0;
+  border-top: 1px solid rgb(255 255 255 / 16%);
+  color: #dce5f7;
+  font-size: 12px;
+  line-height: 1.8;
 }
-
-.absolute.top-0.right-0 {
-  animation: float 8s ease-in-out infinite reverse;
+.footer-bottom p { margin: 0; }
+.footer-bottom a { display: inline-flex; align-items: center; min-height: 44px; color: #dce5f7; text-decoration: none; }
+.footer-bottom a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.site-footer a:focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 8px; }
+@media (max-width: 1023px) {
+  .footer-grid { gap: 32px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .footer-about { grid-column: 1 / -1; }
+  .footer-description { max-width: 70ch; }
+  .footer-inner { padding: 40px 20px 0; }
 }
-
-.absolute.bottom-0.left-1\/3 {
-  animation: float 10s ease-in-out infinite;
+@media (max-width: 480px) {
+  .footer-inner { padding: 32px 20px 0; }
+  .footer-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-bottom: 28px; }
+  .footer-title { margin-top: 0; margin-bottom: 14px; }
+  .footer-brand { margin-bottom: 20px; }
+  .footer-bottom { flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 20px; }
 }
-
-/* RTL (Arabic) Support - Matching English Style */
-[dir="rtl"] {
-  font-family: "Cairo", "Noto Sans Arabic", sans-serif;
-}
-
-/* RTL container and grid - same as English */
-.rtl-container {
-  direction: rtl;
-}
-
-.rtl-grid {
-  direction: rtl;
+@media (prefers-reduced-motion: reduce) {
+  .site-footer * { transition: none !important; }
 }
 </style>
