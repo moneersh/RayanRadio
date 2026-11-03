@@ -1,180 +1,57 @@
 <template>
-  <section
-    class="min-h-screen bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden py-8"
-  >
-    <!-- Background decorative elements -->
-    <div class="absolute inset-0 opacity-10">
-      <div
-        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
-      />
-      <div
-        class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
-        style="animation-delay: 1s"
-      />
-    </div>
+  <section class="program-detail" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+    <div class="detail-container container mx-auto">
+      <router-link to="/programs#programs" class="back-link">
+        <svg class="back-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg>
+        {{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}
+      </router-link>
 
-    <div class="container mx-auto px-4 relative z-10">
-      <!-- Navigation Back Button -->
-      <div class="mb-8">
-        <button
-          class="group inline-flex items-center gap-2 bg-white/80 hover:bg-white text-rayan-blue px-6 py-3 rounded-2xl font-semibold transition-all duration-300 shadow-lg hover:shadow-xl"
-          @click="goBack"
-        >
-          <svg
-            class="w-5 h-5 group-hover:-translate-x-1 transition-transform duration-300"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-          <span>{{
-            locale === "ar" ? "العودة إلى البرامج" : "Back to Programs"
-          }}</span>
-        </button>
-      </div>
+      <div class="detail-layout">
+        <aside class="artwork-panel">
+          <div class="program-artwork" :class="{ 'artwork-fallback': hasImageError }">
+            <img v-if="!hasImageError" :src="getImagePath(program.image)" :alt="localizedTitle" @error="hasImageError = true" />
+            <img v-else :src="logoUrl" alt="Rayan FM" class="fallback-logo" />
+          </div>
+          <div class="program-facts">
+            <h2>{{ locale === 'ar' ? 'معلومات البرنامج' : 'Program Info' }}</h2>
+            <dl>
+              <div><dt>{{ locale === 'ar' ? 'الفئة' : 'Category' }}</dt><dd>{{ localizedCategory }}</dd></div>
+              <div v-if="program.duration"><dt>{{ locale === 'ar' ? 'المدة' : 'Duration' }}</dt><dd>{{ localizedDuration }}</dd></div>
+              <div v-if="program.frequency"><dt>{{ locale === 'ar' ? 'التكرار' : 'Frequency' }}</dt><dd>{{ localizedFrequency }}</dd></div>
+            </dl>
+          </div>
+        </aside>
 
-      <!-- Main Content -->
-      <div class="max-w-6xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <!-- Program Image and Info -->
-          <div class="lg:col-span-1">
-            <div class="rounded-3xl overflow-hidden shadow-2xl sticky top-8">
-              <img
-                :src="getImagePath(program.image)"
-                :alt="localizedTitle"
-                class="w-full h-96 object-cover"
-              />
-              <div
-                class="bg-gradient-to-br from-rayan-blue to-rayan-orange p-8 text-white"
-              >
-                <h3 class="text-lg font-bold mb-4">
-                  {{ locale === "ar" ? "معلومات البرنامج" : "Program Info" }}
-                </h3>
-                <div class="space-y-4">
-                  <div>
-                    <p class="text-sm opacity-80 mb-1">
-                      {{ locale === "ar" ? "الفئة" : "Category" }}
-                    </p>
-                    <p class="font-semibold">
-                      {{ program.category }}
-                    </p>
-                  </div>
-                  <div>
-                    <p class="text-sm opacity-80 mb-1">
-                      {{ locale === "ar" ? "المدة" : "Duration" }}
-                    </p>
-                    <p class="font-semibold">
-                      {{ program.duration }}
-                    </p>
-                  </div>
-                  <div>
-                    <p class="text-sm opacity-80 mb-1">
-                      {{ locale === "ar" ? "التكرار" : "Frequency" }}
-                    </p>
-                    <p class="font-semibold">
-                      {{ program.frequency }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+        <div class="detail-content">
+          <span class="program-category">{{ localizedCategory }}</span>
+          <h1>{{ localizedTitle }}</h1>
+          <p v-if="localizedHost" class="program-host">{{ t('programs.host') }} <strong>{{ localizedHost }}</strong></p>
+          <div class="schedule-panel">
+            <span class="schedule-icon" aria-hidden="true">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
+            </span>
+            <div><h2>{{ t('programs.schedule') }}</h2><p>{{ localizedSchedule }}</p></div>
           </div>
 
-          <!-- Program Details -->
-          <div class="lg:col-span-2">
-            <!-- Title -->
-            <h1
-              class="text-4xl lg:text-5xl font-black mb-6 text-rayan-blue"
-              :class="{ 'arabic-font': locale === 'ar' }"
-            >
-              {{ localizedTitle }}
-            </h1>
+          <article class="description-panel">
+            <h2>{{ locale === 'ar' ? 'عن البرنامج' : 'About the Program' }}</h2>
+            <p>{{ localizedDescription }}</p>
+          </article>
 
-            <!-- Schedule -->
-            <div class="mb-8">
-              <div
-                class="bg-white/80 backdrop-blur-sm rounded-2xl p-6 border border-rayan-blue/20 shadow-lg"
-              >
-                <div class="flex items-start gap-4">
-                  <div class="text-4xl">📅</div>
-                  <div>
-                    <p
-                      class="text-sm font-semibold text-rayan-blue uppercase tracking-wide mb-2"
-                      :class="{ 'arabic-font': locale === 'ar' }"
-                    >
-                      {{ $t("programs.schedule") }}
-                    </p>
-                    <p
-                      class="text-lg font-bold text-rayan-dark"
-                      :class="{ 'arabic-font': locale === 'ar' }"
-                    >
-                      {{ localizedSchedule }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div v-if="program.tags?.length" class="program-tags">
+            <h2>{{ locale === 'ar' ? 'الوسوم' : 'Tags' }}</h2>
+            <ul><li v-for="tag in program.tags" :key="tag">{{ tag }}</li></ul>
+          </div>
 
-            <!-- Description -->
-            <div
-              class="bg-white/90 backdrop-blur-sm rounded-2xl p-8 border border-gray-200/50 shadow-lg mb-8"
-            >
-              <h2
-                class="text-2xl font-black text-rayan-blue mb-6"
-                :class="{ 'arabic-font': locale === 'ar' }"
-              >
-                {{ locale === "ar" ? "وصف البرنامج" : "Program Description" }}
-              </h2>
-              <p
-                class="text-lg leading-relaxed text-rayan-dark/90"
-                :class="{ 'arabic-font text-justify': locale === 'ar' }"
-              >
-                {{ localizedDescription }}
-              </p>
-            </div>
-
-            <!-- Tags -->
-            <div v-if="program.tags && program.tags.length > 0" class="mb-8">
-              <h3
-                class="text-xl font-bold text-rayan-blue mb-4"
-                :class="{ 'arabic-font': locale === 'ar' }"
-              >
-                {{ locale === "ar" ? "الوسوم" : "Tags" }}
-              </h3>
-              <div class="flex flex-wrap gap-3">
-                <span
-                  v-for="(tag, index) in program.tags"
-                  :key="index"
-                  class="bg-gradient-to-r from-rayan-orange to-rayan-blue text-white px-6 py-2 rounded-full font-semibold text-sm shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-                >
-                  {{ tag }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Listen Button -->
-            <button
-              class="w-full bg-gradient-to-r from-rayan-orange via-rayan-blue to-rayan-orange text-white px-6 sm:px-8 py-4 sm:py-6 rounded-2xl font-black text-base sm:text-lg transition-all duration-500 shadow-2xl hover:shadow-3xl hover:scale-105 transform group flex items-center justify-center"
-            >
-              <div
-                class="flex items-center justify-center gap-2 sm:gap-3 whitespace-nowrap"
-              >
-                <span
-                  class="text-2xl sm:text-3xl group-hover:animate-bounce flex-shrink-0"
-                  >🎧</span
-                >
-                <span class="leading-tight">{{
-                  locale === "ar" ? "استمع الآن" : "Listen Now"
-                }}</span>
-              </div>
+          <div class="listen-panel">
+            <span class="listen-frequency" dir="ltr">FM 90.2</span>
+            <button type="button" class="listen-button" :disabled="isStarting" @click="playLive">
+              <span v-if="isStarting" class="loading loading-spinner loading-xs" aria-hidden="true" />
+              <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              {{ t(isStarting ? 'player.loading' : 'hero.listenLive') }}
             </button>
           </div>
+          <p v-if="playError" class="play-error" role="alert">{{ t('player.error') }}</p>
         </div>
       </div>
     </div>
@@ -182,82 +59,92 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRouter } from "vue-router";
 import type { Program } from "../../types/content";
+import { usePlayerStore } from "../../store/usePlayerStore";
 import { getImagePath } from "../../utils/assets";
+import logoUrl from "../../assets/logos/logo.png";
 
-interface Props {
-  program: Program;
-}
-
-const props = defineProps<Props>();
-const { locale } = useI18n();
-const router = useRouter();
-
-// Computed properties for localized content
-const localizedTitle = computed(() => {
-  return locale.value === "en"
-    ? props.program.titleEn || props.program.title
-    : props.program.title;
-});
-
-const localizedDescription = computed(() => {
-  return locale.value === "en"
-    ? props.program.descriptionEn || props.program.description
-    : props.program.description;
-});
-
-const localizedSchedule = computed(() => {
-  return locale.value === "en"
-    ? props.program.scheduleEn || props.program.schedule
-    : props.program.schedule;
-});
-
-// Navigation
-const goBack = () => {
-  router.push("/programs");
+const props = defineProps<{ program: Program }>();
+const { locale, t } = useI18n();
+const playerStore = usePlayerStore();
+const hasImageError = ref(false);
+const isStarting = ref(false);
+const playError = ref(false);
+const localizedTitle = computed(() => locale.value === "en" ? props.program.titleEn || props.program.title : props.program.title);
+const localizedDescription = computed(() => locale.value === "en" ? props.program.descriptionEn || props.program.description : props.program.description);
+const localizedSchedule = computed(() => locale.value === "en" ? props.program.scheduleEn || props.program.schedule : props.program.schedule);
+const localizedHost = computed(() => locale.value === "en" ? props.program.hostEn || props.program.host : props.program.host);
+const categories: Record<string, [string, string]> = {
+  morning: ["صباحي", "Morning"], interactive: ["تفاعلي", "Interactive"],
+  heritage: ["تراث", "Heritage"], legal: ["قانوني", "Legal"], lifestyle: ["منوعات", "Lifestyle"],
+};
+const localizedCategory = computed(() => categories[props.program.category]?.[locale.value === "ar" ? 0 : 1] || props.program.category);
+const durations: Record<string, string> = { "3 ساعات": "3 hours", "ساعة واحدة": "1 hour", "فقرة قصيرة": "Short segment", "فقرة": "Segment" };
+const frequencies: Record<string, string> = { "يومياً": "Daily", "أسبوعياً": "Weekly" };
+const localizedDuration = computed(() => locale.value === "en" ? durations[props.program.duration || ""] || props.program.duration : props.program.duration);
+const localizedFrequency = computed(() => locale.value === "en" ? frequencies[props.program.frequency || ""] || props.program.frequency : props.program.frequency);
+watch(() => props.program.id, () => { hasImageError.value = false; playError.value = false; });
+const playLive = async () => {
+  isStarting.value = true;
+  playError.value = false;
+  try { await playerStore.playLiveStream(); }
+  catch { playError.value = true; }
+  finally { isStarting.value = false; }
 };
 </script>
 
 <style scoped>
-.arabic-font {
-  font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.program-detail { padding-block: 32px 64px; background: #F5F7FC; color: #25397C; }
+.detail-container { padding-inline: 24px; }
+.back-link { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 28px; color: #25397C; text-decoration: none; font-size: 14px; font-weight: 600; }
+.back-link:hover { text-decoration: underline; text-underline-offset: 5px; }
+[dir="rtl"] .back-arrow { transform: rotate(180deg); }
+.detail-layout { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr); gap: 48px; align-items: start; }
+.artwork-panel { position: sticky; top: 116px; overflow: hidden; border: 1px solid #DEE5F3; border-radius: 20px; background: #fff; }
+.program-artwork { aspect-ratio: 1; background: #edf1fa; }
+.program-artwork img { width: 100%; height: 100%; object-fit: cover; }
+.artwork-fallback { display: flex; align-items: center; justify-content: center; background: #fff; }
+.program-artwork .fallback-logo { width: 60%; height: 80%; object-fit: contain; }
+.program-facts { padding: 24px; border-top: 1px solid #DEE5F3; }
+.program-facts h2 { font-size: 17px; font-weight: 700; margin: 0 0 18px; }
+.program-facts dl { display: grid; gap: 14px; margin: 0; }
+.program-facts dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.program-facts dt { font-size: 13px; color: #4a5d82; }
+.program-facts dd { font-size: 14px; font-weight: 600; margin: 0; }
+.program-category { display: inline-flex; padding: 6px 12px; border-radius: 8px; background: #fff0e4; color: #a8480d; font-size: 12px; font-weight: 600; margin-bottom: 14px; }
+.detail-content h1 { font-size: clamp(30px, 4vw, 46px); font-weight: 800; line-height: 1.45; margin: 0 0 14px; }
+.program-host { font-size: 14px; color: #4a5d82; line-height: 1.8; margin: 0 0 24px; }
+.program-host strong { font-weight: 600; color: #25397C; }
+.schedule-panel { display: flex; align-items: flex-start; gap: 16px; padding: 24px; background: #fff; border: 1px solid #DEE5F3; border-radius: 16px; margin-bottom: 24px; }
+.schedule-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; background: #edf1fa; border-radius: 12px; }
+.schedule-panel h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #4a5d82; }
+.schedule-panel p { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.8; }
+.description-panel { padding: 28px; border: 1px solid #DEE5F3; border-radius: 16px; background: #fff; margin-bottom: 24px; }
+.description-panel h2, .program-tags h2 { font-size: 20px; font-weight: 700; line-height: 1.5; margin: 0 0 14px; }
+.description-panel p { color: #4a5d82; font-size: 16px; line-height: 2; margin: 0; }
+.program-tags { margin-bottom: 28px; }
+.program-tags h2 { font-size: 15px; }
+.program-tags ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.program-tags li { padding: 7px 12px; border: 1px solid #DEE5F3; border-radius: 8px; background: #fff; color: #4a5d82; font-size: 12px; line-height: 1.6; }
+.listen-panel { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 24px; background: #25397C; border-radius: 16px; }
+.listen-frequency { color: #e0e8f7; font: 600 13px/1.5 "Inter", sans-serif; letter-spacing: 0.1em; }
+.listen-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 12px; color: #172656; background: #F57E20; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 180ms ease; }
+.listen-button:hover { background: #ffa356; }
+.listen-button:disabled { cursor: wait; opacity: 0.7; }
+.play-error { color: #b42323; font-size: 14px; margin-top: 12px; }
+.program-detail :is(a, button):focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 10px; }
+@media (max-width: 1023px) { .detail-layout { gap: 28px; } }
+@media (max-width: 767px) {
+  .program-detail { padding-block: 20px 40px; }
+  .detail-container { padding-inline: 20px; }
+  .detail-layout { grid-template-columns: minmax(0, 1fr); }
+  .artwork-panel { position: static; }
+  .program-artwork { aspect-ratio: 4 / 3; }
+  .description-panel, .schedule-panel { padding: 22px; }
+  .listen-panel { padding: 20px; }
 }
-
-@keyframes sectionFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-section {
-  animation: sectionFadeIn 0.8s ease-out;
-}
-
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  33% {
-    transform: translateY(-10px) rotate(1deg);
-  }
-  66% {
-    transform: translateY(-5px) rotate(-1deg);
-  }
-}
-
-.animate-pulse {
-  animation: float 6s ease-in-out infinite;
-}
+@media (max-width: 380px) { .listen-panel { flex-direction: column; align-items: stretch; } }
+@media (prefers-reduced-motion: reduce) { .program-detail * { transition: none !important; } }
 </style>

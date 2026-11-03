@@ -1,22 +1,21 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-base-100">
-    <AppHeader />
-    <main class="flex-1">
-      <ProgramDetails v-if="program" :program="program" />
-      <div
-        v-else
-        class="min-h-screen flex items-center justify-center bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5"
-      >
-        <div class="text-center">
-          <h1 class="text-3xl font-black text-rayan-blue mb-4">
-            {{ locale === "ar" ? "جاري التحميل..." : "Loading..." }}
-          </h1>
-          <div
-            class="animate-spin inline-block w-8 h-8 border-4 border-rayan-orange border-t-transparent rounded-full"
-          />
-        </div>
+  <div class="program-details-page">
+    <ProgramDetails v-if="program" :program="program" />
+    <div v-else class="program-state">
+      <div v-if="programsStore.loading" role="status">
+        <span class="loading loading-spinner text-primary" aria-hidden="true" />
+        <p>{{ t('common.loading') }}</p>
       </div>
-    </main>
+      <div v-else-if="programsStore.error" role="alert">
+        <h1>{{ t('common.error') }}</h1>
+        <button type="button" @click="programsStore.fetchPrograms()">{{ locale === 'ar' ? 'إعادة المحاولة' : 'Try Again' }}</button>
+      </div>
+      <div v-else>
+        <h1>{{ locale === 'ar' ? 'البرنامج غير موجود' : 'Program Not Found' }}</h1>
+        <p>{{ t('common.noData') }}</p>
+      </div>
+      <router-link to="/programs">{{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}</router-link>
+    </div>
   </div>
 </template>
 
@@ -24,22 +23,27 @@
 import { computed, onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
-import AppHeader from "../components/layout/AppHeader.vue";
 import ProgramDetails from "../components/programs/ProgramDetails.vue";
 import { useProgramsStore } from "../store/useProgramsStore";
 
 const route = useRoute();
-const { locale } = useI18n();
+const { locale, t } = useI18n();
 const programsStore = useProgramsStore();
-
-const program = computed(() => {
-  const id = route.params.id as string;
-  return programsStore.programs.find((p) => p.id === id) || null;
-});
+const program = computed(() => programsStore.programs.find(p => String(p.id) === String(route.params.id)) || null);
 
 onMounted(async () => {
-  if (programsStore.programs.length === 0) {
+  if (!programsStore.programs.length && !programsStore.loading) {
     await programsStore.fetchPrograms();
   }
 });
 </script>
+
+<style scoped>
+.program-details-page { min-height: 60vh; background: #F5F7FC; color: #25397C; }
+.program-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; gap: 20px; padding: 48px 20px; text-align: center; }
+.program-state h1 { font-size: 28px; font-weight: 700; margin-bottom: 12px; }
+.program-state p { margin-block: 12px; color: #4a5d82; }
+.program-state a, .program-state button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; border-radius: 10px; font-weight: 600; }
+.program-state a { color: #25397C; text-underline-offset: 4px; }
+.program-state button { background: #25397C; color: #fff; border: 0; cursor: pointer; }
+</style>

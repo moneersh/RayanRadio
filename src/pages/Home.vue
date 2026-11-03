@@ -1,215 +1,79 @@
 <template>
-  <!-- Hero Section -->
-  <section
-    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
-    :style="{ backgroundImage: `url('${currentBackground}')` }"
-  >
-    <!-- Background overlay -->
-    <div class="absolute inset-0" />
-    <div class="hero-content text-center text-white relative z-10">
-      <div class="max-w-4xl mx-auto px-4">
-        <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("hero.title") }}
-        </h1>
-        <p
-          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("hero.subtitle") }}
-        </p>
-        <p
-          class="mb-6 sm:mb-8 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
-          :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-        >
-          {{ $t("hero.description") }}
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <!-- Broadcasting Platforms Section -->
-  <BroadcastingPlatforms @play-stream="handlePlayStream" />
-
-  <!-- Enhanced About Section -->
-  <section
-    class="py-20 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
-  >
-    <!-- Background decorative elements -->
-    <div class="absolute inset-0 opacity-10">
-      <div
-        class="absolute top-10 left-10 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
-      />
-      <div
-        class="absolute bottom-10 right-10 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse"
-        style="animation-delay: 1s"
-      />
-      <div
-        class="absolute top-1/2 left-1/4 w-24 h-24 bg-gradient-to-br from-primary to-rayan-orange rounded-full blur-xl animate-pulse"
-        style="animation-delay: 2s"
-      />
-    </div>
-
-    <div class="container mx-auto px-4 relative z-10">
-      <div class="max-w-6xl mx-auto">
-        <!-- Enhanced Content Cards -->
-        <div
-          class="grid md:grid-cols-1 gap-8 mb-12 items-center justify-center"
-        >
-          <!-- About Card -->
-          <div
-            class="group bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-8 lg:p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-3 hover:bg-white/98 relative overflow-hidden"
-          >
-            <!-- Decorative gradient overlay -->
-            <div
-              class="absolute inset-0 bg-gradient-to-br from-rayan-orange/5 to-rayan-blue/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-            />
-
-            <div class="flex items-start gap-6 lg:gap-8 relative z-10">
-              <div
-                class="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-3xl flex items-center justify-center text-white text-3xl lg:text-4xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
-              >
-                🎙️
-              </div>
-              <div class="flex-1 min-w-0">
-                <h4
-                  class="text-2xl lg:text-3xl font-black text-gray-800 mb-6 group-hover:text-rayan-orange transition-colors duration-300 arabic-heading"
-                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-                >
-                  {{
-                    $t("hero.title") === "إذاعة الريان"
-                      ? "عن الإذاعة"
-                      : "About the Radio"
-                  }}
-                </h4>
-                <div class="prose prose-lg max-w-none">
-                  <p
-                    class="text-lg lg:text-xl leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
-                    :class="{
-                      'arabic-font text-right leading-loose':
-                        $i18n.locale === 'ar',
-                    }"
-                  >
-                    {{ $t("hero.aboutText") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Mission Card -->
-          <div
-            class="group bg-gradient-to-br from-white/95 to-primary/8 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/30 p-8 lg:p-12 hover:shadow-3xl transition-all duration-500 hover:-translate-y-3 hover:from-white/98 hover:to-primary/12 relative overflow-hidden"
-          >
-            <!-- Decorative gradient overlay -->
-            <div
-              class="absolute inset-0 bg-gradient-to-br from-secondary/5 to-accent/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-            />
-
-            <div class="flex items-start gap-6 lg:gap-8 relative z-10">
-              <div
-                class="w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-secondary to-accent rounded-3xl flex items-center justify-center text-white text-3xl lg:text-4xl shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-all duration-300 flex-shrink-0"
-              >
-                🎯
-              </div>
-              <div class="flex-1 min-w-0">
-                <h4
-                  class="text-2xl lg:text-3xl font-black text-gray-800 mb-6 group-hover:text-secondary transition-colors duration-300 arabic-heading"
-                  :class="{ 'arabic-font text-right': $i18n.locale === 'ar' }"
-                >
-                  {{
-                    $t("hero.title") === "إذاعة الريان"
-                      ? "رسالتنا"
-                      : "Our Mission"
-                  }}
-                </h4>
-                <div class="prose prose-lg max-w-none">
-                  <p
-                    class="text-lg lg:text-xl leading-relaxed text-gray-700 group-hover:text-gray-900 transition-colors duration-300 arabic-text"
-                    :class="{
-                      'arabic-font text-right leading-loose':
-                        $i18n.locale === 'ar',
-                    }"
-                  >
-                    {{ $t("hero.missionText") }}
-                  </p>
-                </div>
-              </div>
-            </div>
+  <div class="home-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+    <section class="home-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
+      <div class="hero-shade" aria-hidden="true" />
+      <div class="home-container container mx-auto hero-layout">
+        <div class="hero-copy">
+          <span class="hero-eyebrow"><span aria-hidden="true" />{{ t('hero.welcome') }}</span>
+          <h1>{{ t('hero.title') }}</h1>
+          <p class="hero-subtitle">{{ t('hero.subtitle') }}</p>
+          <p class="hero-description">{{ t('hero.description') }}</p>
+          <div class="hero-actions">
+            <button type="button" class="home-button button-orange" @click="handlePlayStream">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              {{ t('hero.listenLive') }}
+            </button>
+            <router-link to="/programs" class="home-button button-glass">{{ t('hero.explorePrograms') }}</router-link>
           </div>
         </div>
-
-        <!-- Enhanced Call-to-Action with Two Buttons -->
-        <div class="text-center flex justify-center items-center">
-          <div
-            class="inline-flex items-center gap-4 bg-white/80 backdrop-blur-sm rounded-2xl p-4 shadow-xl"
-          >
-            <!-- Learn More Button -->
-            <router-link
-              to="/about"
-              class="group inline-flex items-center bg-gradient-to-r from-rayan-orange via-primary to-rayan-blue text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
-            >
-              <div
-                class="text-xl mr-3 group-hover:animate-bounce flex-shrink-0"
-              >
-                📖
-              </div>
-              <div class="whitespace-nowrap">
-                {{ $t("hero.learnMore") }}
-              </div>
-              <svg
-                class="w-5 h-5 ml-3 group-hover:translate-x-2 transition-transform duration-300"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M17 8l4 4m0 0l-4 4m4-4H3"
-                />
-              </svg>
-            </router-link>
-
-            <!-- Programs Button -->
-            <router-link
-              to="/programs"
-              class="group inline-flex items-center bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 py-4 rounded-xl font-bold text-base transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1"
-            >
-              <div
-                class="text-xl mr-3 group-hover:animate-bounce flex-shrink-0"
-              >
-                📻
-              </div>
-              <div class="whitespace-nowrap">
-                {{
-                  $t("hero.title") === "إذاعة الريان"
-                    ? "عرض جميع البرامج"
-                    : "Display All Programs"
-                }}
-              </div>
-              <svg
-                class="w-5 h-5 ml-3 group-hover:translate-x-2 transition-transform duration-300"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M17 8l4 4m0 0l-4 4m4-4H3"
-                />
-              </svg>
-            </router-link>
-          </div>
+        <div class="hero-dial" aria-hidden="true" dir="ltr">
+          <span class="dial-label">RAYAN FM</span>
+          <span class="dial-frequency">90.2<span>FM</span></span>
+          <svg class="dial-wave" viewBox="0 0 320 80" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+            <path d="M4 36v8m12-14v20m12-25v30m12-19v8m12-30v52m12-39v26m12-47v68m12-46v24m12-18v12m12-29v46m12-36v26m12-51v76m12-49v22m12-35v48m12-34v20m12-14v8m12-25v42m12-54v66m12-45v24m12-32v40m12-29v18m12-12v6m12-24v42m12-29v18m12-23v28m12-18v8" />
+          </svg>
+          <div class="dial-scale"><span>88</span><span>90</span><span class="dial-marker">90.2</span><span>94</span><span>98</span><span>108</span></div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+
+    <section class="home-listen" aria-labelledby="home-listen-title">
+      <div class="home-container container mx-auto">
+        <div class="section-heading">
+          <span class="section-mark" aria-hidden="true" />
+          <h2 id="home-listen-title">{{ t('hero.listenLive') }}</h2>
+        </div>
+        <div class="home-platforms"><BroadcastingPlatforms @play-stream="handlePlayStream" /></div>
+      </div>
+    </section>
+
+    <section class="home-story" aria-labelledby="home-story-title">
+      <div class="home-container container mx-auto">
+        <div class="story-heading">
+          <div class="section-heading">
+            <span class="section-mark" aria-hidden="true" />
+            <h2 id="home-story-title">{{ t('footer.about') }}</h2>
+          </div>
+          <router-link to="/about" class="story-link">
+            {{ t('hero.learnMore') }}
+            <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+          </router-link>
+        </div>
+        <div class="story-grid">
+          <article class="story-card">
+            <div class="story-icon" aria-hidden="true">
+              <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="8" y="2" width="8" height="13" rx="4" /><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" /></svg>
+            </div>
+            <h3>{{ locale === 'ar' ? 'عن الإذاعة' : 'About the Radio' }}</h3>
+            <p>{{ t('hero.aboutText') }}</p>
+          </article>
+          <article class="story-card mission-card">
+            <div class="story-icon" aria-hidden="true">
+              <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>
+            </div>
+            <h3>{{ locale === 'ar' ? 'رسالتنا' : 'Our Mission' }}</h3>
+            <p>{{ t('hero.missionText') }}</p>
+          </article>
+        </div>
+        <div class="story-actions">
+          <router-link to="/programs" class="home-button button-blue">
+            {{ t('programs.viewAll') }}
+            <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+          </router-link>
+        </div>
+      </div>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -220,7 +84,7 @@ import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.v
 import { useI18n } from "vue-i18n";
 
 const playerStore = usePlayerStore();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 // Random background
 const { currentBackground } = useRandomBackground();
@@ -247,470 +111,103 @@ const handlePlayStream = async () => {
 </script>
 
 <style scoped>
-/* Hero Section Enhancements */
-.hero {
-  min-height: 60vh;
-  background-attachment: fixed;
+.home-page { color: #25397C; background: #F5F7FC; }
+.home-container { padding-inline: 24px; }
+.home-hero {
+  position: relative;
   background-size: cover;
   background-position: center;
+  background-color: #25397C;
+  color: #fff;
+  isolation: isolate;
+}
+.hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 80%) 58%, rgb(26 77 159 / 62%));
+}
+[dir="rtl"] .hero-shade { background: linear-gradient(260deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 80%) 58%, rgb(26 77 159 / 62%)); }
+.hero-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 6vw, 96px);
+  padding-block: clamp(64px, 7vw, 112px);
+  min-height: 540px;
+}
+.hero-copy { max-width: 680px; }
+.hero-eyebrow { display: inline-flex; align-items: center; gap: 10px; color: #eef2fc; font-size: 13px; font-weight: 600; margin-bottom: 20px; }
+.hero-eyebrow > span { width: 24px; height: 3px; border-radius: 2px; background: #F57E20; }
+.hero-copy h1 { margin: 0; font-size: clamp(40px, 5vw, 68px); font-weight: 800; line-height: 1.35; letter-spacing: -0.03em; }
+[dir="rtl"] .hero-copy h1 { letter-spacing: 0; }
+.hero-subtitle { color: #ffb47b; font-size: clamp(19px, 2.2vw, 27px); font-weight: 600; line-height: 1.6; margin: 12px 0 16px; }
+.hero-description { max-width: 54ch; color: #e0e8f7; font-size: 16px; line-height: 1.9; margin: 0; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.home-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.button-orange { color: #172656; background: #F57E20; box-shadow: 0 4px 16px rgb(0 0 0 / 10%); }
+.button-orange:hover { background: #ffa356; }
+.button-glass { color: #fff; border-color: rgb(255 255 255 / 35%); background: rgb(255 255 255 / 5%); }
+.button-glass:hover { background: rgb(255 255 255 / 12%); border-color: #fff; }
+.hero-dial { padding: 32px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 24px; background: linear-gradient(145deg, rgb(255 255 255 / 11%), rgb(255 255 255 / 3%)); box-shadow: 0 16px 40px rgb(0 0 0 / 10%); backdrop-filter: blur(12px); font-family: "Inter", "Segoe UI", sans-serif; }
+.dial-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.22em; color: #dce5f7; }
+.dial-frequency { display: flex; align-items: baseline; gap: 10px; font-size: clamp(52px, 6vw, 84px); font-weight: 700; line-height: 1.4; letter-spacing: -0.06em; }
+.dial-frequency > span { font-size: 18px; letter-spacing: 0; color: #ffb47b; }
+.dial-wave { width: 100%; height: 72px; margin-block: 8px 24px; color: #F57E20; opacity: 0.9; }
+.dial-scale { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid rgb(255 255 255 / 25%); padding-top: 12px; font-size: 10px; color: #dce5f7; }
+.dial-marker { color: #ffb47b; font-weight: 700; }
+.home-listen { padding-block: 64px; background: #fff; }
+.section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.section-heading h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; margin: 0; }
+.section-mark { width: 4px; height: 28px; background: #F57E20; border-radius: 3px; flex-shrink: 0; }
+.home-platforms :deep(section) { padding: 0; background: transparent; }
+.home-platforms :deep(section > .container) { padding: 0; max-width: none; }
+.home-platforms :deep(.grid) { max-width: none; gap: 20px; }
+.home-platforms :deep(.card) { background: #F5F7FC; border: 1px solid #DEE5F3; border-radius: 18px; box-shadow: none; transition: border-color 180ms ease, box-shadow 180ms ease; }
+.home-platforms :deep(.card:hover) { transform: none; border-color: #bac9e5; box-shadow: 0 8px 24px rgb(37 57 124 / 8%); }
+.home-platforms :deep(.card-body) { padding: 28px 24px; }
+.home-platforms :deep(.card-body > p) { color: #4a5d82; line-height: 1.85; }
+.home-platforms :deep(.card-body > h3) { font-size: 18px; }
+.home-platforms :deep(.btn) { min-height: 44px; height: auto; border-radius: 10px; border-color: #25397C; color: #25397C; background: transparent; }
+.home-platforms :deep(.btn:hover) { background: #25397C; color: #fff; }
+.home-story { padding-block: 64px 72px; }
+.story-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
+.story-heading .section-heading { margin-bottom: 0; }
+.story-link { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; color: #25397C; text-decoration: none; }
+.story-link:hover { text-decoration: underline; text-underline-offset: 5px; }
+.story-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.story-card { position: relative; border: 1px solid #DEE5F3; border-radius: 20px; padding: 32px; background: #fff; }
+.story-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 13px; color: #25397C; background: #edf1fa; margin-bottom: 20px; }
+.mission-card .story-icon { background: #fff0e4; color: #a8480c; }
+.story-card h3 { font-size: 22px; font-weight: 700; line-height: 1.5; margin: 0 0 14px; }
+.story-card p { color: #4a5d82; font-size: 15px; line-height: 1.95; margin: 0; }
+.story-actions { display: flex; justify-content: center; margin-top: 28px; }
+.button-blue { color: #fff; background: #25397C; }
+.button-blue:hover { background: #1A4D9F; }
+[dir="rtl"] .direction-arrow { transform: rotate(180deg); }
+.home-page :is(a, button):focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 10px; }
+@media (max-width: 1023px) {
+  .hero-layout { gap: 32px; min-height: 480px; }
+  .hero-dial { padding: 24px; }
+  .dial-frequency { font-size: 60px; }
+}
+@media (max-width: 767px) {
+  .home-container { padding-inline: 20px; }
+  .hero-layout { grid-template-columns: minmax(0, 1fr); padding-block: 48px 56px; min-height: auto; }
+  .hero-dial { display: none; }
+  .hero-copy h1 { font-size: clamp(38px, 8vw, 54px); }
+  .hero-description { font-size: 15px; }
+  .home-listen, .home-story { padding-block: 40px; }
+  .story-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .story-card { padding: 24px; }
+  .story-heading { align-items: flex-start; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .section-heading { margin-bottom: 20px; }
+}
+@media (max-width: 380px) {
+  .hero-actions { flex-direction: column; }
+  .hero-actions .home-button { width: 100%; }
 }
-
-.hero-content {
-  padding: 1.5rem 1rem;
-  animation: fadeInUp 1s ease-out;
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Enhanced Arabic Typography for About Sections */
-.arabic-font {
-  font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Typography Enhancements */
-.arabic-title.arabic-font {
-  font-family: "Amiri", "Cairo", "Tajawal", serif;
-  font-weight: 900;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
-}
-
-.arabic-subtitle.arabic-font {
-  font-family: "Cairo", "Tajawal", sans-serif;
-  font-weight: 700;
-  line-height: 1.4;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-.arabic-description.arabic-font {
-  font-family: "Cairo", "Tajawal", sans-serif;
-  font-weight: 500;
-  line-height: 1.8;
-  letter-spacing: 0.01em;
-}
-
-.arabic-heading {
-  position: relative;
-}
-
-.arabic-heading.arabic-font {
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.arabic-text.arabic-font {
-  font-size: 1.125rem;
-  line-height: 2;
-  letter-spacing: 0.01em;
-  font-weight: 500;
-  text-align: right;
-  direction: rtl;
-}
-
-/* Enhanced spacing and visual effects */
-.group:hover .arabic-heading {
-  transform: translateX(-2px);
-  transition: transform 0.3s ease;
-}
-
-.arabic-text {
-  text-justify: inter-word;
-  hyphens: auto;
-}
-
-/* Better contrast and readability */
-.prose {
-  max-width: none;
-}
-
-.prose p {
-  margin-bottom: 0;
-}
-
-/* Enhanced card hover effects */
-.group:hover {
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
-}
-
-/* Icon spacing and animation improvements */
-.flex-shrink-0 {
-  margin-left: 0;
-  margin-right: auto;
-}
-
-[dir="rtl"] .flex-shrink-0 {
-  margin-left: auto;
-  margin-right: 0;
-}
-
-/* Better gap spacing for Arabic layouts */
-.gap-6 {
-  gap: 2rem;
-}
-
-.gap-8 {
-  gap: 2.5rem;
-}
-
-@media (min-width: 1024px) {
-  .lg\:gap-8 {
-    gap: 3rem;
-  }
-}
-
-/* Enhanced responsive design */
-@media (max-width: 768px) {
-  .hero {
-    min-height: 50vh;
-    background-attachment: scroll;
-  }
-
-  .arabic-title {
-    font-size: 2.5rem !important;
-    line-height: 1.2 !important;
-    margin-bottom: 1rem !important;
-  }
-
-  .arabic-subtitle {
-    font-size: 1.25rem !important;
-    margin-bottom: 0.75rem !important;
-  }
-
-  .arabic-description {
-    font-size: 1rem !important;
-    padding: 0.75rem !important;
-    margin-bottom: 1.5rem !important;
-  }
-
-  .arabic-text.arabic-font {
-    font-size: 1rem;
-    line-height: 1.8;
-  }
-
-  .arabic-heading.arabic-font {
-    font-size: 1.5rem;
-    line-height: 1.2;
-  }
-}
-
-@media (max-width: 640px) {
-  .hero-content {
-    padding: 1rem;
-  }
-
-  .arabic-title {
-    font-size: 2rem !important;
-  }
-
-  .arabic-subtitle {
-    font-size: 1.125rem !important;
-  }
-
-  /* Ensure buttons have centered text on mobile */
-  button {
-    text-align: center;
-  }
-
-  .arabic-cta-button {
-    text-align: center;
-    width: 100%;
-  }
-}
-
-/* Background Elements Animation */
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  33% {
-    transform: translateY(-10px) rotate(1deg);
-  }
-  66% {
-    transform: translateY(-5px) rotate(-1deg);
-  }
-}
-
-.animate-pulse {
-  animation: float 6s ease-in-out infinite;
-}
-
-/* Gradient Text Enhancements */
-.bg-gradient-to-r {
-  background-size: 200% 200%;
-  animation: gradientShift 4s ease infinite;
-}
-
-@keyframes gradientShift {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-
-/* Text selection styling for Arabic */
-.arabic-font::selection {
-  background: rgba(245, 126, 32, 0.25);
-  color: inherit;
-}
-
-.arabic-font::-moz-selection {
-  background: rgba(245, 126, 32, 0.25);
-  color: inherit;
-}
-
-/* Enhanced Programs Section Styling */
-.arabic-programs-title.arabic-font {
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.arabic-programs-subtitle.arabic-font {
-  font-weight: 600;
-  line-height: 1.6;
-  text-align: center;
-}
-
-.program-card {
-  border-radius: 12px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.program-card:hover {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
-}
-
-.arabic-program-title.arabic-font {
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-}
-
-/* Compact Programs Grid */
-.grid {
-  grid-template-columns: 1fr;
-}
-
-/* Enhanced responsive spacing */
-@media (min-width: 768px) {
-  .program-card {
-    padding: 1.25rem;
-  }
-}
-
-/* Enhanced Shadow System */
-.shadow-lg {
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-}
-
-.shadow-xl {
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
-}
-
-.shadow-2xl {
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
-}
-
-.hover\:shadow-2xl:hover {
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.2);
-}
-
-/* Card Enhancements */
-.group:hover {
-  transform: translateY(-8px);
-}
-
-.card-body {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Better truncation for Arabic text */
-.truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Status badge improvements */
-.bg-green-100 {
-  background-color: rgba(34, 197, 94, 0.1);
-  border: 1px solid rgba(34, 197, 94, 0.2);
-}
-
-.text-green-800 {
-  color: rgb(22, 101, 52);
-}
-
-/* CTA Button styling */
-.arabic-cta-button {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
-  border-radius: 12px;
-}
-
-.arabic-cta-button:hover {
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
-}
-
-/* RTL adjustments for icons and spacing */
-[dir="rtl"] .flex-shrink-0 {
-  margin-left: auto;
-  margin-right: 0;
-}
-
-[dir="rtl"] .ml-4 {
-  margin-left: 0;
-  margin-right: 1rem;
-}
-
-[dir="rtl"] .mr-3 {
-  margin-right: 0;
-  margin-left: 0.75rem;
-}
-
-[dir="rtl"] .ml-3 {
-  margin-left: 0;
-  margin-right: 0.75rem;
-}
-
-/* Enhanced gap system for programs */
-.gap-4 {
-  gap: 1rem;
-}
-
-/* Text clamp utility for better text overflow handling */
-.line-clamp-1 {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* Ensure text containers don't overflow */
-.program-card {
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
-.program-card .truncate {
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-/* Mobile-specific adjustments */
-@media (max-width: 640px) {
-  .program-card {
-    min-height: auto;
-    padding: 0.75rem !important;
-  }
-
-  .program-card .flex-1 {
-    min-width: 0;
-    flex: 1;
-  }
-
-  .program-card .arabic-program-title {
-    font-size: 1rem;
-    line-height: 1.25;
-  }
-
-  .program-card .text-xs {
-    font-size: 0.75rem;
-  }
-}
-
-/* Text direction utilities for opposite direction */
-.text-left {
-  text-align: left;
-  direction: ltr;
-}
-
-.text-right {
-  text-align: right;
-  direction: rtl;
-}
-
-/* Flex direction adjustments for RTL */
-.text-right .flex {
-  flex-direction: row-reverse;
-}
-
-.text-left .flex {
-  flex-direction: row;
-}
-
-/* Better Arabic text rendering */
-.arabic-font {
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Enhanced blur effects */
-.backdrop-blur-sm {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Section transitions */
-section {
-  animation: sectionFadeIn 0.8s ease-out;
-}
-
-@keyframes sectionFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Performance optimizations */
-.transform {
-  transform: translateZ(0);
-}
-
-/* Enhanced accessibility */
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* Focus states for better accessibility */
-.group:focus-within {
-  outline: 2px solid rgba(59, 130, 246, 0.5);
-  outline-offset: 2px;
-}
-
-@media (min-width: 1024px) {
-  .lg\:gap-3 {
-    gap: 0.75rem;
-  }
+  .home-page *, .home-platforms :deep(*) { transition: none !important; }
 }
 </style>

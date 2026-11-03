@@ -1,228 +1,60 @@
 <template>
-  <!-- Hero Section -->
-  <section
-    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative"
-    :style="{ backgroundImage: `url('${currentBackground}')` }"
-  >
-    <!-- Background overlay -->
-    <div class="absolute inset-0" />
-    <div class="hero-content text-center text-white relative z-10">
-      <div class="max-w-4xl mx-auto px-4">
-        <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
-          :class="{ 'arabic-font': locale === 'ar' }"
-        >
-          {{ locale === "ar" ? "البرامج" : "Programs" }}
-        </h1>
-        <p
-          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
-          :class="{ 'arabic-font': locale === 'ar' }"
-        >
-          {{
-            locale === "ar"
-              ? "مجموعة متنوعة من البرامج الثقافية والاجتماعية"
-              : "A diverse collection of cultural and social programs"
-          }}
-        </p>
-        <p
-          class="mb-6 sm:mb-8 text-base sm:text-lg leading-relaxed text-white/90 arabic-description backdrop-blur-sm bg-black/20 rounded-2xl px-6 py-4 border border-white/10"
-          :class="{ 'arabic-font text-right': locale === 'ar' }"
-        >
-          {{
-            locale === "ar"
-              ? "استكشف عالم الإذاعة معنا واستمتع بأفضل المحتوى"
-              : "Explore the world of radio with us and enjoy the best content"
-          }}
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <!-- Categories Section -->
-  <CategoryGrid />
-
-  <!-- Programs Section -->
-  <section
-    class="py-12 sm:py-16 md:py-20 lg:py-24 xl:py-28 bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
-  >
-    <div class="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-      <!-- Programs Title -->
-      <div class="text-center mb-12 sm:mb-16 lg:mb-20">
-        <h2
-          class="text-4xl sm:text-5xl lg:text-6xl font-black mb-4 sm:mb-6 bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent arabic-section-title"
-          :class="{ 'arabic-font': locale === 'ar' }"
-        >
-          {{ $t("programs.title") }}
-        </h2>
-        <div
-          class="h-1 w-24 bg-gradient-to-r from-rayan-orange to-rayan-blue rounded-full mx-auto mt-4"
-        />
-      </div>
-
-      <!-- Programs Grid -->
-      <div class="max-w-7xl mx-auto">
-        <div
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 lg:gap-10"
-        >
-          <ProgramCard
-            v-for="program in featuredPrograms"
-            :key="program.id"
-            :program="program"
-          />
+  <div class="programs-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+    <section class="programs-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
+      <div class="hero-shade" aria-hidden="true" />
+      <div class="programs-container container mx-auto">
+        <span class="hero-eyebrow" dir="ltr">RAYAN FM · 90.2</span>
+        <h1>{{ t('programs.title') }}</h1>
+        <p>{{ t('programs.subtitle') }}</p>
+        <div class="hero-actions">
+          <a href="#programs" class="programs-button button-orange">{{ t('programs.viewAll') }}</a>
+          <button type="button" class="programs-button button-glass" @click="playLive">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            {{ t('hero.listenLive') }}
+          </button>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Enhanced Call to Action -->
-  <section
-    class="py-12 sm:py-16 md:py-20 lg:py-24 xl:py-28 bg-gradient-to-br from-rayan-light via-white to-rayan-orange/10 relative overflow-hidden"
-  >
-    <!-- Background decorative elements -->
-    <div class="absolute inset-0 opacity-10">
-      <div
-        class="absolute top-10 left-10 w-32 h-32 bg-rayan-orange rounded-full blur-xl"
-      />
-      <div
-        class="absolute bottom-10 right-10 w-24 h-24 bg-rayan-blue rounded-full blur-xl"
-      />
-      <div
-        class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-rayan-orange rounded-full blur-2xl"
-      />
-    </div>
+    <CategoryGrid />
 
-    <div
-      class="container mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10"
-    >
-      <div class="mb-16">
-        <h2
-          class="text-4xl sm:text-5xl md:text-6xl font-black mb-6 bg-gradient-to-r from-rayan-blue via-rayan-orange to-rayan-blue bg-clip-text text-transparent arabic-section-title"
-          :class="{ 'arabic-font': locale === 'ar' }"
-        >
-          {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
-        </h2>
-        <p
-          class="text-lg sm:text-xl md:text-2xl text-gray-700 max-w-3xl mx-auto leading-relaxed arabic-text"
-          :class="{ 'arabic-font': locale === 'ar' }"
-        >
-          {{
-            locale === "ar"
-              ? "انضم إلينا واستمع إلى أفضل البرامج مباشرة من إذاعة الريان"
-              : "Join us and listen to the best programs live from Rayan Radio"
-          }}
-        </p>
-      </div>
-
-      <div
-        class="flex flex-col sm:flex-row gap-4 sm:gap-6 justify-center items-stretch sm:items-center mb-12"
-      >
-        <!-- Enhanced Live Stream Button -->
-        <button
-          class="group relative bg-gradient-to-r from-primary via-primary-focus to-secondary text-white px-8 sm:px-12 py-5 sm:py-6 rounded-2xl font-bold text-lg sm:text-xl transition-all duration-500 hover:scale-105 hover:shadow-2xl transform hover:-translate-y-1 overflow-hidden w-full sm:w-auto text-center shadow-xl"
-          @click="playLive"
-        >
-          <!-- Animated background -->
-          <div
-            class="absolute inset-0 bg-gradient-to-r from-rayan-orange via-rayan-orange-deep to-rayan-blue opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-          />
-
-          <!-- Live indicator -->
-          <div class="absolute top-3 right-3 flex items-center">
-            <span class="relative flex h-3 w-3">
-              <span
-                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"
-              ></span>
-              <span
-                class="relative inline-flex rounded-full h-3 w-3 bg-red-500"
-              ></span>
-            </span>
-          </div>
-
-          <!-- Button content -->
-          <div class="relative flex items-center justify-center gap-3 mx-auto">
-            <span
-              class="text-3xl sm:text-4xl group-hover:scale-110 transition-transform duration-300"
-            >
-              🎧
-            </span>
-            <span
-              class="text-xl sm:text-2xl font-black whitespace-nowrap arabic-font"
-              :class="{ 'arabic-font': locale === 'ar' }"
-            >
-              {{ t("player.liveStream") }}
-            </span>
-          </div>
-
-          <!-- Ripple effect -->
-          <div
-            class="absolute inset-0 rounded-2xl opacity-20 group-hover:animate-ping bg-white pointer-events-none"
-          />
-        </button>
-
-        <!-- Download App Button -->
-        <button
-          class="group bg-white hover:bg-gray-50 text-gray-800 px-8 sm:px-12 py-5 sm:py-6 rounded-2xl font-bold text-lg sm:text-xl transition-all duration-300 hover:scale-105 hover:shadow-xl border-2 border-gray-300 hover:border-rayan-orange/50 flex items-center justify-center w-full sm:w-auto shadow-lg"
-        >
-          <div class="flex items-center justify-center gap-3 whitespace-nowrap">
-            <div
-              class="text-3xl sm:text-4xl group-hover:scale-110 transition-transform duration-300 flex-shrink-0"
-            >
-              📱
-            </div>
-            <div class="flex flex-col items-start">
-              <div
-                class="font-black leading-tight text-lg sm:text-xl arabic-font"
-                :class="{ 'arabic-font': locale === 'ar' }"
-              >
-                {{ locale === "ar" ? "تحميل التطبيق" : "Download App" }}
-              </div>
-              <div
-                class="text-sm sm:text-base text-gray-500 leading-tight font-semibold"
-              >
-                {{ locale === "ar" ? "قريباً" : "Coming Soon" }}
-              </div>
-            </div>
-          </div>
-        </button>
-      </div>
-
-      <!-- Live Status Indicator -->
-      <div
-        class="flex flex-col sm:flex-row justify-center items-center gap-4 sm:gap-6"
-      >
-        <div
-          class="flex items-center gap-2 bg-gradient-to-r from-green-50 to-emerald-50 text-green-700 px-6 py-3 rounded-full border-2 border-green-200 shadow-md"
-        >
-          <span class="relative flex h-3 w-3">
-            <span
-              class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"
-            ></span>
-            <span
-              class="relative inline-flex rounded-full h-3 w-3 bg-green-500"
-            ></span>
-          </span>
-          <span
-            class="font-bold text-base arabic-font"
-            :class="{ 'arabic-font': locale === 'ar' }"
-            >{{ locale === "ar" ? "الإذاعة متصلة" : "Radio Online" }}</span
-          >
+    <section id="programs" class="programs-section" aria-labelledby="programs-title">
+      <div class="programs-container container mx-auto">
+        <div class="section-heading">
+          <span class="section-mark" aria-hidden="true" />
+          <h2 id="programs-title">{{ t('programs.title') }}</h2>
         </div>
-        <div
-          class="flex items-center gap-2 bg-gradient-to-r from-rayan-light to-rayan-gray px-6 py-3 rounded-full border-2 border-blue-200 shadow-md"
-        >
-          <span
-            class="font-semibold text-gray-700 arabic-font"
-            :class="{ 'arabic-font': locale === 'ar' }"
-            >{{ locale === "ar" ? "المستمعون الآن:" : "Listeners Now:" }}</span
-          >
-          <span
-            class="font-black text-xl bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
-            >1,247+</span
-          >
+        <div v-if="programsStore.loading" class="programs-message" role="status">{{ t('common.loading') }}</div>
+        <div v-else-if="programsStore.error" class="programs-message" role="alert">
+          <p>{{ t('common.error') }}</p>
+          <button type="button" class="programs-button button-blue" @click="programsStore.fetchPrograms()">{{ locale === 'ar' ? 'إعادة المحاولة' : 'Try Again' }}</button>
+        </div>
+        <div v-else-if="!featuredPrograms.length" class="programs-message">{{ t('programs.comingSoon') }}</div>
+        <div v-else class="programs-grid">
+          <ProgramCard v-for="program in featuredPrograms" :key="program.id" :program="program" />
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+
+    <section class="programs-cta">
+      <div class="programs-container container mx-auto">
+        <div class="listen-panel">
+          <div>
+            <span class="cta-frequency" dir="ltr">FM 90.2</span>
+            <h2>{{ t('hero.listenLive') }}</h2>
+            <p>{{ locale === 'ar' ? 'انضم إلينا واستمع إلى أفضل البرامج مباشرة من إذاعة الريان' : 'Join us and listen to the best programs live from Rayan Radio' }}</p>
+          </div>
+          <div class="listen-actions">
+            <button type="button" class="programs-button button-orange" @click="playLive">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+              {{ t('player.liveStream') }}
+            </button>
+            <span class="app-coming-soon">{{ locale === 'ar' ? 'تطبيق الريان — قريباً' : 'Rayan App — Coming Soon' }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -271,671 +103,50 @@ useSeo({
 
 onMounted(() => {
   programsStore.fetchPrograms();
-  // Scroll to top when page loads/refreshes
-  window.scrollTo(0, 0);
 });
 </script>
 
 <style scoped>
-/* ========================================
-   HERO SECTION
-   ======================================== */
-.hero {
-  min-height: 60vh;
-  background-attachment: fixed;
-  background-size: cover;
-  background-position: center;
-}
-
-.hero-content {
-  padding: 1.5rem 1rem;
-  animation: fadeInUp 1s ease-out;
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* ========================================
-   TYPOGRAPHY SYSTEM
-   ======================================== */
-.arabic-font {
-  font-family: "Amiri", "Cairo", "Tajawal", "Noto Sans Arabic", serif;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Hero Typography - Responsive Scaling */
-.arabic-title {
-  font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  text-shadow:
-    2px 2px 8px rgba(0, 0, 0, 0.4),
-    0 0 20px rgba(245, 126, 32, 0.3);
-  transition: all 0.3s ease;
-}
-
-.arabic-title.arabic-font {
-  font-family: "Amiri", "Cairo", "Tajawal", serif;
-  letter-spacing: 0.01em;
-  line-height: 1.2;
-}
-
-.arabic-subtitle {
-  font-weight: 700;
-  line-height: 1.5;
-  text-shadow:
-    1px 1px 4px rgba(0, 0, 0, 0.3),
-    0 0 15px rgba(255, 255, 255, 0.2);
-  margin-top: 1rem;
-}
-
-.arabic-subtitle.arabic-font {
-  font-family: "Cairo", "Tajawal", sans-serif;
-  line-height: 1.6;
-}
-
-.arabic-description {
-  font-weight: 500;
-  line-height: 1.8;
-  letter-spacing: 0.01em;
-  max-width: 100%;
-}
-
-.arabic-description.arabic-font {
-  font-family: "Cairo", "Tajawal", sans-serif;
-  line-height: 2;
-}
-
-.arabic-section-title {
-  position: relative;
-}
-
-.arabic-section-title.arabic-font {
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.arabic-text.arabic-font {
-  font-size: 1.125rem;
-  line-height: 2;
-  letter-spacing: 0.01em;
-  font-weight: 500;
-  text-align: right;
-  direction: rtl;
-}
-
-/* Enhanced spacing and visual effects */
-.group:hover .arabic-section-title {
-  transform: translateX(-2px);
-  transition: transform 0.3s ease;
-}
-
-.arabic-text {
-  text-justify: inter-word;
-  hyphens: auto;
-}
-
-/* Better contrast and readability */
-.prose {
-  max-width: none;
-}
-
-.prose p {
-  margin-bottom: 0;
-}
-
-/* Enhanced card hover effects */
-.group:hover {
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
-}
-
-/* Icon spacing and animation improvements */
-.flex-shrink-0 {
-  margin-left: 0;
-  margin-right: auto;
-}
-
-[dir="rtl"] .flex-shrink-0 {
-  margin-left: auto;
-  margin-right: 0;
-}
-
-/* Better gap spacing for Arabic layouts */
-.gap-6 {
-  gap: 2rem;
-}
-
-.gap-8 {
-  gap: 2.5rem;
-}
-
-@media (min-width: 1024px) {
-  .lg\:gap-8 {
-    gap: 3rem;
-  }
-}
-
-/* ========================================
-   RESPONSIVE BREAKPOINTS
-   ======================================== */
-
-/* Tablet and Mobile */
-@media (max-width: 768px) {
-  .hero {
-    min-height: 50vh;
-    background-attachment: scroll;
-  }
-
-  .arabic-title {
-    font-size: 2.5rem !important;
-    line-height: 1.2 !important;
-    margin-bottom: 1rem !important;
-  }
-
-  .arabic-subtitle {
-    font-size: 1.25rem !important;
-    margin-bottom: 0.75rem !important;
-  }
-
-  .arabic-description {
-    font-size: 1rem !important;
-    padding: 0.75rem !important;
-    margin-bottom: 1.5rem !important;
-  }
-
-  .arabic-text.arabic-font {
-    font-size: 1rem;
-    line-height: 1.8;
-  }
-
-  .arabic-section-title.arabic-font {
-    font-size: 1.5rem;
-    line-height: 1.2;
-  }
-}
-
-@media (max-width: 640px) {
-  .hero-content {
-    padding: 1rem;
-  }
-
-  .arabic-title {
-    font-size: 2rem !important;
-  }
-
-  .arabic-subtitle {
-    font-size: 1.125rem !important;
-  }
-
-  /* Ensure buttons have centered text on mobile */
-  button {
-    text-align: center;
-  }
-
-  .arabic-cta-button {
-    text-align: center;
-    width: 100%;
-  }
-}
-
-/* Background Elements Animation */
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  33% {
-    transform: translateY(-10px) rotate(1deg);
-  }
-  66% {
-    transform: translateY(-5px) rotate(-1deg);
-  }
-}
-
-.animate-pulse {
-  animation: float 6s ease-in-out infinite;
-}
-
-/* Gradient Text Enhancements */
-.bg-gradient-to-r {
-  background-size: 200% 200%;
-  animation: gradientShift 4s ease infinite;
-}
-
-@keyframes gradientShift {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-
-/* Text selection styling for Arabic */
-.arabic-font::selection {
-  background: rgba(245, 126, 32, 0.25);
-  color: inherit;
-}
-
-.arabic-font::-moz-selection {
-  background: rgba(245, 126, 32, 0.25);
-  color: inherit;
-}
-
-/* Enhanced Programs Section Styling */
-.arabic-programs-title.arabic-font {
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.arabic-programs-subtitle.arabic-font {
-  font-weight: 600;
-  line-height: 1.6;
-  text-align: center;
-}
-
-.program-card {
-  border-radius: 12px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.program-card:hover {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
-}
-
-.arabic-program-title.arabic-font {
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-}
-
-/* Compact Programs Grid */
-.grid {
-  grid-template-columns: 1fr;
-}
-
-/* Enhanced responsive spacing */
-@media (min-width: 768px) {
-  .program-card {
-    padding: 1.25rem;
-  }
-}
-
-/* ========================================
-   SHADOW & ELEVATION SYSTEM
-   ======================================== */
-.shadow-lg {
-  box-shadow:
-    0 10px 25px rgba(0, 0, 0, 0.1),
-    0 4px 6px rgba(0, 0, 0, 0.05);
-}
-
-.shadow-xl {
-  box-shadow:
-    0 20px 40px rgba(0, 0, 0, 0.1),
-    0 8px 12px rgba(0, 0, 0, 0.05);
-}
-
-.shadow-2xl {
-  box-shadow:
-    0 25px 50px rgba(0, 0, 0, 0.15),
-    0 10px 20px rgba(0, 0, 0, 0.08);
-}
-
-.hover\:shadow-2xl:hover {
-  box-shadow:
-    0 30px 60px rgba(0, 0, 0, 0.2),
-    0 15px 25px rgba(0, 0, 0, 0.1);
-}
-
-/* ========================================
-   CARD & INTERACTION SYSTEM
-   ======================================== */
-.group:hover {
-  transform: translateY(-8px);
-  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.card-body {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Smooth hover transitions for all interactive elements */
-button,
-a,
-.group {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Better truncation for Arabic text */
-.truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Status badge improvements */
-.bg-green-100 {
-  background-color: rgba(34, 197, 94, 0.1);
-  border: 1px solid rgba(34, 197, 94, 0.2);
-}
-
-.text-green-800 {
-  color: rgb(22, 101, 52);
-}
-
-/* CTA Button styling */
-.arabic-cta-button {
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
-  border-radius: 12px;
-}
-
-.arabic-cta-button:hover {
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
-}
-
-/* RTL adjustments for icons and spacing */
-[dir="rtl"] .flex-shrink-0 {
-  margin-left: auto;
-  margin-right: 0;
-}
-
-[dir="rtl"] .ml-4 {
-  margin-left: 0;
-  margin-right: 1rem;
-}
-
-[dir="rtl"] .mr-3 {
-  margin-right: 0;
-  margin-left: 0.75rem;
-}
-
-[dir="rtl"] .ml-3 {
-  margin-left: 0;
-  margin-right: 0.75rem;
-}
-
-/* Enhanced gap system for programs */
-.gap-4 {
-  gap: 1rem;
-}
-
-/* Text clamp utility for better text overflow handling */
-.line-clamp-1 {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* Ensure text containers don't overflow */
-.program-card {
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
-.program-card .truncate {
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-/* ========================================
-   PROGRAM CARDS - RESPONSIVE GRID
-   ======================================== */
-
-/* Desktop & Large Screens */
-@media (min-width: 1024px) {
-  .program-card {
-    min-height: 20rem;
-    padding: 1.5rem;
-  }
-}
-
-/* Tablet */
-@media (min-width: 640px) and (max-width: 1023px) {
-  .program-card {
-    min-height: 18rem;
-    padding: 1.25rem;
-  }
-
-  .program-card .arabic-program-title {
-    font-size: 1.125rem;
-    line-height: 1.3;
-  }
-}
-
-/* Mobile */
-@media (max-width: 639px) {
-  .program-card {
-    min-height: auto;
-    padding: 0.875rem !important;
-  }
-
-  .program-card .flex-1 {
-    min-width: 0;
-    flex: 1;
-  }
-
-  .program-card .arabic-program-title {
-    font-size: 1rem;
-    line-height: 1.25;
-  }
-
-  .program-card .text-xs {
-    font-size: 0.75rem;
-  }
-}
-
-/* Text direction utilities for opposite direction */
-.text-left {
-  text-align: left;
-  direction: ltr;
-}
-
-.text-right {
-  text-align: right;
-  direction: rtl;
-}
-
-/* Flex direction adjustments for RTL */
-.text-right .flex {
-  flex-direction: row-reverse;
-}
-
-.text-left .flex {
-  flex-direction: row;
-}
-
-/* Better Arabic text rendering */
-.arabic-font {
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Enhanced blur effects */
-.backdrop-blur-sm {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Section transitions */
-section {
-  animation: sectionFadeIn 0.8s ease-out;
-}
-
-@keyframes sectionFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Performance optimizations */
-.transform {
-  transform: translateZ(0);
-}
-
-/* ========================================
-   ACCESSIBILITY & PERFORMANCE
-   ======================================== */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-/* Focus states for keyboard navigation */
-.group:focus-within,
-button:focus-visible,
-a:focus-visible {
-  outline: 3px solid rgba(245, 126, 32, 0.6);
-  outline-offset: 3px;
-  border-radius: 0.5rem;
-}
-
-/* High contrast mode support */
-@media (prefers-contrast: high) {
-  .arabic-title,
-  .arabic-subtitle {
-    text-shadow: none;
-  }
-
-  button,
-  a {
-    border: 2px solid currentColor;
-  }
-}
-
-/* ========================================
-   CONTAINER & SPACING SYSTEM
-   ======================================== */
-.container {
-  width: 100%;
-  margin-left: auto;
-  margin-right: auto;
-  padding-left: 1rem;
-  padding-right: 1rem;
-}
-
-@media (min-width: 640px) {
-  .container {
-    max-width: 640px;
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-  }
-}
-
-@media (min-width: 768px) {
-  .container {
-    max-width: 768px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .container {
-    max-width: 1024px;
-    padding-left: 2rem;
-    padding-right: 2rem;
-  }
-
-  .lg\:gap-3 {
-    gap: 0.75rem;
-  }
-}
-
-@media (min-width: 1280px) {
-  .container {
-    max-width: 1280px;
-  }
-}
-
-@media (min-width: 1536px) {
-  .container {
-    max-width: 1536px;
-  }
-}
-
-/* ========================================
-   CALL TO ACTION SECTION - RESPONSIVE
-   ======================================== */
-@media (max-width: 639px) {
-  /* CTA buttons stack on mobile */
-  .flex.flex-col.sm\:flex-row {
-    gap: 1rem;
-  }
-
-  /* Adjust button sizes for mobile - removed max-width to prevent wrapping */
-  button {
-    width: 100%;
-    text-align: center;
-  }
-
-  /* Status indicator adjustments */
-  .flex.justify-center.items-center.space-x-6 {
-    flex-direction: column;
-    gap: 1rem;
-  }
-}
-
-@media (min-width: 640px) and (max-width: 1023px) {
-  /* CTA buttons side by side on tablets */
-  button {
-    padding: 1.25rem 2.5rem !important;
-  }
-}
-
-/* Ensure all buttons have centered text */
-@media (max-width: 768px) {
-  button {
-    text-align: center;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .arabic-cta-button {
-    text-align: center;
-  }
-}
-
-/* Additional centering for screens 757px and below */
-@media (max-width: 757px) {
-  button {
-    text-align: center !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  button > div {
-    margin-left: auto !important;
-    margin-right: auto !important;
-  }
-}
+.programs-page { color: #25397C; background: #F5F7FC; }
+.programs-container { padding-inline: 24px; }
+.programs-page [id] { scroll-margin-top: 120px; }
+.programs-hero { position: relative; isolation: isolate; padding-block: 64px; background-size: cover; background-position: center; background-color: #25397C; color: #fff; }
+.hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 87%), rgb(26 77 159 / 72%)); }
+.hero-eyebrow { display: inline-flex; font: 600 12px/1.5 "Inter", sans-serif; letter-spacing: 0.16em; color: #ffb47b; margin-bottom: 16px; }
+.programs-hero h1 { font-size: clamp(36px, 4.5vw, 56px); font-weight: 800; line-height: 1.4; margin: 0 0 14px; }
+.programs-hero p { font-size: 18px; line-height: 1.9; color: #e0e8f7; margin: 0; max-width: 68ch; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+.programs-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background 180ms ease, border-color 180ms ease; }
+.button-orange { background: #F57E20; color: #172656; }
+.button-orange:hover { background: #ffa356; }
+.button-glass { background: rgb(255 255 255 / 5%); border-color: rgb(255 255 255 / 30%); color: #fff; }
+.button-glass:hover { background: rgb(255 255 255 / 12%); border-color: #fff; }
+.button-blue { background: #25397C; color: #fff; }
+.button-blue:hover { background: #1A4D9F; }
+.programs-section { padding-block: 64px; }
+.section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.section-mark { width: 4px; height: 28px; border-radius: 3px; background: #F57E20; }
+.section-heading h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; margin: 0; }
+.programs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.programs-message { display: grid; justify-items: center; gap: 16px; border: 1px solid #DEE5F3; border-radius: 18px; padding: 48px 24px; background: #fff; color: #4a5d82; text-align: center; }
+.programs-cta { padding-bottom: 64px; }
+.listen-panel { display: flex; align-items: center; justify-content: space-between; gap: 36px; padding: 40px; border-radius: 24px; background: linear-gradient(115deg, #25397C, #1A4D9F); color: #fff; }
+.cta-frequency { display: inline-flex; font: 600 11px/1.5 "Inter", sans-serif; letter-spacing: 0.14em; color: #ffb47b; margin-bottom: 10px; }
+.listen-panel h2 { font-size: 28px; font-weight: 800; line-height: 1.5; margin: 0 0 8px; }
+.listen-panel p { max-width: 62ch; font-size: 15px; line-height: 1.9; color: #dce5f7; margin: 0; }
+.listen-actions { display: flex; flex-direction: column; align-items: center; gap: 12px; flex-shrink: 0; }
+.app-coming-soon { font-size: 12px; color: #dce5f7; }
+.programs-page :is(a, button):focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 12px; }
+@media (max-width: 1023px) { .programs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) {
+  .programs-container { padding-inline: 20px; }
+  .programs-hero { padding-block: 44px; }
+  .programs-hero p { font-size: 16px; }
+  .programs-section { padding-block: 40px; }
+  .programs-cta { padding-bottom: 40px; }
+  .listen-panel { flex-direction: column; align-items: flex-start; gap: 24px; padding: 28px; border-radius: 18px; }
+  .listen-actions { align-items: flex-start; }
+}
+@media (max-width: 560px) { .programs-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+@media (prefers-reduced-motion: reduce) { .programs-page * { transition: none !important; } }
 </style>
