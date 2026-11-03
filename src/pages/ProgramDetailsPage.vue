@@ -14,19 +14,22 @@
         <h1>{{ locale === 'ar' ? 'البرنامج غير موجود' : 'Program Not Found' }}</h1>
         <p>{{ t('common.noData') }}</p>
       </div>
-      <router-link to="/programs">{{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}</router-link>
+      <router-link :to="localizedPath('/programs', locale)">{{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}</router-link>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../seo/site";
 import { computed, onMounted } from "vue";
+import { useSeo } from "../composables/useSeo";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import ProgramDetails from "../components/programs/ProgramDetails.vue";
 import { useProgramsStore } from "../store/useProgramsStore";
 
 const route = useRoute();
+useSeo();
 const { locale, t } = useI18n();
 const programsStore = useProgramsStore();
 const program = computed(() => programsStore.programs.find(p => String(p.id) === String(route.params.id)) || null);

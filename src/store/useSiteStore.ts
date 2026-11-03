@@ -65,8 +65,10 @@ export const useSiteStore = defineStore("site", {
     setLocale(locale: string) {
       this.currentLocale = locale;
       this.isRTL = locale === "ar";
-      document.documentElement.lang = locale;
-      document.documentElement.dir = this.isRTL ? "rtl" : "ltr";
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = locale;
+        document.documentElement.dir = this.isRTL ? "rtl" : "ltr";
+      }
     },
 
     setTheme(theme: "light" | "dark") {

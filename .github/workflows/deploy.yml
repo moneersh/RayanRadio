@@ -46,6 +46,9 @@ jobs:
         env:
           VITE_DEPLOY_TARGET: "github-pages"
 
+      - name: Verify generated SEO pages and metadata
+        run: npm run test:seo && npm run test:seo:unit
+
       - name: 🔧 Prepare deployment files
         run: |
           # Vite automatically copies public/ folder to dist/

@@ -1,53 +1,15 @@
-# Rayan Radio - robots.txt
-# https://rayanfm.net/robots.txt
-
+# Public pages and their assets are available to search and AI search crawlers,
+# including Googlebot, Bingbot and OAI-SearchBot through the wildcard group.
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /.netlify/
 Disallow: /admin/
-Disallow: /_headers
 Disallow: /404.html
-Disallow: /ssl-fix.js
+Disallow: /_headers
 
-# Sitemap location
 Sitemap: https://rayanfm.net/sitemap.xml
 
-# Crawl delay for search engines (in seconds)
-Crawl-delay: 1
-
-# Specific bot configurations
-User-agent: Googlebot
-Allow: /
-Crawl-delay: 0.5
-
-User-agent: Bingbot
-Allow: /
-Crawl-delay: 1
-
-User-agent: Yandex
-Allow: /
-Crawl-delay: 2
-
-# Social media bots for better link previews
-User-agent: facebookexternalhit
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: LinkedInBot
-Allow: /
-
-User-agent: Slackbot
-Allow: /
-
-User-agent: TelegramBot
-Allow: /
-
-User-agent: WhatsApp
-Allow: /
-
-# Block bad bots
 User-agent: AhrefsBot
 Disallow: /
 

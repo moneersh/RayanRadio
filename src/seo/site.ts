@@ -1,0 +1,91 @@
+import ar from '../i18n/ar.json';
+import en from '../i18n/en.json';
+import programs from '../../public/data/programs.json';
+
+export const SITE_URL = 'https://rayanfm.net';
+export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan_Logo.png`;
+export const SOCIAL_LINKS = [
+  'https://www.facebook.com/RayanFMRadio',
+  'https://www.youtube.com/@RayanFMRadio',
+  'https://www.instagram.com/rayanfm.90.2/',
+  'https://t.me/RayanFMRadio',
+];
+export type SiteLocale = 'ar' | 'en';
+export const activePrograms = programs.filter(program => program.isActive);
+export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', ...activePrograms.map(program => `/programs/${program.id}`)];
+
+export function basePath(path: string): string {
+  const clean = path.split(/[?#]/)[0].replace(/^\/en(?=\/|$)/, '').replace(/\/+$/, '');
+  return clean || '/';
+}
+
+export function localizedPath(path: string, locale: string): string {
+  const [pathname, hash] = path.split('#');
+  const base = basePath(pathname);
+  const result = `${locale === 'en' ? '/en' : ''}${base === '/' ? '/' : `${base}/`}`;
+  return hash ? `${result}#${hash}` : result;
+}
+
+export function pageSeo(path: string, locale: SiteLocale) {
+  const messages = locale === 'en' ? en : ar;
+  const clean = basePath(path);
+  const program = activePrograms.find(item => clean === `/programs/${item.id}`);
+  const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy' };
+  const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string } : null;
+  const title = program ? `${locale === 'en' ? program.titleEn : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`;
+  const description = program ? (locale === 'en' ? program.descriptionEn : program.description) : page?.metaDescription || messages['404'].description;
+  const url = SITE_URL + localizedPath(clean, locale);
+  const image = program ? `${SITE_URL}/${program.image}` : SITE_LOGO;
+  const noindex = !indexablePaths.includes(clean);
+  const station = {
+    '@type': 'RadioStation', '@id': `${SITE_URL}/#station`,
+    name: messages.seo.siteName, alternateName: ['Rayan FM', 'Rayan Radio', 'إذاعة الريان'],
+    url: `${SITE_URL}/`, logo: { '@type': 'ImageObject', url: SITE_LOGO },
+    foundingDate: '2009', description: messages.hero.aboutText,
+    address: { '@type': 'PostalAddress', addressLocality: 'As-Suwayda', addressCountry: 'SY' },
+    telephone: '+971555986871', email: 'info@rayanradio.com', sameAs: SOCIAL_LINKS,
+  };
+  const webpage: Record<string, unknown> = {
+    '@type': clean === '/about' ? 'AboutPage' : clean === '/contact' ? 'ContactPage' : clean === '/programs' ? 'CollectionPage' : 'WebPage',
+    '@id': `${url}#webpage`, url, name: title, description, inLanguage: locale,
+    isPartOf: { '@id': `${SITE_URL}/#website` }, about: { '@id': `${SITE_URL}/#station` },
+    primaryImageOfPage: { '@type': 'ImageObject', url: image },
+  };
+  const graph: Record<string, unknown>[] = [station, {
+    '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: `${SITE_URL}/`,
+    name: messages.seo.siteName, inLanguage: ['ar', 'en'], publisher: { '@id': `${SITE_URL}/#station` },
+  }, webpage, {
+    '@type': 'BroadcastService', '@id': `${SITE_URL}/#broadcast`,
+    name: 'Rayan FM 90.2', broadcaster: { '@id': `${SITE_URL}/#station` }, inLanguage: 'ar',
+    broadcastFrequency: { '@type': 'BroadcastFrequencySpecification', broadcastFrequencyValue: '90.2', broadcastSignalModulation: 'FM' },
+    potentialAction: { '@type': 'ListenAction', target: SITE_URL + localizedPath('/', locale) },
+  }];
+  if (program) {
+    const programId = `${url}#program`;
+    webpage.mainEntity = { '@id': programId };
+    graph.push({ '@type': 'RadioSeries', '@id': programId, url,
+      name: locale === 'en' ? program.titleEn : program.title,
+      description, image, inLanguage: 'ar', genre: program.category,
+      productionCompany: { '@id': `${SITE_URL}/#station` },
+    });
+  }
+  if (clean === '/programs') {
+    graph.push({ '@type': 'ItemList', '@id': `${url}#programs`,
+      itemListElement: activePrograms.map((item, index) => ({ '@type': 'ListItem', position: index + 1,
+        name: locale === 'en' ? item.titleEn : item.title, url: SITE_URL + localizedPath(`/programs/${item.id}`, locale) })),
+    });
+    webpage.mainEntity = { '@id': `${url}#programs` };
+  }
+  if (clean !== '/' && !noindex) {
+    const crumbs = [{ name: messages.nav.home, item: SITE_URL + localizedPath('/', locale) }];
+    if (program) crumbs.push({ name: messages.nav.programs, item: SITE_URL + localizedPath('/programs', locale) });
+    crumbs.push({ name: program ? (locale === 'en' ? program.titleEn : program.title) : title.split(' - ')[0], item: url });
+    graph.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: crumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, ...item })) });
+    webpage.breadcrumb = { '@id': `${url}#breadcrumbs` };
+  }
+  return { title, description, url, image, noindex, graph, alternates: [
+    { hreflang: 'ar', href: SITE_URL + localizedPath(clean, 'ar') },
+    { hreflang: 'en', href: SITE_URL + localizedPath(clean, 'en') },
+    { hreflang: 'x-default', href: SITE_URL + localizedPath(clean, 'ar') },
+  ] };
+}

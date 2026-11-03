@@ -59,7 +59,7 @@ const setupLiveStreamWatcher = () => {
 
 onMounted(() => {
   // Initialize language and RTL settings
-  setLanguage("ar");
+  setLanguage(window.location.pathname.startsWith("/en/") || window.location.pathname === "/en" ? "en" : "ar");
 
   // Initialize site theme to use Rayan FM theme
   siteStore.setTheme("light");

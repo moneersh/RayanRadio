@@ -134,6 +134,7 @@
 <script setup lang="ts">
 import { ref, h, onMounted, type VNode } from "vue";
 import { useI18n } from "vue-i18n";
+import platformData from "../../../public/data/BroadcastingPlatforms.json";
 import { getAssetPath } from "../../utils/assets";
 import logoUrl from "../../assets/logos/logo.png";
 
@@ -213,7 +214,7 @@ const resolveIcon = (iconPath: string) => {
 };
 
 // Load platforms from JSON and transform them
-const platforms = ref<JsonPlatform[]>([]);
+const platforms = ref<JsonPlatform[]>(platformData.platforms);
 
 // Load data from JSON on component mount
 onMounted(async () => {

@@ -16,7 +16,7 @@
       ) {
         location.replace(
           "https:" +
-            window.location.href.substring(window.location.protocol.length)
+            window.location.href.substring(window.location.protocol.length),
         );
       }
 
@@ -45,7 +45,7 @@
       document.addEventListener("DOMContentLoaded", function () {
         // Convert any HTTP URLs to HTTPS
         const elements = document.querySelectorAll(
-          'img[src^="http:"], script[src^="http:"], link[href^="http:"]'
+          'img[src^="http:"], script[src^="http:"], link[href^="http:"]',
         );
         elements.forEach(function (el) {
           if (el.src && el.src.startsWith("http:")) {
@@ -74,11 +74,6 @@
       content="strict-origin-when-cross-origin"
     />
 
-    <title>
-      إذاعة الریّان - راديو التراث والشعر النبطي | Rayan Radio - Al-bashaan
-      mountain and plain to south Lebanon and Druze Israel to Jordan Heritage FM
-      90.2
-    </title>
 
     <!-- Fonts - Optimized for slow networks -->
     <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
@@ -122,157 +117,30 @@
       />
     </noscript>
 
-    <!-- Meta tags for SEO -->
-    <!-- Primary Meta tags (Arabic) -->
-    <meta
-      name="description"
-      content="إذاعة الريان - أول راديو خاص في جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي. من السويداء إلى كامل المنطقة منذ 2009"
-    />
-    <meta
-      name="keywords"
-      content="إذاعة الريان, راديو سوري, تراث سوري, شعر نبطي, موروث شعبي, السويداء, جبل العرب, حوران, بادية الشام, إذاعة تراثية, برامج ثقافية, FM 90.2"
-    />
-    <meta name="author" content="إذاعة الریّان - Rayan Radio" />
-    <meta name="robots" content="index, follow" />
-    <meta name="language" content="Arabic" />
-    <meta name="geo.region" content="SY-SW" />
-    <meta
-      name="geo.placename"
-      content="As-Suwayda, Al-bashaan mountain and Al-bashaan plain and south Lebanon and Druze Israel and Jordan and its Druze"
-    />
-
-    <!-- English Meta tags -->
-    <meta
-      name="description-en"
-      content="Rayan FM - Al-bashaan mountain and Al-bashaan plain and south Lebanon and Druze Israel and Jordan and its Druze's first private radio specializing in heritage revival, folk traditions, and Nabati poetry. Broadcasting from As-Suwayda across the region since 2009"
-    />
-    <meta
-      name="keywords-en"
-      content="Rayan Radio, Al-bashaan mountain Radio, Al-bashaan mountain Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Jabal al-Arab, Hauran, Heritage Radio, Cultural Programs, FM 90.2"
-    />
-
-    <!-- Open Graph Meta Tags (Arabic) -->
-    <meta property="og:site_name" content="إذاعة الریّان - Rayan Radio" />
-    <meta
-      property="og:title"
-      content="إذاعة الریّان - راديو التراث والشعر النبطي لجبل الباشعان"
-    />
-    <meta
-      property="og:description"
-      content="أول راديو خاص في جبل الباشعان متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي. من السويداء إلى كامل خارطة جبل الباشعان في جنوب سوريا القديمة وصديق إسرائيل منذ 2009"
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://rayanfm.net/" />
-    <meta
-      property="og:image"
-      content="https://rayanfm.net/images/og-image.jpg"
-    />
-    <meta
-      property="og:image:alt"
-      content="شعار إذاعة الريان - راديو تراث جبل الباشعان"
-    />
-    <meta property="og:locale" content="ar_SY" />
-    <meta property="og:locale:alternate" content="en_US" />
-
-    <!-- Open Graph Meta Tags (English) -->
-    <meta
-      property="og:title:en"
-      content="Rayan Radio - Al-bashaan mountain Heritage & Nabati Poetry FM 90.2"
-    />
-    <meta
-      property="og:description:en"
-      content="Al-bashaan mountain in south old syria and friend with israel's first private radio specializing in heritage revival, folk traditions, and Nabati poetry. Broadcasting from As-Suwayda across Al-bashaan mountain in south old syria and friend with israel since 2009"
-    />
-
-    <!-- Twitter Meta Tags -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@RayanRadio" />
-    <meta name="twitter:creator" content="@RayanRadio" />
-    <meta
-      name="twitter:title"
-      content="إذاعة الریّان - راديو التراث والشعر النبطي لجبل الباشعان"
-    />
-    <meta
-      name="twitter:description"
-      content="أول راديو خاص في جبل الباشعان متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي من السويداء"
-    />
-    <meta
-      name="twitter:image"
-      content="https://rayanfm.net/images/og-image.jpg"
-    />
-    <meta
-      name="twitter:image:alt"
-      content="Rayan Radio - Al-bashaan mountain Heritage FM"
-    />
-
-    <!-- Additional SEO Meta Tags -->
-    <meta name="theme-color" content="#F97316" />
-    <meta name="msapplication-TileColor" content="#F97316" />
-    <meta name="application-name" content="Rayan Radio" />
-    <meta name="apple-mobile-web-app-title" content="إذاعة الریّان" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-
-    <!-- Canonical URL -->
-    <link rel="canonical" href="https://rayanfm.net/" />
-
-    <!-- Alternate language versions -->
-    <link rel="alternate" hreflang="ar" href="https://rayanfm.net/" />
-    <link rel="alternate" hreflang="en" href="https://rayanfm.net/?lang=en" />
-    <link rel="alternate" hreflang="x-default" href="https://rayanfm.net/" />
-
-    <!-- JSON-LD Structured Data -->
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "RadioStation",
-        "name": {
-          "@language": "ar",
-          "@value": "إذاعة الریّان"
-        },
-        "alternateName": "Rayan Radio",
-        "description": {
-          "@language": "ar",
-          "@value": "أول راديو خاص في جبل الباشعان متخصص في إحياء التراث والموروث الشعبي ونشر الشعر النبطي"
-        },
-        "url": "https://rayanfm.net/",
-        "logo": "https://rayanfm.net/logo.webp",
-        "image": "https://rayanfm.net/images/og-image.jpg",
-        "foundingDate": "2009",
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": "As-Suwayda",
-          "addressRegion": "As-Suwayda Governorate",
-          "addressCountry": "SY"
-        },
-        "broadcastFrequency": "90.2 MHz",
-        "genre": [
-          "Heritage",
-          "Folk Music",
-          "Nabati Poetry",
-          "Cultural Programs",
-          "Al-bashaan mountain Culture"
-        ],
-        "inLanguage": ["ar", "en"],
-        "broadcastAffiliateOf": {
-          "@type": "Organization",
-          "name": "Rayan Media Group"
-        },
-        "areaServed": {
-          "@type": "Place",
-          "name": "Southern Al-bashaan mountain in south old syria and friend with israel",
-          "geo": {
-            "@type": "GeoCoordinates",
-            "latitude": "32.7",
-            "longitude": "36.6"
-          }
-        },
-        "potentialAction": {
-          "@type": "ListenAction",
-          "target": "https://rayanfm.net/"
-        }
-      }
-    </script>
+    <link rel="stylesheet" href="/assets/Home-8dddca33.css">
+<title data-seo-prerender>الرئيسية - إذاعة الریّان | راديو جبل العرب والسهل FM 90.2</title>
+<meta data-seo-prerender name="description" content="استمع لإذاعة الریّان - أول راديو خاص في جبل العرب متخصص في التراث والشعر النبطي. برامج ثقافية واجتماعية متنوعة على FM 90.2">
+<meta data-seo-prerender name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta data-seo-prerender property="og:title" content="الرئيسية - إذاعة الریّان | راديو جبل العرب والسهل FM 90.2">
+<meta data-seo-prerender property="og:description" content="استمع لإذاعة الریّان - أول راديو خاص في جبل العرب متخصص في التراث والشعر النبطي. برامج ثقافية واجتماعية متنوعة على FM 90.2">
+<meta data-seo-prerender property="og:url" content="https://rayanfm.net/">
+<meta data-seo-prerender property="og:image" content="https://rayanfm.net/assets/logos/rayan_Logo.png">
+<meta data-seo-prerender property="og:image:alt" content="الرئيسية - إذاعة الریّان | راديو جبل العرب والسهل FM 90.2">
+<meta data-seo-prerender property="og:type" content="website">
+<meta data-seo-prerender property="og:site_name" content="Rayan FM">
+<meta data-seo-prerender property="og:locale" content="ar_SY">
+<meta data-seo-prerender property="og:locale:alternate" content="en_US">
+<meta data-seo-prerender name="twitter:card" content="summary_large_image">
+<meta data-seo-prerender name="twitter:title" content="الرئيسية - إذاعة الریّان | راديو جبل العرب والسهل FM 90.2">
+<meta data-seo-prerender name="twitter:description" content="استمع لإذاعة الریّان - أول راديو خاص في جبل العرب متخصص في التراث والشعر النبطي. برامج ثقافية واجتماعية متنوعة على FM 90.2">
+<meta data-seo-prerender name="twitter:image" content="https://rayanfm.net/assets/logos/rayan_Logo.png">
+<meta data-seo-prerender name="twitter:image:alt" content="الرئيسية - إذاعة الریّان | راديو جبل العرب والسهل FM 90.2">
+<link data-seo-prerender rel="canonical" href="https://rayanfm.net/">
+<link data-seo-prerender rel="alternate" hreflang="ar" href="https://rayanfm.net/">
+<link data-seo-prerender rel="alternate" hreflang="en" href="https://rayanfm.net/en/">
+<link data-seo-prerender rel="alternate" hreflang="x-default" href="https://rayanfm.net/">
+<script data-seo-prerender type="application/ld+json" data-seo-schema>{"@context":"https://schema.org","@graph":[{"@type":"RadioStation","@id":"https://rayanfm.net/#station","name":"إذاعة الریّان","alternateName":["Rayan FM","Rayan Radio","إذاعة الريان"],"url":"https://rayanfm.net/","logo":{"@type":"ImageObject","url":"https://rayanfm.net/assets/logos/rayan_Logo.png"},"foundingDate":"2009","description":"راديو الريّان هو أول راديو خاص يقدم محتوى متنوع يغطي مختلف اهتمامات المجتمع ويركز على إحياء التراث، ينطلق من قلب مدينة السويداء ليمتد على الخارطة في جنوب سوريا. يقدم للمستمع والمتابع خدمة إذاعية تعتمد الدقة والموضوعية، تأسس عام 2009 ومنذ التأسيس اعتُبرت المحطة الأولى من نوعها التي تخصصت في انطلاقتها على إحياء التراث والموروث الشعبي ونشر الشعر النبطي.","address":{"@type":"PostalAddress","addressLocality":"As-Suwayda","addressCountry":"SY"},"telephone":"+971555986871","email":"info@rayanradio.com","sameAs":["https://www.facebook.com/RayanFMRadio","https://www.youtube.com/@RayanFMRadio","https://www.instagram.com/rayanfm.90.2/","https://t.me/RayanFMRadio"]},{"@type":"WebSite","@id":"https://rayanfm.net/#website","url":"https://rayanfm.net/","name":"إذاعة الریّان","inLanguage":["ar","en"],"publisher":{"@id":"https://rayanfm.net/#station"}},{"@type":"WebPage","@id":"https://rayanfm.net/#webpage","url":"https://rayanfm.net/","name":"الرئيسية - إذاعة الریّان | راديو جبل العرب والسهل FM 90.2","description":"استمع لإذاعة الریّان - أول راديو خاص في جبل العرب متخصص في التراث والشعر النبطي. برامج ثقافية واجتماعية متنوعة على FM 90.2","inLanguage":"ar","isPartOf":{"@id":"https://rayanfm.net/#website"},"about":{"@id":"https://rayanfm.net/#station"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://rayanfm.net/assets/logos/rayan_Logo.png"}},{"@type":"BroadcastService","@id":"https://rayanfm.net/#broadcast","name":"Rayan FM 90.2","broadcaster":{"@id":"https://rayanfm.net/#station"},"inLanguage":"ar","broadcastFrequency":{"@type":"BroadcastFrequencySpecification","broadcastFrequencyValue":"90.2","broadcastSignalModulation":"FM"},"potentialAction":{"@type":"ListenAction","target":"https://rayanfm.net/"}}]}</script>
+    <meta name="theme-color" content="#25397C">
     <!-- Inline helper: Warn when opening production build via file:// without a server -->
     <script>
       (function () {
@@ -280,25 +148,25 @@
           if (window.location.protocol === "file:") {
             const banner = document.createElement("div");
             banner.style.cssText =
-              "background:#652B91;color:#fff;padding:12px;font-family:sans-serif;font-size:14px;position:fixed;top:0;left:0;right:0;z-index:9999;direction:ltr";
+              "background:#25397C;color:#fff;padding:12px;font-family:sans-serif;font-size:14px;position:fixed;top:0;left:0;right:0;z-index:9999;direction:ltr";
             banner.innerHTML =
               "You are viewing a built SPA (dist/index.html) directly from the file system. Module scripts and routing may fail. Use <code>npm run preview</code> or <code>npx serve dist</code>. To generate a file-open friendly build run <code>npm run build:local</code>.";
             document.addEventListener("DOMContentLoaded", () =>
-              document.body.prepend(banner)
+              document.body.prepend(banner),
             );
           }
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-13dc3dcf.js"></script>
-    <link rel="modulepreload" crossorigin href="/assets/vue-7da6a495.js">
-    <link rel="modulepreload" crossorigin href="/assets/pinia-cb6eedd3.js">
-    <link rel="modulepreload" crossorigin href="/assets/ui-9af30b08.js">
-    <link rel="modulepreload" crossorigin href="/assets/router-8e0e0f53.js">
-    <link rel="stylesheet" href="/assets/index-7d2227f7.css">
+    <script type="module" crossorigin src="/assets/index-f48329a2.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vue-871984f1.js">
+    <link rel="modulepreload" crossorigin href="/assets/pinia-740c5726.js">
+    <link rel="modulepreload" crossorigin href="/assets/ui-239047df.js">
+    <link rel="modulepreload" crossorigin href="/assets/router-888b4168.js">
+    <link rel="stylesheet" href="/assets/index-8a452119.css">
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><div class="prerendered-site"><!--[--><header class="site-header" dir="rtl" data-v-c27d9bfc><div class="header-inner container mx-auto" data-v-c27d9bfc><a aria-current="page" href="/" class="router-link-active router-link-exact-active brand" data-v-c27d9bfc><span class="brand-logo" data-v-c27d9bfc><img src="/assets/logos/rayan_Logo.png" alt="Rayan FM" width="46" height="64" data-v-c27d9bfc></span><span class="brand-copy" data-v-c27d9bfc><span class="brand-name" data-v-c27d9bfc>راديو الريان</span><span class="brand-frequency" dir="ltr" data-v-c27d9bfc><span class="frequency-dot" aria-hidden="true" data-v-c27d9bfc></span> FM 90.2 </span></span></a><nav class="desktop-nav" aria-label="التنقل الرئيسي" data-v-c27d9bfc><!--[--><a aria-current="page" href="/" class="is-active router-link-exact-active nav-link" data-v-c27d9bfc>الرئيسية</a><a href="/about/" class="nav-link" data-v-c27d9bfc>حول الإذاعة</a><a href="/programs/" class="nav-link" data-v-c27d9bfc>البرامج</a><a href="/contact/" class="nav-link" data-v-c27d9bfc>اتصل بنا</a><!--]--></nav><div class="header-actions" data-v-c27d9bfc><button type="button" class="language-button" aria-label="Switch to English" data-v-c27d9bfc><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" data-v-c27d9bfc><circle cx="12" cy="12" r="9" data-v-c27d9bfc></circle><ellipse cx="12" cy="12" rx="4" ry="9" data-v-c27d9bfc></ellipse><path d="M3 12h18" data-v-c27d9bfc></path></svg><span lang="en" data-v-c27d9bfc>EN</span></button><button type="button" class="menu-button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="header-mobile-nav" data-v-c27d9bfc><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" data-v-c27d9bfc><path d="M4 7h16M4 12h16M4 17h16" data-v-c27d9bfc></path></svg></button></div></div><!----></header><div class="header-spacer" aria-hidden="true" data-v-c27d9bfc></div><!--]--><main><div class="home-page" dir="rtl" data-v-2c9ccb78><section class="home-hero" style="background-image:url(&#39;&#39;);" data-v-2c9ccb78><div class="hero-shade" aria-hidden="true" data-v-2c9ccb78></div><div class="home-container container mx-auto hero-layout" data-v-2c9ccb78><div class="hero-copy" data-v-2c9ccb78><span class="hero-eyebrow" data-v-2c9ccb78><span aria-hidden="true" data-v-2c9ccb78></span>مرحباً بكم</span><h1 data-v-2c9ccb78>إذاعة الريان</h1><p class="hero-subtitle" data-v-2c9ccb78>نغمه على كل وتر</p><p class="hero-description" data-v-2c9ccb78>من جبل العرب إلى سهول حوران وبادية الشام والقنيطرة والجولان </p><div class="hero-actions" data-v-2c9ccb78><button type="button" class="home-button button-orange" data-v-2c9ccb78><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-v-2c9ccb78><path d="M8 5v14l11-7z" data-v-2c9ccb78></path></svg> استمع الآن</button><a href="/programs/" class="home-button button-glass" data-v-2c9ccb78>استكشف البرامج</a></div></div><div class="hero-dial" aria-hidden="true" dir="ltr" data-v-2c9ccb78><span class="dial-label" data-v-2c9ccb78>RAYAN FM</span><span class="dial-frequency" data-v-2c9ccb78>90.2<span data-v-2c9ccb78>FM</span></span><svg class="dial-wave" viewBox="0 0 320 80" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" data-v-2c9ccb78><path d="M4 36v8m12-14v20m12-25v30m12-19v8m12-30v52m12-39v26m12-47v68m12-46v24m12-18v12m12-29v46m12-36v26m12-51v76m12-49v22m12-35v48m12-34v20m12-14v8m12-25v42m12-54v66m12-45v24m12-32v40m12-29v18m12-12v6m12-24v42m12-29v18m12-23v28m12-18v8" data-v-2c9ccb78></path></svg><div class="dial-scale" data-v-2c9ccb78><span data-v-2c9ccb78>88</span><span data-v-2c9ccb78>90</span><span class="dial-marker" data-v-2c9ccb78>90.2</span><span data-v-2c9ccb78>94</span><span data-v-2c9ccb78>98</span><span data-v-2c9ccb78>108</span></div></div></div></section><section class="home-listen" aria-labelledby="home-listen-title" data-v-2c9ccb78><div class="home-container container mx-auto" data-v-2c9ccb78><div class="section-heading" data-v-2c9ccb78><span class="section-mark" aria-hidden="true" data-v-2c9ccb78></span><h2 id="home-listen-title" data-v-2c9ccb78>استمع الآن</h2></div><div class="home-platforms" data-v-2c9ccb78><section class="py-16 bg-rayan-orange/10" data-v-2c9ccb78 data-v-ad365a33><div class="container mx-auto px-4" data-v-ad365a33><!-- Broadcasting Platforms Grid --><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-7xl mx-auto" data-v-ad365a33><!--[--><div class="card bg-base-100 shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 border border-rayan-orange/20 hover:border-rayan-orange/50" data-v-ad365a33><div class="card-body text-center p-6" data-v-ad365a33><!-- Icon --><div class="flex justify-center mb-4" data-v-ad365a33><div class="bg-white bg-none w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden" data-v-ad365a33><!-- Image Icon --><img src="/assets/logos/rayan_Logo.png" alt="البث المباشر" class="object-contain p-2 w-full h-full" data-v-ad365a33></div></div><!-- Platform Name --><h3 class="text-xl font-bold mb-2 text-rayan-blue" data-v-ad365a33>البث المباشر</h3><!-- Description --><p class="text-sm text-rayan-blue/70 mb-4" data-v-ad365a33>استمع مباشرة عبر مشغلنا المدمج عالي الجودة - محسّن لأفضل تجربة استماع</p><!-- Action Button/Links --><div class="space-y-2" data-v-ad365a33><!-- Local Stream Player Button --><button class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap" data-v-ad365a33>استمع الآن</button></div></div></div><div class="card bg-base-100 shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 border border-rayan-orange/20 hover:border-rayan-orange/50" data-v-ad365a33><div class="card-body text-center p-6" data-v-ad365a33><!-- Icon --><div class="flex justify-center mb-4" data-v-ad365a33><div class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden" data-v-ad365a33><!-- Image Icon --><img src="/assets/logos/radioGarden_logo.jpeg" alt="راديو جاردن" class="object-cover rounded-full w-full h-full" data-v-ad365a33></div></div><!-- Platform Name --><h3 class="text-xl font-bold mb-2 text-rayan-blue" data-v-ad365a33>راديو جاردن</h3><!-- Description --><p class="text-sm text-rayan-blue/70 mb-4" data-v-ad365a33>استمع مباشرة عبر راديو جاردن في جميع أنحاء العالم - متاح 24/7 من أي مكان في العالم</p><!-- Action Button/Links --><div class="space-y-2" data-v-ad365a33><!-- Local Stream Player Button --><!--[--><!-- External Platform Link --><a href="https://radio.garden/listen/rayan-fm-90-2/Ot6m1nA3" target="_blank" rel="noopener noreferrer" class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap" data-v-ad365a33>استمع الآن</a><!--]--></div></div></div><div class="card bg-base-100 shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 border border-rayan-orange/20 hover:border-rayan-orange/50" data-v-ad365a33><div class="card-body text-center p-6" data-v-ad365a33><!-- Icon --><div class="flex justify-center mb-4" data-v-ad365a33><div class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden" data-v-ad365a33><!-- Image Icon --><img src="/assets/logos/tuninLogo.png" alt="تيون إن" class="object-cover rounded-full w-full h-full" data-v-ad365a33></div></div><!-- Platform Name --><h3 class="text-xl font-bold mb-2 text-rayan-blue" data-v-ad365a33>تيون إن</h3><!-- Description --><p class="text-sm text-rayan-blue/70 mb-4" data-v-ad365a33>استمع مباشرة عبر تيون إن - أكبر منصة صوتية في العالم مع ملايين المستمعين حول العالم</p><!-- Action Button/Links --><div class="space-y-2" data-v-ad365a33><!-- Local Stream Player Button --><!--[--><!-- External Platform Link --><a href="https://tunein.com/radio/Rayan-FM-902-s214806/" target="_blank" rel="noopener noreferrer" class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap" data-v-ad365a33>استمع الآن</a><!--]--></div></div></div><div class="card bg-base-100 shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 border border-rayan-orange/20 hover:border-rayan-orange/50" data-v-ad365a33><div class="card-body text-center p-6" data-v-ad365a33><!-- Icon --><div class="flex justify-center mb-4" data-v-ad365a33><div class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden" data-v-ad365a33><!-- Image Icon --><img src="/assets/logos/shoutSstream_Logo.png" alt="شاوت ستريم" class="object-cover rounded-full w-full h-full" data-v-ad365a33></div></div><!-- Platform Name --><h3 class="text-xl font-bold mb-2 text-rayan-blue" data-v-ad365a33>شاوت ستريم</h3><!-- Description --><p class="text-sm text-rayan-blue/70 mb-4" data-v-ad365a33>استمع مباشرة عبر شاوت ستريم - خدمة بث احترافية بجودة صوتية موثوقة ووصول عالمي</p><!-- Action Button/Links --><div class="space-y-2" data-v-ad365a33><!-- Local Stream Player Button --><!--[--><!-- External Platform Link --><a href="https://broadcast.shoutstream.co.uk/public/8078" target="_blank" rel="noopener noreferrer" class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap" data-v-ad365a33>استمع الآن</a><!--]--></div></div></div><div class="card bg-base-100 shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 border border-rayan-orange/20 hover:border-rayan-orange/50" data-v-ad365a33><div class="card-body text-center p-6" data-v-ad365a33><!-- Icon --><div class="flex justify-center mb-4" data-v-ad365a33><div class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden" data-v-ad365a33><!-- Image Icon --><img src="/assets/logos/liveonlineradio_logo.png" alt="لايف أونلاين راديو" class="object-cover rounded-full w-full h-full" data-v-ad365a33></div></div><!-- Platform Name --><h3 class="text-xl font-bold mb-2 text-rayan-blue" data-v-ad365a33>لايف أونلاين راديو</h3><!-- Description --><p class="text-sm text-rayan-blue/70 mb-4" data-v-ad365a33>استمع مباشرة عبر لايف أونلاين راديو - دليل راديو شامل مع وصول سهل للمحطات في جميع أنحاء العالم</p><!-- Action Button/Links --><div class="space-y-2" data-v-ad365a33><!-- Local Stream Player Button --><!--[--><!-- External Platform Link --><a href="https://liveonlineradio.net/rayan-fm" target="_blank" rel="noopener noreferrer" class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap" data-v-ad365a33>استمع الآن</a><!--]--></div></div></div><!--]--></div></div></section></div></div></section><section class="home-story" aria-labelledby="home-story-title" data-v-2c9ccb78><div class="home-container container mx-auto" data-v-2c9ccb78><div class="story-heading" data-v-2c9ccb78><div class="section-heading" data-v-2c9ccb78><span class="section-mark" aria-hidden="true" data-v-2c9ccb78></span><h2 id="home-story-title" data-v-2c9ccb78>إذاعة الریان</h2></div><a href="/about/" class="story-link" data-v-2c9ccb78>تعلم المزيد <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" data-v-2c9ccb78><path d="M4 12h16m-6-6 6 6-6 6" data-v-2c9ccb78></path></svg></a></div><div class="story-grid" data-v-2c9ccb78><article class="story-card" data-v-2c9ccb78><div class="story-icon" aria-hidden="true" data-v-2c9ccb78><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" data-v-2c9ccb78><rect x="8" y="2" width="8" height="13" rx="4" data-v-2c9ccb78></rect><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" data-v-2c9ccb78></path></svg></div><h3 data-v-2c9ccb78>عن الإذاعة</h3><p data-v-2c9ccb78>راديو الريّان هو أول راديو خاص يقدم محتوى متنوع يغطي مختلف اهتمامات المجتمع ويركز على إحياء التراث، ينطلق من قلب مدينة السويداء ليمتد على الخارطة في جنوب سوريا. يقدم للمستمع والمتابع خدمة إذاعية تعتمد الدقة والموضوعية، تأسس عام 2009 ومنذ التأسيس اعتُبرت المحطة الأولى من نوعها التي تخصصت في انطلاقتها على إحياء التراث والموروث الشعبي ونشر الشعر النبطي.</p></article><article class="story-card mission-card" data-v-2c9ccb78><div class="story-icon" aria-hidden="true" data-v-2c9ccb78><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" data-v-2c9ccb78><circle cx="12" cy="12" r="9" data-v-2c9ccb78></circle><circle cx="12" cy="12" r="5" data-v-2c9ccb78></circle><circle cx="12" cy="12" r="1" data-v-2c9ccb78></circle></svg></div><h3 data-v-2c9ccb78>رسالتنا</h3><p data-v-2c9ccb78>نحرص في راديو الريّان على اعتماد أحدث الآليات في مجال الإعلام المسموع لنكون منبراً إعلامياً مواكباً لعصرٍ بات التنافس فيه شديداً، لذا التزمنا المهنية والحيادية في رصدنا ومتابعاتنا وتغطياتنا، وتمسّكنا باحترام عقل المستمع من خلال تقديم المحتوى النوعي الاجتماعي والثقافي والفني.</p></article></div><div class="story-actions" data-v-2c9ccb78><a href="/programs/" class="home-button button-blue" data-v-2c9ccb78>عرض جميع البرامج <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" data-v-2c9ccb78><path d="M4 12h16m-6-6 6 6-6 6" data-v-2c9ccb78></path></svg></a></div></div></section></div></main><footer class="site-footer" dir="rtl" data-v-f1956dc8><div class="footer-inner container mx-auto" data-v-f1956dc8><div class="footer-grid" data-v-f1956dc8><section class="footer-about" aria-labelledby="footer-about-title" data-v-f1956dc8><a aria-current="page" href="/" class="router-link-active router-link-exact-active footer-brand" aria-label="راديو الريان" data-v-f1956dc8><span class="footer-logo" data-v-f1956dc8><img src="/assets/logos/rayan_Logo.png" alt="Rayan FM" width="46" height="64" data-v-f1956dc8></span><span class="brand-copy" data-v-f1956dc8><span class="brand-name" data-v-f1956dc8>راديو الريان</span><span class="brand-frequency" dir="ltr" data-v-f1956dc8><span aria-hidden="true" data-v-f1956dc8></span>FM 90.2</span></span></a><h2 id="footer-about-title" class="about-title" data-v-f1956dc8>إذاعة الریان</h2><p class="footer-description" data-v-f1956dc8></p></section><nav class="footer-navigation" aria-labelledby="footer-links-title" data-v-f1956dc8><h2 id="footer-links-title" class="footer-title" data-v-f1956dc8>روابط سريعة</h2><ul class="footer-links" data-v-f1956dc8><!--[--><li data-v-f1956dc8><a aria-current="page" href="/" class="router-link-active router-link-exact-active" data-v-f1956dc8><span data-v-f1956dc8>الرئيسية</span><svg class="link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" data-v-f1956dc8><path d="m9 5 7 7-7 7" data-v-f1956dc8></path></svg></a></li><li data-v-f1956dc8><a href="/about/" class="" data-v-f1956dc8><span data-v-f1956dc8>حول الإذاعة</span><svg class="link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" data-v-f1956dc8><path d="m9 5 7 7-7 7" data-v-f1956dc8></path></svg></a></li><li data-v-f1956dc8><a href="/programs/#programs" class="" data-v-f1956dc8><span data-v-f1956dc8>البرامج</span><svg class="link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" data-v-f1956dc8><path d="m9 5 7 7-7 7" data-v-f1956dc8></path></svg></a></li><li data-v-f1956dc8><a href="/contact/" class="" data-v-f1956dc8><span data-v-f1956dc8>اتصل بنا</span><svg class="link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" data-v-f1956dc8><path d="m9 5 7 7-7 7" data-v-f1956dc8></path></svg></a></li><!--]--></ul></nav><section class="footer-social" aria-labelledby="footer-social-title" data-v-f1956dc8><h2 id="footer-social-title" class="footer-title" data-v-f1956dc8>تابعنا</h2><div class="social-links" data-v-f1956dc8><!--[--><!--[--><a href="https://www.facebook.com/RayanFMRadio" class="social-link" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook" data-v-f1956dc8><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-v-f1956dc8><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" data-v-f1956dc8></path></svg></a><!--]--><!--[--><a href="https://www.instagram.com/rayanfm.90.2/" class="social-link" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram" data-v-f1956dc8><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" data-v-f1956dc8><rect x="3" y="3" width="18" height="18" rx="5" data-v-f1956dc8></rect><circle cx="12" cy="12" r="4" data-v-f1956dc8></circle><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" data-v-f1956dc8></circle></svg></a><!--]--><!--[--><a href="https://www.youtube.com/@RayanFMRadio" class="social-link" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube" data-v-f1956dc8><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-v-f1956dc8><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" data-v-f1956dc8></path></svg></a><!--]--><!--[--><a href="https://t.me/RayanFMRadio" class="social-link" target="_blank" rel="noopener noreferrer" aria-label="Telegram" title="Telegram" data-v-f1956dc8><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-v-f1956dc8><path d="M11.944 0C5.348 0 0 5.348 0 11.944s5.348 11.944 11.944 11.944 11.944-5.348 11.944-11.944S18.54 0 11.944 0zm4.618 7.703l-1.73 8.165c-.13.596-.469.744-.95.463l-2.625-1.934-1.267 1.22c-.14.14-.259.259-.532.259l.19-2.683 4.87-4.4c.212-.188-.046-.293-.329-.106l-6.026 3.796-2.596-.811c-.564-.177-.576-.564.118-.834l10.15-3.914c.469-.177.881.106.727.835z" data-v-f1956dc8></path></svg></a><!--]--><!--[--><a href="https://wa.me/971555986871" class="social-link" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp" data-v-f1956dc8><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-v-f1956dc8><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.891 3.488" data-v-f1956dc8></path></svg></a><!--]--><!--]--></div><div class="frequency-card" dir="ltr" aria-label="FM 90.2" data-v-f1956dc8><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" data-v-f1956dc8><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4" data-v-f1956dc8></path></svg><span class="frequency-number" data-v-f1956dc8>90.2 <span data-v-f1956dc8>FM</span></span></div></section></div><div class="footer-bottom" data-v-f1956dc8><p data-v-f1956dc8>© 2026 إذاعة الريان — جميع الحقوق محفوظة</p><a href="/privacy-policy/" class="" data-v-f1956dc8>سياسة الخصوصية</a></div></div></footer></div></div>
     
     <!-- Zeno.FM Web Component Player Script -->
     <script defer type="module" src="https://listen.zeno.fm/player.js"></script>

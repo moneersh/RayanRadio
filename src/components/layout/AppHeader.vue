@@ -5,7 +5,7 @@
     @keydown.esc="closeMobileMenu"
   >
     <div class="header-inner container mx-auto">
-      <router-link to="/" class="brand" @click="closeMobileMenu">
+      <router-link :to="localizedPath('/', locale)" class="brand" @click="closeMobileMenu">
         <span class="brand-logo">
           <img
             v-if="!logoError"
@@ -30,7 +30,7 @@
         <router-link
           v-for="item in navItems"
           :key="item.path"
-          :to="item.path"
+          :to="localizedPath(item.path, locale)"
           class="nav-link"
           active-class="is-active"
         >
@@ -79,7 +79,7 @@
         <router-link
           v-for="item in navItems"
           :key="item.path"
-          :to="item.path"
+          :to="localizedPath(item.path, locale)"
           class="mobile-link"
           active-class="is-active"
           @click="closeMobileMenu"
@@ -96,15 +96,17 @@
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../../seo/site";
 import { ref, watch, computed } from "vue";
-import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 import { useSiteStore } from "../../store/useSiteStore";
 import logoUrl from "../../assets/logos/logo.png";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
 const route = useRoute();
+const router = useRouter();
 const isArabic = computed(() => locale.value === "ar");
 const isMobileMenuOpen = ref(false);
 const logoError = ref(false);
@@ -117,6 +119,7 @@ const toggleLanguage = () => {
   const newLocale = locale.value === "ar" ? "en" : "ar";
   locale.value = newLocale;
   siteStore.setLocale(newLocale);
+  router.replace({ path: localizedPath(route.path, newLocale), query: route.query, hash: route.hash });
   closeMobileMenu();
 };
 

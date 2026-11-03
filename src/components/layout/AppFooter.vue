@@ -3,7 +3,7 @@
     <div class="footer-inner container mx-auto">
       <div class="footer-grid">
         <section class="footer-about" aria-labelledby="footer-about-title">
-          <router-link to="/" class="footer-brand" :aria-label="locale === 'ar' ? 'راديو الريان' : 'Rayan FM'">
+          <router-link :to="localizedPath('/', locale)" class="footer-brand" :aria-label="locale === 'ar' ? 'راديو الريان' : 'Rayan FM'">
             <span class="footer-logo">
               <img v-if="!logoError" :src="logoUrl" alt="Rayan FM" width="46" height="64" @error="logoError = true" />
               <span v-else class="logo-fallback">R</span>
@@ -21,7 +21,7 @@
           <h2 id="footer-links-title" class="footer-title">{{ t('footer.quickLinks') }}</h2>
           <ul class="footer-links">
             <li v-for="link in quickLinks" :key="link.path">
-              <router-link :to="link.path">
+              <router-link :to="localizedPath(link.path, locale)">
                 <span>{{ t(link.key) }}</span>
                 <svg class="link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
               </router-link>
@@ -62,13 +62,14 @@
 
       <div class="footer-bottom">
         <p>{{ locale === 'en' ? `© ${currentYear} Rayan FM — All Rights Reserved` : `© ${currentYear} إذاعة الريان — جميع الحقوق محفوظة` }}</p>
-        <router-link to="/privacy-policy">{{ t('privacy.title') }}</router-link>
+        <router-link :to="localizedPath('/privacy-policy', locale)">{{ t('privacy.title') }}</router-link>
       </div>
     </div>
   </footer>
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../../seo/site";
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../../store/useSiteStore";

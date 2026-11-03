@@ -136,6 +136,7 @@ export default defineConfig(({ command, mode }) => {
     }, // Build configuration
     build: {
       target: "es2020",
+      manifest: "asset-manifest.json",
       outDir: "dist",
       assetsDir: "assets",
       sourcemap: mode === "development",

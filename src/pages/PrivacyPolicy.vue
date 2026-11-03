@@ -427,7 +427,7 @@
         <!-- Return to Home Button -->
         <div class="text-center mt-12 mb-8">
           <router-link
-            to="/"
+            :to="localizedPath('/', locale)"
             class="group inline-flex items-center gap-3 bg-gradient-to-r from-rayan-orange to-rayan-blue hover:from-rayan-blue hover:to-rayan-orange text-white font-bold px-8 py-4 rounded-full shadow-2xl hover:shadow-[0_20px_60px_rgba(245,126,32,0.4)] transform hover:scale-110 transition-all duration-300"
           >
             <svg
@@ -459,28 +459,18 @@
 </template>
 
 <script setup lang="ts">
+import { localizedPath } from "../seo/site";
 import { useSeo } from "@/composables/useSeo";
 import { useRandomBackground } from "@/composables/useRandomBackground";
 import { useI18n } from "vue-i18n";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 // Random background
 const { currentBackground } = useRandomBackground();
 
 // SEO with comprehensive metadata
-useSeo({
-  title: t("pages.privacyPolicy.metaTitle"),
-  description: t("pages.privacyPolicy.metaDescription"),
-  keywords: t("pages.privacyPolicy.keywords").split(", "),
-  ogTitle: t("pages.privacyPolicy.ogTitle"),
-  ogDescription: t("pages.privacyPolicy.ogDescription"),
-  type: "article",
-  breadcrumbs: [
-    { name: t("nav.home"), url: "/" },
-    { name: t("privacy.title"), url: "/privacy-policy" },
-  ],
-});
+useSeo();
 </script>
 
 <style scoped>

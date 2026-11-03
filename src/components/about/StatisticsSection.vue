@@ -240,21 +240,22 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
+import { activePrograms } from "../../seo/site";
 
 const { locale } = useI18n();
 
 // Animation state
-const animatedYears = ref(0);
-const animatedListeners = ref(0);
-const animatedGuests = ref(0);
-const animatedPrograms = ref(0);
-const animatedStaff = ref(0);
+const animatedYears = ref(new Date().getFullYear() - 2009);
+const animatedListeners = ref(500000);
+const animatedGuests = ref(1200);
+const animatedPrograms = ref(activePrograms.length);
+const animatedStaff = ref(7);
 
 // Target values
-const targetYears = 8;
+const targetYears = new Date().getFullYear() - 2009;
 const targetListeners = 500000;
 const targetGuests = 1200;
-const targetPrograms = 4;
+const targetPrograms = activePrograms.length;
 const targetStaff = 7;
 
 // Animation function
