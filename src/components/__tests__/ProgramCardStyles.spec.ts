@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileStyle, parse } from '@vue/compiler-sfc';
 import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 describe('program card RTL styles', () => {
   it('rotates only the details arrow, never the page or its RTL containers', () => {
