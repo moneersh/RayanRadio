@@ -8,7 +8,7 @@ const createEmailTransporter = () => {
     secure: process.env.SMTP_SECURE === "true" || false,
     auth: {
       user: process.env.SMTP_USER || "admin@rayanfm.net",
-      pass: process.env.SMTP_PASS || "102030@Abc#",
+      pass: process.env.SMTP_PASS,
     },
     tls: {
       rejectUnauthorized: process.env.NODE_ENV === "production",
