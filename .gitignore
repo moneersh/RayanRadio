@@ -61,3 +61,11 @@ lerna-debug.log*
 
 # Netlify
 .netlify/
+
+# Private contact workflow credentials and durable inquiry data
+.contact-google.env
+.contact-google.env.*
+.contact-data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

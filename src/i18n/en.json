@@ -53,8 +53,8 @@
     "email": "Email",
     "address": "Address",
     "form": {
-      "title": "Send Us a Message",
-      "description": "Choose the appropriate category and send us your message. We'll get back to you as soon as possible.",
+      "title": "Send an Inquiry",
+      "description": "Contact Rayan FM about a question, career opportunity, or technical issue. We will respond within five business days.",
       "category": {
         "label": "Message Category",
         "placeholder": "Please select a category",
@@ -71,24 +71,31 @@
         "placeholder": "Enter your email address"
       },
       "phone": {
-        "label": "Phone Number",
+        "label": "Phone Number (optional)",
         "placeholder": "Enter your phone number (optional)"
       },
       "message": {
         "label": "Message",
         "placeholder": "Write your message here..."
       },
-      "submit": "Send Message",
-      "sending": "Sending...",
-      "sendEmail": "Send via Email",
-      "sendWhatsApp": "Send via WhatsApp",
-      "openingWhatsApp": "Opening WhatsApp...",
-      "whatsAppReady": "WhatsApp opened. Your message is ready to send.",
-      "whatsAppError": "Unable to open WhatsApp. Please try again or contact us directly.",
-      "success": "Message sent successfully! We'll get back to you soon.",
-      "error": "Failed to send message. Please try again.",
-      "required": "This field is required",
-      "emailInvalid": "Please enter a valid email address"
+      "submit": "Submit Inquiry",
+      "sending": "Submitting...",
+      "success": "Your inquiry has been saved. A confirmation email is on its way, and we will respond within five business days.",
+      "error": "We could not confirm receipt. Your details are still here. Please try again; retrying the same inquiry will not create another submission.",
+      "required": "Please select a category",
+      "emailInvalid": "Enter a valid email address, up to 254 characters.",
+      "preparing": "Preparing form...",
+      "privacyNotice": "We save your message and contact details to handle your inquiry, save your details in Google Contacts, and send a confirmation email.",
+      "privacyLink": "Privacy policy",
+      "reference": "Your reference number:",
+      "unavailable": "The contact service is temporarily unavailable. Your details are still here. Please try again later.",
+      "rateLimited": "Too many submissions. Please wait a while before trying again.",
+      "validationError": "Please check your details and try again after the form is ready.",
+      "refreshChallenge": "Please wait for the form to finish preparing, then submit again.",
+      "retryPreparation": "Try preparing the form again",
+      "nameInvalid": "Enter a full name between 2 and 120 characters, on one line.",
+      "phoneInvalid": "Enter a phone number of 5 to 40 characters using digits, spaces, +, parentheses, dots, or hyphens.",
+      "messageInvalid": "Enter a message between 10 and 5,000 characters."
     }
   },
   "player": {
@@ -277,7 +284,7 @@
     "title": "Privacy Policy",
     "subtitle": "We are committed to protecting your privacy and personal information",
     "lastUpdated": "Last Updated",
-    "updateDate": "November 2025",
+    "updateDate": "November 2026",
     "introduction": {
       "title": "1. Introduction",
       "content1": "Rayan FM (\"we,\" \"our,\" \"us\") is committed to protecting the privacy of our listeners, website visitors, and app users.",
@@ -303,7 +310,7 @@
       "title": "3. How We Use Your Information",
       "intro": "We use your data to:",
       "point1": "Improve our radio programs and website content",
-      "point2": "Communicate with you about updates, new shows, or events",
+      "point2": "Handle your inquiries, send confirmation emails, and communicate with you about updates, new shows, or events",
       "point3": "Analyze audience behavior to enhance listener experience",
       "point4": "Maintain compliance with broadcasting and data protection laws"
     },
@@ -311,7 +318,7 @@
       "title": "4. Data Sharing and Disclosure",
       "guarantee": "We do NOT sell or rent your personal data.",
       "intro": "We may share limited information only with:",
-      "providers": "Service providers who help operate our website or streaming platform (e.g., analytics, hosting).",
+      "providers": "Service providers who help operate our website and streaming platform, including hosting providers and Google for inquiry emails and storing submitted contact details in Google Contacts.",
       "legal": "Legal authorities when required by law or court order."
     },
     "cookies": {

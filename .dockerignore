@@ -1,0 +1,13 @@
+.git
+.env*
+.contact-google.env*
+.contact-data
+**/*.sqlite*
+node_modules
+dist
+tmp
+temp
+*.log
+.aws
+.codex
+.agents

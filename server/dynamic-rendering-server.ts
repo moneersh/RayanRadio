@@ -11,14 +11,14 @@ import {
   shouldPrerender,
   detectDevice,
   detectLocale,
-} from "./bot-detector";
+} from "./bot-detector.js";
 import {
   PerformanceCache,
   BrowserPool,
   optimizePage,
   generateCacheKey,
-} from "./performance";
-import { sendEmail } from "./contact-api";
+} from "./performance.js";
+import { createContactRuntime, loadContactEnv } from "./contact-api.js";
 import compression from "compression";
 import helmet from "helmet";
 import cors from "cors";
@@ -106,51 +106,12 @@ app.use(
   })
 );
 app.use(compression());
+
+// Contact API uses the same durable workflow as the standalone server.
+loadContactEnv();
+const contactRuntime = createContactRuntime();
+app.use('/api/contact', contactRuntime.router);
 app.use(cors());
-
-// Parse JSON bodies
-app.use(express.json());
-
-// Contact form API endpoint
-app.options("/api/contact", cors());
-app.post("/api/contact", async (req, res) => {
-  // Set CORS headers
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Content-Type");
-
-  try {
-    const formData = req.body;
-
-    // Validate required fields
-    if (
-      !formData.category ||
-      !formData.name ||
-      !formData.email ||
-      !formData.message
-    ) {
-      return res.status(400).json({ error: "Missing required fields" });
-    }
-
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(formData.email)) {
-      return res.status(400).json({ error: "Invalid email format" });
-    }
-
-    // Send email
-    const success = await sendEmail(formData);
-
-    if (success) {
-      res.json({ message: "Email sent successfully" });
-    } else {
-      res.status(500).json({ error: "Failed to send email" });
-    }
-  } catch (error) {
-    console.error("Contact form error:", error);
-    res.status(500).json({ error: "Internal server error" });
-  }
-});
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {
@@ -245,12 +206,14 @@ app.use((req, res) => {
 // Graceful shutdown
 process.on("SIGINT", async () => {
   console.log("🛑 Shutting down server...");
+  await contactRuntime.close();
   await browserPool.closeAll();
   process.exit(0);
 });
 
 process.on("SIGTERM", async () => {
   console.log("🛑 Received SIGTERM, shutting down...");
+  await contactRuntime.close();
   await browserPool.closeAll();
   process.exit(0);
 });

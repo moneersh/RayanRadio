@@ -19,11 +19,11 @@
           <span class="section-mark" aria-hidden="true" />
           <h2 id="contact-info-title">{{ t('contact.reachUs') }}</h2>
           <p>{{ t('contact.connectMessage') }}</p>
-          <a class="contact-channel" :href="`mailto:${siteStore.settings.contact.email}`">
+          <a class="contact-channel" href="mailto:inquiries@rayanfm.net">
             <span class="channel-icon" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 7 9 6 9-6" /></svg>
             </span>
-            <span class="channel-copy"><span class="channel-label">{{ t('contact.email') }}</span><span class="channel-value" dir="ltr">{{ siteStore.settings.contact.email }}</span></span>
+            <span class="channel-copy"><span class="channel-label">{{ t('contact.email') }}</span><span class="channel-value" dir="ltr">inquiries@rayanfm.net</span></span>
           </a>
           <a class="contact-channel" :href="`tel:${siteStore.settings.contact.phone.replace(/\s/g, '')}`">
             <span class="channel-icon" aria-hidden="true">
@@ -38,10 +38,10 @@
             <h2>{{ t('contact.form.title') }}</h2>
             <p>{{ t('contact.form.description') }}</p>
           </div>
-          <form class="contact-form" :aria-busy="isSubmitting" @submit.prevent="submitForm">
+          <form class="contact-form" :aria-busy="isSubmitting" aria-describedby="contact-privacy" novalidate @submit.prevent="submitForm">
             <div class="form-field">
               <label for="contact-category">{{ t('contact.form.category.label') }} <span aria-hidden="true">*</span></label>
-              <select id="contact-category" v-model="form.category" name="category" required :aria-invalid="!!errors.category" :aria-describedby="errors.category ? 'category-error' : undefined">
+              <select id="contact-category" v-model="form.category" name="category" required :disabled="isSubmitting" :aria-invalid="!!errors.category" :aria-describedby="errors.category ? 'category-error' : undefined">
                 <option value="" disabled>{{ t('contact.form.category.placeholder') }}</option>
                 <option v-for="category in ['general', 'career', 'support']" :key="category" :value="category">{{ t(`contact.form.category.${category}`) }}</option>
               </select>
@@ -50,39 +50,48 @@
             <div class="form-row">
               <div class="form-field">
                 <label for="contact-name">{{ t('contact.form.name.label') }} <span aria-hidden="true">*</span></label>
-                <input id="contact-name" v-model="form.name" name="name" type="text" autocomplete="name" :placeholder="t('contact.form.name.placeholder')" required :aria-invalid="!!errors.name" :aria-describedby="errors.name ? 'name-error' : undefined" />
+                <input id="contact-name" v-model="form.name" name="name" type="text" autocomplete="name" minlength="2" maxlength="120" :disabled="isSubmitting" :placeholder="t('contact.form.name.placeholder')" required :aria-invalid="!!errors.name" :aria-describedby="errors.name ? 'name-error' : undefined" />
                 <span v-if="errors.name" id="name-error" class="field-error">{{ errors.name }}</span>
               </div>
               <div class="form-field">
                 <label for="contact-email">{{ t('contact.form.email.label') }} <span aria-hidden="true">*</span></label>
-                <input id="contact-email" v-model="form.email" name="email" type="email" autocomplete="email" dir="ltr" :placeholder="t('contact.form.email.placeholder')" required :aria-invalid="!!errors.email" :aria-describedby="errors.email ? 'email-error' : undefined" />
+                <input id="contact-email" v-model="form.email" name="email" type="email" autocomplete="email" maxlength="254" :disabled="isSubmitting" dir="ltr" :placeholder="t('contact.form.email.placeholder')" required :aria-invalid="!!errors.email" :aria-describedby="errors.email ? 'email-error' : undefined" />
                 <span v-if="errors.email" id="email-error" class="field-error">{{ errors.email }}</span>
               </div>
             </div>
             <div class="form-field">
               <label for="contact-phone">{{ t('contact.form.phone.label') }}</label>
-              <input id="contact-phone" v-model="form.phone" name="phone" type="tel" autocomplete="tel" dir="ltr" :placeholder="t('contact.form.phone.placeholder')" />
+              <input id="contact-phone" v-model="form.phone" name="phone" type="tel" autocomplete="tel" dir="ltr" maxlength="40" :disabled="isSubmitting" :placeholder="t('contact.form.phone.placeholder')" :aria-invalid="!!errors.phone" :aria-describedby="errors.phone ? 'phone-error' : undefined" />
+              <span v-if="errors.phone" id="phone-error" class="field-error">{{ errors.phone }}</span>
             </div>
             <div class="form-field">
               <label for="contact-message">{{ t('contact.form.message.label') }} <span aria-hidden="true">*</span></label>
-              <textarea id="contact-message" v-model="form.message" name="message" rows="6" :placeholder="t('contact.form.message.placeholder')" required :aria-invalid="!!errors.message" :aria-describedby="errors.message ? 'message-error' : undefined" />
+              <textarea id="contact-message" v-model="form.message" name="message" rows="6" minlength="10" maxlength="5000" :disabled="isSubmitting" :placeholder="t('contact.form.message.placeholder')" required :aria-invalid="!!errors.message" :aria-describedby="errors.message ? 'message-error' : undefined" />
               <span v-if="errors.message" id="message-error" class="field-error">{{ errors.message }}</span>
             </div>
+            <div class="contact-trap" aria-hidden="true">
+              <label for="contact-website">Website</label>
+              <input id="contact-website" v-model="form.website" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <p id="contact-privacy" class="form-notice">
+              {{ t('contact.form.privacyNotice') }}
+              <router-link :to="localizedPath('/privacy-policy', locale)">{{ t('contact.form.privacyLink') }}</router-link>
+            </p>
+            <p v-if="challengeError" class="field-error" role="alert">
+              {{ t('contact.form.unavailable') }}
+              <button type="button" class="retry-button" @click="loadChallenge">{{ t('contact.form.retryPreparation') }}</button>
+            </p>
             <div class="form-actions">
-              <button type="submit" class="contact-button email-button" :disabled="isSubmitting">
-                <span v-if="isSubmitting && submitMethod === 'email'" class="loading loading-spinner loading-xs" aria-hidden="true" />
+              <button type="submit" class="contact-button email-button" :disabled="isSubmitting || !challengeReady">
+                <span v-if="isSubmitting" class="loading loading-spinner loading-xs" aria-hidden="true" />
                 <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 7 9 6 9-6" /></svg>
-                {{ t(isSubmitting && submitMethod === 'email' ? 'contact.form.sending' : 'contact.form.sendEmail') }}
-              </button>
-              <button type="button" class="contact-button whatsapp-button" :disabled="isSubmitting" @click="submitViaWhatsApp">
-                <span v-if="isSubmitting && submitMethod === 'whatsapp'" class="loading loading-spinner loading-xs" aria-hidden="true" />
-                <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l1.9-5.4A8.5 8.5 0 1 1 21 11.5Z" /><path d="M8 8c0 4 4 7 7 7l1-2-3-1-1 1-2-2 1-1-1-3z" /></svg>
-                {{ t(isSubmitting && submitMethod === 'whatsapp' ? 'contact.form.openingWhatsApp' : 'contact.form.sendWhatsApp') }}
+                {{ t(isSubmitting ? 'contact.form.sending' : !challengeReady ? 'contact.form.preparing' : 'contact.form.submit') }}
               </button>
             </div>
           </form>
-          <div v-if="submitMessage" class="form-feedback" :class="submitSuccess ? 'feedback-success' : 'feedback-error'" :role="submitSuccess ? 'status' : 'alert'">
-            {{ t(submitMethod === 'whatsapp' ? (submitSuccess ? 'contact.form.whatsAppReady' : 'contact.form.whatsAppError') : (submitSuccess ? 'contact.form.success' : 'contact.form.error')) }}
+          <div v-if="feedbackKey" class="form-feedback" :class="reference ? 'feedback-success' : 'feedback-error'" :role="reference ? 'status' : 'alert'" aria-live="polite">
+            <p>{{ t(feedbackKey) }}</p>
+            <p v-if="reference" class="submission-reference">{{ t('contact.form.reference') }} <bdi dir="ltr">{{ reference }}</bdi></p>
           </div>
         </div>
       </div>
@@ -105,187 +114,139 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from "vue";
+import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../store/useSiteStore";
+import { localizedPath } from "../seo/site";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
-
-// Random background
 const { currentBackground } = useRandomBackground();
-
-// Form state
-const form = reactive({
-  category: "",
-  name: "",
-  email: "",
-  phone: "",
-  message: "",
-});
-
+const form = reactive({ category: "", name: "", email: "", phone: "", message: "", website: "" });
 const errors = ref<Record<string, string>>({});
 const isSubmitting = ref(false);
-const submitMessage = ref(false);
-const submitSuccess = ref(false);
-const submitMethod = ref<"whatsapp" | "email" | "">("");
+const feedbackKey = ref("");
+const reference = ref("");
+const challengeReady = ref(false);
+const challengeError = ref(false);
+let challengeToken = "";
+let challengeReceivedAt = 0;
+let challengeTimer: ReturnType<typeof setTimeout> | undefined;
+let challengeController: AbortController | undefined;
+let submissionController: AbortController | undefined;
+let submissionId = "";
+let submissionFingerprint = "";
+let disposed = false;
 
-// Email validation
-const isValidEmail = (email: string) => {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email);
-};
-
-// Form validation
-const validateForm = () => {
-  const newErrors: Record<string, string> = {};
-
-  if (!form.category) {
-    newErrors.category = t("contact.form.required");
-  }
-
-  if (!form.name.trim()) {
-    newErrors.name = t("contact.form.required");
-  }
-
-  if (!form.email.trim()) {
-    newErrors.email = t("contact.form.required");
-  } else if (!isValidEmail(form.email)) {
-    newErrors.email = t("contact.form.emailInvalid");
-  }
-
-  if (!form.message.trim()) {
-    newErrors.message = t("contact.form.required");
-  }
-
-  errors.value = newErrors;
-  return Object.keys(newErrors).length === 0;
-};
-
-// Submit via WhatsApp
-const submitViaWhatsApp = async () => {
-  if (!validateForm()) {
-    return;
-  }
-
-  isSubmitting.value = true;
-  submitMethod.value = "whatsapp";
-
+async function loadChallenge() {
+  challengeController?.abort();
+  clearTimeout(challengeTimer);
+  const controller = new AbortController();
+  challengeController = controller;
+  challengeReady.value = false;
+  challengeError.value = false;
+  challengeToken = "";
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    // Format message for WhatsApp
-    const whatsappMessage = `
-*New ${form.category.toUpperCase()} Inquiry*
-
-*Name:* ${form.name}
-*Email:* ${form.email}
-${form.phone ? `*Phone:* ${form.phone}` : ""}
-
-*Message:*
-${form.message}
-    `.trim();
-
-    // WhatsApp number (remove spaces and special characters)
-    const whatsappNumber = "971555986871";
-
-    // Create WhatsApp link
-    const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
-
-    // Open WhatsApp in new tab
-    window.open(whatsappUrl, "_blank");
-
-    // Show success message
-    submitSuccess.value = true;
-    submitMessage.value = true;
-
-    // Reset form on success
-    form.category = "";
-    form.name = "";
-    form.email = "";
-    form.phone = "";
-    form.message = "";
-    errors.value = {};
-
-    // Hide message after 5 seconds
-    setTimeout(() => {
-      submitMessage.value = false;
-      submitMethod.value = "";
-    }, 5000);
+    const response = await fetch("/api/contact/challenge", { headers: { Accept: "application/json" }, cache: "no-store", signal: controller.signal });
+    const data = await response.json();
+    if (disposed || challengeController !== controller) return;
+    if (!response.ok || typeof data.token !== "string" || !data.token) throw new Error("Challenge unavailable");
+    challengeToken = data.token;
+    challengeReceivedAt = Date.now();
+    // Match the server's minimum challenge age without making visitors solve a puzzle.
+    challengeTimer = setTimeout(() => { challengeReady.value = true; }, 2100);
   } catch {
-    submitSuccess.value = false;
-    submitMessage.value = true;
-
-    // Hide message after 5 seconds
-    setTimeout(() => {
-      submitMessage.value = false;
-      submitMethod.value = "";
-    }, 5000);
+    if (!disposed && challengeController === controller) challengeError.value = true;
   } finally {
-    isSubmitting.value = false;
+    clearTimeout(timeout);
   }
-};
+}
 
-// Submit via Email (Formspree)
-const submitForm = async () => {
-  if (!validateForm()) {
+function isValidEmail(email: string) {
+  if (email.length > 254 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$/i.test(email)
+    || email.includes("..") || email.startsWith(".") || email.includes(".@")) return false;
+  const [local, domain] = email.split("@");
+  return local.length <= 64 && domain.split(".").every(label => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label));
+}
+
+function validateForm() {
+  const nextErrors: Record<string, string> = {};
+  if (!["general", "career", "support"].includes(form.category)) nextErrors.category = t("contact.form.required");
+  if (form.name.trim().length < 2 || form.name.trim().length > 120 || /[\r\n\x00-\x1f\x7f]/.test(form.name)) nextErrors.name = t("contact.form.nameInvalid");
+  if (!isValidEmail(form.email.trim())) nextErrors.email = t("contact.form.emailInvalid");
+  if ((form.phone.trim() && !/^[+\d\s().-]{5,40}$/.test(form.phone.trim())) || /[\r\n\x00-\x1f\x7f]/.test(form.phone)) nextErrors.phone = t("contact.form.phoneInvalid");
+  if (form.message.trim().length < 10 || form.message.trim().length > 5000) nextErrors.message = t("contact.form.messageInvalid");
+  errors.value = nextErrors;
+  return Object.keys(nextErrors).length === 0;
+}
+
+async function submitForm() {
+  if (isSubmitting.value) return;
+  feedbackKey.value = "";
+  reference.value = "";
+  if (!validateForm()) return;
+  if (!challengeReady.value || Date.now() - challengeReceivedAt > 55 * 60 * 1000) {
+    feedbackKey.value = "contact.form.refreshChallenge";
+    if (!challengeReady.value && !challengeError.value) return;
+    await loadChallenge();
     return;
   }
-
+  const details = { category: form.category, name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim(), message: form.message.trim(), website: form.website };
+  const fingerprint = JSON.stringify(details);
+  // Keep an unchanged inquiry's ID after a timeout or lost response, so retrying can
+  // retrieve the saved reference without sending another confirmation email.
+  if (!submissionId || fingerprint !== submissionFingerprint) {
+    submissionId = crypto.randomUUID();
+    submissionFingerprint = fingerprint;
+  }
   isSubmitting.value = true;
-  submitMethod.value = "email";
-  submitMessage.value = false;
-
+  const controller = new AbortController();
+  submissionController = controller;
+  const timeout = setTimeout(() => controller.abort(), 20000);
   try {
-    // Create FormData for Formspree
-    const formData = new FormData();
-    formData.append("category", form.category);
-    formData.append("name", form.name);
-    formData.append("email", form.email);
-    formData.append("phone", form.phone || "");
-    formData.append("message", form.message);
-    formData.append("_replyto", form.email);
-    formData.append(
-      "_subject",
-      `New ${form.category} inquiry from ${form.name}`
-    );
-
-    // Send to Formspree endpoint
-    const response = await fetch("https://formspree.io/f/xwpzarae", {
+    const response = await fetch("/api/contact", {
       method: "POST",
-      body: formData,
-      headers: {
-        Accept: "application/json",
-      },
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ ...details, submissionId, challengeToken }),
+      signal: controller.signal,
     });
-
-    if (response.ok) {
-      submitSuccess.value = true;
-      // Reset form on success
-      form.category = "";
-      form.name = "";
-      form.email = "";
-      form.phone = "";
-      form.message = "";
+    const data = await response.json().catch(() => null);
+    if (response.ok && data?.success === true && typeof data.reference === "string" && data.reference.length > 0) {
+      reference.value = data.reference;
+      feedbackKey.value = "contact.form.success";
+      Object.assign(form, { category: "", name: "", email: "", phone: "", message: "", website: "" });
       errors.value = {};
+      submissionId = "";
+      submissionFingerprint = "";
+      await loadChallenge();
+    } else if (response.status === 429) {
+      feedbackKey.value = "contact.form.rateLimited";
+    } else if (response.status === 400 || response.status === 422) {
+      feedbackKey.value = "contact.form.validationError";
+      await loadChallenge();
+    } else if (response.status === 503) {
+      feedbackKey.value = "contact.form.unavailable";
     } else {
-      submitSuccess.value = false;
+      feedbackKey.value = "contact.form.error";
     }
   } catch {
-    submitSuccess.value = false;
+    feedbackKey.value = "contact.form.error";
   } finally {
+    clearTimeout(timeout);
     isSubmitting.value = false;
-    submitMessage.value = true;
-
-    // Hide message after 5 seconds
-    setTimeout(() => {
-      submitMessage.value = false;
-      submitMethod.value = "";
-    }, 5000);
   }
-};
+}
 
-// SEO with comprehensive metadata
+onMounted(loadChallenge);
+onBeforeUnmount(() => {
+  disposed = true;
+  clearTimeout(challengeTimer);
+  challengeController?.abort();
+  submissionController?.abort();
+});
 useSeo();
 </script>
 
@@ -330,8 +291,11 @@ useSeo();
 .contact-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 20px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 180ms ease; }
 .email-button { background: #25397C; color: #fff; }
 .email-button:hover { background: #1A4D9F; }
-.whatsapp-button { background: #fff; color: #176344; border-color: #b4d6c6; }
-.whatsapp-button:hover { background: #edf8f1; }
+.form-notice { margin: 0; font-size: 13px; line-height: 1.8; color: #4a5d82; }
+.form-notice a, .retry-button { color: #25397C; text-decoration: underline; text-underline-offset: 3px; }
+.retry-button { font: inherit; cursor: pointer; }
+.contact-trap { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.submission-reference { margin-top: 8px; font-weight: 600; }
 .contact-button:disabled { opacity: 0.6; cursor: wait; }
 .form-feedback { padding: 16px; margin-top: 20px; border: 1px solid; border-radius: 12px; font-size: 14px; line-height: 1.8; }
 .feedback-success { background: #edf8f1; color: #176344; border-color: #b4d6c6; }

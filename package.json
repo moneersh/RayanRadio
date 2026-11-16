@@ -11,15 +11,14 @@
     "build:local": "VITE_BASE=./ vite build --config config/vite.config.ts && node --import tsx scripts/prerender.ts",
     "build:static": "VITE_DEPLOY_TARGET=github-pages vite build --config config/vite.config.ts && node --import tsx scripts/prerender.ts",
     "build:ssr": "npm run build && npm run build:server",
-    "build:server": "tsc server/dynamic-rendering-server.ts --outDir dist/server --target es2020 --module esnext --moduleResolution node",
+    "build:server": "tsc server/dynamic-rendering-server.ts --outDir dist/server --target es2020 --module esnext --moduleResolution node --esModuleInterop && node scripts/copy-contact-runtime.mjs",
     "prepare-deploy": "node -e \"if (!require('fs').existsSync('dist/404.html')) process.exit(1)\"",
     "preview": "vite preview --config config/vite.config.ts --port 4173 --host",
     "serve:dist": "npx serve -s dist",
     "serve:ssr": "node dist/server/dynamic-rendering-server.js",
-    "start": "npm run build:ssr && npm run serve:ssr",
+    "start": "node contact-server.mjs",
     "start:dev": "concurrently \"npm run dev\" \"sleep 5 && npm run serve:ssr:dev\"",
     "serve:ssr:dev": "tsx server/dynamic-rendering-server.ts",
-    "setup:email": "node scripts/setup-titan-email.mjs",
     "test:unit": "vitest --config config/vitest.config.ts",
     "type-check": "vue-tsc --noEmit -p config/tsconfig.app.json",
     "deploy": "npm run build:static && npm run prepare-deploy && gh-pages -d dist",
@@ -28,10 +27,15 @@
     "lint": "eslint src --ext .js,.ts --fix",
     "lint:check": "eslint src --ext .js,.ts",
     "test:seo": "node --import tsx --test scripts/seo.test.ts",
-    "test:seo:unit": "vitest run --config config/seo.vitest.config.ts"
+    "test:seo:unit": "vitest run --config config/seo.vitest.config.ts",
+    "contact:authorize": "node scripts/contact-google-authorize.mjs",
+    "contact:check": "node scripts/contact-google-check.mjs",
+    "contact:status": "node scripts/contact-ops.mjs status",
+    "contact:retry": "node scripts/contact-ops.mjs retry",
+    "test:contact": "node --test scripts/contact-*.test.mjs",
+    "test:contact:ui": "vitest run --config config/contact.vitest.config.ts"
   },
   "dependencies": {
-    "@types/nodemailer": "^7.0.4",
     "@unhead/vue": "^1.1.29",
     "@vueuse/core": "^10.2.1",
     "axios": "^1.4.0",
@@ -40,7 +44,6 @@
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
-    "nodemailer": "^7.0.10",
     "pinia": "^2.1.4",
     "puppeteer": "^24.30.0",
     "shaka-player": "^4.16.9",
@@ -85,5 +88,8 @@
   "puppeteer": {
     "cacheDirectory": "./node_modules/.cache/puppeteer",
     "skipDownload": true
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

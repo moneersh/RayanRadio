@@ -46,7 +46,7 @@ src/
 
 ### System Requirements
 
-- Node.js 18+
+- Node.js 24+
 - npm
 
 ### Install Dependencies
@@ -66,6 +66,12 @@ npm run dev
 ```bash
 npm run build
 ```
+
+### Contact form and Node deployment
+
+The contact form uses a Node backend with durable SQLite storage, Gmail API, and Google Contacts. Authorize `rayanfm90.2@gmail.com`; staff inquiries and confirmation replies go to `inquiries@rayanfm.net`. Follow [contact setup and deployment](docs/CONTACT_SETUP.md) to configure Google Cloud, server secrets, persistent storage, and HTTPS. GitHub Pages alone cannot run this workflow.
+
+After setup, use `npm run dev:with-api` locally. For production, build the site, set `CONTACT_SERVE_STATIC=true`, and run `npm start` behind an HTTPS reverse proxy.
 
 ### Deploy to GitHub Pages
 

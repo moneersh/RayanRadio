@@ -100,6 +100,12 @@ export default defineConfig(({ command, mode }) => {
       host: true,
       port: 3000, // Nuxt-like default port
       strictPort: false,
+      proxy: {
+        "/api": {
+          target: "http://127.0.0.1:3001",
+          changeOrigin: false,
+        },
+      },
       cors: true,
       hmr: {
         overlay: false, // Disable error overlay to prevent HMR issues

@@ -1,0 +1,65 @@
+name: rayan-fm
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    image: rayan-fm-contact:local
+    init: true
+    restart: unless-stopped
+    env_file:
+      - ${CONTACT_GOOGLE_ENV_FILE:?Set CONTACT_GOOGLE_ENV_FILE to an absolute private host path outside the checkout}
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      CONTACT_API_PORT: "3001"
+      CONTACT_API_HOST: 0.0.0.0
+      CONTACT_SERVE_STATIC: "true"
+      CONTACT_DATA_DIR: /var/lib/rayan-contact
+      CONTACT_ALLOWED_ORIGINS: https://rayanfm.net
+      CONTACT_TRUST_PROXY: "true"
+      CONTACT_CHALLENGE_SECRET: ${CONTACT_CHALLENGE_SECRET:?Set a random CONTACT_CHALLENGE_SECRET of at least 32 characters}
+    # No published app port: only Caddy and trusted containers can reach Node.
+    expose:
+      - "3001"
+    volumes:
+      - contact_data:/var/lib/rayan-contact
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  contact_data:
+  caddy_data:
+  caddy_config:

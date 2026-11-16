@@ -1,0 +1,10 @@
+# Direct DNS should point rayanfm.net to this server. Caddy obtains and renews TLS.
+rayanfm.net {
+    encode zstd gzip
+    reverse_proxy app:3001 {
+        # Replace client-supplied forwarding headers before Node trusts this proxy.
+        header_up X-Forwarded-For {http.request.remote.host}
+        header_up X-Forwarded-Proto {http.request.scheme}
+        header_up -Forwarded
+    }
+}
