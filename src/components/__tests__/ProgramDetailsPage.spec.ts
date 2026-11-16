@@ -5,7 +5,7 @@ import { createHead } from '@unhead/vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import ProgramDetailsPage from '../../pages/ProgramDetailsPage.vue';
-import programs from '../../../public/data/programs.json';
+import programs from '../../data/programs.json';
 import en from '../../i18n/en.json';
 import ar from '../../i18n/ar.json';
 

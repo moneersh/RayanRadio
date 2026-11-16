@@ -78,10 +78,11 @@
 </template>
 
 <script setup lang="ts">
-import initialStaffData from "../../../public/data/staff.json";
+import initialStaffData from "../../data/staff.json";
+import staffUrl from "../../data/staff.json?url";
 import { ref, computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
-import { getAssetPath, getImagePath } from "../../utils/assets";
+import { getImagePath } from "../../utils/assets";
 
 const { locale } = useI18n();
 
@@ -159,7 +160,7 @@ const teamMembers = computed(() => {
 // Load staff data from JSON
 onMounted(async () => {
   try {
-    const response = await fetch(getAssetPath("data/staff.json"));
+    const response = await fetch(staffUrl);
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }

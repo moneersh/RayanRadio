@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import type { Program, Episode } from "../types/content";
-import { getImagePath, getAssetPath } from "../utils/assets";
+import { getImagePath } from "../utils/assets";
+import programsUrl from "../data/programs.json?url";
 
 interface ProgramsState {
   programs: Program[];
@@ -32,8 +33,7 @@ export const useProgramsStore = defineStore("programs", {
       this.loading = true;
       this.error = null;
       try {
-        // Fetch programs data from public JSON file
-        const response = await fetch(getAssetPath("data/programs.json"));
+        const response = await fetch(programsUrl);
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }

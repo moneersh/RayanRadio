@@ -1,6 +1,6 @@
 import ar from '../i18n/ar.json';
 import en from '../i18n/en.json';
-import programs from '../../public/data/programs.json';
+import programs from '../data/programs.json';
 
 export const SITE_URL = 'https://rayanfm.net';
 export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan_Logo.png`;

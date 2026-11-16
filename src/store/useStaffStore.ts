@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { getAssetPath } from '../utils/assets'
+import staffUrl from '../data/staff.json?url'
 
 export interface StaffMember {
   id: string
@@ -76,7 +76,7 @@ export const useStaffStore = defineStore('staff', {
       this.loading = true
       this.error = null
       try {
-        const response = await fetch(getAssetPath('data/staff.json'))
+        const response = await fetch(staffUrl)
         if (!response.ok) {
           throw new Error(`HTTP error! status: ${response.status}`)
         }

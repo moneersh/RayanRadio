@@ -134,7 +134,8 @@
 <script setup lang="ts">
 import { ref, h, onMounted, type VNode } from "vue";
 import { useI18n } from "vue-i18n";
-import platformData from "../../../public/data/BroadcastingPlatforms.json";
+import platformData from "../../data/BroadcastingPlatforms.json";
+import platformsUrl from "../../data/BroadcastingPlatforms.json?url";
 import { getAssetPath } from "../../utils/assets";
 import logoUrl from "../../assets/logos/logo.png";
 
@@ -219,9 +220,7 @@ const platforms = ref<JsonPlatform[]>(platformData.platforms);
 // Load data from JSON on component mount
 onMounted(async () => {
   try {
-    const response = await fetch(
-      getAssetPath("data/BroadcastingPlatforms.json")
-    );
+    const response = await fetch(platformsUrl);
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }

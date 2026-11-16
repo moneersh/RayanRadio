@@ -128,7 +128,7 @@ Site settings can be modified in:
 
 ### Adding New Programs
 
-- Add data to `src/content/programs/programs.json`
+- Add data to `src/data/programs.json`
 - Or use external API in `src/store/useProgramsStore.ts`
 
 ## 🌐 Live Demo

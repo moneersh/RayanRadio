@@ -9,7 +9,7 @@ import AppHeader from './components/layout/AppHeader.vue';
 import AppFooter from './components/layout/AppFooter.vue';
 import { useProgramsStore } from './store/useProgramsStore';
 import { useSiteStore } from './store/useSiteStore';
-import programs from '../public/data/programs.json';
+import programs from './data/programs.json';
 import ar from './i18n/ar.json';
 import en from './i18n/en.json';
 
