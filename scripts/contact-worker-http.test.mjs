@@ -134,7 +134,7 @@ test('Worker Google wrapper preserves routing, caches authorization, and caps ou
   await google.notifyStaff(inquiry);
   await google.confirmCustomer(inquiry);
   assert.equal(requests.length, 4);
-  assert.ok(requests.every(item => item.init.redirect === 'error' && item.init.signal instanceof AbortSignal));
+  assert.ok(requests.every(item => item.init.redirect === 'manual' && item.init.signal instanceof AbortSignal));
   await assert.rejects(google.notifyStaff(inquiry), error => error.code === 'google_network_error' && error.ambiguous);
   assert.equal(requests.length, 4);
 });

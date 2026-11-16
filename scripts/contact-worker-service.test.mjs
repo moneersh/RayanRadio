@@ -87,7 +87,7 @@ class Store {
   async contactId(email) { this.events.push(['contactId']); return this.contacts.get(email) || null; }
 }
 
-function fixture() {
+function fixture(serviceOptions = {}) {
   const clock = { value: Date.parse('2026-11-15T12:00:00Z') };
   const now = () => clock.value;
   const store = new Store(now);
@@ -100,7 +100,7 @@ function fixture() {
     store.events.push(['google', kind]);
     return kind === 'contact' ? { resourceName: 'people/worker-contact' } : { id: `${kind}-message` };
   }]));
-  const options = { store, google, secret, now, logger: { error: value => logs.push(value) } };
+  const options = { store, google, secret, now, logger: { error: value => logs.push(value) }, ...serviceOptions };
   const service = createWorkerContactService(options);
   const f = {
     clock, store, google, calls, logs, service,
@@ -205,8 +205,97 @@ test('Worker intake propagates durable-save failures without claiming acceptance
   assert.equal(f.calls.length, 0);
 });
 
-test('Worker cron renews around each Google operation and fences every action write', async () => {
+test('Worker defaults to one action per cron tick and never repeats successful actions', async () => {
   const f = fixture();
+  const { reference } = await f.accept();
+  for (const [index, kind] of ['staff', 'confirmation', 'contact'].entries()) {
+    await f.anotherService().processPending();
+    assert.equal(f.calls.length, index + 1);
+    assert.equal(f.calls[index].kind, kind);
+    const actions = f.store.actions.get(reference);
+    assert.equal(actions[kind].status, 'done');
+    for (const remaining of ['staff', 'confirmation', 'contact'].slice(index + 1)) assert.equal(actions[remaining].status, 'pending');
+  }
+  await f.anotherService().processPending();
+  assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact']);
+  assert.ok(Object.values(f.store.actions.get(reference)).every(action => action.attempts === 1));
+});
+
+test('Worker action budget accepts only integers from one to three', () => {
+  for (const maxActions of [0, 4, -1, 1.5, NaN, Infinity, '1', null]) {
+    assert.throws(() => fixture({ maxActions }), /maxActions must be an integer between 1 and 3/);
+  }
+});
+
+test('Worker optional two-action budget counts only started and durably finished actions', async () => {
+  const f = fixture({ maxActions: 2 });
+  const { reference } = await f.accept();
+  await f.service.processPending();
+  assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation']);
+  assert.equal(f.store.actions.get(reference).contact.status, 'pending');
+  await f.service.processPending();
+  assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact']);
+});
+
+test('Worker default budget counts failed staff attempts but skips deferred retries to send confirmation next tick', async () => {
+  const f = fixture();
+  f.google.notifyStaff = async inquiry => {
+    f.calls.push({ kind: 'staff', inquiry });
+    throw Object.assign(new Error('Rejected'), { code: 'google_http_429' });
+  };
+  const { reference } = await f.accept();
+  const actions = f.store.actions.get(reference);
+  await f.service.processPending();
+  assert.equal(actions.staff.status, 'failed');
+  assert.equal(actions.confirmation.status, 'pending');
+  assert.equal(f.calls.length, 1);
+  await f.service.processPending();
+  assert.equal(actions.staff.attempts, 1);
+  assert.equal(actions.confirmation.status, 'done');
+  assert.equal(actions.contact.status, 'pending');
+  await f.service.processPending();
+  assert.equal(actions.contact.status, 'done');
+  assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact']);
+  f.advance(30000);
+  await f.service.processPending();
+  assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact', 'staff']);
+});
+
+test('Worker default budget counts review outcomes and leaves confirmation for the next tick', async () => {
+  const f = fixture();
+  f.google.notifyStaff = async () => { throw Object.assign(new Error('Uncertain send'), { code: 'google_network_error', ambiguous: true }); };
+  const { reference } = await f.accept();
+  const actions = f.store.actions.get(reference);
+  await f.service.processPending();
+  assert.equal(actions.staff.status, 'review');
+  assert.equal(actions.confirmation.status, 'pending');
+  await f.service.processPending();
+  assert.equal(actions.staff.attempts, 1);
+  assert.equal(actions.confirmation.status, 'done');
+  assert.equal(actions.contact.status, 'pending');
+});
+
+test('Worker default contact failure preserves both completed email actions across retries', async () => {
+  const f = fixture();
+  f.google.ensureContact = async inquiry => {
+    f.calls.push({ kind: 'contact', inquiry });
+    throw Object.assign(new Error('Temporary contact failure'), { code: 'google_http_503' });
+  };
+  const { reference } = await f.accept();
+  for (let tick = 0; tick < 3; tick++) await f.service.processPending();
+  const actions = f.store.actions.get(reference);
+  assert.equal(actions.staff.status, 'done');
+  assert.equal(actions.confirmation.status, 'done');
+  assert.equal(actions.contact.status, 'failed');
+  f.advance(30000);
+  await f.service.processPending();
+  assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact', 'contact']);
+  assert.equal(actions.staff.attempts, 1);
+  assert.equal(actions.confirmation.attempts, 1);
+});
+
+test('Worker cron renews around each Google operation and fences every action write', async () => {
+  const f = fixture({ maxActions: 3 });
   const { reference } = await f.accept();
   f.store.events.length = 0;
   await f.service.processPending();
@@ -228,7 +317,7 @@ test('Worker cron renews around each Google operation and fences every action wr
 });
 
 test('Worker cron processes at most one inquiry and reuses durable contact IDs on the next invocation', async () => {
-  const f = fixture();
+  const f = fixture({ maxActions: 3 });
   const first = await f.accept();
   const second = await f.accept();
   await f.service.processPending();
@@ -242,7 +331,7 @@ test('Worker cron processes at most one inquiry and reuses durable contact IDs o
 });
 
 test('Worker Google failures are independent and only failed actions are retried', async () => {
-  const f = fixture();
+  const f = fixture({ maxActions: 3 });
   const originalContact = f.google.ensureContact;
   let fail = true;
   f.google.ensureContact = async inquiry => {
@@ -269,7 +358,7 @@ test('Worker Google failures are independent and only failed actions are retried
 });
 
 test('Worker staff failure does not prevent confirmation or contact processing', async () => {
-  const f = fixture();
+  const f = fixture({ maxActions: 3 });
   f.google.notifyStaff = async () => { throw Object.assign(new Error('Rejected'), { code: 'google_http_429' }); };
   const { reference } = await f.accept();
   await f.service.processPending();
@@ -279,7 +368,7 @@ test('Worker staff failure does not prevent confirmation or contact processing',
 });
 
 test('Worker uncertain email outcomes require review and are never automatically repeated', async () => {
-  const f = fixture();
+  const f = fixture({ maxActions: 3 });
   let sent = 0;
   f.google.notifyStaff = async () => { sent++; throw Object.assign(new Error('Timeout'), { code: 'google_network_error', ambiguous: true }); };
   const { reference } = await f.accept();
@@ -300,7 +389,7 @@ test('Worker failure logging discards arbitrary Google error bodies and invalid 
 });
 
 test('Worker invocations in one isolate use distinct owners and the durable lease prevents duplicate work', async () => {
-  const f = fixture();
+  const f = fixture({ maxActions: 3 });
   await f.accept();
   let entered;
   const started = new Promise(resolve => { entered = resolve; });
@@ -365,7 +454,7 @@ test('Worker lease expiration during Google calls leaves mail for interrupted-se
 });
 
 test('Worker renews after long operations before persisting success', async () => {
-  const f = fixture();
+  const f = fixture({ maxActions: 3 });
   const { reference } = await f.accept();
   f.google.notifyStaff = async () => { f.advance(179999); return { id: 'staff-success' }; };
   await f.service.processPending();

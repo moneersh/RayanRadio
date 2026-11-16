@@ -1,6 +1,6 @@
 # Rayan FM contact workflow
 
-The Vue form submits to `/api/contact` on the configured backend. The selected hosted setup keeps the frontend on GitHub Pages and uses a Cloudflare Worker with D1 for the API and durable inquiry storage. A one-minute Cron Trigger processes saved inquiries, with staff email, Google contact, and customer confirmation tracked separately. The local Node/SQLite and combined Node/Caddy options remain available. Visitors do not sign in to Google; only the station owner completes OAuth setup.
+The Vue form submits to `/api/contact` on the configured backend. The selected hosted setup keeps the frontend on GitHub Pages and uses a Cloudflare Worker with D1 for the API and durable inquiry storage. A one-minute Cron Trigger processes one available action per tick, with staff email, Google contact, and customer confirmation tracked separately. The local Node/SQLite and combined Node/Caddy options remain available. Visitors do not sign in to Google; only the station owner completes OAuth setup.
 
 ## Accounts and mailbox verification
 
@@ -129,9 +129,9 @@ The configuration is [deployment/cloudflare/wrangler.jsonc](../deployment/cloudf
 | Remote schema | Migration `0001` applied successfully |
 | Backend secrets | Google client settings, offline token, and stable challenge secret uploaded privately |
 | Worker publication | Published at `https://rayan-fm-contact-api.rayanfm902.workers.dev` |
-| Cron Trigger | One-minute schedule published |
+| Cron Trigger | Once per minute, processing one available action per tick |
 | HTTPS/readiness | All five public health/challenge/CORS preflight checks passed |
-| Pages configuration | Workflow uses the verified Worker origin by default, with an optional repository-variable override |
+| Pages configuration | Published frontend bundles verified to use the Worker origin; workflow uses that verified default with an optional repository-variable override |
 | Observability | Included Workers Logs enabled in the deployment configuration; failure events redact customer details and credentials |
 
 The real account and database IDs are already stored in the configuration. Reuse these resources for this station; do not create another database or replace its IDs with placeholders. Readiness checks verify API availability and permitted browser access. Inbox delivery and Google action completion are separate release checks.
@@ -153,7 +153,7 @@ The target hosting cost is **$0 while using Workers Free and staying within its 
 
 These limits were checked against the current official [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), and [Workers Logs pricing](https://developers.cloudflare.com/workers/observability/logs/workers-logs/). Free-plan request/CPU or D1 limits can stop requests or database operations; they do not provide unlimited capacity. Monitor actual CPU, subrequests, rows read/written, storage, logs, and queue age. If limits are reached, reduce load or wait for daily quotas to reset; no paid upgrade is included in this plan. Google's sending/API quotas also continue to apply.
 
-The Cron Trigger runs once per minute and processes at most one saved inquiry per invocation. Submission acceptance is immediate after storage; delivery can wait for the next tick, existing backlog, or retry delay. Keep each tick within Free execution limits and verify its observed CPU after deployment rather than assuming that all traffic fits. Contacts mutations remain sequential, and failures in that action do not block the two email actions.
+The Cron Trigger runs once per minute and processes **one available action per invocation** to reduce CPU work per tick. A new inquiry normally needs three ticks for its staff notification, customer confirmation, and contact action when there is no backlog or retry delay. Submission acceptance is immediate after storage. Backoff and review remain independent for each action, so a failed contact action does not block the email actions. Contacts mutations remain sequential. Monitor actual CPU after deployment and keep each tick within Free execution limits; smaller batches do not remove those limits.
 
 New or changed Cron Triggers can take up to 15 minutes to propagate before scheduled invocations begin. Observe the queue and invocation logs during that interval rather than resubmitting an already accepted inquiry. [Cron propagation](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
 
@@ -305,7 +305,9 @@ The local backend uses the ignored `.env.contact.local` runtime settings. A priv
 
 ### Published Worker checks — November 15, 2026
 
-The public Worker at `https://rayan-fm-contact-api.rayanfm902.workers.dev` passed all five health, challenge, and CORS preflight checks. A controlled production submission returned HTTP 202 with reference `RFM-20261116-1B036300281340FC`; replay returned HTTP 200 with the same reference. This verifies saved intake and duplicate recovery. It does not by itself establish that the three Google actions completed or that messages arrived in the two inboxes; verify Cron outcomes, D1 action states, and inbox delivery using the release procedure below.
+The public Worker at `https://rayan-fm-contact-api.rayanfm902.workers.dev` passed all five health, challenge, and CORS preflight checks. A controlled production submission returned HTTP 202 with reference `RFM-20261116-1B036300281340FC`; replay returned HTTP 200 with the same reference. D1 subsequently recorded **staff**, **confirmation**, and **contact** actions as **done**, confirming that the three Google actions succeeded. Each email was successfully sent once. This production record verifies saved intake, duplicate recovery, and Google API processing; the earlier local test is the recorded inbox inspection.
+
+The published GitHub Pages frontend bundles were inspected and verified to use `https://rayan-fm-contact-api.rayanfm902.workers.dev`. Repeat browser routing, Cron outcome, and mailbox checks when releasing changes using the procedure below.
 
 Run automated tests first, then use real addresses controlled by the station for the following delivery checks:
 

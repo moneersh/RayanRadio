@@ -2,9 +2,10 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { ContactError } from './errors.mjs';
 import { validateSubmission } from './service.mjs';
 
-/** Durable intake and one-inquiry cron processing for Workers with nodejs_compat. */
-export function createWorkerContactService({ store, google, secret, now = Date.now, logger = console }) {
+/** Durable intake and bounded cron processing for Workers with nodejs_compat. */
+export function createWorkerContactService({ store, google, secret, now = Date.now, logger = console, maxActions = 1 }) {
   if (typeof secret !== 'string' || secret.length < 32) throw new Error('CONTACT_CHALLENGE_SECRET must contain at least 32 characters');
+  if (!Number.isInteger(maxActions) || maxActions < 1 || maxActions > 3) throw new Error('maxActions must be an integer between 1 and 3');
   const hash = value => createHmac('sha256', secret).update(value).digest('hex');
 
   async function challenge(ip) {
@@ -48,6 +49,7 @@ export function createWorkerContactService({ store, google, secret, now = Date.n
       const [row] = await store.ready();
       if (!row) return;
       const inquiry = { ...row, createdAt: new Date(row.created_at).toISOString() };
+      let finished = 0;
       for (const [kind, method] of [['staff', 'notifyStaff'], ['confirmation', 'confirmCustomer'], ['contact', 'ensureContact']]) {
         if (!await store.renewWorker(owner)) return;
         const action = await store.beginAction(row.reference, kind, owner);
@@ -67,6 +69,7 @@ export function createWorkerContactService({ store, google, secret, now = Date.n
         if (!await store.renewWorker(owner)) return;
         if (!await store.finishAction(row.reference, kind, outcome, owner)) return;
         if (outcome.status !== 'done') logger.error(JSON.stringify({ event: 'contact_action_failed', reference: row.reference, kind, status: outcome.status, code: outcome.error }));
+        if (++finished >= maxActions) return;
       }
     } catch {
       // If a durable update failed after sending mail, retain processing state

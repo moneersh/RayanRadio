@@ -11,7 +11,9 @@ export function createWorkerGoogle({ env, fetchImpl = globalThis.fetch, deadline
   let requests = 0;
   const google = createGoogleClient({ env, timeoutMs: 12000, fetchImpl: (url, init) => {
     if (++requests > maxRequests || operationSignal?.aborted) throw new Error('google_operation_limit');
-    return fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.any([init.signal, operationSignal].filter(Boolean)) });
+    // Workers supports manual/follow, but not Node's error redirect mode.
+    // Manual keeps OAuth credentials from following a redirected request.
+    return fetchImpl(url, { ...init, redirect: 'manual', signal: AbortSignal.any([init.signal, operationSignal].filter(Boolean)) });
   } });
   return Object.fromEntries(['notifyStaff', 'confirmCustomer', 'ensureContact'].map(method => [method, async inquiry => {
     operationSignal = AbortSignal.timeout(deadlineMs);

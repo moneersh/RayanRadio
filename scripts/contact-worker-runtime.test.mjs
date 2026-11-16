@@ -11,7 +11,7 @@ const { build } = require('esbuild');
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const { unstable_splitSqlQuery } = require('wrangler');
 
-test('real workerd/D1 runtime saves and replays inquiries without invoking Google', { timeout: 30000 }, async t => {
+async function runtimeFixture(t, handleOutbound) {
   const directory = mkdtempSync(path.join(tmpdir(), 'rayan-contact-worker-runtime-'));
   const bundle = await build({
     entryPoints: ['server/contact/worker.mjs'], bundle: true, write: false,
@@ -30,8 +30,9 @@ test('real workerd/D1 runtime saves and replays inquiries without invoking Googl
       GOOGLE_REFRESH_TOKEN: 'fake-test-refresh',
       CONTACT_CHALLENGE_SECRET: 'fake-local-challenge-secret-at-least-32-characters',
     },
-    outboundService: () => {
-      outbound.push('blocked');
+    outboundService: async request => {
+      outbound.push({ url: request.url, method: request.method });
+      if (handleOutbound) return handleOutbound(request);
       return new Response('External network access is blocked in this test.', { status: 503 });
     },
   }));
@@ -39,7 +40,11 @@ test('real workerd/D1 runtime saves and replays inquiries without invoking Googl
   const db = await runtime.getD1Database('CONTACT_DB');
   const migration = readFileSync(new URL('../deployment/cloudflare/migrations/0001_contact.sql', import.meta.url), 'utf8');
   await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)));
+  return { runtime, db, outbound };
+}
 
+test('real workerd/D1 runtime saves and replays inquiries without invoking Google', { timeout: 30000 }, async t => {
+  const { runtime, db, outbound } = await runtimeFixture(t);
   const health = await runtime.dispatchFetch('https://contact-runtime.example.com/api/health');
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { status: 'ok' });
@@ -87,4 +92,72 @@ test('real workerd/D1 runtime saves and replays inquiries without invoking Googl
   assert.equal((await db.prepare("SELECT status FROM actions WHERE reference=? AND kind='staff'").bind(result.reference).first()).status, 'review');
   assert.equal(await store.releaseWorker('runtime-owner-b'), true);
   assert.deepEqual(outbound, []);
+});
+
+test('real scheduled workerd processing drains one mocked Google action per tick exactly once', { timeout: 30000 }, async t => {
+  const email = 'runtime-cron-test@example.com';
+  const sent = [];
+  const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
+  const { runtime, db, outbound } = await runtimeFixture(t, async request => {
+    const url = new URL(request.url);
+    if (request.url === 'https://oauth2.googleapis.com/token') {
+      assert.equal(request.method, 'POST');
+      const body = new URLSearchParams(await request.text());
+      assert.equal(body.get('client_id'), 'fake-test-client');
+      assert.equal(body.get('refresh_token'), 'fake-test-refresh');
+      return json({ access_token: 'fake-runtime-access', expires_in: 3600, scope: 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/contacts' });
+    }
+    assert.equal(request.headers.get('Authorization'), 'Bearer fake-runtime-access');
+    if (request.url === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      return json({ email: 'rayanfm90.2@gmail.com', email_verified: true });
+    }
+    if (request.url === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send') {
+      assert.equal(request.method, 'POST');
+      const body = await request.json();
+      sent.push(Buffer.from(body.raw, 'base64url').toString('utf8'));
+      return json({ id: `mock-runtime-message-${sent.length}` });
+    }
+    if (url.origin === 'https://people.googleapis.com' && url.pathname === '/v1/people/me/connections') {
+      assert.equal(request.method, 'GET');
+      return json({ connections: [{ resourceName: 'people/runtime-existing', emailAddresses: [{ value: email }] }] });
+    }
+    return new Response('Unexpected outbound requests are blocked.', { status: 503 });
+  });
+  const store = new D1ContactStore(db);
+  const result = await store.accept({
+    category: 'support', name: 'Runtime Cron Listener', email, phone: '',
+    message: 'This fake local inquiry exercises the scheduled Google wrapper.',
+  }, { submissionId: crypto.randomUUID(), payloadHash: 'runtime-cron-payload', ipHash: 'runtime-cron-ip', challengeNonce: 'runtime-cron-nonce' });
+  const worker = await runtime.getWorker();
+  const savedActions = async () => (await db.prepare('SELECT kind,status,attempts,result_id,last_error FROM actions WHERE reference=? ORDER BY kind').bind(result.reference).all()).results;
+  const progression = async () => (await savedActions()).map(({ kind, status, attempts }) => [kind, status, attempts]);
+  await worker.scheduled({ cron: '* * * * *' });
+  assert.deepEqual(await progression(), [['confirmation', 'pending', 0], ['contact', 'pending', 0], ['staff', 'done', 1]]);
+  assert.equal(outbound.length, 3);
+  assert.equal(sent.length, 1);
+  await worker.scheduled({ cron: '* * * * *' });
+  assert.deepEqual(await progression(), [['confirmation', 'done', 1], ['contact', 'pending', 0], ['staff', 'done', 1]]);
+  assert.equal(outbound.length, 6);
+  assert.equal(sent.length, 2);
+  await worker.scheduled({ cron: '* * * * *' });
+  const actions = await savedActions();
+  assert.deepEqual(actions, [
+    { kind: 'confirmation', status: 'done', attempts: 1, result_id: 'mock-runtime-message-2', last_error: null },
+    { kind: 'contact', status: 'done', attempts: 1, result_id: 'people/runtime-existing', last_error: null },
+    { kind: 'staff', status: 'done', attempts: 1, result_id: 'mock-runtime-message-1', last_error: null },
+  ]);
+  assert.equal(sent.length, 2);
+  assert.match(sent[0], /To: inquiries@rayanfm\.net/);
+  assert.match(sent[0], /Reply-To: runtime-cron-test@example\.com/);
+  assert.match(sent[1], /To: runtime-cron-test@example\.com/);
+  assert.match(sent[1], /Reply-To: inquiries@rayanfm\.net/);
+  const calls = outbound.length;
+  assert.equal(calls, 9);
+  for (const index of [0, 3, 6]) {
+    assert.equal(outbound[index].url, 'https://oauth2.googleapis.com/token');
+    assert.equal(outbound[index + 1].url, 'https://openidconnect.googleapis.com/v1/userinfo');
+  }
+  await worker.scheduled({ cron: '* * * * *' });
+  assert.equal(outbound.length, calls);
+  assert.equal(sent.length, 2);
 });
