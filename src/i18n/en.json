@@ -1,4 +1,10 @@
 {
+  "404": {
+    "title": "Page Not Found",
+    "description": "The page you are looking for doesn't exist or has been moved. Let's get you back on track.",
+    "goHome": "Go to Home",
+    "goBack": "Go Back"
+  },
   "nav": {
     "home": "Home",
     "about": "About Radio",
@@ -37,7 +43,6 @@
     "cultural": "Cultural",
     "legal": "Legal"
   },
-
   "contact": {
     "title": "Contact Us",
     "subtitle": "We're here to answer your questions",
@@ -274,98 +279,129 @@
     "address": "Address",
     "rights": "© {year} Rayan Radio - All Rights Reserved"
   },
-  "404": {
-    "title": "Page Not Found",
-    "description": "The page you are looking for doesn't exist or has been moved. Let's get you back on track.",
-    "goHome": "Go to Home",
-    "goBack": "Go Back"
-  },
   "privacy": {
     "title": "Privacy Policy",
-    "subtitle": "We are committed to protecting your privacy and personal information",
-    "lastUpdated": "Last Updated",
-    "updateDate": "November 2026",
+    "subtitle": "How we handle your information",
+    "description": "Learn what happens to your details when you browse Rayan FM or send our team an inquiry.",
+    "lastUpdated": "Last updated",
+    "updateDate": "November 15, 2026",
+    "onThisPage": "On this page",
+    "summaryTitle": "Your inquiry, step by step",
+    "summaryText": "We save your message, give it a reference number, and send an email confirmation. Our team then follows up with you.",
+    "summaryNote": "You do not need a Google account or Google sign-in to use the form.",
     "introduction": {
-      "title": "1. Introduction",
-      "content1": "Rayan FM (\"we,\" \"our,\" \"us\") is committed to protecting the privacy of our listeners, website visitors, and app users.",
-      "content2": "This Privacy Policy explains how we collect, use, and protect your personal information when you interact with our radio services, website, social media, and mobile applications."
+      "title": "About this policy",
+      "content1": "Rayan FM 90.2 uses the information you provide to operate its website and respond to listeners, applicants, and people who need technical support.",
+      "content2": "This policy explains the updated inquiry form, where submitted information is stored, which services help us process it, and how to contact us about your information."
     },
     "infoCollection": {
-      "title": "2. Information We Collect",
-      "intro": "We may collect the following information when you use our services:",
+      "title": "Information we collect",
+      "intro": "The inquiry form asks for:",
       "personal": {
-        "title": "Personal Information",
-        "content": "Such as name, email address, or phone number when you contact us or subscribe to newsletters."
-      },
-      "technical": {
-        "title": "Technical Information",
-        "content": "Including IP address, browser type, device type, and general location for analytics purposes."
+        "title": "Contact details",
+        "content": "Your full name and email address are required. A phone number is optional."
       },
       "interaction": {
-        "title": "Interaction Data",
-        "content": "Such as feedback, comments, or participation in surveys and contests."
-      }
+        "title": "Your inquiry",
+        "content": "Your selected category and message, together with a submission reference and the time it was received."
+      },
+      "technical": {
+        "title": "Service and security information",
+        "content": "Our hosting services receive normal web request information, such as your IP address. The inquiry system stores a protected hash of the address, submission identifiers, processing status, and service result identifiers to limit spam and prevent duplicate processing."
+      },
+      "note": "Please include only the information needed for your inquiry. Avoid sending passwords, payment details, or other sensitive information."
+    },
+    "contactForm": {
+      "title": "How the updated inquiry form works",
+      "intro": "Choose General Inquiries, Career Opportunities, or Technical Support. All three categories use the same submission process.",
+      "steps": {
+        "save": {
+          "title": "Save your inquiry",
+          "content": "We save your message and contact details before processing it, and display a reference number on the website. Repeating the same saved submission returns its reference instead of creating another inquiry."
+        },
+        "email": {
+          "title": "Notify our team and confirm receipt",
+          "content": "We send your inquiry to our staff and send a separate confirmation email to your address. The confirmation includes your reference and says we will respond within five business days. Background delivery can take a few minutes."
+        },
+        "contacts": {
+          "title": "Keep your contact details with the station",
+          "content": "We look for an exact email match in the station’s Google Contacts. We reuse an existing contact without overwriting its details; otherwise, we create a contact with your name, email, and optional phone number. Your message is kept with the inquiry and emails, not added to the contact record."
+        }
+      },
+      "sender": "Confirmation sender",
+      "destination": "Staff inbox and reply address",
+      "routing": "The staff notification uses your email as its reply address so the team can reply directly to you. Confirmation replies go to our inquiries inbox.",
+      "reliability": "Email notification, confirmation, and contact saving are tracked separately. A contact-saving failure does not discard your inquiry or prevent its confirmation. Failed steps can be retried without repeating completed steps."
     },
     "usage": {
-      "title": "3. How We Use Your Information",
-      "intro": "We use your data to:",
-      "point1": "Improve our radio programs and website content",
-      "point2": "Handle your inquiries, send confirmation emails, and communicate with you about updates, new shows, or events",
-      "point3": "Analyze audience behavior to enhance listener experience",
-      "point4": "Maintain compliance with broadcasting and data protection laws"
+      "title": "How we use your details",
+      "intro": "We use submitted information to:",
+      "point1": "Understand and respond to your inquiry or application.",
+      "point2": "Send a receipt confirmation and follow up about your message.",
+      "point3": "Maintain contact records and the status of your inquiry.",
+      "point4": "Protect the form from spam, repeated submissions, and service errors.",
+      "note": "Submitting this form does not automatically subscribe you to a newsletter or marketing list."
     },
     "sharing": {
-      "title": "4. Data Sharing and Disclosure",
-      "guarantee": "We do NOT sell or rent your personal data.",
-      "intro": "We may share limited information only with:",
-      "providers": "Service providers who help operate our website and streaming platform, including hosting providers and Google for inquiry emails and storing submitted contact details in Google Contacts.",
-      "legal": "Legal authorities when required by law or court order."
-    },
-    "cookies": {
-      "title": "5. Cookies and Analytics",
-      "content1": "Our website may use cookies and analytics tools to understand user behavior and improve performance.",
-      "content2": "You can control or delete cookies through your browser settings."
-    },
-    "security": {
-      "title": "6. Data Security",
-      "intro": "We implement appropriate security measures to protect your personal information:",
-      "encryption": "SSL encryption for data transmission",
-      "access": "Limited access to personal data by authorized personnel only",
-      "storage": "Secure data storage with regular security audits",
-      "breach": "In case of a data breach, we will notify you within 72 hours as required by law"
-    },
-    "rights": {
-      "title": "7. Your Rights",
-      "intro": "You have the right to:",
-      "access": "Request access to your personal data",
-      "correction": "Ask for correction or deletion of your information",
-      "withdraw": "Withdraw consent for communication or marketing at any time",
-      "portability": "Request data portability in a structured format",
-      "object": "Object to processing of your personal data for marketing purposes"
+      "title": "Services that process information",
+      "guarantee": "We do not sell or rent your personal information.",
+      "intro": "The following services help us host the website and handle inquiries:",
+      "github": "GitHub Pages hosts the website you browse.",
+      "cloudflare": "Cloudflare Workers receives form submissions, and Cloudflare D1 stores inquiry details, references, and processing records. Cloudflare also provides operational logs for investigating service failures.",
+      "google": "Google Gmail sends staff notifications and customer confirmations from the station account. Google Contacts stores the submitted name, email, and optional phone number.",
+      "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
+      "legal": "We may also disclose information when required by applicable law or a valid legal request.",
+      "providerPolicies": "You can read more about how these providers handle information:",
+      "googlePolicy": "Google Privacy Policy",
+      "cloudflarePolicy": "Cloudflare Privacy Policy",
+      "githubPolicy": "GitHub Privacy Statement",
+      "titanPolicy": "Titan Privacy Policy"
     },
     "retention": {
-      "title": "8. Data Retention",
-      "intro": "We retain your personal information only as long as necessary:",
-      "content1": "Contact information: Until you request deletion or unsubscribe",
-      "content2": "Analytics data: Anonymized after 26 months",
-      "content3": "Legal compliance: As required by applicable broadcasting regulations"
+      "title": "How long information is kept",
+      "content1": "Inquiry records remain in our inquiry storage until we remove them. The current form does not automatically delete inquiries after a fixed period.",
+      "content2": "Related emails and Google Contacts are separate records and remain in those systems until removed. Deleting a record in one system does not automatically delete its copies elsewhere.",
+      "content3": "You can request access, correction, or deletion using the privacy contact below. Include your inquiry reference if you have it so we can locate the related records."
+    },
+    "security": {
+      "title": "Protecting your inquiry",
+      "content1": "The public form sends information over HTTPS. Google authorization credentials stay on the server; they are not included in the website or requested from visitors.",
+      "content2": "Field validation, submission limits, form checks, and duplicate protection help reduce abuse. Processing logs use references and error codes rather than message content or Google credentials.",
+      "content3": "No online service can guarantee complete security. Please avoid including information that is not needed to handle your request."
+    },
+    "cookies": {
+      "title": "Browser storage and external media",
+      "content1": "The inquiry form does not require Google sign-in or a tracking cookie. Form checks and submission limits help us protect it from abuse.",
+      "content2": "The website and embedded streaming or video services may use browser storage, cookies, or receive request information when their content loads. Those external services handle information under their own policies. You can manage cookies and site storage in your browser settings."
+    },
+    "rights": {
+      "title": "Your privacy requests",
+      "intro": "Contact our team if you would like to:",
+      "access": "Ask for a copy of information connected to your inquiry.",
+      "correction": "Correct your contact details or request removal of inquiry, email, or contact records.",
+      "withdraw": "Ask us to stop further nonessential contact about your inquiry.",
+      "note": "Your request can cover inquiry storage, the staff mailbox, sent emails, and Google Contacts. Please identify the records involved, where possible. We will review the request and any applicable retention requirements."
     },
     "children": {
-      "title": "9. Children's Privacy",
-      "content1": "Our services are not directed to children under 13 years of age.",
-      "content2": "We do not knowingly collect personal information from children under 13.",
-      "content3": "If you believe we have collected information from a child under 13, please contact us immediately."
+      "title": "Children’s information",
+      "content1": "Please do not use the inquiry form to send unnecessary personal information about children.",
+      "content2": "If a child has submitted personal details, a parent or guardian can contact us to request a review or removal of those records."
+    },
+    "changes": {
+      "title": "Changes to this policy",
+      "content": "We will update this page when the inquiry process or the services we use change. The date at the top shows when this policy was last revised."
     },
     "contact": {
-      "title": "10. Contact Us",
-      "intro": "If you have any questions or privacy requests, please contact us at:",
-      "email": "Email",
-      "address": "Address",
-      "location": "Rayan FM Headquarters: Syria, As-Suwayda - Tishreen Square, Al-Khayam Building, 2nd Floor"
+      "title": "Contact us about privacy",
+      "intro": "For questions about this policy or requests about your information, email our team. Include your inquiry reference if available.",
+      "email": "Privacy and inquiry email",
+      "address": "Station address",
+      "location": "Rayan FM Headquarters: Syria, As-Suwayda — Tishreen Square, Al-Khayam Building, 2nd Floor",
+      "form": "Go to the inquiry form"
     },
+    "returnHome": "Return to home",
     "footer": {
-      "commitment": "We respect your privacy and are committed to protecting your personal data."
-    },
-    "returnHome": "Return to Home"
+      "commitment": "Clear information. A reference for your inquiry. A way to reach our team."
+    }
   }
 }

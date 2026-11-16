@@ -1,504 +1,269 @@
 <template>
-  <!-- Hero Section -->
-  <section
-    class="hero py-16 sm:py-20 lg:py-24 bg-cover bg-center bg-no-repeat relative flex flex-col items-center justify-center text-center"
-    :style="{ backgroundImage: `url('${currentBackground}')` }"
-  >
-    <!-- Background overlay -->
-    <div
-      class="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70"
-    />
-    <div
-      class="hero-content text-center text-white relative z-10 flex flex-col items-center justify-center"
-    >
-      <div
-        class="max-w-4xl mx-auto px-4 flex flex-col items-center justify-center text-center"
-      >
-        <!-- Privacy Icon with decorative lines -->
-        <div class="inline-flex items-center justify-center mb-6">
-          <div
-            class="w-16 h-1 bg-gradient-to-r from-transparent via-rayan-orange to-transparent mr-4"
-          />
-          <div class="text-5xl sm:text-6xl">🔒</div>
-          <div
-            class="w-16 h-1 bg-gradient-to-r from-transparent via-rayan-orange to-transparent ml-4"
-          />
+  <div class="privacy-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+    <header class="privacy-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
+      <div class="hero-shade" aria-hidden="true" />
+      <div class="privacy-container container mx-auto hero-layout">
+        <div class="hero-copy">
+          <span class="hero-eyebrow"><span aria-hidden="true" /><bdi dir="ltr">RAYAN FM · 90.2</bdi></span>
+          <h1>{{ t('privacy.title') }}</h1>
+          <p class="hero-subtitle">{{ t('privacy.subtitle') }}</p>
+          <p class="hero-description">{{ t('privacy.description') }}</p>
+          <p class="updated-date">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
+            <span>{{ t('privacy.lastUpdated') }}: <time datetime="2026-11-15">{{ t('privacy.updateDate') }}</time></span>
+          </p>
         </div>
-
-        <h1
-          class="mb-6 sm:mb-8 text-4xl sm:text-6xl font-black leading-tight sm:leading-loose bg-gradient-to-r from-rayan-orange via-white to-rayan-blue bg-clip-text text-transparent arabic-title"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("privacy.title") }}
-        </h1>
-
-        <p
-          class="mb-4 sm:mb-5 text-xl sm:text-2xl font-semibold text-transparent bg-gradient-to-r from-yellow-300 via-yellow-100 to-rayan-light bg-clip-text arabic-subtitle"
-          :class="{ 'arabic-font': $i18n.locale === 'ar' }"
-        >
-          {{ $t("privacy.subtitle") }}
-        </p>
-
-        <!-- Last Updated Badge -->
-        <div
-          class="inline-flex items-center bg-black/20 backdrop-blur-md rounded-full px-6 sm:px-8 py-3 sm:py-4 border border-white/30 shadow-lg hover:shadow-xl transition-all duration-300"
-        >
-          <svg
-            class="w-4 h-4 sm:w-5 sm:h-5 mr-2 sm:mr-3 text-rayan-orange"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path
-              fill-rule="evenodd"
-              d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z"
-              clip-rule="evenodd"
-            />
-          </svg>
-          <span class="text-xs sm:text-sm font-semibold text-white/90">
-            {{ $t("privacy.lastUpdated") }}: {{ $t("privacy.updateDate") }}
+        <aside class="privacy-summary" aria-labelledby="privacy-summary-title">
+          <span class="summary-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6l-8-3Z" /><path d="m8 12 3 3 5-6" /></svg>
           </span>
-        </div>
+          <h2 id="privacy-summary-title">{{ t('privacy.summaryTitle') }}</h2>
+          <p>{{ t('privacy.summaryText') }}</p>
+          <p class="summary-note">{{ t('privacy.summaryNote') }}</p>
+        </aside>
       </div>
-    </div>
-  </section>
+    </header>
 
-  <!-- Privacy Policy Content -->
-  <div
-    class="min-h-screen bg-gradient-to-br from-base-100 via-primary/3 to-secondary/5 relative overflow-hidden"
-  >
-    <!-- Background decorative elements -->
-    <div class="absolute inset-0 opacity-10">
-      <div
-        class="absolute top-20 left-20 w-40 h-40 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-full blur-3xl animate-pulse"
-      />
-      <div
-        class="absolute bottom-20 right-20 w-32 h-32 bg-gradient-to-br from-secondary to-accent rounded-full blur-2xl animate-pulse animation-delay-2000"
-      />
-      <div
-        class="absolute top-1/2 left-1/4 w-24 h-24 bg-gradient-to-br from-primary to-rayan-orange rounded-full blur-xl animate-pulse animation-delay-4000"
-      />
-    </div>
+    <div class="privacy-container container mx-auto policy-layout">
+      <nav class="policy-toc" aria-labelledby="privacy-contents-title">
+        <h2 id="privacy-contents-title">{{ t('privacy.onThisPage') }}</h2>
+        <ol>
+          <li v-for="(section, index) in sections" :key="section.id">
+            <a :href="`#${section.id}`"><span class="toc-number" aria-hidden="true">{{ sectionNumber(index) }}</span><span>{{ t(`privacy.${section.key}.title`) }}</span></a>
+          </li>
+        </ol>
+      </nav>
 
-    <div class="container mx-auto px-4 py-12 sm:py-16 lg:py-20 relative z-10">
-      <!-- Privacy Policy Content -->
-      <div class="max-w-4xl mx-auto">
-        <!-- Introduction Section -->
-        <div
-          class="bg-gradient-to-br from-white/95 via-white/90 to-rayan-orange/5 backdrop-blur-md rounded-3xl shadow-2xl border border-white/30 p-8 md:p-12 mb-8 hover:shadow-[0_20px_60px_rgba(245,126,32,0.3)] hover:scale-[1.02] transition-all duration-500"
-        >
-          <div class="flex items-start mb-6">
-            <div
-              class="w-14 h-14 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-2xl flex items-center justify-center text-white text-3xl mr-6 flex-shrink-0 shadow-lg"
-            >
-              📋
-            </div>
-            <div class="flex-1">
-              <h2
-                class="text-3xl md:text-4xl font-bold mb-6 bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
-              >
-                {{ $t("privacy.introduction.title") }}
-              </h2>
-              <p class="text-lg leading-relaxed mb-4 text-gray-700">
-                {{ $t("privacy.introduction.content1") }}
-              </p>
-              <p class="text-lg leading-relaxed text-gray-700">
-                {{ $t("privacy.introduction.content2") }}
-              </p>
-            </div>
+      <div class="policy-content">
+        <section v-for="section in sections" :id="section.id" :key="section.id" class="policy-card" :aria-labelledby="`${section.id}-title`">
+          <div class="section-heading">
+            <span class="section-mark" aria-hidden="true" />
+            <h2 :id="`${section.id}-title`">{{ t(`privacy.${section.key}.title`) }}</h2>
           </div>
-        </div>
 
-        <!-- Information Collection Section -->
-        <div
-          class="bg-gradient-to-br from-white/90 to-primary/5 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 md:p-12 mb-8 hover:shadow-3xl transition-all duration-500"
-        >
-          <div class="flex items-start mb-6">
-            <div
-              class="w-12 h-12 bg-gradient-to-br from-secondary to-accent rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
-            >
-              📊
-            </div>
-            <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.infoCollection.title") }}
-              </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.infoCollection.intro") }}
-              </p>
-              <div class="space-y-4">
-                <div
-                  class="bg-white/50 rounded-2xl p-6 border border-primary/10"
-                >
-                  <h3
-                    class="text-xl font-semibold mb-3 flex items-center"
-                    style="color: var(--rayan-blue)"
-                  >
-                    {{ $t("privacy.infoCollection.personal.title") }}
-                  </h3>
-                  <p style="color: var(--rayan-blue)">
-                    {{ $t("privacy.infoCollection.personal.content") }}
-                  </p>
-                </div>
-                <div
-                  class="bg-white/50 rounded-2xl p-6 border border-primary/10"
-                >
-                  <h3
-                    class="text-xl font-semibold mb-3 flex items-center"
-                    style="color: var(--rayan-blue)"
-                  >
-                    {{ $t("privacy.infoCollection.technical.title") }}
-                  </h3>
-                  <p style="color: var(--rayan-blue)">
-                    {{ $t("privacy.infoCollection.technical.content") }}
-                  </p>
-                </div>
-                <div
-                  class="bg-white/50 rounded-2xl p-6 border border-primary/10"
-                >
-                  <h3
-                    class="text-xl font-semibold mb-3 flex items-center"
-                    style="color: var(--rayan-blue)"
-                  >
-                    {{ $t("privacy.infoCollection.interaction.title") }}
-                  </h3>
-                  <p style="color: var(--rayan-blue)">
-                    {{ $t("privacy.infoCollection.interaction.content") }}
-                  </p>
-                </div>
+          <template v-if="section.key === 'infoCollection'">
+            <p>{{ t('privacy.infoCollection.intro') }}</p>
+            <div class="collection-grid">
+              <div v-for="kind in ['personal', 'interaction', 'technical']" :key="kind" class="collection-item">
+                <h3>{{ t(`privacy.infoCollection.${kind}.title`) }}</h3>
+                <p>{{ t(`privacy.infoCollection.${kind}.content`) }}</p>
               </div>
             </div>
-          </div>
-        </div>
+            <p class="policy-note">{{ t('privacy.infoCollection.note') }}</p>
+          </template>
 
-        <!-- How We Use Information Section -->
-        <div
-          class="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 md:p-12 mb-8 hover:shadow-3xl transition-all duration-500"
-        >
-          <div class="flex items-start mb-6">
-            <div
-              class="w-12 h-12 bg-gradient-to-br from-primary to-rayan-blue rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
-            >
-              🎯
-            </div>
-            <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.usage.title") }}
-              </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.usage.intro") }}
-              </p>
-              <div class="grid md:grid-cols-2 gap-4">
-                <div
-                  class="bg-gradient-to-br from-rayan-orange/10 to-rayan-blue/10 rounded-2xl p-6 border border-rayan-orange/20"
-                >
-                  <div class="flex items-center mb-3">
-                    <div class="text-2xl mr-3">📻</div>
-                    <p class="font-medium" style="color: var(--rayan-blue)">
-                      {{ $t("privacy.usage.point1") }}
-                    </p>
-                  </div>
-                </div>
-                <div
-                  class="bg-gradient-to-br from-secondary/10 to-accent/10 rounded-2xl p-6 border border-secondary/20"
-                >
-                  <div class="flex items-center mb-3">
-                    <div class="text-2xl mr-3">📬</div>
-                    <p class="font-medium" style="color: var(--rayan-blue)">
-                      {{ $t("privacy.usage.point2") }}
-                    </p>
-                  </div>
-                </div>
-                <div
-                  class="bg-gradient-to-br from-primary/10 to-secondary/10 rounded-2xl p-6 border border-primary/20"
-                >
-                  <div class="flex items-center mb-3">
-                    <div class="text-2xl mr-3">📈</div>
-                    <p class="font-medium" style="color: var(--rayan-blue)">
-                      {{ $t("privacy.usage.point3") }}
-                    </p>
-                  </div>
-                </div>
-                <div
-                  class="bg-gradient-to-br from-accent/10 to-rayan-orange/10 rounded-2xl p-6 border border-accent/20"
-                >
-                  <div class="flex items-center mb-3">
-                    <div class="text-2xl mr-3">⚖️</div>
-                    <p class="font-medium" style="color: var(--rayan-blue)">
-                      {{ $t("privacy.usage.point4") }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+          <template v-else-if="section.key === 'contactForm'">
+            <p>{{ t('privacy.contactForm.intro') }}</p>
+            <ol class="workflow-steps">
+              <li v-for="(step, index) in ['save', 'email', 'contacts']" :key="step">
+                <span class="step-number" aria-hidden="true">{{ sectionNumber(index) }}</span>
+                <div><h3>{{ t(`privacy.contactForm.steps.${step}.title`) }}</h3><p>{{ t(`privacy.contactForm.steps.${step}.content`) }}</p></div>
+              </li>
+            </ol>
+            <dl class="mail-routing">
+              <div><dt>{{ t('privacy.contactForm.sender') }}</dt><dd><a href="mailto:rayanfm90.2@gmail.com"><bdi dir="ltr">rayanfm90.2@gmail.com</bdi></a></dd></div>
+              <div><dt>{{ t('privacy.contactForm.destination') }}</dt><dd><a href="mailto:inquiries@rayanfm.net"><bdi dir="ltr">inquiries@rayanfm.net</bdi></a></dd></div>
+            </dl>
+            <p>{{ t('privacy.contactForm.routing') }}</p>
+            <p class="policy-note">{{ t('privacy.contactForm.reliability') }}</p>
+          </template>
 
-        <!-- Data Sharing Section -->
-        <div
-          class="bg-gradient-to-br from-white/90 to-red/5 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 md:p-12 mb-8 hover:shadow-3xl transition-all duration-500"
-        >
-          <div class="flex items-start mb-6">
-            <div
-              class="w-12 h-12 bg-gradient-to-br from-red-500 to-red-600 rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
-            >
-              🚫
-            </div>
-            <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.sharing.title") }}
-              </h2>
-              <div class="bg-red-50 border border-red-200 rounded-2xl p-6 mb-6">
-                <p class="text-lg font-semibold text-red-800 mb-2">
-                  {{ $t("privacy.sharing.guarantee") }}
-                </p>
-              </div>
-              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.sharing.intro") }}
-              </p>
-              <div class="space-y-4">
-                <div class="flex items-start">
-                  <div
-                    class="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center text-white text-sm mr-4 flex-shrink-0 mt-1"
-                  >
-                    🔧
-                  </div>
-                  <p style="color: var(--rayan-blue)">
-                    {{ $t("privacy.sharing.providers") }}
-                  </p>
-                </div>
-                <div class="flex items-start">
-                  <div
-                    class="w-8 h-8 bg-gradient-to-br from-gray-500 to-gray-600 rounded-full flex items-center justify-center text-white text-sm mr-4 flex-shrink-0 mt-1"
-                  >
-                    ⚖️
-                  </div>
-                  <p style="color: var(--rayan-blue)">
-                    {{ $t("privacy.sharing.legal") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+          <template v-else-if="section.key === 'usage'">
+            <p>{{ t('privacy.usage.intro') }}</p>
+            <ul class="policy-list"><li v-for="point in ['point1', 'point2', 'point3', 'point4']" :key="point">{{ t(`privacy.usage.${point}`) }}</li></ul>
+            <p class="policy-note">{{ t('privacy.usage.note') }}</p>
+          </template>
 
-        <!-- Cookies Section -->
-        <div
-          class="bg-white/90 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 md:p-12 mb-8 hover:shadow-3xl transition-all duration-500"
-        >
-          <div class="flex items-start mb-6">
-            <div
-              class="w-12 h-12 bg-gradient-to-br from-yellow-500 to-orange-500 rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
-            >
-              🍪
+          <template v-else-if="section.key === 'sharing'">
+            <p class="sharing-guarantee">{{ t('privacy.sharing.guarantee') }}</p>
+            <p>{{ t('privacy.sharing.intro') }}</p>
+            <div class="provider-list">
+              <div v-for="provider in providers" :key="provider.key"><h3><bdi>{{ provider.name }}</bdi></h3><p>{{ t(`privacy.sharing.${provider.key}`) }}</p></div>
             </div>
-            <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.cookies.title") }}
-              </h2>
-              <p class="text-lg leading-relaxed mb-4" style="color: var(--rayan-blue)">
-                {{ $t("privacy.cookies.content1") }}
-              </p>
-              <p class="text-lg leading-relaxed" style="color: var(--rayan-blue)">
-                {{ $t("privacy.cookies.content2") }}
-              </p>
-            </div>
-          </div>
-        </div>
+            <p>{{ t('privacy.sharing.legal') }}</p>
+            <p>{{ t('privacy.sharing.providerPolicies') }}</p>
+            <ul class="provider-links">
+              <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">{{ t('privacy.sharing.googlePolicy') }}<span aria-hidden="true">↗</span></a></li>
+              <li><a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">{{ t('privacy.sharing.cloudflarePolicy') }}<span aria-hidden="true">↗</span></a></li>
+            </ul>
+          </template>
 
-        <!-- Your Rights Section -->
-        <div
-          class="bg-gradient-to-br from-white/90 to-green/5 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 md:p-12 mb-8 hover:shadow-3xl transition-all duration-500"
-        >
-          <div class="flex items-start mb-6">
-            <div
-              class="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
-            >
-              ✅
-            </div>
-            <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.rights.title") }}
-              </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.rights.intro") }}
-              </p>
-              <div class="grid md:grid-cols-1 gap-4">
-                <div
-                  class="flex items-center bg-green-50 rounded-2xl p-4 border border-green-200"
-                >
-                  <div class="text-2xl mr-4">🔍</div>
-                  <p class="font-medium" style="color: var(--rayan-blue)">
-                    {{ $t("privacy.rights.access") }}
-                  </p>
-                </div>
-                <div
-                  class="flex items-center bg-blue-50 rounded-2xl p-4 border border-blue-200"
-                >
-                  <div class="text-2xl mr-4">✏️</div>
-                  <p class="font-medium" style="color: var(--rayan-blue)">
-                    {{ $t("privacy.rights.correction") }}
-                  </p>
-                </div>
-                <div
-                  class="flex items-center bg-rayan-light rounded-2xl p-4 border border-rayan-gray"
-                >
-                  <div class="text-2xl mr-4">🚫</div>
-                  <p class="font-medium" style="color: var(--rayan-blue)">
-                    {{ $t("privacy.rights.withdraw") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+          <template v-else-if="section.key === 'rights'">
+            <p>{{ t('privacy.rights.intro') }}</p>
+            <ul class="policy-list"><li v-for="right in ['access', 'correction', 'withdraw']" :key="right">{{ t(`privacy.rights.${right}`) }}</li></ul>
+            <p>{{ t('privacy.rights.note') }}</p>
+          </template>
 
-        <!-- Contact Section -->
-        <div
-          class="bg-gradient-to-br from-white/90 to-primary/10 backdrop-blur-sm rounded-3xl shadow-2xl border border-white/20 p-8 md:p-12 mb-8 hover:shadow-3xl transition-all duration-500"
-        >
-          <div class="flex items-start mb-6">
-            <div
-              class="w-12 h-12 bg-gradient-to-br from-rayan-orange to-rayan-blue rounded-2xl flex items-center justify-center text-white text-2xl mr-6 flex-shrink-0"
-            >
-              📞
-            </div>
-            <div class="flex-1">
-              <h2 class="text-3xl font-bold mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.contact.title") }}
-              </h2>
-              <p class="text-lg leading-relaxed mb-6" style="color: var(--rayan-blue)">
-                {{ $t("privacy.contact.intro") }}
-              </p>
-              <div class="grid md:grid-cols-1 gap-4">
-                <div
-                  class="flex items-center bg-gradient-to-r from-rayan-orange/10 to-rayan-blue/10 rounded-2xl p-6 border border-rayan-orange/20"
-                >
-                  <div class="text-3xl mr-4">📧</div>
-                  <div>
-                    <p class="text-sm font-medium mb-1" style="color: var(--rayan-blue)">
-                      {{ $t("privacy.contact.email") }}
-                    </p>
-                    <a
-                      href="mailto:info@rayanfm.net"
-                      class="text-xl font-bold text-rayan-orange hover:text-rayan-blue transition-colors duration-300"
-                    >
-                      info@rayanfm.net
-                    </a>
-                  </div>
-                </div>
-                <div
-                  class="flex items-center bg-gradient-to-r from-secondary/10 to-accent/10 rounded-2xl p-6 border border-secondary/20"
-                >
-                  <div class="text-3xl mr-4">📍</div>
-                  <div>
-                    <p class="text-sm font-medium mb-1" style="color: var(--rayan-blue)">
-                      {{ $t("privacy.contact.address") }}
-                    </p>
-                    <p class="text-lg font-semibold" style="color: var(--rayan-blue)">
-                      {{ $t("privacy.contact.location") }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+          <template v-else-if="section.key === 'contact'">
+            <p>{{ t('privacy.contact.intro') }}</p>
+            <dl class="privacy-contact-details">
+              <div><dt>{{ t('privacy.contact.email') }}</dt><dd><a href="mailto:inquiries@rayanfm.net"><bdi dir="ltr">inquiries@rayanfm.net</bdi></a></dd></div>
+              <div><dt>{{ t('privacy.contact.address') }}</dt><dd>{{ t('privacy.contact.location') }}</dd></div>
+            </dl>
+            <router-link :to="localizedPath('/contact', locale)" class="privacy-button button-orange">{{ t('privacy.contact.form') }}<svg class="direction-arrow" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg></router-link>
+          </template>
 
-        <!-- Footer Note -->
-        <div class="text-center mt-16 mb-8">
-          <div
-            class="inline-flex items-center bg-gradient-to-r from-white/90 to-white/80 backdrop-blur-md rounded-2xl p-6 shadow-2xl border border-white/30 hover:shadow-[0_20px_60px_rgba(245,126,32,0.2)] transition-all duration-300"
-          >
-            <div class="text-4xl mr-4">🔒</div>
-            <div class="text-left">
-              <p
-                class="text-lg font-semibold mb-1 bg-gradient-to-r from-rayan-orange to-rayan-blue bg-clip-text text-transparent"
-              >
-                © 2025 {{ $t("hero.title") }} -
-                {{ $t("footer.rights", { year: new Date().getFullYear() }) }}
-              </p>
-              <p class="text-gray-700">
-                {{ $t("privacy.footer.commitment") }}
-              </p>
-            </div>
-          </div>
-        </div>
+          <template v-else>
+            <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ t(`privacy.${section.key}.${paragraph}`) }}</p>
+          </template>
+        </section>
 
-        <!-- Return to Home Button -->
-        <div class="text-center mt-12 mb-8">
-          <router-link
-            :to="localizedPath('/', locale)"
-            class="group inline-flex items-center gap-3 bg-gradient-to-r from-rayan-orange to-rayan-blue hover:from-rayan-blue hover:to-rayan-orange text-white font-bold px-8 py-4 rounded-full shadow-2xl hover:shadow-[0_20px_60px_rgba(245,126,32,0.4)] transform hover:scale-110 transition-all duration-300"
-          >
-            <svg
-              class="w-6 h-6 transform group-hover:-translate-x-1 transition-transform duration-300"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M10 19l-7-7m0 0l7-7m-7 7h18"
-              />
-            </svg>
-            <span class="text-lg">{{
-              $t("privacy.returnHome") || "العودة إلى الصفحة الرئيسية"
-            }}</span>
-            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
-              <path
-                d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"
-              />
-            </svg>
-          </router-link>
-        </div>
+        <footer class="policy-footer">
+          <p>{{ t('privacy.footer.commitment') }}</p>
+          <router-link :to="localizedPath('/', locale)" class="privacy-button button-blue">{{ t('privacy.returnHome') }}</router-link>
+        </footer>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { localizedPath } from "../seo/site";
-import { useSeo } from "@/composables/useSeo";
-import { useRandomBackground } from "@/composables/useRandomBackground";
-import { useI18n } from "vue-i18n";
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { localizedPath } from '../seo/site';
+import { useSeo } from '../composables/useSeo';
+import { useRandomBackground } from '../composables/useRandomBackground';
 
 const { t, locale } = useI18n();
-
-// Random background
 const { currentBackground } = useRandomBackground();
-
-// SEO with comprehensive metadata
 useSeo();
+
+const sections = [
+  { id: 'privacy-overview', key: 'introduction', paragraphs: ['content1', 'content2'] },
+  { id: 'privacy-information', key: 'infoCollection', paragraphs: [] },
+  { id: 'privacy-inquiry-form', key: 'contactForm', paragraphs: [] },
+  { id: 'privacy-use', key: 'usage', paragraphs: [] },
+  { id: 'privacy-providers', key: 'sharing', paragraphs: [] },
+  { id: 'privacy-retention', key: 'retention', paragraphs: ['content1', 'content2', 'content3'] },
+  { id: 'privacy-security', key: 'security', paragraphs: ['content1', 'content2', 'content3'] },
+  { id: 'privacy-browser-storage', key: 'cookies', paragraphs: ['content1', 'content2'] },
+  { id: 'privacy-requests', key: 'rights', paragraphs: [] },
+  { id: 'privacy-children', key: 'children', paragraphs: ['content1', 'content2'] },
+  { id: 'privacy-changes', key: 'changes', paragraphs: ['content'] },
+  { id: 'privacy-contact', key: 'contact', paragraphs: [] },
+];
+const providers = [
+  { key: 'github', name: 'GitHub Pages' },
+  { key: 'cloudflare', name: 'Cloudflare' },
+  { key: 'google', name: 'Google' },
+  { key: 'mailbox', name: 'Titan' },
+];
+const numbers = computed(() => new Intl.NumberFormat(locale.value === 'ar' ? 'ar' : 'en', { minimumIntegerDigits: 2, useGrouping: false }));
+const sectionNumber = (index: number) => numbers.value.format(index + 1);
 </script>
 
 <style scoped>
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-20px);
-  }
+.privacy-page { color: #25397c; background: #f5f7fc; }
+.privacy-container { padding-inline: 24px; }
+.privacy-hero { position: relative; isolation: isolate; color: #fff; background-color: #25397c; background-size: cover; background-position: center; }
+.hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 80%) 58%, rgb(26 77 159 / 62%)); }
+[dir="rtl"] .hero-shade { background: linear-gradient(260deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 80%) 58%, rgb(26 77 159 / 62%)); }
+.hero-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 80px); align-items: center; padding-block: clamp(56px, 6vw, 88px); }
+.hero-copy { max-width: 680px; }
+.hero-eyebrow { display: inline-flex; align-items: center; gap: 10px; color: #eef2fc; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; margin-bottom: 20px; }
+.hero-eyebrow > span { width: 24px; height: 3px; background: #f57e20; border-radius: 2px; }
+.hero-copy h1 { margin: 0; font-size: clamp(36px, 4.5vw, 60px); font-weight: 800; line-height: 1.35; letter-spacing: -0.03em; }
+[dir="rtl"] .hero-copy h1 { letter-spacing: 0; }
+.hero-subtitle { margin: 12px 0 16px; color: #ffb47b; font-size: clamp(19px, 2.2vw, 26px); font-weight: 600; line-height: 1.6; }
+.hero-description { max-width: 54ch; margin: 0; color: #e0e8f7; font-size: 16px; line-height: 1.9; }
+.updated-date { display: inline-flex; align-items: center; gap: 9px; margin: 24px 0 0; padding: 9px 13px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 10px; color: #e0e8f7; font-size: 12px; line-height: 1.7; }
+.updated-date svg { flex-shrink: 0; color: #ffb47b; }
+.privacy-summary { padding: 30px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 24px; background: linear-gradient(145deg, rgb(255 255 255 / 11%), rgb(255 255 255 / 3%)); box-shadow: 0 16px 40px rgb(0 0 0 / 10%); backdrop-filter: blur(12px); }
+.summary-icon { display: inline-flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 13px; margin-bottom: 18px; color: #ffb47b; background: rgb(255 255 255 / 8%); }
+.privacy-summary h2 { margin: 0 0 12px; font-size: 22px; font-weight: 700; line-height: 1.5; }
+.privacy-summary p { margin: 0; color: #e0e8f7; font-size: 14px; line-height: 1.9; }
+.privacy-summary .summary-note { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgb(255 255 255 / 20%); color: #fff; font-size: 13px; }
+.policy-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; gap: 32px; padding-block: 56px 64px; }
+.policy-toc { position: sticky; top: 104px; padding: 24px 18px; border: 1px solid #dee5f3; border-radius: 20px; background: #fff; }
+.policy-toc h2 { margin: 0 10px 14px; font-size: 16px; font-weight: 700; line-height: 1.6; }
+.policy-toc ol { list-style: none; padding: 0; margin: 0; }
+.policy-toc a { display: flex; align-items: baseline; gap: 10px; padding: 9px 10px; border-radius: 8px; color: #4a5d82; font-size: 13px; line-height: 1.65; text-decoration: none; }
+.policy-toc a:hover { color: #25397c; background: #f0f3fa; }
+.toc-number { flex-shrink: 0; color: #a8480c; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.policy-content { min-width: 0; }
+.policy-card { scroll-margin-top: 110px; margin-bottom: 20px; padding: 32px; border: 1px solid #dee5f3; border-radius: 20px; background: #fff; }
+.policy-card:target { border-color: #f57e20; }
+.section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.section-mark { width: 4px; height: 25px; flex-shrink: 0; border-radius: 3px; background: #f57e20; }
+.section-heading h2 { margin: 0; font-size: clamp(21px, 2.2vw, 26px); font-weight: 800; line-height: 1.5; }
+.policy-card p, .policy-card li, .privacy-contact-details dd { color: #4a5d82; font-size: 15px; line-height: 1.95; }
+.policy-card p { margin: 0 0 16px; }
+.policy-card > p:last-child { margin-bottom: 0; }
+.policy-card h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; line-height: 1.6; }
+.policy-card a { color: #25397c; text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+.policy-card a:hover { color: #a8480c; }
+.collection-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 20px 0; }
+.collection-item { padding: 20px; border: 1px solid #dee5f3; border-radius: 14px; background: #f5f7fc; }
+.collection-item:last-child { grid-column: 1 / -1; }
+.collection-item p { margin: 0; font-size: 14px; }
+.policy-card .policy-note { padding-inline-start: 16px; border-inline-start: 3px solid #f57e20; font-size: 14px; }
+.workflow-steps { list-style: none; margin: 24px 0; padding: 0; }
+.workflow-steps li { display: flex; align-items: flex-start; gap: 16px; padding-block: 20px; border-bottom: 1px solid #e6ebf5; }
+.workflow-steps li:first-child { padding-top: 0; }
+.workflow-steps li:last-child { border-bottom: 0; padding-bottom: 0; }
+.workflow-steps p { margin-bottom: 0; }
+.step-number { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; color: #a8480c; background: #fff0e4; font-size: 12px; font-weight: 700; }
+.mail-routing { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 20px; margin: 24px 0; border: 1px solid #dee5f3; border-radius: 14px; background: #f5f7fc; }
+.mail-routing div, .privacy-contact-details div { min-width: 0; }
+.mail-routing dt, .privacy-contact-details dt { margin-bottom: 6px; color: #4a5d82; font-size: 12px; line-height: 1.7; }
+.mail-routing dd { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.8; }
+.mail-routing bdi, .privacy-contact-details bdi { overflow-wrap: anywhere; }
+.policy-list { padding-inline-start: 22px; margin-block: 12px 20px; }
+.policy-list li { padding-inline-start: 4px; margin-block: 6px; }
+.policy-list li::marker { color: #a8480c; }
+.policy-card .sharing-guarantee { padding: 16px 20px; margin-bottom: 20px; border: 1px solid #dee5f3; border-radius: 12px; color: #25397c; background: #f5f7fc; font-weight: 600; }
+.provider-list { margin-block: 20px 24px; }
+.provider-list > div { padding-block: 16px; border-bottom: 1px solid #e6ebf5; }
+.provider-list > div:first-child { padding-top: 0; }
+.provider-list > div:last-child { padding-bottom: 0; border: 0; }
+.provider-list p { margin: 0; }
+.provider-links { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; padding: 0; margin: 0; }
+.provider-links a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-size: 14px; }
+.privacy-contact-details { display: grid; gap: 20px; margin: 24px 0; }
+.privacy-contact-details dd { margin: 0; }
+.privacy-contact-details div:first-child dd { font-size: 18px; font-weight: 700; }
+.privacy-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none !important; transition: background 180ms ease, border-color 180ms ease; }
+.policy-card .button-orange { background: #f57e20; color: #172656; }
+.policy-card .button-orange:hover { background: #ffa356; color: #172656; }
+.button-blue { color: #fff; background: #25397c; }
+.button-blue:hover { background: #1a4d9f; }
+.policy-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 4px 0; }
+.policy-footer p { margin: 0; color: #4a5d82; font-size: 13px; line-height: 1.8; }
+.policy-footer .privacy-button { flex-shrink: 0; }
+[dir="rtl"] .direction-arrow { transform: rotate(180deg); }
+.privacy-page a:focus-visible { outline: 2px solid #f57e20; outline-offset: 4px; border-radius: 8px; }
+@media (max-width: 1023px) {
+  .hero-layout { gap: 32px; }
+  .privacy-summary { padding: 24px; }
+  .policy-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
+  .policy-toc { padding: 20px 12px; }
+  .policy-card { padding: 26px; }
+  .mail-routing { grid-template-columns: minmax(0, 1fr); }
 }
-
-.animation-delay-2000 {
-  animation-delay: 2s;
+@media (max-width: 767px) {
+  .privacy-container { padding-inline: 20px; }
+  .hero-layout { grid-template-columns: minmax(0, 1fr); padding-block: 44px 48px; gap: 28px; }
+  .hero-description { font-size: 15px; }
+  .privacy-summary { border-radius: 20px; }
+  .privacy-summary h2 { font-size: 20px; }
+  .summary-icon { width: 42px; height: 42px; margin-bottom: 14px; }
+  .policy-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 32px 40px; }
+  .policy-toc { position: static; padding: 20px 14px; }
+  .policy-toc ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
+  .policy-toc a { padding-inline: 6px; font-size: 12px; }
+  .policy-card { padding: 24px 20px; border-radius: 18px; }
+  .collection-grid { grid-template-columns: minmax(0, 1fr); }
+  .collection-item { padding: 18px; }
+  .workflow-steps li { gap: 12px; }
+  .step-number { width: 30px; height: 30px; }
+  .mail-routing { padding: 18px; }
+  .policy-footer { align-items: flex-start; flex-direction: column; padding-top: 8px; }
 }
-
-.animation-delay-4000 {
-  animation-delay: 4s;
+@media (max-width: 380px) {
+  .policy-toc ol { grid-template-columns: minmax(0, 1fr); }
+  .privacy-button { width: 100%; }
 }
-
-/* Enhanced hover effects */
-.group:hover svg {
-  filter: drop-shadow(0 0 8px currentColor);
-}
-
-/* Smooth transitions for all interactive elements */
-* {
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+@media (prefers-reduced-motion: reduce) {
+  .privacy-page * { transition: none !important; }
 }
 </style>
