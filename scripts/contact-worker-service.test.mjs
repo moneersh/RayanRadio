@@ -95,10 +95,10 @@ function fixture(serviceOptions = {}) {
   const logs = [];
   const google = Object.fromEntries([
     ['notifyStaff', 'staff'], ['confirmCustomer', 'confirmation'], ['ensureContact', 'contact'],
-  ].map(([method, kind]) => [method, async inquiry => {
-    calls.push({ kind, inquiry });
+  ].map(([method, kind]) => [method, async (inquiry, knownResourceName) => {
+    calls.push({ kind: kind === 'contact' && knownResourceName ? 'contact-verification' : kind, inquiry, knownResourceName });
     store.events.push(['google', kind]);
-    return kind === 'contact' ? { resourceName: 'people/worker-contact' } : { id: `${kind}-message` };
+    return kind === 'contact' ? { resourceName: knownResourceName || 'people/worker-contact' } : { id: `${kind}-message` };
   }]));
   const options = { store, google, secret, now, logger: { error: value => logs.push(value) }, ...serviceOptions };
   const service = createWorkerContactService(options);
@@ -319,7 +319,7 @@ test('Worker cron renews around each Google operation and fences every action wr
   assert.equal(f.calls.length, 3);
 });
 
-test('Worker cron processes at most one inquiry and reuses durable contact IDs on the next invocation', async () => {
+test('Worker cron processes at most one inquiry and verifies durable contact IDs on the next invocation', async () => {
   const f = fixture({ maxActions: 3 });
   const first = await f.accept();
   const second = await f.accept();
@@ -328,9 +328,43 @@ test('Worker cron processes at most one inquiry and reuses durable contact IDs o
   assert.ok(Object.values(f.store.actions.get(second.reference)).every(action => action.status === 'pending'));
   await f.anotherService().processPending();
   assert.equal(f.calls.filter(call => call.kind === 'contact').length, 1);
+  assert.deepEqual(f.calls.filter(call => call.kind.startsWith('contact')).map(call => call.knownResourceName), [null, 'people/worker-contact']);
   assert.equal(f.calls.filter(call => call.kind === 'staff').length, 2);
   assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 2);
   assert.equal(f.store.actions.get(second.reference).contact.resultId, 'people/worker-contact');
+});
+
+test('Worker saved-contact verification failures retry only the contact action', async () => {
+  const f = fixture({ maxActions: 3 });
+  const first = await f.accept();
+  await f.service.processPending();
+  const knownId = f.store.actions.get(first.reference).contact.resultId;
+  let fail = true;
+  f.google.ensureContact = async (inquiry, knownResourceName) => {
+    assert.equal(knownResourceName, knownId);
+    f.calls.push({ kind: 'contact-verification', inquiry, knownResourceName });
+    if (fail) throw Object.assign(new Error('Private verification failure'), { code: 'google_http_503' });
+    return { resourceName: 'people/worker-replacement' };
+  };
+  const second = await f.accept();
+  await f.anotherService().processPending();
+  const actions = f.store.actions.get(second.reference);
+  assert.equal(actions.contact.status, 'failed');
+  assert.equal(actions.contact.resultId, undefined);
+  assert.equal(actions.staff.status, 'done');
+  assert.equal(actions.confirmation.status, 'done');
+  await f.anotherService().processPending();
+  assert.equal(f.calls.filter(call => call.kind === 'contact-verification').length, 1);
+  fail = false;
+  f.advance(30000);
+  await f.anotherService().processPending();
+  assert.equal(actions.contact.status, 'done');
+  assert.equal(actions.contact.resultId, 'people/worker-replacement');
+  assert.equal(actions.contact.attempts, 2);
+  assert.equal(f.calls.filter(call => call.kind === 'contact-verification').length, 2);
+  assert.equal(f.calls.filter(call => call.kind === 'staff').length, 2);
+  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 2);
+  assert.equal(f.store.actions.get(first.reference).contact.resultId, knownId);
 });
 
 test('Worker Google failures are independent and only failed actions are retried', async () => {

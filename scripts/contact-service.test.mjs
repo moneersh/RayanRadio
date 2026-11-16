@@ -24,9 +24,9 @@ function fixture(t, { google: injectedGoogle } = {}) {
   const now = () => clock.value;
   const google = injectedGoogle || Object.fromEntries([
     ['notifyStaff', 'staff'], ['confirmCustomer', 'confirmation'], ['ensureContact', 'contact'],
-  ].map(([method, kind]) => [method, async inquiry => {
-    calls.push({ kind, inquiry });
-    return kind === 'contact' ? { resourceName: 'people/contact-id' } : { id: `${kind}-message-id` };
+  ].map(([method, kind]) => [method, async (inquiry, knownResourceName) => {
+    calls.push({ kind: kind === 'contact' && knownResourceName ? 'contact-verification' : kind, inquiry, knownResourceName });
+    return kind === 'contact' ? { resourceName: knownResourceName || 'people/contact-id' } : { id: `${kind}-message-id` };
   }]));
   const f = { directory, calls, logs, clock, google };
   function open() {
@@ -220,22 +220,61 @@ test('pending work and submission references survive restart', async t => {
   assert.equal(f.calls.length, 3);
 });
 
-test('successful Google contact IDs are reused across inquiries and process restarts without overwriting details', async t => {
+test('saved Google contact IDs are forwarded for verification across inquiries and process restarts', async t => {
   const f = fixture(t);
   const first = f.accept();
   await f.service.processPending();
   const contactId = f.actions(first.reference).contact.result_id;
   assert.equal(contactId, 'people/contact-id');
   await f.reopen();
-  f.google.ensureContact = async () => assert.fail('A durable successful contact must not be recreated or changed');
+  f.google.ensureContact = async (inquiry, knownResourceName) => {
+    assert.equal(knownResourceName, contactId);
+    f.calls.push({ kind: 'contact-verification', inquiry, knownResourceName });
+    return { resourceName: knownResourceName };
+  };
   const second = f.accept({ name: 'A Different Name', phone: '+1 303 555 0199' });
   await f.service.processPending();
   const actions = f.actions(second.reference);
   assert.equal(actions.contact.status, 'done');
   assert.equal(actions.contact.result_id, contactId);
   assert.equal(f.calls.filter(call => call.kind === 'contact').length, 1);
+  assert.deepEqual(f.calls.filter(call => call.kind.startsWith('contact')).map(call => call.knownResourceName), [null, contactId]);
   assert.equal(f.calls.filter(call => call.kind === 'staff').length, 2);
   assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 2);
+});
+
+test('saved-contact verification failures remain retryable without repeating successful emails', async t => {
+  const f = fixture(t);
+  const first = f.accept();
+  await f.service.processPending();
+  const knownId = f.actions(first.reference).contact.result_id;
+  await f.reopen();
+  let fail = true;
+  f.google.ensureContact = async (inquiry, knownResourceName) => {
+    assert.equal(knownResourceName, knownId);
+    f.calls.push({ kind: 'contact-verification', inquiry, knownResourceName });
+    if (fail) throw Object.assign(new Error('Private verification failure'), { code: 'google_http_503' });
+    return { resourceName: 'people/replacement-contact' };
+  };
+  const second = f.accept();
+  await f.service.processPending();
+  const actions = f.actions(second.reference);
+  assert.equal(actions.contact.status, 'failed');
+  assert.equal(actions.contact.result_id, null);
+  assert.equal(actions.staff.status, 'done');
+  assert.equal(actions.confirmation.status, 'done');
+  await f.service.processPending();
+  assert.equal(f.calls.filter(call => call.kind === 'contact-verification').length, 1);
+  fail = false;
+  f.advance(30000);
+  await f.service.processPending();
+  assert.equal(f.actions(second.reference).contact.status, 'done');
+  assert.equal(f.actions(second.reference).contact.result_id, 'people/replacement-contact');
+  assert.equal(f.actions(second.reference).contact.attempts, 2);
+  assert.equal(f.calls.filter(call => call.kind === 'contact-verification').length, 2);
+  assert.equal(f.calls.filter(call => call.kind === 'staff').length, 2);
+  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 2);
+  assert.equal(f.actions(first.reference).contact.result_id, knownId);
 });
 
 test('mail-only resolution flags cannot mark a failed contact as completed', t => {

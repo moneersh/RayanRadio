@@ -259,6 +259,22 @@ test('Worker Google wrapper preserves routing, caches authorization, and caps ou
   assert.equal(requests.length, 4);
 });
 
+test('Worker Google wrapper forwards a saved contact ID for verification instead of scanning blindly', async () => {
+  const requests = [];
+  const google = createWorkerGoogle({ env, fetchImpl: async (url, init) => {
+    requests.push({ url, init });
+    if (url.includes('/token') || url.includes('/userinfo')) return googleResponse(url);
+    assert.equal(new URL(url).pathname, '/v1/people/saved-contact');
+    assert.equal(init.method || 'GET', 'GET');
+    return new Response(JSON.stringify({ resourceName: 'people/saved-contact', emailAddresses: [{ value: inquiry.email }] }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } });
+  assert.deepEqual(await google.ensureContact(inquiry, 'people/saved-contact'), { resourceName: 'people/saved-contact' });
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every(({ init }) => init.redirect === 'manual'));
+});
+
 test('Worker Google operation deadline interrupts an external request without leaking details', async () => {
   const google = createWorkerGoogle({ env, deadlineMs: 5, fetchImpl: (_url, init) => new Promise((_resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(new Error('private network detail')), { once: true });

@@ -109,6 +109,9 @@ test('serial contact calls share successful result and prevent propagation-delay
   let creations = 0;
   const { client } = fixture(async url => {
     if (url.includes('/connections')) return response({ connections: [] });
+    if (new URL(url).pathname === '/v1/people/created') {
+      return response({ resourceName: 'people/created', emailAddresses: [{ value: inquiry.email }] });
+    }
     creations += 1;
     await new Promise(resolve => setTimeout(resolve, 5));
     return response({ resourceName: 'people/created' });
@@ -116,6 +119,180 @@ test('serial contact calls share successful result and prevent propagation-delay
   const result = await Promise.all([client.ensureContact(inquiry), client.ensureContact({ ...inquiry, email: 'CUSTOMER@example.com', name: 'Changed name' })]);
   assert.deepEqual(result, [{ resourceName: 'people/created' }, { resourceName: 'people/created' }]);
   assert.equal(creations, 1);
+});
+
+test('a known contact is verified by exact email and reused without changing its name or phone', async () => {
+  const existing = {
+    resourceName: 'people/existing', names: [{ givenName: 'Original name' }],
+    emailAddresses: [{ value: 'CUSTOMER@example.com' }], phoneNumbers: [{ value: '+12025550111' }], metadata: {},
+  };
+  const { client, requests } = fixture(async (url, init) => {
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, '/v1/people/existing');
+    assert.equal(parsed.searchParams.get('personFields'), 'emailAddresses,metadata');
+    assert.equal(parsed.searchParams.get('sources'), 'READ_SOURCE_TYPE_CONTACT');
+    assert.equal(init.method, undefined);
+    assert.equal(init.body, undefined);
+    return response(existing);
+  });
+  assert.deepEqual(await client.ensureContact(inquiry, 'people/existing'), { resourceName: 'people/existing' });
+  assert.equal(requests.length, 3);
+  assert.equal(existing.names[0].givenName, 'Original name');
+  assert.equal(existing.phoneNumbers[0].value, '+12025550111');
+});
+
+for (const deleted of ['404', 'metadata']) {
+  test(`a ${deleted} deleted cached contact is replaced once across serialized repeated calls`, async () => {
+    const events = [];
+    let creations = 0;
+    const { client } = fixture(async (url, init) => {
+      const { pathname } = new URL(url);
+      events.push(pathname);
+      if (pathname === '/v1/people/deleted') return deleted === '404' ? response({}, 404)
+        : response({ resourceName: 'people/deleted', metadata: { deleted: true } });
+      if (pathname === '/v1/people/me/connections') return response({ connections: [] });
+      if (pathname === '/v1/people/replacement') {
+        return response({ resourceName: 'people/replacement', emailAddresses: [{ value: inquiry.email }] });
+      }
+      assert.equal(pathname, '/v1/people:createContact');
+      assert.equal(init.method, 'POST');
+      creations++;
+      await new Promise(resolve => setTimeout(resolve, 5));
+      return response({ resourceName: 'people/replacement' });
+    });
+    const results = await Promise.all([
+      client.ensureContact(inquiry, 'people/deleted'),
+      client.ensureContact({ ...inquiry, name: 'Changed name' }, 'people/deleted'),
+    ]);
+    assert.deepEqual(results, [{ resourceName: 'people/replacement' }, { resourceName: 'people/replacement' }]);
+    assert.equal(creations, 1);
+    assert.deepEqual(events, ['/v1/people/deleted', '/v1/people/me/connections', '/v1/people:createContact', '/v1/people/replacement']);
+  });
+}
+
+for (const found of [false, true]) {
+  test(`a cached contact with a changed email is searched before ${found ? 'reusing another match' : 'creating a replacement'}`, async () => {
+    const events = [];
+    const { client } = fixture(async (url, init) => {
+      const { pathname } = new URL(url);
+      events.push(pathname);
+      if (pathname === '/v1/people/changed') return response({ resourceName: 'people/changed', emailAddresses: [{ value: 'other@example.com' }] });
+      if (pathname === '/v1/people/me/connections') return response({ connections: found
+        ? [{ resourceName: 'people/matching', emailAddresses: [{ value: inquiry.email }] }] : [] });
+      assert.equal(pathname, '/v1/people:createContact');
+      assert.equal(init.method, 'POST');
+      return response({ resourceName: 'people/replacement' });
+    });
+    assert.deepEqual(await client.ensureContact(inquiry, 'people/changed'), { resourceName: found ? 'people/matching' : 'people/replacement' });
+    assert.deepEqual(events, ['/v1/people/changed', '/v1/people/me/connections', ...(found ? [] : ['/v1/people:createContact'])]);
+  });
+}
+
+for (const status of [403, 429, 500, 503]) {
+  test(`cached contact verification HTTP ${status} fails without searching or creating`, async () => {
+    let reads = 0;
+    const { client } = fixture(async (url, init) => {
+      assert.equal(new URL(url).pathname, '/v1/people/existing');
+      assert.equal(init.method, undefined);
+      reads++;
+      return response({ error: { message: 'private error response' } }, status);
+    });
+    await assert.rejects(client.ensureContact(inquiry, 'people/existing'), { code: `google_http_${status}`, status, ambiguous: false });
+    assert.equal(reads, 1);
+  });
+}
+
+test('cached contact verification network errors fail without searching or creating', async () => {
+  let reads = 0;
+  const { client } = fixture(async url => {
+    assert.equal(new URL(url).pathname, '/v1/people/existing');
+    reads++;
+    throw new Error('private network detail');
+  });
+  await assert.rejects(client.ensureContact(inquiry, 'people/existing'), { code: 'google_network_error', retryable: true, ambiguous: false });
+  assert.equal(reads, 1);
+});
+
+test('an authorization profile 404 is not treated as a missing cached contact', async () => {
+  let profileReads = 0;
+  let contactRequests = 0;
+  const client = createGoogleClient({ env, fetchImpl: async url => {
+    if (String(url) === 'https://oauth2.googleapis.com/token') return response({ access_token: 'test-access', expires_in: 3600 });
+    if (String(url) === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      profileReads++;
+      return profileReads === 1 ? response({}, 404) : response({ email: CONTACT_SENDER, email_verified: true });
+    }
+    contactRequests++;
+    return response({ resourceName: 'people/unexpected' });
+  } });
+  await assert.rejects(client.ensureContact(inquiry, 'people/existing'), { code: 'google_http_404' });
+  assert.equal(profileReads, 1);
+  assert.equal(contactRequests, 0);
+});
+
+test('a cached contact GET with invalid JSON fails without searching or creating', async () => {
+  let reads = 0;
+  const { client } = fixture(async url => {
+    assert.equal(new URL(url).pathname, '/v1/people/existing');
+    reads++;
+    return new Response('{invalid json', { status: 200 });
+  });
+  await assert.rejects(client.ensureContact(inquiry, 'people/existing'), { code: 'google_invalid_response', retryable: true });
+  assert.equal(reads, 1);
+});
+
+test('cached contact verification refreshes an expired token once before reuse', async () => {
+  let reads = 0;
+  const { client, requests } = fixture(async url => {
+    assert.equal(new URL(url).pathname, '/v1/people/existing');
+    return ++reads === 1 ? response({}, 401) : response({ resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }] });
+  });
+  assert.deepEqual(await client.ensureContact(inquiry, 'people/existing'), { resourceName: 'people/existing' });
+  assert.equal(reads, 2);
+  assert.equal(requests.filter(request => request.url === 'https://oauth2.googleapis.com/token').length, 2);
+});
+
+for (const malformed of [null, [], {}, { resourceName: 'people/unexpected' },
+  { resourceName: 'people/existing', emailAddresses: 'invalid' },
+  { resourceName: 'people/existing', emailAddresses: [null] },
+  { resourceName: 'people/existing', metadata: 'invalid' },
+  { resourceName: 'people/existing', metadata: { deleted: 'true' } }]) {
+  test(`malformed cached contact response ${JSON.stringify(malformed)} fails without creating`, async () => {
+    let reads = 0;
+    const { client } = fixture(async url => {
+      assert.equal(new URL(url).pathname, '/v1/people/existing');
+      reads++;
+      return response(malformed);
+    });
+    await assert.rejects(client.ensureContact(inquiry, 'people/existing'), { code: 'google_invalid_contact_response', retryable: true });
+    assert.equal(reads, 1);
+  });
+}
+
+test('invalid cached resource paths are rejected before any Google request', async () => {
+  const { client, requests } = fixture(async () => assert.fail('Unexpected request'));
+  for (const value of ['https://other.example/people/id', 'people/../me', 'people/id?query=1', 'people/', '', {}]) {
+    await assert.rejects(client.ensureContact(inquiry, value), { code: 'google_invalid_contact_id' });
+  }
+  assert.equal(requests.length, 0);
+});
+
+test('a newly created contact returning temporary 404 is retried without another creation for a bounded interval', async () => {
+  let time = 0;
+  let creations = 0;
+  const { client } = fixture(async url => {
+    const { pathname } = new URL(url);
+    if (pathname === '/v1/people/me/connections') return response({ connections: [] });
+    if (pathname.startsWith('/v1/people/created')) return response({}, 404);
+    assert.equal(pathname, '/v1/people:createContact');
+    return response({ resourceName: `people/created${++creations}` });
+  }, { now: () => time });
+  assert.deepEqual(await client.ensureContact(inquiry), { resourceName: 'people/created1' });
+  await assert.rejects(client.ensureContact(inquiry), { code: 'google_contact_pending', retryable: true });
+  assert.equal(creations, 1);
+  time = 30001;
+  assert.deepEqual(await client.ensureContact(inquiry), { resourceName: 'people/created2' });
+  assert.equal(creations, 2);
 });
 
 test('contact failure does not poison subsequent contact operations or Gmail sends', async () => {

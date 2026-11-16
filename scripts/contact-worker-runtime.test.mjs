@@ -214,7 +214,7 @@ test('real scheduled workerd processing drains one mocked Google action per tick
   assert.equal(sent.length, 2);
 });
 
-function queuedGoogleMock({ beforeRequest = async () => {}, failContactRead = false } = {}) {
+function queuedGoogleMock({ beforeRequest = async () => {}, failContactRead = false, lookupPerson, createdResourceName = 'people/runtime-queue-created' } = {}) {
   const sent = [];
   const created = [];
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -235,6 +235,11 @@ function queuedGoogleMock({ beforeRequest = async () => {}, failContactRead = fa
         return json({ id: `mock-queue-message-${sent.length}` });
       }
       const url = new URL(request.url);
+      if (url.origin === 'https://people.googleapis.com' && url.pathname.startsWith('/v1/people/') && url.pathname !== '/v1/people/me/connections') {
+        assert.equal(request.method, 'GET');
+        if (lookupPerson) return lookupPerson(request);
+        return new Response('Unexpected cached-person lookup is blocked.', { status: 503 });
+      }
       if (url.origin === 'https://people.googleapis.com' && url.pathname === '/v1/people/me/connections') {
         contactReads++;
         if (failContactRead && contactReads === 1) return json({ error: { message: 'Mock Google outage' } }, 503);
@@ -243,7 +248,7 @@ function queuedGoogleMock({ beforeRequest = async () => {}, failContactRead = fa
       if (url.origin === 'https://people.googleapis.com' && url.pathname === '/v1/people:createContact') {
         assert.equal(request.method, 'POST');
         created.push(await request.json());
-        return json({ resourceName: 'people/runtime-queue-created' });
+        return json({ resourceName: createdResourceName });
       }
       return new Response('Unexpected outbound requests are blocked.', { status: 503 });
     },
@@ -322,4 +327,110 @@ test('real Queue leaves a failed Contacts action retryable without repeating suc
   assert.deepEqual(retried.map(({ kind, attempts }) => [kind, attempts]), [['confirmation', 1], ['contact', 2], ['staff', 1]]);
   assert.equal(google.sent.length, 2);
   assert.equal(google.created.length, 1);
+});
+
+async function savedInquiry(store, email, marker) {
+  return store.accept({
+    category: 'general', name: 'Cached Contact Runtime Listener', email, phone: '',
+    message: 'This isolated inquiry verifies a previously stored Google contact ID.',
+  }, {
+    submissionId: crypto.randomUUID(), payloadHash: `runtime-cached-${marker}`,
+    ipHash: `runtime-cached-ip-${marker}`, challengeNonce: crypto.randomUUID(),
+  });
+}
+
+async function seedCompletedContact(db, store, email, resourceName) {
+  const previous = await savedInquiry(store, email, 'previous');
+  await db.prepare(`UPDATE actions SET status='done', attempts=1,
+    result_id=CASE WHEN kind='contact' THEN ? ELSE 'mock-previous-message' END,
+    updated_at=? WHERE reference=?`).bind(resourceName, Date.now() - 1000, previous.reference).run();
+  return previous;
+}
+
+test('real Queue replaces a deleted cached contact and verifies the replacement on the next inquiry', { timeout: 30000 }, async t => {
+  const email = 'runtime-cached-contact@example.com';
+  const lookups = [];
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  const google = queuedGoogleMock({
+    createdResourceName: 'people/runtime-replacement',
+    lookupPerson(request) {
+      const url = new URL(request.url);
+      lookups.push(url.pathname);
+      if (url.pathname === '/v1/people/runtime-deleted') return json({ error: { code: 404 } }, 404);
+      if (url.pathname === '/v1/people/runtime-replacement') return json({
+        resourceName: 'people/runtime-replacement',
+        metadata: { sources: [{ type: 'CONTACT', id: 'runtime-replacement' }] },
+        emailAddresses: [{ value: email, metadata: { source: { type: 'CONTACT', id: 'runtime-replacement' } } }],
+      });
+      return new Response('Unexpected cached contact ID is blocked.', { status: 503 });
+    },
+  });
+  const { runtime, db, outbound } = await runtimeFixture(t, request => google.handle(request), { queues: true });
+  const store = new D1ContactStore(db);
+  await seedCompletedContact(db, store, email, 'people/runtime-deleted');
+  const result = await savedInquiry(store, email, 'replacement');
+  const queue = await runtime.getQueueProducer('CONTACT_QUEUE');
+  await queue.send({ type: 'contact-wakeup' });
+  const replaced = await waitForActions(db, result.reference, rows => rows.length === 3 && rows.every(row => row.status === 'done'));
+  assert.equal(replaced.find(row => row.kind === 'contact').result_id, 'people/runtime-replacement');
+  assert.deepEqual(lookups, ['/v1/people/runtime-deleted']);
+  assert.equal(google.created.length, 1);
+  assert.equal(google.sent.length, 2);
+  const calls = outbound.length;
+  await queue.send({ type: 'contact-wakeup' });
+  await queue.send({ type: 'contact-wakeup' });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(outbound.length, calls);
+
+  const next = await savedInquiry(store, email, 'reuse');
+  await queue.send({ type: 'contact-wakeup' });
+  const reused = await waitForActions(db, next.reference, rows => rows.length === 3 && rows.every(row => row.status === 'done'));
+  assert.equal(reused.find(row => row.kind === 'contact').result_id, 'people/runtime-replacement');
+  assert.deepEqual(lookups, ['/v1/people/runtime-deleted', '/v1/people/runtime-replacement']);
+  assert.equal(google.created.length, 1, 'A verified replacement must be reused without creating another contact');
+  assert.equal(google.sent.length, 4);
+  assert.equal(outbound.filter(call => new URL(call.url).pathname === '/v1/people/me/connections').length, 1);
+});
+
+test('real Queue keeps a cached-contact lookup outage retryable without creating a duplicate or repeating emails', { timeout: 30000 }, async t => {
+  const email = 'runtime-cached-outage@example.com';
+  let unavailable = true;
+  const lookups = [];
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  const google = queuedGoogleMock({ lookupPerson(request) {
+    const url = new URL(request.url);
+    lookups.push(url.pathname);
+    assert.equal(url.pathname, '/v1/people/runtime-known');
+    if (unavailable) return json({ error: { code: 503 } }, 503);
+    return json({
+      resourceName: 'people/runtime-known', metadata: { sources: [{ type: 'CONTACT', id: 'runtime-known' }] },
+      emailAddresses: [{ value: email, metadata: { source: { type: 'CONTACT', id: 'runtime-known' } } }],
+    });
+  } });
+  const { runtime, db, outbound } = await runtimeFixture(t, request => google.handle(request), { queues: true });
+  const store = new D1ContactStore(db);
+  await seedCompletedContact(db, store, email, 'people/runtime-known');
+  const result = await savedInquiry(store, email, 'outage');
+  const queue = await runtime.getQueueProducer('CONTACT_QUEUE');
+  await queue.send({ type: 'contact-wakeup' });
+  const failed = await waitForActions(db, result.reference, rows => rows.length === 3 && rows.every(row => row.status === (row.kind === 'contact' ? 'failed' : 'done')));
+  assert.deepEqual(failed.map(({ kind, attempts }) => [kind, attempts]), [['confirmation', 1], ['contact', 1], ['staff', 1]]);
+  assert.equal(failed.find(row => row.kind === 'contact').last_error, 'google_http_503');
+  assert.equal(google.sent.length, 2);
+  assert.equal(google.created.length, 0);
+  assert.equal(outbound.filter(call => new URL(call.url).pathname === '/v1/people/me/connections').length, 0);
+  const calls = outbound.length;
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(outbound.length, calls);
+
+  unavailable = false;
+  await db.prepare("UPDATE actions SET available_at=0 WHERE reference=? AND kind='contact'").bind(result.reference).run();
+  await queue.send({ type: 'contact-wakeup' });
+  const recovered = await waitForActions(db, result.reference, rows => rows.length === 3 && rows.every(row => row.status === 'done'));
+  assert.deepEqual(recovered.map(({ kind, attempts }) => [kind, attempts]), [['confirmation', 1], ['contact', 2], ['staff', 1]]);
+  assert.equal(recovered.find(row => row.kind === 'contact').result_id, 'people/runtime-known');
+  assert.deepEqual(lookups, ['/v1/people/runtime-known', '/v1/people/runtime-known']);
+  assert.equal(google.sent.length, 2);
+  assert.equal(google.created.length, 0);
+  assert.equal(outbound.filter(call => new URL(call.url).pathname === '/v1/people/me/connections').length, 0);
 });

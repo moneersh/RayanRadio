@@ -15,9 +15,9 @@ export function createWorkerGoogle({ env, fetchImpl = globalThis.fetch, deadline
     // Manual keeps OAuth credentials from following a redirected request.
     return fetchImpl(url, { ...init, redirect: 'manual', signal: AbortSignal.any([init.signal, operationSignal].filter(Boolean)) });
   } });
-  return Object.fromEntries(['notifyStaff', 'confirmCustomer', 'ensureContact'].map(method => [method, async inquiry => {
+  return Object.fromEntries(['notifyStaff', 'confirmCustomer', 'ensureContact'].map(method => [method, async (...args) => {
     operationSignal = AbortSignal.timeout(deadlineMs);
-    try { return await google[method](inquiry); }
+    try { return await google[method](...args); }
     finally { operationSignal = undefined; }
   }]));
 }

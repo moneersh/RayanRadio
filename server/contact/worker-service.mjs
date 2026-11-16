@@ -57,7 +57,9 @@ export function createWorkerContactService({ store, google, secret, now = Date.n
         let outcome;
         try {
           const existingId = kind === 'contact' ? await store.contactId(inquiry.email) : null;
-          const result = existingId ? { resourceName: existingId } : await google[method](inquiry);
+          // A durable ID can outlive the actual Google contact. Verification
+          // must succeed before this inquiry's contact action is complete.
+          const result = kind === 'contact' ? await google.ensureContact(inquiry, existingId) : await google[method](inquiry);
           outcome = { status: 'done', resultId: result?.id || result?.resourceName || null };
         } catch (error) {
           const status = kind !== 'contact' && error?.ambiguous === true ? 'review' : 'failed';

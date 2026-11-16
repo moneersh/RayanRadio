@@ -13,6 +13,9 @@ const categories = {
   support: 'Technical Support',
 };
 
+const contactResource = /^people\/[A-Za-z0-9_-]+$/;
+const contactPropagationMs = 30000;
+
 // Errors contain operational metadata only. Never surface Google response bodies,
 // submitted contact information, or OAuth credentials in logs/API responses.
 export class GoogleApiError extends Error {
@@ -153,15 +156,25 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
     }
   }
 
-  async function api(url, options = {}, { mail = false } = {}) {
-    const request = async () => fetchJson(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-        Authorization: `Bearer ${await accessToken()}`,
-      },
-    }, { mail });
+  async function api(url, options = {}, { mail = false, allowNotFound = false } = {}) {
+    const request = async () => {
+      // Authorization errors, including an OAuth/profile 404, must not be
+      // mistaken for a missing contact and permit a replacement creation.
+      const token = await accessToken();
+      try {
+        return await fetchJson(url, {
+          ...options,
+          headers: {
+            'Content-Type': 'application/json',
+            ...options.headers,
+            Authorization: `Bearer ${token}`,
+          },
+        }, { mail });
+      } catch (error) {
+        if (allowNotFound && error.status === 404) return undefined;
+        throw error;
+      }
+    };
     try {
       return await request();
     } catch (error) {
@@ -185,9 +198,57 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
     return { id: result.id };
   }
 
-  async function findOrCreateContact(inquiry) {
+  function readContact(value, expectedResourceName = null) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+      || typeof value.resourceName !== 'string' || !contactResource.test(value.resourceName)
+      || (expectedResourceName && value.resourceName !== expectedResourceName)
+      || (value.emailAddresses !== undefined && (!Array.isArray(value.emailAddresses)
+        || value.emailAddresses.some(address => !address || typeof address !== 'object' || typeof address.value !== 'string')))
+      || (value.metadata !== undefined && (!value.metadata || typeof value.metadata !== 'object' || Array.isArray(value.metadata)
+        || (value.metadata.deleted !== undefined && typeof value.metadata.deleted !== 'boolean')))) {
+      throw new GoogleApiError('google_invalid_contact_response', { retryable: true });
+    }
+    return value;
+  }
+
+  const matchesEmail = (person, email) => person.metadata?.deleted !== true
+    && person.emailAddresses?.some(address => address.value.toLowerCase() === email);
+
+  function rememberContact(email, resourceName, createdAt = null) {
+    recentContacts.set(email, { resourceName, createdAt });
+    if (recentContacts.size > 5000) recentContacts.delete(recentContacts.keys().next().value);
+    return { resourceName };
+  }
+
+  async function findOrCreateContact(inquiry, knownResourceName) {
     const email = emailAddress(inquiry.email).toLowerCase();
-    if (recentContacts.has(email)) return { resourceName: recentContacts.get(email) };
+    if (knownResourceName !== null && (typeof knownResourceName !== 'string' || !contactResource.test(knownResourceName))) {
+      throw new GoogleApiError('google_invalid_contact_id');
+    }
+    // A preceding serialized operation may have replaced the supplied stale ID.
+    // Verify that newer ID instead of returning an unverified cached success.
+    const recent = recentContacts.get(email);
+    const cachedResourceName = recent?.resourceName || knownResourceName;
+    if (cachedResourceName) {
+      const url = new URL(`https://people.googleapis.com/v1/${cachedResourceName}`);
+      url.searchParams.set('personFields', 'emailAddresses,metadata');
+      url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
+      const result = await api(url.toString(), {}, { allowNotFound: true });
+      const person = result === undefined ? null : readContact(result, cachedResourceName);
+      if (!person) {
+        // A just-created contact can briefly be absent from read replicas.
+        // Retry verification instead of either duplicating it or claiming it
+        // exists. Historical deleted IDs have no such propagation allowance.
+        if (recent?.createdAt !== null && recent?.createdAt !== undefined
+          && now() - recent.createdAt < contactPropagationMs) {
+          throw new GoogleApiError('google_contact_pending', { retryable: true });
+        }
+      }
+      if (person && matchesEmail(person, email)) {
+        return rememberContact(email, person.resourceName, recent?.createdAt ?? null);
+      }
+      recentContacts.delete(email);
+    }
     let pageToken;
     const pages = new Set();
     do {
@@ -197,10 +258,14 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
       url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
       if (pageToken) url.searchParams.set('pageToken', pageToken);
       const result = await api(url.toString());
-      if (result.connections && !Array.isArray(result.connections)) throw new GoogleApiError('google_invalid_contacts_response');
-      const match = (result.connections || []).find(person =>
-        person.emailAddresses?.some(address => address.value?.toLowerCase() === email));
-      if (match?.resourceName) return { resourceName: match.resourceName };
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || (result.connections !== undefined && !Array.isArray(result.connections))
+        || (result.nextPageToken !== undefined && typeof result.nextPageToken !== 'string')) {
+        throw new GoogleApiError('google_invalid_contacts_response', { retryable: true });
+      }
+      const contacts = (result.connections || []).map(person => readContact(person));
+      const match = contacts.find(person => matchesEmail(person, email));
+      if (match) return rememberContact(email, match.resourceName);
       pageToken = result.nextPageToken;
       if (pageToken && pages.has(pageToken)) throw new GoogleApiError('google_repeated_page_token');
       if (pageToken) pages.add(pageToken);
@@ -213,12 +278,10 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
         ...(inquiry.phone ? { phoneNumbers: [{ value: inquiry.phone }] } : {}),
       }),
     });
-    if (typeof result.resourceName !== 'string' || !result.resourceName) throw new GoogleApiError('google_missing_contact_id', { retryable: true });
-    // Avoid creating duplicates while Google's contact read data propagates.
-    // Bound memory. The durable outbox also stores IDs after successful writes.
-    recentContacts.set(email, result.resourceName);
-    if (recentContacts.size > 5000) recentContacts.delete(recentContacts.keys().next().value);
-    return { resourceName: result.resourceName };
+    if (!result || typeof result.resourceName !== 'string' || !contactResource.test(result.resourceName)) {
+      throw new GoogleApiError('google_missing_contact_id', { retryable: true });
+    }
+    return rememberContact(email, result.resourceName, now());
   }
 
   return {
@@ -256,8 +319,8 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
         createdAt: inquiry.createdAt,
       });
     },
-    ensureContact(inquiry) {
-      const task = contactQueue.then(() => findOrCreateContact(inquiry));
+    ensureContact(inquiry, knownResourceName = null) {
+      const task = contactQueue.then(() => findOrCreateContact(inquiry, knownResourceName));
       contactQueue = task.catch(() => {});
       return task;
     },

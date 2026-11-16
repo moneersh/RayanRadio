@@ -84,7 +84,9 @@ export function createContactService({ store, google, secret, now = Date.now, lo
           let result;
           try {
             const existingId = kind === 'contact' ? store.contactId(inquiry.email) : null;
-            result = existingId ? { resourceName: existingId } : await google[method](inquiry);
+            // Saved IDs are hints: the contact may have been deleted or its
+            // email changed since a previous inquiry. Google verifies reuse.
+            result = kind === 'contact' ? await google.ensureContact(inquiry, existingId) : await google[method](inquiry);
           } catch (error) {
             const status = kind !== 'contact' && error.ambiguous ? 'review' : 'failed';
             const code = typeof error.code === 'string' && /^[a-z\d_]{1,80}$/i.test(error.code) ? error.code : 'processing_failed';
