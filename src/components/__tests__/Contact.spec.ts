@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n';
 import Contact from '../../pages/Contact.vue';
 import en from '../../i18n/en.json';
 import ar from '../../i18n/ar.json';
+import { resolveContactApi } from '../../utils/contactApi';
 
 vi.mock('../../composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../composables/useRandomBackground', () => ({ useRandomBackground: () => ({ currentBackground: '' }) }));
@@ -13,6 +14,7 @@ const wrappers: VueWrapper[] = [];
 const reply = (status: number, data: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 
 beforeEach(() => {
+  vi.stubEnv('VITE_CONTACT_API_BASE_URL', '');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   let id = 0;
   vi.stubGlobal('crypto', { randomUUID: () => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}` });
@@ -20,11 +22,12 @@ beforeEach(() => {
 afterEach(() => {
   wrappers.splice(0).forEach(wrapper => wrapper.unmount());
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
 async function setup(post = vi.fn().mockResolvedValue(reply(202, { success: true, reference: 'RFM-2026-12345' })), locale = 'en', challenge = vi.fn().mockResolvedValue(reply(200, { token: 'signed-challenge-token' }))) {
-  const fetchMock = vi.fn((url: string, init?: RequestInit) => url === '/api/contact/challenge' ? challenge() : post(url, init));
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => url.endsWith('/api/contact/challenge') ? challenge() : post(url, init));
   vi.stubGlobal('fetch', fetchMock);
   const wrapper = mount(Contact, { global: { plugins: [createI18n({ legacy: false, locale, messages: { en, ar } })], stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } });
   wrappers.push(wrapper);
@@ -50,6 +53,46 @@ function sent(post: ReturnType<typeof vi.fn>, index = 0) {
 }
 
 describe('saved contact inquiries', () => {
+  it('uses same-origin API paths when no hosted API origin is configured', async () => {
+    const { wrapper, fetchMock, post } = await setup();
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/contact/challenge');
+    await fill(wrapper);
+    await submit(wrapper);
+    expect(post.mock.calls[0][0]).toBe('/api/contact');
+  });
+
+  it.each(['https://contact.rayanfm.net', 'https://contact.rayanfm.net/'])('uses the hosted API origin %s for preparation and submission', async baseUrl => {
+    vi.stubEnv('VITE_CONTACT_API_BASE_URL', baseUrl);
+    const { wrapper, fetchMock, post } = await setup();
+    expect(fetchMock.mock.calls[0][0]).toBe('https://contact.rayanfm.net/api/contact/challenge');
+    await fill(wrapper);
+    await submit(wrapper);
+    expect(post.mock.calls[0][0]).toBe('https://contact.rayanfm.net/api/contact');
+    expect(wrapper.get('[role="status"]').text()).toContain('RFM-2026-12345');
+    expect(fetchMock.mock.calls.every(([url]) => url.startsWith('https://contact.rayanfm.net/api/contact'))).toBe(true);
+  });
+
+  it.each([
+    'not-a-url', '/api/contact', '//contact.rayanfm.net', 'https:contact.rayanfm.net', 'https://[broken',
+    'http://contact.rayanfm.net', 'ftp://contact.rayanfm.net',
+    'https://owner:secret@contact.rayanfm.net', 'https://@contact.rayanfm.net',
+    'https://contact.rayanfm.net/nested', 'https://contact.rayanfm.net//',
+    'https://contact.rayanfm.net/..', 'https://contact.rayanfm.net/%2e/',
+    'https://contact.rayanfm.net/?key=value', 'https://contact.rayanfm.net/?',
+    'https://contact.rayanfm.net/#fragment', 'https://contact.rayanfm.net/#',
+  ])('fails closed without an outbound request for invalid API setting %s', async baseUrl => {
+    vi.stubEnv('VITE_CONTACT_API_BASE_URL', baseUrl);
+    const { wrapper, fetchMock } = await setup();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(wrapper.get('[type="submit"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[role="alert"]').text()).toContain('temporarily unavailable');
+    await fill(wrapper);
+    await submit(wrapper);
+    await wrapper.get('.retry-button').trigger('click');
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each(['general', 'career', 'support'])('submits the %s category to the backend and shows its saved reference', async category => {
     const { wrapper, post } = await setup();
     await fill(wrapper, category);
@@ -196,5 +239,19 @@ describe('saved contact inquiries', () => {
     await submit(wrapper);
     expect(wrapper.get('[role="status"]').text()).toContain('خمسة أيام عمل');
     expect(wrapper.get('[role="status"] bdi').attributes('dir')).toBe('ltr');
+  });
+});
+
+describe('public contact API origin validation', () => {
+  it.each(['http://localhost:3001', 'http://127.0.0.1:3001', 'http://[::1]:3001'])('permits loopback HTTP %s only during local development', baseUrl => {
+    expect(resolveContactApi(baseUrl, true)).toEqual({ contact: `${baseUrl}/api/contact`, challenge: `${baseUrl}/api/contact/challenge` });
+    expect(resolveContactApi(baseUrl, false)).toBeNull();
+  });
+
+  it('permits hosted HTTPS in production and normalizes its optional root slash', () => {
+    expect(resolveContactApi('https://contact.rayanfm.net:443/', false)).toEqual({
+      contact: 'https://contact.rayanfm.net/api/contact',
+      challenge: 'https://contact.rayanfm.net/api/contact/challenge',
+    });
   });
 });

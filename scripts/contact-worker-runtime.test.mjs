@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { D1ContactStore } from '../server/contact/d1-store.mjs';
+
+const require = createRequire(import.meta.url);
+const { build } = require('esbuild');
+const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
+const { unstable_splitSqlQuery } = require('wrangler');
+
+test('real workerd/D1 runtime saves and replays inquiries without invoking Google', { timeout: 30000 }, async t => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'rayan-contact-worker-runtime-'));
+  const bundle = await build({
+    entryPoints: ['server/contact/worker.mjs'], bundle: true, write: false,
+    platform: 'neutral', external: ['node:*'], format: 'esm', target: 'es2022', logLevel: 'silent',
+  });
+  const outbound = [];
+  const runtime = new Miniflare(convertV4MiniflareOptions({
+    name: 'rayan-contact-runtime-test', modules: true, script: bundle.outputFiles[0].text,
+    compatibilityDate: '2026-11-15', compatibilityFlags: ['nodejs_compat'],
+    d1Databases: { CONTACT_DB: 'local-contact-runtime-test' }, d1Persist: directory,
+    cf: false, host: '127.0.0.1', port: 0,
+    bindings: {
+      CONTACT_ALLOWED_ORIGINS: 'https://rayanfm.net,https://www.rayanfm.net',
+      GOOGLE_AUTHORIZED_EMAIL: 'rayanfm90.2@gmail.com',
+      GOOGLE_CLIENT_ID: 'fake-test-client', GOOGLE_CLIENT_SECRET: 'fake-test-secret',
+      GOOGLE_REFRESH_TOKEN: 'fake-test-refresh',
+      CONTACT_CHALLENGE_SECRET: 'fake-local-challenge-secret-at-least-32-characters',
+    },
+    outboundService: () => {
+      outbound.push('blocked');
+      return new Response('External network access is blocked in this test.', { status: 503 });
+    },
+  }));
+  t.after(async () => { await runtime.dispose(); rmSync(directory, { recursive: true, force: true }); });
+  const db = await runtime.getD1Database('CONTACT_DB');
+  const migration = readFileSync(new URL('../deployment/cloudflare/migrations/0001_contact.sql', import.meta.url), 'utf8');
+  await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)));
+
+  const health = await runtime.dispatchFetch('https://contact-runtime.example.com/api/health');
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok' });
+  const headers = { Origin: 'https://rayanfm.net', 'CF-Connecting-IP': '203.0.113.10' };
+  const challenge = await runtime.dispatchFetch('https://contact-runtime.example.com/api/contact/challenge', { headers });
+  assert.equal(challenge.status, 200);
+  assert.equal(challenge.headers.get('Access-Control-Allow-Origin'), headers.Origin);
+  const { token } = await challenge.json();
+  assert.equal(typeof token, 'string');
+  // Exercise the actual server-side minimum challenge age instead of patching
+  // production code or supplying a bypass for the runtime test.
+  await new Promise(resolve => setTimeout(resolve, 2100));
+  const body = {
+    category: 'general', name: 'Runtime Test Listener', email: 'runtime-test@example.com', phone: '',
+    message: 'This isolated runtime inquiry is never delivered.', website: '',
+    submissionId: crypto.randomUUID(), challengeToken: token,
+  };
+  const submit = data => runtime.dispatchFetch('https://contact-runtime.example.com/api/contact', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
+  const accepted = await submit(body);
+  assert.equal(accepted.status, 202);
+  const result = await accepted.json();
+  assert.equal(result.success, true);
+  assert.match(result.reference, /^RFM-\d{8}-[A-F\d]+$/);
+  const replay = await submit({ ...body, challengeToken: 'lost-or-expired-token' });
+  assert.equal(replay.status, 200);
+  assert.deepEqual(await replay.json(), result);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM inquiries').first()).total, 1);
+  const actions = (await db.prepare('SELECT kind,status FROM actions ORDER BY kind').all()).results;
+  assert.deepEqual(actions, [
+    { kind: 'confirmation', status: 'pending' }, { kind: 'contact', status: 'pending' }, { kind: 'staff', status: 'pending' },
+  ]);
+
+  // Validate RETURNING, trigger visibility and fencing against D1's real API,
+  // without starting cron processing or calling any external Google operation.
+  let now = Date.now();
+  const store = new D1ContactStore(db, { now: () => now });
+  assert.equal(await store.acquireWorker('runtime-owner-a'), true);
+  assert.ok(await store.beginAction(result.reference, 'staff', 'runtime-owner-a'));
+  assert.equal(await store.acquireWorker('runtime-owner-b'), false);
+  now += 180001;
+  assert.equal(await store.finishAction(result.reference, 'staff', { status: 'done' }, 'runtime-owner-a'), false);
+  assert.equal(await store.acquireWorker('runtime-owner-b'), true);
+  assert.equal((await db.prepare("SELECT status FROM actions WHERE reference=? AND kind='staff'").bind(result.reference).first()).status, 'review');
+  assert.equal(await store.releaseWorker('runtime-owner-b'), true);
+  assert.deepEqual(outbound, []);
+});

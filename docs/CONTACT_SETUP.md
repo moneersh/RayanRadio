@@ -1,6 +1,6 @@
 # Rayan FM contact workflow
 
-The Vue form submits to the same-origin `/api/contact`. The Node backend saves each accepted inquiry to SQLite before processing its staff email, Google contact, and customer confirmation as separate steps. Visitors do not sign in to Google. Only the station owner completes OAuth setup.
+The Vue form submits to `/api/contact` on the configured backend. The selected hosted setup keeps the frontend on GitHub Pages and uses a Cloudflare Worker with D1 for the API and durable inquiry storage. A one-minute Cron Trigger processes saved inquiries, with staff email, Google contact, and customer confirmation tracked separately. The local Node/SQLite and combined Node/Caddy options remain available. Visitors do not sign in to Google; only the station owner completes OAuth setup.
 
 ## Accounts and mailbox verification
 
@@ -43,7 +43,7 @@ Production publishing was completed on November 15, 2026, and the owner then aut
 
 Google's production console displays **"Your app requires verification."** Google verification is not complete, and no owner-only exception has been established for this app. Review the applicable requirements and complete the required verification or establish an applicable exception before launch. Production publishing is separate from Google approval.
 
-Both branding URLs were reachable with HTTP 200 on November 15, 2026. The deployed privacy policy still showed its November 2025 wording and did not specifically disclose Google Contacts storage or confirmation-email processing; the deployed contact page still used the old flow. Publishing the updated contact flow and privacy disclosures remains a launch task. Do not treat valid branding URLs as confirmation that the updated disclosures are live.
+Both branding URLs were reachable with HTTP 200 on November 15, 2026. For each release, verify that the published privacy policy and form notice disclose Google Contacts storage and confirmation-email processing; a valid branding URL alone does not establish that its content matches the deployed workflow.
 
 The following setup reference describes the configured resources and the remaining production steps. Reuse the existing app and named Web client rather than creating duplicates.
 
@@ -84,7 +84,7 @@ This read-only check refreshes access, confirms the Google account and OAuth cli
 
 ## Run the backend and Vue app
 
-The supported deployment is one long-running Node process with durable local storage. GitHub Pages cannot run the endpoint. A Netlify function's temporary filesystem cannot provide this workflow's durable queue and rate limits. Host the Node backend on persistent storage, or replace its persistence and worker with managed durable services before using an ephemeral/serverless deployment.
+For local development or a self-hosted server, use one long-running Node process with durable SQLite storage. GitHub Pages cannot run this endpoint, and an ephemeral function's local filesystem cannot preserve its queue. The selected Cloudflare option below uses a separate Worker implementation with D1 persistence and a Cron Trigger; it does not run the Node HTTP server or require a persistent filesystem volume.
 
 | Variable | Purpose |
 | --- | --- |
@@ -99,6 +99,7 @@ The supported deployment is one long-running Node process with durable local sto
 | `CONTACT_API_PORT` | Backend listen port; default `3001` |
 | `PORT` | Hosting-platform port override; when set, takes precedence over `CONTACT_API_PORT` |
 | `CONTACT_TRUST_PROXY` | Set `true` only when direct access is blocked and a trusted proxy sets client IP headers |
+| `CONTACT_CLIENT_IP_HEADER` | Node-only trusted proxy header: `x-forwarded-for` by default; `cf-connecting-ip` only behind an edge that rewrites it |
 | `CONTACT_SERVE_STATIC` | Set `true` for the Node process to serve the built `dist/` site |
 | `NODE_ENV` | Set to `production` on the production backend |
 
@@ -110,9 +111,135 @@ For development, configure the local backend variables, then run:
 npm run dev:with-api
 ```
 
-Vite proxies `/api` to the local backend. For production, build with `npm run build`, set `CONTACT_SERVE_STATIC=true`, and start `npm run contact:server` under a process supervisor. Terminate HTTPS in a trusted reverse proxy, forward requests to the backend, and keep its port private. Preserve `/api/contact` and `/api/contact/challenge`; both must reach Node rather than the SPA fallback. A static frontend on another host requires that host to reverse-proxy `/api` to this backend so the browser can use the same-origin endpoint.
+Vite proxies `/api` to the local backend. For a combined production host, build with `npm run build`, set `CONTACT_SERVE_STATIC=true`, and start `npm run contact:server` under a process supervisor. Terminate HTTPS in a trusted reverse proxy, forward requests to the backend, and keep its port private. Preserve `/api/contact` and `/api/contact/challenge`; both must reach Node rather than the SPA fallback. A static frontend can either use such a same-origin proxy or configure the separate HTTPS API origin below with the backend's strict CORS allowlist.
 
 The form uses a hidden honeypot and a signed, expiring challenge with a minimum elapsed time. Backend limits cover submissions and confirmation recipients. The SQLite state must survive restarts for those limits and replay protection to remain effective. For higher abuse levels, add a server-verified CAPTCHA to the existing controls before increasing quotas.
+
+## GitHub Pages frontend and Cloudflare Workers + D1
+
+GitHub Pages publishes the built Vue frontend only. It cannot execute the backend or create the `/api` routes. An HTML 404 from `https://rayanfm.net/api/contact/challenge` after a Pages deployment means the browser is requesting an API from the static site. Rebuilding that frontend alone does not publish a backend.
+
+The configuration is [deployment/cloudflare/wrangler.jsonc](../deployment/cloudflare/wrangler.jsonc). The Worker is published at **`https://rayan-fm-contact-api.rayanfm902.workers.dev`** and binds the `rayan-fm-contact` D1 database as `CONTACT_DB`. All five public HTTPS health, challenge, and CORS preflight readiness checks passed. Keep `rayanfm.net` on its existing GitHub Pages DNS configuration: this setup requires no DNS migration or paid service.
+
+| Cloudflare setup recorded November 15, 2026 | State |
+| --- | --- |
+| Connected owner | `rayanfm90.2@gmail.com` |
+| Cloudflare account | `935ae780b38a3e9c6483c67a47bd08da` |
+| D1 database | `rayan-fm-contact`; ID `4e1c0366-0dbd-4ab2-8882-fb4892c2bd69` |
+| Remote schema | Migration `0001` applied successfully |
+| Backend secrets | Google client settings, offline token, and stable challenge secret uploaded privately |
+| Worker publication | Published at `https://rayan-fm-contact-api.rayanfm902.workers.dev` |
+| Cron Trigger | One-minute schedule published |
+| HTTPS/readiness | All five public health/challenge/CORS preflight checks passed |
+| Pages configuration | Workflow uses the verified Worker origin by default, with an optional repository-variable override |
+| Observability | Included Workers Logs enabled in the deployment configuration; failure events redact customer details and credentials |
+
+The real account and database IDs are already stored in the configuration. Reuse these resources for this station; do not create another database or replace its IDs with placeholders. Readiness checks verify API availability and permitted browser access. Inbox delivery and Google action completion are separate release checks.
+
+### Free-plan capacity
+
+The target hosting cost is **$0 while using Workers Free and staying within its included quotas**. This is not an unconditional free-capacity promise. Do not switch the account to Workers Paid or enable paid products as part of this setup. Other workloads in the same account also consume shared allowances.
+
+| Free-plan resource | Included limit relevant to this API |
+| --- | --- |
+| Worker invocations | 100,000 requests per day |
+| Worker CPU | 10 ms per HTTP request **and per Cron invocation**; waiting for network/database responses is excluded |
+| Worker execution | 128 MB memory; 50 external subrequests per invocation |
+| Cron Triggers | 5 per account; this configuration uses one |
+| D1 daily usage | 5 million rows read and 100,000 rows written |
+| D1 storage | 5 GB total per account; 500 MB maximum for this database |
+| D1 invocation queries | 50 per Worker invocation |
+| Included Workers Logs | 200,000 events per day and 3 days retention on Free, as documented November 15, 2026 |
+
+These limits were checked against the current official [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), and [Workers Logs pricing](https://developers.cloudflare.com/workers/observability/logs/workers-logs/). Free-plan request/CPU or D1 limits can stop requests or database operations; they do not provide unlimited capacity. Monitor actual CPU, subrequests, rows read/written, storage, logs, and queue age. If limits are reached, reduce load or wait for daily quotas to reset; no paid upgrade is included in this plan. Google's sending/API quotas also continue to apply.
+
+The Cron Trigger runs once per minute and processes at most one saved inquiry per invocation. Submission acceptance is immediate after storage; delivery can wait for the next tick, existing backlog, or retry delay. Keep each tick within Free execution limits and verify its observed CPU after deployment rather than assuming that all traffic fits. Contacts mutations remain sequential, and failures in that action do not block the two email actions.
+
+New or changed Cron Triggers can take up to 15 minutes to propagate before scheduled invocations begin. Observe the queue and invocation logs during that interval rather than resubmitting an already accepted inquiry. [Cron propagation](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+
+### Reuse the configured account and D1
+
+The station account is already connected and remote D1 migration `0001` has succeeded. For subsequent releases, run from the repository root after installing dependencies:
+
+```sh
+npx wrangler whoami
+npm run contact:worker:build
+npm run contact:d1:migrate -- --remote
+npm run contact:worker:deploy
+```
+
+`contact:worker:build` is a dry run; it does not publish code. The migration command applies pending migrations to the configured **remote** database, and deploy updates the existing named Worker. Confirm the expected account and database before either remote operation. Reauthenticate with `npx wrangler login` only when required, and retain the **Free** Workers plan. Cloudflare login credentials are separate from the Google owner grant. [Wrangler account commands](https://developers.cloudflare.com/workers/wrangler/commands/).
+
+For a **new account or independent fork only**, log into that account and first change the fork's `account_id` to that intended account. Then create its own database and put the returned database UUID in that fork's configuration. Do not run a fork's creation command while its configuration still targets the station's account:
+
+```sh
+npx wrangler login
+npx wrangler whoami
+# Set this fork's account_id to its intended account before creating resources.
+npm run contact:d1:create
+# Set this fork's database_id to its newly returned UUID before migration.
+npm run contact:d1:migrate -- --remote
+```
+
+These identifiers are configuration rather than secrets. Keep the binding `CONTACT_DB` and migrations directory unchanged. Running a local migration does not initialize a remote database. [D1 setup](https://developers.cloudflare.com/d1/get-started/), [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/).
+
+### Add backend secrets and deploy
+
+The station's four backend secrets have already been uploaded privately. Reuse the existing owner-authorized Google client and offline grant. The following commands are for a fresh deployment or an intentional credential update, rather than a requirement to overwrite the existing secrets on each release. Enter values only through Wrangler's interactive prompts, without putting them in command arguments or shell history:
+
+```sh
+npx wrangler secret put GOOGLE_CLIENT_ID --config deployment/cloudflare/wrangler.jsonc
+npx wrangler secret put GOOGLE_CLIENT_SECRET --config deployment/cloudflare/wrangler.jsonc
+npx wrangler secret put GOOGLE_REFRESH_TOKEN --config deployment/cloudflare/wrangler.jsonc
+npx wrangler secret put CONTACT_CHALLENGE_SECRET --config deployment/cloudflare/wrangler.jsonc
+npm run contact:worker:deploy
+```
+
+Use the three Google values from private `.contact-google.env`. Choose one strong `CONTACT_CHALLENGE_SECRET` of at least 32 characters and keep it stable across deployments and restarts; do not regenerate it in deploy commands. It signs challenges and keys persisted submission protection. `GOOGLE_AUTHORIZED_EMAIL=rayanfm90.2@gmail.com` and the two production CORS origins are nonsecret configuration already present in `vars`. Google secrets and the form-protection secret must never be placed in `vars`, frontend variables, Git, or public logs. A secret update can itself create/deploy a Worker version; complete the final code deployment before checking readiness. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+
+The assigned origin is `https://rayan-fm-contact-api.rayanfm902.workers.dev`, and the one-minute Cron Trigger is published. Public HTTPS readiness checks have passed; repeat them after deployment changes and confirm the expected D1 binding. Reuse the localhost Google callback for future owner reauthorization; no second Google OAuth app or visitor Google sign-in is needed for Workers hosting.
+
+For Worker-local development, `npm run contact:worker:dev` uses Wrangler's local runtime and local D1 state. Apply local migrations separately and put any development secrets only in an ignored `deployment/cloudflare/.dev.vars` file. Local data and local secrets do not automatically populate remote D1 or the deployed Worker. The existing `npm run dev:with-api` continues to run the Node/SQLite version for local development.
+
+### Connect the Pages build to the API
+
+Use the assigned **origin only**, `https://rayan-fm-contact-api.rayanfm902.workers.dev`. Do not append `/api`, another path, a query, fragment, or credentials. Repeat the passing read-only readiness check when releasing changes:
+
+```sh
+npm run contact:worker:check -- https://rayan-fm-contact-api.rayanfm902.workers.dev
+```
+
+The check requests health, a challenge, and the JSON-submission preflight for both Pages origins. It sends no inquiry or email. The Pages workflow also runs this check and fails before publishing if no backend origin is available, it returns static HTML/404, or it does not allow the expected CORS origins.
+
+The Pages workflow uses `https://rayan-fm-contact-api.rayanfm902.workers.dev` as its checked-in verified public default. An optional repository variable can override that default; it is not required to finish publication. To use an override, open **Settings → Secrets and variables → Actions → Variables → New repository variable**:
+
+| Repository variable | Value |
+| --- | --- |
+| `VITE_CONTACT_API_BASE_URL` | Optional override; current origin is `https://rayan-fm-contact-api.rayanfm902.workers.dev` |
+
+The URL is public configuration and may be checked into the workflow. An override belongs in an Actions **variable**, not a credential secret. The workflow passes the selected origin to the readiness check and Vite build. Google secrets and the challenge secret remain exclusively on the backend. [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables).
+
+After adding or changing the workflow default or optional override, **rebuild and redeploy GitHub Pages** by running the deployment workflow again or pushing a new change to its configured branch. A configuration change does not update JavaScript that is already deployed: Vite embeds the selected origin at build time. The browser then uses the Worker origin for both `/api/contact/challenge` and `/api/contact`, while navigation stays on `rayanfm.net`. [Vite environment variables](https://vite.dev/guide/env-and-mode).
+
+For the local Vite proxy or the combined Node/Caddy option, leave `VITE_CONTACT_API_BASE_URL` unset. A manually invoked local build does not automatically read GitHub repository variables; provide the public origin to that build explicitly if it is intended for the separate API deployment.
+
+### Verify after both deployments
+
+For each release, confirm in the browser that challenge and submission requests go to the assigned Worker origin, rather than `rayanfm.net/api/...`, and that responses are JSON. Retain the exact allowed browser origins `https://rayanfm.net,https://www.rayanfm.net`; the Worker grants CORS only to these origins, with no wildcard or browser credentials. Test rejected origins, then run the controlled inquiry and inbox-delivery checks below. Confirm the D1 queue survives a redeploy and that Cron continues pending work without repeating successful steps. Record observed delivery separately from the passing public readiness check.
+
+### Observe the Worker and D1 queue
+
+Workers Logs observability is enabled in the deployment configuration. The application emits redacted events such as `contact_intake_failed`, `contact_action_failed`, and `contact_worker_failed`; action failures include a reference, action kind, status, and bounded error code rather than the submitted message, customer details, or credentials. Use Worker metrics for request errors, CPU/subrequest limits, and Cron outcomes, and D1 metrics for rows read/written and storage. Watch logs and query queue counts with authorized Wrangler access:
+
+```sh
+npx wrangler tail --config deployment/cloudflare/wrangler.jsonc
+npx wrangler d1 execute rayan-fm-contact --remote --config deployment/cloudflare/wrangler.jsonc --command "SELECT kind,status,COUNT(*) AS total FROM actions GROUP BY kind,status ORDER BY kind,status;"
+npx wrangler d1 execute rayan-fm-contact --remote --config deployment/cloudflare/wrangler.jsonc --command "SELECT reference,kind,status,attempts,last_error,updated_at FROM actions WHERE status IN ('failed','review') ORDER BY updated_at LIMIT 50;"
+```
+
+These status queries omit customer names, emails, phone numbers, and messages. Keep monitoring output private. Check pending queue age as well as failure counts: accepted inquiries can wait if Cron is disabled, a quota is exhausted, or Google credentials fail. D1 Free includes seven days of Time Travel recovery; establish authorized export/recovery procedures and a retention period instead of relying on a local SQLite file for the hosted queue. [D1 recovery limits](https://developers.cloudflare.com/d1/platform/limits/).
+
+Eligible `failed` actions are retried by Cron. An ambiguous Gmail outcome is held in `review` and requires an operator to check the station's Sent folder and the destination inbox using the reference. A confirmed delivered action should be resolved as done; only a confirmed unsent action may be requeued. Before a manual D1 state change, pause the Cron Trigger, wait for in-flight work and its worker lease to finish, take a database recovery point/export, and target exactly the reviewed reference, action kind, and expected state. Preserve successful actions and fencing/lease fields; never bulk-reset email actions or clear an active worker lock. No public administration/retry endpoint is exposed. The Node `contact:status` and `contact:retry` commands below operate on local SQLite, **not remote D1**.
 
 ## Prepared Docker deployment
 
@@ -143,9 +270,9 @@ Run only one app instance against this local SQLite queue. Back up `contact_data
 
 These files prepare the Node deployment. Starting containers, obtaining a certificate, and confirming delivery against real mailboxes are separate host/account actions; a validated configuration is not a completed deployment.
 
-## Delivery and retry operations
+## Node/SQLite delivery and retry operations
 
-Each accepted response includes a reference number. The form reports acceptance after storage, rather than claiming that all external actions already succeeded. Track the notification, contact, and confirmation states individually:
+For the Node server alternatives, each accepted response includes a reference number. The form reports acceptance after storage, rather than claiming that all external actions already succeeded. Track the notification, contact, and confirmation states individually in that Node server's SQLite database:
 
 ```sh
 npm run contact:status
@@ -173,9 +300,12 @@ Reference: `RFM-20261116-07B52876C43`. This clearly marked General Inquiries tes
 | Google Contacts | Contact action succeeded; its stored Google resource ID was read back and matched the exact station email |
 | Repeat submission | Returned HTTP 200 with the same reference; every Google action remained at one attempt |
 | Backend restart | Saved inquiry and duplicate recovery survived restart without repeating Google actions |
-| Public deployment | `rayanfm.net` still served the old contact flow, and the new public API endpoints returned HTML 404 responses |
 
-The local backend uses the ignored `.env.contact.local` runtime settings. A private form-protection secret was generated there; it was not committed to the tracked `.env`. These local results do not establish that the prepared Node deployment is live publicly. Complete the deployment and repeat the production delivery checks below.
+The local backend uses the ignored `.env.contact.local` runtime settings. A private form-protection secret was generated there; it was not committed to the tracked `.env`. These local inbox results are distinct from hosted Worker verification.
+
+### Published Worker checks — November 15, 2026
+
+The public Worker at `https://rayan-fm-contact-api.rayanfm902.workers.dev` passed all five health, challenge, and CORS preflight checks. A controlled production submission returned HTTP 202 with reference `RFM-20261116-1B036300281340FC`; replay returned HTTP 200 with the same reference. This verifies saved intake and duplicate recovery. It does not by itself establish that the three Google actions completed or that messages arrived in the two inboxes; verify Cron outcomes, D1 action states, and inbox delivery using the release procedure below.
 
 Run automated tests first, then use real addresses controlled by the station for the following delivery checks:
 

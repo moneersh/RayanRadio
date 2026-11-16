@@ -2,10 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-
-export class ContactError extends Error {
-  constructor(status, code) { super(code); this.status = status; this.code = code; }
-}
+import { ContactError } from './errors.mjs';
+export { ContactError } from './errors.mjs';
 
 // A persistent volume is required. SQLite transactions coordinate acceptance,
 // rate limits and the worker lease, including after a process restart.

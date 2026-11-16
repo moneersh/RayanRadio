@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "rayan-fm-contact-api",
+  "account_id": "935ae780b38a3e9c6483c67a47bd08da",
+  "main": "../../server/contact/worker.mjs",
+  "compatibility_date": "2026-11-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "CONTACT_DB",
+      "database_name": "rayan-fm-contact",
+      "database_id": "4e1c0366-0dbd-4ab2-8882-fb4892c2bd69",
+      "migrations_dir": "./migrations"
+    }
+  ],
+  "vars": {
+    "CONTACT_ALLOWED_ORIGINS": "https://rayanfm.net,https://www.rayanfm.net",
+    "GOOGLE_AUTHORIZED_EMAIL": "rayanfm90.2@gmail.com"
+  }
+  // Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN and
+  // CONTACT_CHALLENGE_SECRET with Wrangler secret prompts; never put values here.
+}

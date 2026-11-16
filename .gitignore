@@ -69,3 +69,8 @@ lerna-debug.log*
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# Cloudflare local state and server secrets
+.wrangler/
+.dev.vars
+.dev.vars.*

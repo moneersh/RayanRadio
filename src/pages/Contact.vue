@@ -120,10 +120,12 @@ import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../store/useSiteStore";
 import { localizedPath } from "../seo/site";
+import { resolveContactApi } from "../utils/contactApi";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
 const { currentBackground } = useRandomBackground();
+const contactApi = resolveContactApi(import.meta.env.VITE_CONTACT_API_BASE_URL, import.meta.env.DEV);
 const form = reactive({ category: "", name: "", email: "", phone: "", message: "", website: "" });
 const errors = ref<Record<string, string>>({});
 const isSubmitting = ref(false);
@@ -148,9 +150,13 @@ async function loadChallenge() {
   challengeReady.value = false;
   challengeError.value = false;
   challengeToken = "";
+  if (!contactApi) {
+    challengeError.value = true;
+    return;
+  }
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch("/api/contact/challenge", { headers: { Accept: "application/json" }, cache: "no-store", signal: controller.signal });
+    const response = await fetch(contactApi.challenge, { headers: { Accept: "application/json" }, cache: "no-store", signal: controller.signal });
     const data = await response.json();
     if (disposed || challengeController !== controller) return;
     if (!response.ok || typeof data.token !== "string" || !data.token) throw new Error("Challenge unavailable");
@@ -185,6 +191,10 @@ function validateForm() {
 
 async function submitForm() {
   if (isSubmitting.value) return;
+  if (!contactApi) {
+    challengeError.value = true;
+    return;
+  }
   feedbackKey.value = "";
   reference.value = "";
   if (!validateForm()) return;
@@ -207,7 +217,7 @@ async function submitForm() {
   submissionController = controller;
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch("/api/contact", {
+    const response = await fetch(contactApi.contact, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ ...details, submissionId, challengeToken }),

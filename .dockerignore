@@ -11,3 +11,5 @@ temp
 .aws
 .codex
 .agents
+.wrangler
+.dev.vars*

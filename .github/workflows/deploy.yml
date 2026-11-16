@@ -44,10 +44,16 @@ jobs:
       - name: Verify contact workflow
         run: npm run test:contact && npm run test:contact:ui
 
+      - name: Verify deployed contact backend
+        run: npm run contact:deployment:check
+        env:
+          VITE_CONTACT_API_BASE_URL: ${{ vars.VITE_CONTACT_API_BASE_URL || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
+
       - name: 🏗️ Build application for GitHub Pages
         run: npm run build:static
         env:
           VITE_DEPLOY_TARGET: "github-pages"
+          VITE_CONTACT_API_BASE_URL: ${{ vars.VITE_CONTACT_API_BASE_URL || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
 
       - name: Verify generated SEO pages and metadata
         run: npm run test:seo && npm run test:seo:unit

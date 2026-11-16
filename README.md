@@ -67,16 +67,22 @@ npm run dev
 npm run build
 ```
 
-### Contact form and Node deployment
+### Contact form and API deployment
 
-The contact form uses a Node backend with durable SQLite storage, Gmail API, and Google Contacts. Authorize `rayanfm90.2@gmail.com`; staff inquiries and confirmation replies go to `inquiries@rayanfm.net`. Follow [contact setup and deployment](docs/CONTACT_SETUP.md) to configure Google Cloud, server secrets, persistent storage, and HTTPS. GitHub Pages alone cannot run this workflow.
+The contact form uses Gmail API and Google Contacts through a saved inquiry workflow. Authorize `rayanfm90.2@gmail.com`; staff inquiries and confirmation replies go to `inquiries@rayanfm.net`. The selected hosted backend is **Cloudflare Workers + D1**, while the frontend stays on GitHub Pages. An HTML 404 from `/api/contact/challenge` on Pages means the backend has not been connected to that frontend.
 
-After setup, use `npm run dev:with-api` locally. For production, build the site, set `CONTACT_SERVE_STATIC=true`, and run `npm start` behind an HTTPS reverse proxy.
+The [Worker configuration](deployment/cloudflare/wrangler.jsonc) targets **$0 hosting within Cloudflare's Free quotas**. The station account, D1 migration, and backend secrets are configured. The Worker is published at `https://rayan-fm-contact-api.rayanfm902.workers.dev` with its one-minute Cron, and all five public health/challenge/CORS readiness checks passed. Included Workers Logs capture redacted failure events. Reuse the existing account/database IDs rather than creating another database. No paid upgrade is included. Follow the [Cloudflare setup instructions](docs/CONTACT_SETUP.md#github-pages-frontend-and-cloudflare-workers--d1) for commands, quota limits, and delivery verification. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/).
+
+Run `npm run contact:worker:check -- https://rayan-fm-contact-api.rayanfm902.workers.dev` when releasing changes. The Pages workflow uses this verified origin by default, with an optional GitHub Actions **repository variable** `VITE_CONTACT_API_BASE_URL` override, and checks API readiness before publishing. Rebuild Pages after changing the origin because Vite embeds it at build time. Google credentials and the stable challenge secret stay in Worker secrets. No DNS migration is required.
+
+For local development, `npm run dev:with-api` retains the Node/SQLite version, and `npm run contact:worker:dev` runs the Worker locally. The combined Node/Caddy deployment remains available: leave the frontend API variable unset, build the site, set `CONTACT_SERVE_STATIC=true`, and run `npm start` behind an HTTPS reverse proxy.
 
 ### Deploy to GitHub Pages
 
+The Actions workflow uses its checked-in API-origin default or the optional repository override described above. For a manual deployment, supply the public origin in the local build environment; `npm run deploy` does not read GitHub's workflow defaults or repository settings.
+
 ```bash
-npm run deploy
+VITE_CONTACT_API_BASE_URL=https://rayan-fm-contact-api.rayanfm902.workers.dev npm run deploy
 ```
 
 ## 📱 Available Pages
@@ -196,6 +202,8 @@ This project is licensed under the MIT License.
 ## 🔁 SPA Routing on GitHub Pages
 
 If you open a deep link like `/about` or `/programs` directly you may get a 404 on GitHub Pages because it serves static files only. The deploy script copies `index.html` to `404.html` so GitHub Pages serves the app shell for unknown routes and Vue Router (history mode) can render the correct page. Nothing else is required—just run `npm run deploy`.
+
+This fallback handles Vue page routes. It does not create `/api` endpoints; the contact form still needs the separate backend described above.
 
 If you later migrate to Netlify/Vercel, replace this with their native redirect/rewrites (e.g. `_redirects` file).
 

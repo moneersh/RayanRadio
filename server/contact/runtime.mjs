@@ -27,9 +27,11 @@ export function createContactRuntime({ env = process.env, logger = console } = {
     const url = new URL(origin);
     if (url.origin !== origin || (env.NODE_ENV === 'production' && url.protocol !== 'https:')) throw new Error('CONTACT_ALLOWED_ORIGINS must contain exact origins; use HTTPS in production.');
   }
+  const clientIpHeader = (env.CONTACT_CLIENT_IP_HEADER || 'x-forwarded-for').toLowerCase();
+  if (!['x-forwarded-for', 'cf-connecting-ip'].includes(clientIpHeader)) throw new Error('CONTACT_CLIENT_IP_HEADER must be x-forwarded-for or cf-connecting-ip.');
   const store = new ContactStore(dataDir);
   const service = createContactService({ store, google: createGoogleClient({ env }), secret: env.CONTACT_CHALLENGE_SECRET, logger });
-  const router = createContactRouter({ service, origins, trustProxy: env.CONTACT_TRUST_PROXY === 'true', logger });
+  const router = createContactRouter({ service, origins, trustProxy: env.CONTACT_TRUST_PROXY === 'true', clientIpHeader, logger });
   const timer = setInterval(() => { void service.processPending(); }, 15000);
   timer.unref();
   void service.processPending();

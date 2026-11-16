@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { ContactError } from './store.mjs';
+import { ContactError } from './errors.mjs';
 
 export const CATEGORIES = ['general', 'career', 'support'];
 const control = /[\u0000-\u001f\u007f]/;

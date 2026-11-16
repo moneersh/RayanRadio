@@ -19,7 +19,7 @@ const submission = overrides => ({
   ...overrides,
 });
 
-async function fixture(t) {
+async function fixture(t, routerOptions = {}) {
   const directory = mkdtempSync(path.join(tmpdir(), 'rayan-contact-http-'));
   const clock = { value: Date.parse('2026-11-15T12:00:00Z') };
   const now = () => clock.value;
@@ -32,7 +32,7 @@ async function fixture(t) {
   }]));
   const service = createContactService({ store, google, secret, now, logger: { error: value => logs.push(value) } });
   const app = express();
-  app.use('/api/contact', createContactRouter({ service, origins: [origin], logger: { error: value => logs.push(value) } }));
+  app.use('/api/contact', createContactRouter({ service, origins: [origin], logger: { error: value => logs.push(value) }, ...routerOptions }));
   const server = createServer(app);
   t.after(async () => {
     if (server.listening) {
@@ -64,7 +64,10 @@ async function fixture(t) {
         res.on('data', chunk => chunks.push(chunk));
         res.on('error', reject);
         res.on('end', () => {
-          try { resolve({ status: res.statusCode, headers: res.headers, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) }); }
+          try {
+            const text = Buffer.concat(chunks).toString('utf8');
+            resolve({ status: res.statusCode, headers: res.headers, body: text ? JSON.parse(text) : null });
+          }
           catch (error) { reject(error); }
         });
       });
@@ -121,11 +124,87 @@ test('HTTP errors reject missing and cross-site origins before saving any inquir
     const response = await f.send('POST', '/api/contact', { body, origin: disallowed });
     assert.equal(response.status, 403);
     assert.equal(response.body.error, 'origin_not_allowed');
+    assert.equal(response.headers['access-control-allow-origin'], undefined);
   }
   const blockedChallenge = await f.send('GET', '/api/contact/challenge', { origin: 'https://attacker.example' });
   assert.equal(blockedChallenge.status, 403);
   assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 0);
   assert.equal(f.calls.length, 0);
+});
+
+test('separately hosted API permits preflight and submissions only for the configured frontend', async t => {
+  const f = await fixture(t);
+  const preflight = await f.send('OPTIONS', '/api/contact', { headers: {
+    'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type',
+  } });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers['access-control-allow-origin'], origin);
+  assert.equal(preflight.headers['access-control-allow-methods'], 'POST');
+  assert.match(preflight.headers['access-control-allow-headers'], /content-type/i);
+  assert.match(preflight.headers.vary, /origin/i);
+  assert.equal(preflight.headers['access-control-allow-credentials'], undefined);
+  assert.equal(f.calls.length, 0);
+  const challenge = await f.send('GET', '/api/contact/challenge');
+  assert.equal(challenge.status, 200);
+  assert.equal(challenge.headers['access-control-allow-origin'], origin);
+  f.advance(2000);
+  const accepted = await f.send('POST', '/api/contact', { body: submission({ challengeToken: challenge.body.token }) });
+  assert.equal(accepted.status, 202);
+  assert.equal(accepted.headers['access-control-allow-origin'], origin);
+});
+
+test('preflight rejects untrusted origins, unsupported methods, paths, and headers without processing work', async t => {
+  const f = await fixture(t);
+  for (const options of [
+    { origin: 'https://attacker.example', headers: { 'Access-Control-Request-Method': 'POST' } },
+    { origin: null, headers: { 'Access-Control-Request-Method': 'POST' } },
+    { headers: { 'Access-Control-Request-Method': 'DELETE' } },
+    { headers: { 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization' } },
+  ]) {
+    const response = await f.send('OPTIONS', '/api/contact', options);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers['access-control-allow-methods'], undefined);
+  }
+  assert.equal((await f.send('OPTIONS', '/api/contact/unknown', { headers: { 'Access-Control-Request-Method': 'POST' } })).status, 403);
+  const challengePreflight = await f.send('OPTIONS', '/api/contact/challenge', { headers: { 'Access-Control-Request-Method': 'GET' } });
+  assert.equal(challengePreflight.status, 204);
+  assert.equal(challengePreflight.headers['access-control-allow-methods'], 'GET');
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 0);
+  assert.equal(f.calls.length, 0);
+});
+
+test('trusted Render edge IP controls challenges and limits instead of caller-supplied forwarding prefixes', async t => {
+  const f = await fixture(t, { trustProxy: true, clientIpHeader: 'cf-connecting-ip' });
+  const headers = { 'CF-Connecting-IP': '203.0.113.10', 'X-Forwarded-For': '192.0.2.1' };
+  const first = await f.body({ email: 'edge0@example.com' }, { headers });
+  const wrongIp = await f.send('POST', '/api/contact', { body: first, headers: { ...headers, 'CF-Connecting-IP': '203.0.113.11' } });
+  assert.equal(wrongIp.status, 400);
+  for (let index = 0; index < 5; index++) {
+    const body = index === 0 ? first : await f.body({ email: `edge${index}@example.com` }, { headers });
+    const response = await f.send('POST', '/api/contact', { body, headers: { ...headers, 'X-Forwarded-For': `198.51.100.${index + 1}` } });
+    assert.equal(response.status, 202);
+  }
+  const limitedBody = await f.body({ email: 'edge6@example.com' }, { headers });
+  assert.equal((await f.send('POST', '/api/contact', { body: limitedBody, headers })).status, 429);
+});
+
+test('trusted X-Forwarded-For uses the proxy-added last address and ignores forged prefixes', async t => {
+  const f = await fixture(t, { trustProxy: true });
+  for (let index = 0; index < 5; index++) {
+    const body = await f.body({ email: `proxy${index}@example.com` }, { headers: { 'X-Forwarded-For': `192.0.2.${index + 1}, 203.0.113.25` } });
+    const response = await f.send('POST', '/api/contact', { body, headers: { 'X-Forwarded-For': `198.51.100.${index + 1}, 203.0.113.25` } });
+    assert.equal(response.status, 202);
+  }
+  const body = await f.body({ email: 'proxy6@example.com' }, { headers: { 'X-Forwarded-For': '192.0.2.250, 203.0.113.25' } });
+  assert.equal((await f.send('POST', '/api/contact', { body, headers: { 'X-Forwarded-For': '198.51.100.250, 203.0.113.25' } })).status, 429);
+});
+
+test('malformed trusted client IP headers cannot evade socket IP rate limits', async t => {
+  const f = await fixture(t, { trustProxy: true, clientIpHeader: 'cf-connecting-ip' });
+  for (let index = 0; index < 30; index++) {
+    assert.equal((await f.send('GET', '/api/contact/challenge', { headers: { 'CF-Connecting-IP': `invalid-${index}` } })).status, 200);
+  }
+  assert.equal((await f.send('GET', '/api/contact/challenge', { headers: { 'CF-Connecting-IP': '198.51.100.1, 203.0.113.1' } })).status, 429);
 });
 
 test('HTTP parser rejects wrong media types, malformed/scalar JSON and oversized bodies', async t => {
