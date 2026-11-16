@@ -10,21 +10,23 @@ const env = {
   GOOGLE_CLIENT_ID: 'fake-client', GOOGLE_CLIENT_SECRET: 'fake-secret', GOOGLE_REFRESH_TOKEN: 'fake-refresh',
 };
 const req = (path, options = {}) => new Request(`https://contact.example.com${path}`, options);
-function fixture(overrides = {}) {
+function fixture(overrides = {}, { queue, hasReady = false, ctx } = {}) {
   const calls = [];
   const logs = [];
   const service = {
     async challenge(ip) { calls.push(['challenge', ip]); return { token: 'signed-token' }; },
     async accept(body, ip) { calls.push(['accept', body, ip]); return { reference: 'RFM-EXAMPLE', duplicate: false }; },
-    async processPending() { calls.push(['process']); },
+    async processPending() { calls.push(['process']); return 'processed'; },
     ...overrides,
   };
-  const worker = createContactWorker({ storeFactory: () => ({}), googleFactory: () => ({}), serviceFactory: () => service,
+  const instanceEnv = { ...env, ...(queue ? { CONTACT_QUEUE: queue } : {}) };
+  const store = { async hasReady() { calls.push(['hasReady']); return hasReady; } };
+  const worker = createContactWorker({ storeFactory: () => store, googleFactory: () => ({}), serviceFactory: () => service,
     healthCheck: async () => { calls.push(['health']); }, logger: { error: line => logs.push(line) } });
   const post = (body = { message: 'saved' }, headers = {}) => worker.fetch(req('/api/contact', {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.5', ...headers }, body: JSON.stringify(body),
-  }), env);
-  return { worker, calls, logs, post };
+  }), instanceEnv, ctx);
+  return { worker, calls, logs, post, env: instanceEnv };
 }
 
 test('Worker accepts and replays saved inquiries without starting request-lifetime Google work', async () => {
@@ -42,6 +44,124 @@ test('Worker scheduled handler processes the durable queue independently', async
   const f = fixture();
   await f.worker.scheduled({}, env);
   assert.deepEqual(f.calls, [['process']]);
+});
+
+function queueBatch() {
+  const calls = [];
+  return { calls, ackAll() { calls.push(['ack']); }, retryAll(options) { calls.push(['retry', options]); } };
+}
+
+test('Worker wakes the queue after saving a new inquiry and responds without waiting for Google or queue delivery', async () => {
+  let saved = false;
+  let finishPublish;
+  const published = [];
+  const waiting = [];
+  const f = fixture({ async accept() { saved = true; return { reference: 'RFM-EXAMPLE', duplicate: false }; } }, {
+    queue: { send(body) {
+      assert.equal(saved, true);
+      published.push(body);
+      return new Promise(resolve => { finishPublish = resolve; });
+    } },
+    ctx: { waitUntil(promise) { waiting.push(promise); } },
+  });
+  const response = await f.post({ name: 'private-name', email: 'private@example.com', message: 'private-message' });
+  assert.equal(response.status, 202);
+  assert.deepEqual(published, [{ type: 'contact-wakeup' }]);
+  assert.equal(waiting.length, 1);
+  assert.deepEqual(f.calls, []);
+  finishPublish();
+  await Promise.all(waiting);
+  assert.deepEqual(f.logs, []);
+});
+
+test('Worker does not publish duplicate or rejected submissions', async () => {
+  let published = 0;
+  const queue = { async send() { published++; } };
+  const duplicate = fixture({ async accept() { return { reference: 'RFM-EXAMPLE', duplicate: true }; } }, { queue });
+  assert.equal((await duplicate.post()).status, 200);
+  const rejected = fixture({ async accept() { throw new ContactError(429, 'rate_limited'); } }, { queue });
+  assert.equal((await rejected.post()).status, 429);
+  assert.equal((await rejected.post({}, { Origin: 'https://untrusted.example.com' })).status, 403);
+  assert.equal(published, 0);
+});
+
+test('Worker preserves accepted submissions when queue publication fails, with or without waitUntil', async () => {
+  for (const background of [false, true]) {
+    const waiting = [];
+    const f = fixture({}, {
+      queue: { async send() { throw new Error('private-email fake-secret fake-refresh'); } },
+      ctx: background ? { waitUntil(promise) { waiting.push(promise); } } : undefined,
+    });
+    assert.equal((await f.post()).status, 202);
+    await Promise.all(waiting);
+    assert.deepEqual(f.logs, ['{"event":"contact_queue_publish_failed"}']);
+    assert.deepEqual(f.calls, [['accept', { message: 'saved' }, '203.0.113.5']]);
+  }
+});
+
+test('Worker queue chains one processed action into another invocation before acknowledging', async () => {
+  const events = [];
+  const batch = queueBatch();
+  const f = fixture({ async processPending() { events.push('processed'); return 'processed'; } }, {
+    queue: { async send(body) { events.push('published'); assert.deepEqual(body, { type: 'contact-wakeup' }); } },
+    hasReady: true,
+  });
+  batch.ackAll = () => { events.push('ack'); batch.calls.push(['ack']); };
+  await f.worker.queue(batch, f.env);
+  assert.deepEqual(events, ['processed', 'published', 'ack']);
+  assert.deepEqual(f.calls, [['hasReady']]);
+  assert.deepEqual(batch.calls, [['ack']]);
+});
+
+test('Worker queue stops when idle or no eligible actions remain instead of retrying deferred failures immediately', async () => {
+  for (const status of ['idle', 'processed']) {
+    let published = 0;
+    const f = fixture({ async processPending() { return status; } }, { queue: { async send() { published++; } }, hasReady: false });
+    const batch = queueBatch();
+    await f.worker.queue(batch, f.env);
+    assert.deepEqual(batch.calls, [['ack']]);
+    assert.deepEqual(f.calls, status === 'processed' ? [['hasReady']] : []);
+    assert.equal(published, 0);
+  }
+});
+
+test('Worker queue delays retries when the global lease is busy or processing needs recovery', async () => {
+  for (const status of ['busy', 'retry']) {
+    let published = 0;
+    const f = fixture({ async processPending() { return status; } }, { queue: { async send() { published++; } }, hasReady: true });
+    const batch = queueBatch();
+    await f.worker.queue(batch, f.env);
+    assert.deepEqual(batch.calls, [['retry', { delaySeconds: 30 }]]);
+    assert.deepEqual(f.calls, []);
+    assert.equal(published, 0);
+  }
+});
+
+test('Worker queue retains its wake-up if chaining or processing fails', async () => {
+  for (const failure of ['publish', 'process', 'binding']) {
+    const queue = { async send() { throw new Error('private-email fake-secret fake-refresh'); } };
+    const f = fixture({ async processPending() {
+      if (failure === 'process') throw new Error('private-email fake-secret fake-refresh');
+      return 'processed';
+    } }, { queue: failure === 'binding' ? undefined : queue, hasReady: true });
+    const batch = queueBatch();
+    await f.worker.queue(batch, f.env);
+    assert.deepEqual(batch.calls, [['retry', { delaySeconds: 30 }]]);
+    assert.deepEqual(f.logs, ['{"event":"contact_queue_failed"}']);
+  }
+});
+
+test('Worker cron starts queue draining after fallback processing and tolerates publication outages', async () => {
+  let published = 0;
+  const f = fixture({}, { queue: { async send() { published++; } }, hasReady: true });
+  await f.worker.scheduled({}, f.env);
+  assert.equal(published, 1);
+  assert.deepEqual(f.calls, [['process'], ['hasReady']]);
+  const unavailable = fixture({}, { queue: { async send() { throw new Error('private-secret'); } }, hasReady: true });
+  await unavailable.worker.scheduled({}, unavailable.env);
+  assert.deepEqual(unavailable.logs, ['{"event":"contact_queue_publish_failed"}']);
+  const failed = fixture({ async processPending() { return 'retry'; } });
+  await assert.rejects(failed.worker.scheduled({}, failed.env), /contact_worker_failed/);
 });
 
 test('Worker health checks database schema and missing configuration fails closed', async () => {

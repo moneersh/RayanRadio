@@ -89,6 +89,11 @@ export class D1ContactStore {
       ORDER BY i.created_at, i.reference LIMIT 1`, this.now()).all()).results);
   }
 
+  async hasReady() {
+    return this.safe(async () => Boolean(await this.statement(`SELECT 1 FROM actions
+      WHERE status IN ('pending', 'failed') AND available_at <= ? LIMIT 1`, this.now()).first()));
+  }
+
   async beginAction(reference, kind, owner) {
     if (!owner) return null;
     return this.safe(async () => {

@@ -205,18 +205,18 @@ test('Worker intake propagates durable-save failures without claiming acceptance
   assert.equal(f.calls.length, 0);
 });
 
-test('Worker defaults to one action per cron tick and never repeats successful actions', async () => {
+test('Worker defaults to one action per invocation and reports when the durable outbox is idle', async () => {
   const f = fixture();
   const { reference } = await f.accept();
   for (const [index, kind] of ['staff', 'confirmation', 'contact'].entries()) {
-    await f.anotherService().processPending();
+    assert.equal(await f.anotherService().processPending(), 'processed');
     assert.equal(f.calls.length, index + 1);
     assert.equal(f.calls[index].kind, kind);
     const actions = f.store.actions.get(reference);
     assert.equal(actions[kind].status, 'done');
     for (const remaining of ['staff', 'confirmation', 'contact'].slice(index + 1)) assert.equal(actions[remaining].status, 'pending');
   }
-  await f.anotherService().processPending();
+  assert.equal(await f.anotherService().processPending(), 'idle');
   assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact']);
   assert.ok(Object.values(f.store.actions.get(reference)).every(action => action.attempts === 1));
 });
@@ -237,7 +237,7 @@ test('Worker optional two-action budget counts only started and durably finished
   assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact']);
 });
 
-test('Worker default budget counts failed staff attempts but skips deferred retries to send confirmation next tick', async () => {
+test('Worker immediate queue invocations skip backoff and finish independent actions before retrying staff', async () => {
   const f = fixture();
   f.google.notifyStaff = async inquiry => {
     f.calls.push({ kind: 'staff', inquiry });
@@ -245,18 +245,21 @@ test('Worker default budget counts failed staff attempts but skips deferred retr
   };
   const { reference } = await f.accept();
   const actions = f.store.actions.get(reference);
-  await f.service.processPending();
+  assert.equal(await f.service.processPending(), 'processed');
   assert.equal(actions.staff.status, 'failed');
   assert.equal(actions.confirmation.status, 'pending');
   assert.equal(f.calls.length, 1);
-  await f.service.processPending();
+  f.advance(1000);
+  assert.equal(await f.service.processPending(), 'processed');
   assert.equal(actions.staff.attempts, 1);
   assert.equal(actions.confirmation.status, 'done');
   assert.equal(actions.contact.status, 'pending');
-  await f.service.processPending();
+  f.advance(1000);
+  assert.equal(await f.service.processPending(), 'processed');
   assert.equal(actions.contact.status, 'done');
   assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact']);
-  f.advance(30000);
+  assert.equal(await f.service.processPending(), 'idle');
+  f.advance(28000);
   await f.service.processPending();
   assert.deepEqual(f.calls.map(call => call.kind), ['staff', 'confirmation', 'contact', 'staff']);
 });
@@ -414,7 +417,7 @@ test('Worker respects another live lease without reading work or releasing its o
   await f.accept();
   f.store.lease = { owner: 'another-worker', expires: f.clock.value + 180000 };
   f.store.events.length = 0;
-  await f.service.processPending();
+  assert.equal(await f.service.processPending(), 'busy');
   assert.deepEqual(f.store.events.map(([event]) => event), ['acquire']);
   assert.equal(f.store.lease.owner, 'another-worker');
   assert.equal(f.calls.length, 0);
@@ -424,7 +427,7 @@ test('Worker stops before beginning actions if its first renewal fails', async (
   const f = fixture();
   const { reference } = await f.accept();
   f.store.renewWorker = async () => false;
-  await f.service.processPending();
+  assert.equal(await f.service.processPending(), 'retry');
   assert.equal(f.calls.length, 0);
   assert.ok(Object.values(f.store.actions.get(reference)).every(action => action.status === 'pending'));
 });
@@ -479,7 +482,7 @@ test('Worker durable-write failures stop processing and log no customer data', a
   const f = fixture();
   const { reference } = await f.accept();
   f.store.finishAction = async () => { throw new Error('D1 private failure customer@example.com'); };
-  await f.service.processPending();
+  assert.equal(await f.service.processPending(), 'retry');
   assert.deepEqual(f.calls.map(call => call.kind), ['staff']);
   assert.equal(f.store.actions.get(reference).staff.status, 'processing');
   assert.deepEqual(f.logs.map(JSON.parse), [{ event: 'contact_worker_failed' }]);

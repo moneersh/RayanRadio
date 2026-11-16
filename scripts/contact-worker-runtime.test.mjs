@@ -11,7 +11,7 @@ const { build } = require('esbuild');
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const { unstable_splitSqlQuery } = require('wrangler');
 
-async function runtimeFixture(t, handleOutbound) {
+async function runtimeFixture(t, handleOutbound, { queues = false } = {}) {
   const directory = mkdtempSync(path.join(tmpdir(), 'rayan-contact-worker-runtime-'));
   const bundle = await build({
     entryPoints: ['server/contact/worker.mjs'], bundle: true, write: false,
@@ -22,6 +22,10 @@ async function runtimeFixture(t, handleOutbound) {
     name: 'rayan-contact-runtime-test', modules: true, script: bundle.outputFiles[0].text,
     compatibilityDate: '2026-11-15', compatibilityFlags: ['nodejs_compat'],
     d1Databases: { CONTACT_DB: 'local-contact-runtime-test' }, d1Persist: directory,
+    ...(queues ? {
+      queueProducers: { CONTACT_QUEUE: 'local-contact-wakeups' },
+      queueConsumers: { 'local-contact-wakeups': { maxBatchSize: 1, maxBatchTimeout: 0, maxRetries: 1 } },
+    } : {}),
     cf: false, host: '127.0.0.1', port: 0,
     bindings: {
       CONTACT_ALLOWED_ORIGINS: 'https://rayanfm.net,https://www.rayanfm.net',
@@ -41,6 +45,17 @@ async function runtimeFixture(t, handleOutbound) {
   const migration = readFileSync(new URL('../deployment/cloudflare/migrations/0001_contact.sql', import.meta.url), 'utf8');
   await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)));
   return { runtime, db, outbound };
+}
+
+async function waitForActions(db, reference, complete) {
+  const deadline = Date.now() + 10000;
+  let actions;
+  do {
+    actions = (await db.prepare('SELECT kind,status,attempts,result_id,last_error FROM actions WHERE reference=? ORDER BY kind').bind(reference).all()).results;
+    if (complete(actions)) return actions;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  } while (Date.now() < deadline);
+  assert.fail(`Queued work did not settle: ${JSON.stringify(actions)}`);
 }
 
 test('real workerd/D1 runtime saves and replays inquiries without invoking Google', { timeout: 30000 }, async t => {
@@ -160,4 +175,114 @@ test('real scheduled workerd processing drains one mocked Google action per tick
   await worker.scheduled({ cron: '* * * * *' });
   assert.equal(outbound.length, calls);
   assert.equal(sent.length, 2);
+});
+
+function queuedGoogleMock({ beforeRequest = async () => {}, failContactRead = false } = {}) {
+  const sent = [];
+  const created = [];
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  let contactReads = 0;
+  return {
+    sent, created,
+    async handle(request) {
+      await beforeRequest();
+      if (request.url === 'https://oauth2.googleapis.com/token') {
+        return json({ access_token: 'fake-queue-access', expires_in: 3600, scope: 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/contacts' });
+      }
+      assert.equal(request.headers.get('Authorization'), 'Bearer fake-queue-access');
+      if (request.url === 'https://openidconnect.googleapis.com/v1/userinfo') {
+        return json({ email: 'rayanfm90.2@gmail.com', email_verified: true });
+      }
+      if (request.url === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send') {
+        sent.push(Buffer.from((await request.json()).raw, 'base64url').toString('utf8'));
+        return json({ id: `mock-queue-message-${sent.length}` });
+      }
+      const url = new URL(request.url);
+      if (url.origin === 'https://people.googleapis.com' && url.pathname === '/v1/people/me/connections') {
+        contactReads++;
+        if (failContactRead && contactReads === 1) return json({ error: { message: 'Mock Google outage' } }, 503);
+        return json({ connections: [] });
+      }
+      if (url.origin === 'https://people.googleapis.com' && url.pathname === '/v1/people:createContact') {
+        assert.equal(request.method, 'POST');
+        created.push(await request.json());
+        return json({ resourceName: 'people/runtime-queue-created' });
+      }
+      return new Response('Unexpected outbound requests are blocked.', { status: 503 });
+    },
+  };
+}
+
+test('real workerd Queue drains a saved form promptly and duplicate wakeups do not repeat Google actions', { timeout: 30000 }, async t => {
+  let db;
+  const google = queuedGoogleMock({ beforeRequest: async () => {
+    // Every mocked Google call must happen after durable intake, including the
+    // first token request triggered by the HTTP handler's queue publication.
+    assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM inquiries').first()).total, 1);
+  } });
+  const fixture = await runtimeFixture(t, request => google.handle(request), { queues: true });
+  ({ db } = fixture);
+  const { runtime, outbound } = fixture;
+  const headers = { Origin: 'https://rayanfm.net', 'CF-Connecting-IP': '203.0.113.11' };
+  const challenge = await runtime.dispatchFetch('https://contact-runtime.example.com/api/contact/challenge', { headers });
+  const { token } = await challenge.json();
+  await new Promise(resolve => setTimeout(resolve, 2100));
+  const body = {
+    category: 'career', name: 'Queue Runtime Listener', email: 'runtime-queue@example.com', phone: '+12025550123',
+    message: 'This local-only form uses a real Queue and mocked Google APIs.', website: '',
+    submissionId: crypto.randomUUID(), challengeToken: token,
+  };
+  const submit = data => runtime.dispatchFetch('https://contact-runtime.example.com/api/contact', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
+  const accepted = await submit(body);
+  assert.equal(accepted.status, 202);
+  const result = await accepted.json();
+  const actions = await waitForActions(db, result.reference, rows => rows.length === 3 && rows.every(row => row.status === 'done'));
+  assert.deepEqual(actions.map(({ kind, attempts }) => [kind, attempts]), [['confirmation', 1], ['contact', 1], ['staff', 1]]);
+  assert.equal(google.sent.length, 2);
+  assert.equal(google.created.length, 1);
+  assert.deepEqual(google.created[0], {
+    names: [{ givenName: body.name }], emailAddresses: [{ value: body.email }], phoneNumbers: [{ value: body.phone }],
+  });
+  assert.match(google.sent[0], /To: inquiries@rayanfm\.net/);
+  assert.match(google.sent[1], /To: runtime-queue@example\.com/);
+  assert.match(google.sent[1], /Reply-To: inquiries@rayanfm\.net/);
+  const calls = outbound.length;
+  assert.equal((await submit({ ...body, challengeToken: 'expired-token' })).status, 200);
+  const queue = await runtime.getQueueProducer('CONTACT_QUEUE');
+  await queue.send({ type: 'contact-wakeup' });
+  await queue.send({ type: 'contact-wakeup' });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(outbound.length, calls);
+  assert.equal(google.sent.length, 2);
+  assert.equal(google.created.length, 1);
+});
+
+test('real Queue leaves a failed Contacts action retryable without repeating successful email actions', { timeout: 30000 }, async t => {
+  const google = queuedGoogleMock({ failContactRead: true });
+  const { runtime, db, outbound } = await runtimeFixture(t, request => google.handle(request), { queues: true });
+  const store = new D1ContactStore(db);
+  const result = await store.accept({
+    category: 'support', name: 'Queue Retry Listener', email: 'runtime-queue-retry@example.com', phone: '',
+    message: 'A mocked Contacts failure must leave both email actions successful.',
+  }, { submissionId: crypto.randomUUID(), payloadHash: 'runtime-queue-retry', ipHash: 'runtime-queue-ip', challengeNonce: 'runtime-queue-nonce' });
+  const queue = await runtime.getQueueProducer('CONTACT_QUEUE');
+  await queue.send({ type: 'contact-wakeup' });
+  const failed = await waitForActions(db, result.reference, rows => rows.length === 3 && rows.every(row => row.status === (row.kind === 'contact' ? 'failed' : 'done')));
+  assert.deepEqual(failed.map(({ kind, attempts }) => [kind, attempts]), [['confirmation', 1], ['contact', 1], ['staff', 1]]);
+  assert.equal(google.sent.length, 2);
+  assert.equal(google.created.length, 0);
+  const calls = outbound.length;
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(outbound.length, calls, 'A deferred failed action must not cause an immediate retry loop');
+
+  // Bring only the failed local action forward, avoiding a real 30-second retry
+  // wait while still exercising D1 claims and the production Queue consumer.
+  await db.prepare("UPDATE actions SET available_at=0 WHERE reference=? AND kind='contact'").bind(result.reference).run();
+  await queue.send({ type: 'contact-wakeup' });
+  const retried = await waitForActions(db, result.reference, rows => rows.length === 3 && rows.every(row => row.status === 'done'));
+  assert.deepEqual(retried.map(({ kind, attempts }) => [kind, attempts]), [['confirmation', 1], ['contact', 2], ['staff', 1]]);
+  assert.equal(google.sent.length, 2);
+  assert.equal(google.created.length, 1);
 });

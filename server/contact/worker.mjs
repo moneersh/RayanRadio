@@ -72,9 +72,23 @@ export function createContactWorker({
   },
   logger = console,
 } = {}) {
-  const service = env => serviceFactory({ store: storeFactory(env), google: googleFactory(env), secret: env.CONTACT_CHALLENGE_SECRET, logger });
+  const runtime = env => {
+    const store = storeFactory(env);
+    return { store, service: serviceFactory({ store, google: googleFactory(env), secret: env.CONTACT_CHALLENGE_SECRET, logger }) };
+  };
+  const hasQueue = env => typeof env.CONTACT_QUEUE?.send === 'function';
+  // D1 remains the outbox. Queue messages are disposable wake-ups, with no
+  // contact details or submission content, and duplicate delivery is harmless.
+  const wake = env => env.CONTACT_QUEUE.send({ type: 'contact-wakeup' });
+  const safeWake = async env => {
+    try { await wake(env); }
+    catch { logger.error(JSON.stringify({ event: 'contact_queue_publish_failed' })); }
+  };
+  const wakeNext = async ({ store }, env) => {
+    if (hasQueue(env) && await store.hasReady()) await wake(env);
+  };
   return {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
       const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Vary': 'Origin' });
       const respond = (data, status = 200) => {
         if (status === 204) return new Response(null, { status, headers });
@@ -105,11 +119,17 @@ export function createContactWorker({
         // A missing edge address shares one restrictive bucket, including locally.
         const candidate = request.headers.get('cf-connecting-ip');
         const ip = candidate && isIP(candidate) ? candidate : 'unknown';
-        if (path.endsWith('/challenge')) return respond(await service(env).challenge(ip));
+        if (path.endsWith('/challenge')) return respond(await runtime(env).service.challenge(ip));
         if (!origin || request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
           || request.headers.has('content-encoding')) throw new ContactError(415, 'json_origin_required');
-        const result = await service(env).accept(await readBody(request), ip);
-        // Scheduled processing survives request termination and retries failures.
+        const result = await runtime(env).service.accept(await readBody(request), ip);
+        // Publish only after durable acceptance. A queue outage must not turn a
+        // saved inquiry into an error response; cron will recover the outbox.
+        if (!result.duplicate && hasQueue(env)) {
+          const published = safeWake(env);
+          if (ctx?.waitUntil) ctx.waitUntil(published);
+          else await published;
+        }
         return respond({ success: true, reference: result.reference }, result.duplicate ? 200 : 202);
       } catch (error) {
         if (error instanceof ContactError) {
@@ -124,10 +144,41 @@ export function createContactWorker({
       try {
         assertConfigured(env);
         configuredOrigins(env);
-        await service(env).processPending();
+        const contact = runtime(env);
+        const status = await contact.service.processPending();
+        if (status === 'retry') throw new Error('contact_worker_failed');
+        if (status === 'processed') {
+          try { await wakeNext(contact, env); }
+          catch { logger.error(JSON.stringify({ event: 'contact_queue_publish_failed' })); }
+        }
       } catch {
         logger.error(JSON.stringify({ event: 'contact_worker_failed' }));
         throw new Error('contact_worker_failed');
+      }
+    },
+    async queue(batch, env) {
+      try {
+        assertConfigured(env);
+        configuredOrigins(env);
+        if (!hasQueue(env)) throw new Error('contact_queue_not_configured');
+        const contact = runtime(env);
+        const status = await contact.service.processPending();
+        if (status === 'busy' || status === 'retry') {
+          // Cron or another delivery may own the lease. Avoid a tight loop and
+          // let the durable owner finish before attempting this wake-up again.
+          batch.retryAll({ delaySeconds: 30 });
+          return;
+        }
+        if (status !== 'idle' && status !== 'processed') throw new Error('contact_worker_failed');
+        // Each invocation performs at most one Google action. Chaining eligible
+        // work avoids the old one-minute gaps without bypassing retry backoff.
+        if (status === 'processed') await wakeNext(contact, env);
+        batch.ackAll();
+      } catch {
+        logger.error(JSON.stringify({ event: 'contact_queue_failed' }));
+        // Publishing the next wake-up must succeed before acknowledging this
+        // one. D1 action state prevents successful work from being repeated.
+        batch.retryAll({ delaySeconds: 30 });
       }
     },
   };

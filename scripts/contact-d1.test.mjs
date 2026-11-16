@@ -226,6 +226,25 @@ test('ready returns one eligible inquiry and skips completed, review and deferre
   assert.deepEqual(await f.store.ready(), []);
 });
 
+test('hasReady checks due pending or failed actions through the index without loading inquiries', async t => {
+  const f = fixture(t);
+  assert.equal(await f.store.hasReady(), false);
+  const { reference } = await f.accept();
+  assert.equal(await f.store.hasReady(), true);
+  f.sqlite.prepare("UPDATE actions SET status='failed', available_at=? WHERE reference=?").run(f.clock.value + HOUR, reference);
+  assert.equal(await f.store.hasReady(), false);
+  f.advance(HOUR);
+  assert.equal(await f.store.hasReady(), true);
+  for (const status of ['processing', 'done', 'review']) {
+    f.sqlite.prepare('UPDATE actions SET status=? WHERE reference=?').run(status, reference);
+    assert.equal(await f.store.hasReady(), false);
+  }
+  const statement = f.lastStatement;
+  assert.match(statement.sql, /^SELECT 1 FROM actions/);
+  const plan = f.sqlite.prepare(`EXPLAIN QUERY PLAN ${statement.sql}`).all(...statement.values);
+  assert.ok(plan.some(row => /SEARCH.*action_ready/.test(row.detail)), 'Readiness should use the action status/time index');
+});
+
 test('the ready query uses the status/time index instead of scanning completed inquiries', async t => {
   const f = fixture(t);
   for (let index = 0; index < 50; index++) {

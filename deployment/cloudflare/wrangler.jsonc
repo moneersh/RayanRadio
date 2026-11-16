@@ -14,6 +14,21 @@
   "triggers": {
     "crons": ["* * * * *"]
   },
+  "queues": {
+    "producers": [
+      { "binding": "CONTACT_QUEUE", "queue": "rayan-fm-contact-work" }
+    ],
+    "consumers": [
+      {
+        "queue": "rayan-fm-contact-work",
+        "max_batch_size": 1,
+        "max_batch_timeout": 0,
+        "max_concurrency": 1,
+        "max_retries": 3,
+        "retry_delay": 30
+      }
+    ]
+  },
   "d1_databases": [
     {
       "binding": "CONTACT_DB",

@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { ContactError } from './errors.mjs';
 import { validateSubmission } from './service.mjs';
 
-/** Durable intake and bounded cron processing for Workers with nodejs_compat. */
+/** Durable intake and bounded queue/cron processing for Workers with nodejs_compat. */
 export function createWorkerContactService({ store, google, secret, now = Date.now, logger = console, maxActions = 1 }) {
   if (typeof secret !== 'string' || secret.length < 32) throw new Error('CONTACT_CHALLENGE_SECRET must contain at least 32 characters');
   if (!Number.isInteger(maxActions) || maxActions < 1 || maxActions > 3) throw new Error('maxActions must be an integer between 1 and 3');
@@ -39,19 +39,19 @@ export function createWorkerContactService({ store, google, secret, now = Date.n
   }
 
   async function processPending() {
-    // Each invocation needs its own owner: concurrent cron invocations can run
+    // Each invocation needs its own owner: queue and cron invocations can run
     // inside the same isolate as well as in entirely different isolates.
     const owner = randomUUID();
     let acquired = false;
     try {
       acquired = await store.acquireWorker(owner);
-      if (!acquired) return;
+      if (!acquired) return 'busy';
       const [row] = await store.ready();
-      if (!row) return;
+      if (!row) return 'idle';
       const inquiry = { ...row, createdAt: new Date(row.created_at).toISOString() };
       let finished = 0;
       for (const [kind, method] of [['staff', 'notifyStaff'], ['confirmation', 'confirmCustomer'], ['contact', 'ensureContact']]) {
-        if (!await store.renewWorker(owner)) return;
+        if (!await store.renewWorker(owner)) return 'retry';
         const action = await store.beginAction(row.reference, kind, owner);
         if (!action) continue;
         let outcome;
@@ -66,15 +66,19 @@ export function createWorkerContactService({ store, google, secret, now = Date.n
         }
         // Google calls are externally bounded to fit inside the global lease.
         // Recheck ownership after the await and fence the durable write too.
-        if (!await store.renewWorker(owner)) return;
-        if (!await store.finishAction(row.reference, kind, outcome, owner)) return;
+        if (!await store.renewWorker(owner)) return 'retry';
+        if (!await store.finishAction(row.reference, kind, outcome, owner)) return 'retry';
         if (outcome.status !== 'done') logger.error(JSON.stringify({ event: 'contact_action_failed', reference: row.reference, kind, status: outcome.status, code: outcome.error }));
-        if (++finished >= maxActions) return;
+        if (++finished >= maxActions) return 'processed';
       }
+      // A confirmation quota may have deferred the selected row. Allow the
+      // dispatcher to check for other ready work without spinning on that row.
+      return 'processed';
     } catch {
       // If a durable update failed after sending mail, retain processing state
       // for interrupted-send reconciliation instead of automatically resending.
       logger.error(JSON.stringify({ event: 'contact_worker_failed' }));
+      return 'retry';
     } finally {
       if (acquired) {
         try { await store.releaseWorker(owner); }

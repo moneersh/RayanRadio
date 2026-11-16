@@ -1,6 +1,6 @@
 # Rayan FM contact workflow
 
-The Vue form submits to `/api/contact` on the configured backend. The selected hosted setup keeps the frontend on GitHub Pages and uses a Cloudflare Worker with D1 for the API and durable inquiry storage. A one-minute Cron Trigger processes one available action per tick, with staff email, Google contact, and customer confirmation tracked separately. The local Node/SQLite and combined Node/Caddy options remain available. Visitors do not sign in to Google; only the station owner completes OAuth setup.
+The Vue form submits to `/api/contact` on the configured backend. The selected hosted setup keeps the frontend on GitHub Pages and uses a Cloudflare Worker with D1 for the API and durable inquiry storage. Cloudflare Queues wakes the worker after a saved submission and between actions; a one-minute Cron Trigger recovers missed wake-ups and due retries. Staff email, Google contact, and customer confirmation are tracked separately. The local Node/SQLite and combined Node/Caddy options remain available. Visitors do not sign in to Google; only the station owner completes OAuth setup.
 
 ## Accounts and mailbox verification
 
@@ -129,7 +129,8 @@ The configuration is [deployment/cloudflare/wrangler.jsonc](../deployment/cloudf
 | Remote schema | Migration `0001` applied successfully |
 | Backend secrets | Google client settings, offline token, and stable challenge secret uploaded privately |
 | Worker publication | Published at `https://rayan-fm-contact-api.rayanfm902.workers.dev` |
-| Cron Trigger | Once per minute, processing one available action per tick |
+| Queue | `rayan-fm-contact-work`, producer binding `CONTACT_QUEUE`; batch size 1, no batching delay, one consumer at a time |
+| Cron Trigger | Once per minute, processing one available action and waking the queue when more work is ready |
 | HTTPS/readiness | All five public health/challenge/CORS preflight checks passed |
 | Pages configuration | Published frontend bundles verified to use the Worker origin; push-triggered deployments use that checked-in verified default, and manual workflow runs can override it with `contact_api_base_url` |
 | Observability | Included Workers Logs enabled in the deployment configuration; failure events redact customer details and credentials |
@@ -146,6 +147,7 @@ The target hosting cost is **$0 while using Workers Free and staying within its 
 | Worker CPU | 10 ms per HTTP request **and per Cron invocation**; waiting for network/database responses is excluded |
 | Worker execution | 128 MB memory; 50 external subrequests per invocation |
 | Cron Triggers | 5 per account; this configuration uses one |
+| Queues | 10,000 operations per day; messages retained for 24 hours on Free |
 | D1 daily usage | 5 million rows read and 100,000 rows written |
 | D1 storage | 5 GB total per account; 500 MB maximum for this database |
 | D1 invocation queries | 50 per Worker invocation |
@@ -153,7 +155,9 @@ The target hosting cost is **$0 while using Workers Free and staying within its 
 
 These limits were checked against the current official [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), and [Workers Logs pricing](https://developers.cloudflare.com/workers/observability/logs/workers-logs/). Free-plan request/CPU or D1 limits can stop requests or database operations; they do not provide unlimited capacity. Monitor actual CPU, subrequests, rows read/written, storage, logs, and queue age. If limits are reached, reduce load or wait for daily quotas to reset; no paid upgrade is included in this plan. Google's sending/API quotas also continue to apply.
 
-The Cron Trigger runs once per minute and processes **one available action per invocation** to reduce CPU work per tick. A new inquiry normally needs three ticks for its staff notification, customer confirmation, and contact action when there is no backlog or retry delay. Submission acceptance is immediate after storage. Backoff and review remain independent for each action, so a failed contact action does not block the email actions. Contacts mutations remain sequential. Monitor actual CPU after deployment and keep each tick within Free execution limits; smaller batches do not remove those limits.
+Each queue invocation processes **one available action** and publishes another wake-up if more work is ready. Staff notification, customer confirmation, and contact storage can therefore run seconds apart instead of waiting three minute-based ticks; actual timing depends on queue delivery, backlog, and Google responses. Submission acceptance is immediate after D1 storage. Queue messages contain only a wake-up marker, with no customer details. D1 remains the durable outbox: lost, expired, or duplicate queue messages cannot discard an inquiry or reset a completed action. Queue publication failures leave the saved submission accepted, and Cron recovers the work.
+
+The Cron Trigger still runs once per minute and processes one available action as a fallback. Failed actions retain their existing backoff; the queue continues other ready actions rather than immediately repeating a failure. Backoff and review remain independent, so a failed contact action does not block the email actions. The global D1 lease and fenced writes serialize Contacts mutations across both queue and Cron invocations. A busy consumer retries its wake-up after 30 seconds. Monitor CPU, oldest pending work, retries, and queue operations after deployment. At 200 accepted inquiries per day, three normal wake-ups per inquiry use about 1,800 queue operations before overlapping wake-ups or retries. Other workloads share the account allowance. [Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/), [batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/).
 
 New or changed Cron Triggers can take up to 15 minutes to propagate before scheduled invocations begin. Observe the queue and invocation logs during that interval rather than resubmitting an already accepted inquiry. [Cron propagation](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
 
@@ -165,6 +169,8 @@ The station account is already connected and remote D1 migration `0001` has succ
 npx wrangler whoami
 npm run contact:worker:build
 npm run contact:d1:migrate -- --remote
+# Once only, if the station's wake-up queue does not exist:
+npx wrangler queues create rayan-fm-contact-work --config deployment/cloudflare/wrangler.jsonc --message-retention-period-secs 86400
 npm run contact:worker:deploy
 ```
 
@@ -225,11 +231,11 @@ For the local Vite proxy or the combined Node/Caddy option, leave `VITE_CONTACT_
 
 ### Verify after both deployments
 
-For each release, confirm in the browser that challenge and submission requests go to the assigned Worker origin, rather than `rayanfm.net/api/...`, and that responses are JSON. Retain the exact allowed browser origins `https://rayanfm.net,https://www.rayanfm.net`; the Worker grants CORS only to these origins, with no wildcard or browser credentials. Test rejected origins, then run the controlled inquiry and inbox-delivery checks below. Confirm the D1 queue survives a redeploy and that Cron continues pending work without repeating successful steps. Record observed delivery separately from the passing public readiness check.
+For each release, confirm in the browser that challenge and submission requests go to the assigned Worker origin, rather than `rayanfm.net/api/...`, and that responses are JSON. Retain the exact allowed browser origins `https://rayanfm.net,https://www.rayanfm.net`; the Worker grants CORS only to these origins, with no wildcard or browser credentials. Test rejected origins, then run the controlled inquiry and inbox-delivery checks below. Confirm the D1 outbox survives a redeploy, the Queue consumer promptly chains ready actions, and Cron recovers pending work without repeating successful steps. Record observed delivery separately from the passing public readiness check.
 
 ### Observe the Worker and D1 queue
 
-Workers Logs observability is enabled in the deployment configuration. The application emits redacted events such as `contact_intake_failed`, `contact_action_failed`, and `contact_worker_failed`; action failures include a reference, action kind, status, and bounded error code rather than the submitted message, customer details, or credentials. Use Worker metrics for request errors, CPU/subrequest limits, and Cron outcomes, and D1 metrics for rows read/written and storage. Watch logs and query queue counts with authorized Wrangler access:
+Workers Logs observability is enabled in the deployment configuration. The application emits redacted events such as `contact_intake_failed`, `contact_action_failed`, `contact_worker_failed`, `contact_queue_publish_failed`, and `contact_queue_failed`; action failures include a reference, action kind, status, and bounded error code rather than the submitted message, customer details, or credentials. Use Worker metrics for request errors, CPU/subrequest limits, and Queue/Cron outcomes, Queue metrics for backlog and retries, and D1 metrics for rows read/written and storage. Watch logs and query outbox counts with authorized Wrangler access:
 
 ```sh
 npx wrangler tail --config deployment/cloudflare/wrangler.jsonc
@@ -239,7 +245,7 @@ npx wrangler d1 execute rayan-fm-contact --remote --config deployment/cloudflare
 
 These status queries omit customer names, emails, phone numbers, and messages. Keep monitoring output private. Check pending queue age as well as failure counts: accepted inquiries can wait if Cron is disabled, a quota is exhausted, or Google credentials fail. D1 Free includes seven days of Time Travel recovery; establish authorized export/recovery procedures and a retention period instead of relying on a local SQLite file for the hosted queue. [D1 recovery limits](https://developers.cloudflare.com/d1/platform/limits/).
 
-Eligible `failed` actions are retried by Cron. An ambiguous Gmail outcome is held in `review` and requires an operator to check the station's Sent folder and the destination inbox using the reference. A confirmed delivered action should be resolved as done; only a confirmed unsent action may be requeued. Before a manual D1 state change, pause the Cron Trigger, wait for in-flight work and its worker lease to finish, take a database recovery point/export, and target exactly the reviewed reference, action kind, and expected state. Preserve successful actions and fencing/lease fields; never bulk-reset email actions or clear an active worker lock. No public administration/retry endpoint is exposed. The Node `contact:status` and `contact:retry` commands below operate on local SQLite, **not remote D1**.
+Eligible `failed` actions are retried by the Queue or Cron after their D1 backoff expires. An ambiguous Gmail outcome is held in `review` and requires an operator to check the station's Sent folder and the destination inbox using the reference. A confirmed delivered action should be resolved as done; only a confirmed unsent action may be requeued. Before a manual D1 state change, pause both the Queue consumer and Cron Trigger, wait for in-flight work and its worker lease to finish, take a database recovery point/export, and target exactly the reviewed reference, action kind, and expected state. Preserve successful actions and fencing/lease fields; never bulk-reset email actions or clear an active worker lock. No public administration/retry endpoint is exposed. The Node `contact:status` and `contact:retry` commands below operate on local SQLite, **not remote D1**.
 
 ## Prepared Docker deployment
 
@@ -308,6 +314,10 @@ The local backend uses the ignored `.env.contact.local` runtime settings. A priv
 The public Worker at `https://rayan-fm-contact-api.rayanfm902.workers.dev` passed all five health, challenge, and CORS preflight checks. A controlled production submission returned HTTP 202 with reference `RFM-20261116-1B036300281340FC`; replay returned HTTP 200 with the same reference. D1 subsequently recorded **staff**, **confirmation**, and **contact** actions as **done**, confirming that the three Google actions succeeded. Each email was successfully sent once. This production record verifies saved intake, duplicate recovery, and Google API processing; the earlier local test is the recorded inbox inspection.
 
 The published GitHub Pages frontend bundles were inspected and verified to use `https://rayan-fm-contact-api.rayanfm902.workers.dev`. Repeat browser routing, Cron outcome, and mailbox checks when releasing changes using the procedure below.
+
+### Prompt processing release — November 15, 2026
+
+Recent production contact actions completed 148–159 seconds after acceptance, with one successful attempt each; the delay came from the three minute-based processing ticks. Worker version `a6c37d56-21fb-4b55-b500-1cfa5effa102` adds the `rayan-fm-contact-work` Queue to continue ready actions promptly. The deployed Worker is registered as both producer and consumer, and all five public readiness checks passed after deployment. All 195 contact tests passed, including real local workerd/D1/Queue tests with mocked Google responses, duplicate wake-ups, and a failed Contacts action. No new production inquiry or test email was created for this release, so post-release Google delivery timing still needs observation on the next authorized submission. Existing production actions remained done.
 
 Run automated tests first, then use real addresses controlled by the station for the following delivery checks:
 
