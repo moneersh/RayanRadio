@@ -115,6 +115,17 @@ Vite proxies `/api` to the local backend. For a combined production host, build 
 
 The form uses a hidden honeypot and a signed, expiring challenge with a minimum elapsed time. Backend limits cover submissions and confirmation recipients. The SQLite state must survive restarts for those limits and replay protection to remain effective. For higher abuse levels, add a server-verified CAPTCHA to the existing controls before increasing quotas.
 
+Current application limits use rolling windows rather than resetting at midnight:
+
+| Scope | Per hour | Per 24 hours |
+| --- | --- | --- |
+| New inquiries per email address | 10 | 20 |
+| New inquiries per IP address | 10 | 20 |
+| Confirmation-email attempts per recipient | 10 | 20 |
+| New inquiries across the whole site | — | 200 |
+
+Challenge issuance remains limited to 30 per IP per hour. Replaying an already saved submission with the same submission ID does not consume another inquiry allowance. Raising the thresholds preserves existing rate events and saved inquiries; earlier submissions still count within their rolling windows. The D1 policy is upgraded by migration `0002`, with matching confirmation checks in the Worker and Node/SQLite backend. Keep these policies and their boundary tests aligned when changing limits again; do not edit an already applied migration.
+
 ## GitHub Pages frontend and Cloudflare Workers + D1
 
 GitHub Pages publishes the built Vue frontend only. It cannot execute the backend or create the `/api` routes. An HTML 404 from `https://rayanfm.net/api/contact/challenge` after a Pages deployment means the browser is requesting an API from the static site. Rebuilding that frontend alone does not publish a backend.
@@ -126,7 +137,7 @@ The configuration is [deployment/cloudflare/wrangler.jsonc](../deployment/cloudf
 | Connected owner | `rayanfm90.2@gmail.com` |
 | Cloudflare account | `935ae780b38a3e9c6483c67a47bd08da` |
 | D1 database | `rayan-fm-contact`; ID `4e1c0366-0dbd-4ab2-8882-fb4892c2bd69` |
-| Remote schema | Migration `0001` applied successfully |
+| Remote schema | Migrations `0001` and `0002` applied successfully |
 | Backend secrets | Google client settings, offline token, and stable challenge secret uploaded privately |
 | Worker publication | Published at `https://rayan-fm-contact-api.rayanfm902.workers.dev` |
 | Queue | `rayan-fm-contact-work`, producer binding `CONTACT_QUEUE`; batch size 1, no batching delay, one consumer at a time |
@@ -163,7 +174,7 @@ New or changed Cron Triggers can take up to 15 minutes to propagate before sched
 
 ### Reuse the configured account and D1
 
-The station account is already connected and remote D1 migration `0001` has succeeded. For subsequent releases, run from the repository root after installing dependencies:
+The station account is already connected and remote D1 migrations `0001` and `0002` have succeeded. For subsequent releases, run from the repository root after installing dependencies:
 
 ```sh
 npx wrangler whoami
@@ -318,6 +329,10 @@ The published GitHub Pages frontend bundles were inspected and verified to use `
 ### Prompt processing release — November 15, 2026
 
 Recent production contact actions completed 148–159 seconds after acceptance, with one successful attempt each; the delay came from the three minute-based processing ticks. Worker version `a6c37d56-21fb-4b55-b500-1cfa5effa102` adds the `rayan-fm-contact-work` Queue to continue ready actions promptly. The deployed Worker is registered as both producer and consumer, and all five public readiness checks passed after deployment. All 195 contact tests passed, including real local workerd/D1/Queue tests with mocked Google responses, duplicate wake-ups, and a failed Contacts action. No new production inquiry or test email was created for this release, so post-release Google delivery timing still needs observation on the next authorized submission. Existing production actions remained done.
+
+### Higher contact limits — November 15, 2026
+
+Worker version `a1067ed2-b4e7-44d6-a7df-7e46aef1a20a` and remote migration `0002_contact_limits.sql` raise per-email inquiry limits from 3/hour and 5/day to the owner's selected 10/hour and 20/day. The IP hourly cap also increases from 5 to 10 to support that allowance; its daily cap stays 20. Confirmation-attempt limits match 10/hour and 20/day. The site-wide 200/day cap remains in place. The migration replaces only the two quota triggers, preserving inquiries, action state, and rate history. All 202 contact tests passed, including upgrade preservation and real D1 boundary tests. Five public readiness checks passed; the live trigger definitions and Queue producer/consumer registration were verified. Existing production actions remained done. No production test submission was created.
 
 Run automated tests first, then use real addresses controlled by the station for the following delivery checks:
 

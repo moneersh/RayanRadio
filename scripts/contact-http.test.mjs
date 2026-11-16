@@ -179,24 +179,26 @@ test('trusted Render edge IP controls challenges and limits instead of caller-su
   const first = await f.body({ email: 'edge0@example.com' }, { headers });
   const wrongIp = await f.send('POST', '/api/contact', { body: first, headers: { ...headers, 'CF-Connecting-IP': '203.0.113.11' } });
   assert.equal(wrongIp.status, 400);
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 10; index++) {
     const body = index === 0 ? first : await f.body({ email: `edge${index}@example.com` }, { headers });
     const response = await f.send('POST', '/api/contact', { body, headers: { ...headers, 'X-Forwarded-For': `198.51.100.${index + 1}` } });
     assert.equal(response.status, 202);
   }
-  const limitedBody = await f.body({ email: 'edge6@example.com' }, { headers });
+  const limitedBody = await f.body({ email: 'edge10@example.com' }, { headers });
   assert.equal((await f.send('POST', '/api/contact', { body: limitedBody, headers })).status, 429);
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 10);
 });
 
 test('trusted X-Forwarded-For uses the proxy-added last address and ignores forged prefixes', async t => {
   const f = await fixture(t, { trustProxy: true });
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 10; index++) {
     const body = await f.body({ email: `proxy${index}@example.com` }, { headers: { 'X-Forwarded-For': `192.0.2.${index + 1}, 203.0.113.25` } });
     const response = await f.send('POST', '/api/contact', { body, headers: { 'X-Forwarded-For': `198.51.100.${index + 1}, 203.0.113.25` } });
     assert.equal(response.status, 202);
   }
-  const body = await f.body({ email: 'proxy6@example.com' }, { headers: { 'X-Forwarded-For': '192.0.2.250, 203.0.113.25' } });
+  const body = await f.body({ email: 'proxy10@example.com' }, { headers: { 'X-Forwarded-For': '192.0.2.250, 203.0.113.25' } });
   assert.equal((await f.send('POST', '/api/contact', { body, headers: { 'X-Forwarded-For': '198.51.100.250, 203.0.113.25' } })).status, 429);
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 10);
 });
 
 test('malformed trusted client IP headers cannot evade socket IP rate limits', async t => {
@@ -246,19 +248,19 @@ test('HTTP challenges enforce age and one-use while replay remains safe', async 
 
 test('default HTTP IP handling ignores forged X-Forwarded-For values for challenges and submission limits', async t => {
   const f = await fixture(t);
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 10; index++) {
     const body = await f.body({ email: `listener${index}@example.com` }, { headers: { 'X-Forwarded-For': `192.0.2.${index + 1}` } });
     // Different forged header between challenge and acceptance must not change
     // which actual socket IP the signed token and rate limit use.
     const response = await f.send('POST', '/api/contact', { body, headers: { 'X-Forwarded-For': `198.51.100.${index + 1}` } });
     assert.equal(response.status, 202);
   }
-  const nextBody = await f.body({ email: 'listener6@example.com' }, { headers: { 'X-Forwarded-For': '192.0.2.200' } });
+  const nextBody = await f.body({ email: 'listener10@example.com' }, { headers: { 'X-Forwarded-For': '192.0.2.200' } });
   const limited = await f.send('POST', '/api/contact', { body: nextBody, headers: { 'X-Forwarded-For': '198.51.100.200' } });
   assert.equal(limited.status, 429);
   assert.equal(limited.body.error, 'rate_limited');
   assert.equal(limited.headers['retry-after'], '3600');
-  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 5);
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 10);
 });
 
 test('HTTP challenge issuance rate cannot be bypassed with forged forwarding headers', async t => {

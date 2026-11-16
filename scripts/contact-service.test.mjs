@@ -141,9 +141,9 @@ test('one challenge cannot accept two different submissions', t => {
 test('exact duplicate recovers its reference before challenge checks and exhausted rate limits', async t => {
   const f = fixture(t);
   const { body, reference } = f.accept();
-  f.accept();
-  f.accept();
+  for (let index = 1; index < 10; index++) f.accept();
   assert.throws(() => f.accept(), { status: 429, code: 'rate_limited' });
+  assert.deepEqual(f.service.accept({ ...body, challengeToken: 'not-valid' }, ip), { reference, duplicate: true });
   f.advance(3600001);
   assert.deepEqual(f.service.accept({ ...body, challengeToken: 'not-valid' }, ip), { reference, duplicate: true });
   await f.service.processPending();
@@ -163,13 +163,37 @@ test('reusing a submission ID for changed content returns a conflict, even with 
 
 test('submission rate limits are durable, with separate per-IP and per-email limits', async t => {
   const f = fixture(t);
-  for (let index = 0; index < 5; index++) f.accept({ email: `person${index}@example.com` });
+  for (let index = 0; index < 10; index++) f.accept({ email: `person${index}@example.com` });
   await f.reopen();
-  assert.throws(() => f.accept({ email: 'person6@example.com' }), { status: 429, code: 'rate_limited' });
-  f.accept({ email: 'other@example.com' }, '192.0.2.20');
-  f.accept({ email: 'other@example.com' }, '192.0.2.21');
-  f.accept({ email: 'other@example.com' }, '192.0.2.22');
-  assert.throws(() => f.accept({ email: 'other@example.com' }, '192.0.2.23'), { status: 429, code: 'rate_limited' });
+  assert.throws(() => f.accept({ email: 'new-person@example.com' }), { status: 429, code: 'rate_limited' });
+  for (let index = 0; index < 10; index++) f.accept({ email: 'other@example.com' }, `192.0.2.${20 + index}`);
+  await f.reopen();
+  assert.throws(() => f.accept({ email: 'other@example.com' }, '192.0.2.30'), { status: 429, code: 'rate_limited' });
+  assert.ok(f.accept({ email: 'fresh@example.com' }, '192.0.2.30').reference);
+});
+
+test('per-email daily quota accepts twenty across separate IPs and rejects the twenty-first after hourly reset', async t => {
+  const f = fixture(t);
+  for (let group = 0; group < 2; group++) {
+    for (let index = 0; index < 10; index++) f.accept({}, `192.0.2.${40 + group * 10 + index}`);
+    f.advance(3600001);
+  }
+  await f.reopen();
+  assert.throws(() => f.accept({}, '192.0.2.60'), { status: 429, code: 'rate_limited' });
+  assert.ok(f.accept({ email: 'daily-independent@example.com' }, '192.0.2.60').reference);
+  f.advance(86400001);
+  assert.ok(f.accept({}, '192.0.2.60').reference);
+});
+
+test('per-IP daily quota remains twenty when customers use different email addresses', async t => {
+  const f = fixture(t);
+  for (let group = 0; group < 2; group++) {
+    for (let index = 0; index < 10; index++) f.accept({ email: `daily${group * 10 + index}@example.com` });
+    f.advance(3600001);
+  }
+  await f.reopen();
+  assert.throws(() => f.accept({ email: 'daily21@example.com' }), { status: 429, code: 'rate_limited' });
+  assert.ok(f.accept({ email: 'daily21@example.com' }, '192.0.2.61').reference);
 });
 
 test('challenge issuance rate is bounded and resets after its window', t => {
@@ -323,27 +347,56 @@ test('worker lease prevents two service instances from performing the same work'
   assert.equal(f.calls.length, 3);
 });
 
-test('confirmation retries have independent email rate limits and defer without losing saved inquiry', async t => {
+test('confirmation attempts allow ten per hour and twenty per day, deferring only unsent confirmations', async t => {
   const f = fixture(t);
   f.google.confirmCustomer = async inquiry => {
     f.calls.push({ kind: 'confirmation', inquiry });
     throw Object.assign(new Error('Google rate limited'), { code: 'google_http_429' });
   };
-  const { reference } = f.accept();
+  const inquiries = Array.from({ length: 10 }, () => f.accept());
   await f.service.processPending();
-  for (const delay of [30000, 60000]) {
-    f.advance(delay);
-    await f.service.processPending();
+  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 10);
+  f.advance(30000);
+  await f.service.processPending();
+  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 10);
+  for (const { reference } of inquiries) {
+    const actions = f.actions(reference);
+    assert.equal(actions.confirmation.status, 'failed');
+    assert.equal(actions.confirmation.attempts, 1);
+    assert.ok(actions.confirmation.available_at >= f.clock.value + 3600000);
+    assert.equal(actions.staff.status, 'done');
+    assert.equal(actions.contact.status, 'done');
   }
-  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 3);
-  f.advance(120000);
+  // The next hour permits the ten failed attempts to succeed without repeating
+  // either the staff notifications or the already-saved Google contact.
+  f.advance(3600001);
+  f.google.confirmCustomer = async inquiry => {
+    f.calls.push({ kind: 'confirmation', inquiry });
+    return { id: 'confirmation-recovered' };
+  };
   await f.service.processPending();
-  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 3);
-  assert.equal(f.actions(reference).confirmation.status, 'failed');
-  assert.ok(f.actions(reference).confirmation.available_at >= f.clock.value + 3600000);
-  assert.equal(f.actions(reference).staff.status, 'done');
-  assert.equal(f.actions(reference).contact.status, 'done');
-  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 1);
+  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 20);
+  assert.equal(f.calls.filter(call => call.kind === 'staff').length, 10);
+  assert.equal(f.calls.filter(call => call.kind === 'contact').length, 1);
+  for (const { reference } of inquiries) assert.equal(f.actions(reference).confirmation.status, 'done');
+
+  f.advance(3600001);
+  const next = f.accept();
+  await f.service.processPending();
+  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 20);
+  assert.equal(f.actions(next.reference).confirmation.status, 'pending');
+  assert.equal(f.actions(next.reference).confirmation.attempts, 0);
+  assert.ok(f.actions(next.reference).confirmation.available_at >= f.clock.value + 3600000);
+  assert.equal(f.actions(next.reference).staff.status, 'done');
+  assert.equal(f.actions(next.reference).contact.status, 'done');
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS total FROM inquiries').get().total, 11);
+
+  f.advance(86400001);
+  await f.service.processPending();
+  assert.equal(f.actions(next.reference).confirmation.status, 'done');
+  assert.equal(f.calls.filter(call => call.kind === 'confirmation').length, 21);
+  assert.equal(f.calls.filter(call => call.kind === 'staff').length, 11);
+  assert.equal(f.calls.filter(call => call.kind === 'contact').length, 1);
 });
 
 test('simultaneous processPending calls share work rather than sending duplicates', async t => {

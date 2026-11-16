@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { D1ContactStore } from '../server/contact/d1-store.mjs';
@@ -42,8 +42,11 @@ async function runtimeFixture(t, handleOutbound, { queues = false } = {}) {
   }));
   t.after(async () => { await runtime.dispose(); rmSync(directory, { recursive: true, force: true }); });
   const db = await runtime.getD1Database('CONTACT_DB');
-  const migration = readFileSync(new URL('../deployment/cloudflare/migrations/0001_contact.sql', import.meta.url), 'utf8');
-  await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)));
+  const migrations = new URL('../deployment/cloudflare/migrations/', import.meta.url);
+  for (const name of readdirSync(migrations).filter(name => name.endsWith('.sql')).sort()) {
+    const migration = readFileSync(new URL(name, migrations), 'utf8');
+    await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)));
+  }
   return { runtime, db, outbound };
 }
 
@@ -107,6 +110,40 @@ test('real workerd/D1 runtime saves and replays inquiries without invoking Googl
   assert.equal((await db.prepare("SELECT status FROM actions WHERE reference=? AND kind='staff'").bind(result.reference).first()).status, 'review');
   assert.equal(await store.releaseWorker('runtime-owner-b'), true);
   assert.deepEqual(outbound, []);
+});
+
+test('real workerd/D1 intake allows ten submissions per hour and twenty per day', { timeout: 30000 }, async t => {
+  for (const scope of ['email', 'ip', 'both']) {
+    await t.test(`${scope} limits reject only after the permitted submissions are saved`, async t => {
+      const { db, outbound } = await runtimeFixture(t);
+      let now = Date.UTC(2026, 10, 15, 12);
+      const store = new D1ContactStore(db, { now: () => now });
+      const accept = index => store.accept({
+        category: 'general', name: 'Local Rate Limit Listener', phone: '',
+        email: scope === 'ip' ? `runtime-rate-${index}@example.com` : 'runtime-rate@example.com',
+        message: 'This local runtime submission never invokes an external API.',
+      }, {
+        submissionId: crypto.randomUUID(), payloadHash: `runtime-rate-${index}`,
+        ipHash: scope === 'email' ? `runtime-rate-ip-${index}` : 'runtime-rate-ip',
+        challengeNonce: crypto.randomUUID(),
+      });
+      const limited = error => error.status === 429 && error.code === 'rate_limited';
+      for (let index = 0; index < 10; index++) assert.equal((await accept(index)).duplicate, false);
+      await assert.rejects(accept(10), limited);
+      assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM inquiries').first()).total, 10);
+
+      // Expire the first hourly window without expiring the daily window.
+      now += 3600001;
+      for (let index = 10; index < 20; index++) assert.equal((await accept(index)).duplicate, false);
+      // A fresh hourly window isolates the daily limit from the hourly limit.
+      now += 3600001;
+      await assert.rejects(accept(20), limited);
+      assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM inquiries').first()).total, 20);
+      assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM actions').first()).total, 60);
+      assert.equal((await db.prepare('SELECT COUNT(*) AS total FROM rate_events').first()).total, 60);
+      assert.deepEqual(outbound, []);
+    });
+  }
 });
 
 test('real scheduled workerd processing drains one mocked Google action per tick exactly once', { timeout: 30000 }, async t => {

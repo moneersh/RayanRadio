@@ -58,10 +58,10 @@ export class ContactStore {
       if (replay) return replay;
       if (this.db.prepare('SELECT 1 FROM inquiries WHERE challenge_nonce = ?').get(challengeNonce)) throw new ContactError(400, 'challenge_used');
       const hour = 3600000;
-      this.checkRate('ip', ipHash, hour, 5);
+      this.checkRate('ip', ipHash, hour, 10);
       this.checkRate('ip', ipHash, 24 * hour, 20);
-      this.checkRate('email', input.email, hour, 3);
-      this.checkRate('email', input.email, 24 * hour, 5);
+      this.checkRate('email', input.email, hour, 10);
+      this.checkRate('email', input.email, 24 * hour, 20);
       this.checkRate('global', 'all', 24 * hour, 200);
       const now = this.now();
       const reference = `RFM-${new Date(now).toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 12).replaceAll('-', '').toUpperCase()}`;
@@ -108,8 +108,8 @@ export class ContactStore {
       if (kind === 'confirmation') {
         const { email } = this.db.prepare('SELECT email FROM inquiries WHERE reference=?').get(reference);
         try {
-          this.checkRate('confirmation', email, 3600000, 3);
-          this.checkRate('confirmation', email, 86400000, 5);
+          this.checkRate('confirmation', email, 3600000, 10);
+          this.checkRate('confirmation', email, 86400000, 20);
         } catch (error) {
           if (error.status !== 429) throw error;
           this.db.prepare('UPDATE actions SET available_at=? WHERE reference=? AND kind=?').run(this.now() + 3600000, reference, kind);

@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { D1ContactStore } from '../server/contact/d1-store.mjs';
 import { ContactError } from '../server/contact/errors.mjs';
 
-const migration = readFileSync(new URL('../deployment/cloudflare/migrations/0001_contact.sql', import.meta.url), 'utf8');
+const migrationDirectory = new URL('../deployment/cloudflare/migrations/', import.meta.url);
+const migrations = readdirSync(migrationDirectory).filter(name => name.endsWith('.sql')).sort()
+  .map(name => readFileSync(new URL(name, migrationDirectory), 'utf8'));
 const HOUR = 3600000;
 
 // Models D1's async statement API and serial, atomic batch guarantee using
@@ -50,12 +52,12 @@ function d1Adapter(sqlite) {
   };
 }
 
-function fixture(t, { persistent = false } = {}) {
+function fixture(t, { persistent = false, migrationCount = migrations.length } = {}) {
   const directory = persistent ? mkdtempSync(path.join(tmpdir(), 'rayan-contact-d1-')) : null;
   const filename = directory ? path.join(directory, 'test.sqlite') : ':memory:';
   let sqlite = new DatabaseSync(filename);
   sqlite.exec('PRAGMA foreign_keys=ON');
-  sqlite.exec(migration);
+  for (const migration of migrations.slice(0, migrationCount)) sqlite.exec(migration);
   const clock = { value: Date.parse('2026-11-15T12:00:00Z') };
   const now = () => clock.value;
   let binding = d1Adapter(sqlite);
@@ -122,14 +124,15 @@ test('concurrent identical submissions recover one reference and consume rates o
 test('replay bypasses exhausted rates and lost challenge metadata while rejecting changed content', async t => {
   const f = fixture(t);
   const first = await f.accept();
-  for (let index = 0; index < 4; index++) await f.accept({ email: `other${index}@example.com` });
+  for (let index = 0; index < 9; index++) await f.accept({ email: `other${index}@example.com` });
+  await assert.rejects(f.accept({ email: 'over-limit@example.com' }), errorIs(429, 'rate_limited'));
   const replay = await f.store.accept(first.input, { ...first.meta, challengeNonce: 'lost-challenge' });
   assert.deepEqual(replay, { reference: first.reference, duplicate: true });
   assert.deepEqual(await f.store.replay(first.meta.submissionId, first.meta.payloadHash), replay);
   await assert.rejects(f.store.accept(first.input, { ...first.meta, payloadHash: 'changed-body' }), errorIs(409, 'submission_conflict'));
   await assert.rejects(f.store.replay(first.meta.submissionId, 'changed-body'), errorIs(409, 'submission_conflict'));
   assert.equal(await f.store.replay('not-saved', 'hash'), null);
-  assert.equal(count(f, 'inquiries'), 5);
+  assert.equal(count(f, 'inquiries'), 10);
 });
 
 test('reusing one challenge for another submission is rejected before consuming another quota', async t => {
@@ -143,19 +146,22 @@ test('reusing one challenge for another submission is rejected before consuming 
 
 test('concurrent new submissions cannot pass the per-IP hourly limit together', async t => {
   const f = fixture(t);
-  const results = await Promise.allSettled(Array.from({ length: 12 }, (_, index) => f.accept({ email: `person${index}@example.com` })));
-  assert.equal(results.filter(item => item.status === 'fulfilled').length, 5);
+  const results = await Promise.allSettled(Array.from({ length: 20 }, (_, index) => f.accept({ email: `person${index}@example.com` })));
+  assert.equal(results.filter(item => item.status === 'fulfilled').length, 10);
   for (const failure of results.filter(item => item.status === 'rejected')) assert.ok(errorIs(429, 'rate_limited')(failure.reason));
-  assert.equal(count(f, 'inquiries'), 5);
-  assert.equal(count(f, 'actions'), 15);
+  assert.equal(count(f, 'inquiries'), 10);
+  assert.equal(count(f, 'actions'), 30);
 });
 
 test('D1 limits per email hourly and daily across differing IP addresses', async t => {
   const f = fixture(t);
-  for (let index = 0; index < 3; index++) await f.accept({}, { ipHash: `ip-${index}` });
+  for (let index = 0; index < 10; index++) await f.accept({}, { ipHash: `ip-${index}` });
   await assert.rejects(f.accept({}, { ipHash: 'other-ip' }), errorIs(429, 'rate_limited'));
   f.advance(HOUR + 1);
-  for (let index = 0; index < 2; index++) await f.accept({}, { ipHash: `new-ip-${index}` });
+  for (let index = 0; index < 10; index++) await f.accept({}, { ipHash: `new-ip-${index}` });
+  assert.equal(count(f, 'inquiries'), 20);
+  // Isolate the daily ceiling after the hourly window has cleared.
+  f.advance(HOUR + 1);
   await assert.rejects(f.accept({}, { ipHash: 'another-ip' }), errorIs(429, 'rate_limited'));
   f.advance(24 * HOUR);
   await f.accept({}, { ipHash: 'later-ip' });
@@ -163,12 +169,45 @@ test('D1 limits per email hourly and daily across differing IP addresses', async
 
 test('D1 per-IP daily limit survives hourly windows', async t => {
   const f = fixture(t);
-  for (let hour = 0; hour < 4; hour++) {
-    for (let index = 0; index < 5; index++) await f.accept({ email: `person-${hour}-${index}@example.com` });
+  for (let hour = 0; hour < 2; hour++) {
+    for (let index = 0; index < 10; index++) await f.accept({ email: `person-${hour}-${index}@example.com` });
     f.advance(HOUR + 1);
   }
   await assert.rejects(f.accept({ email: 'over-limit@example.com' }), errorIs(429, 'rate_limited'));
   assert.equal(count(f, 'inquiries'), 20);
+});
+
+test('upgrading existing D1 data preserves inquiries, actions and quota history under the new limits', async t => {
+  const f = fixture(t, { migrationCount: 1 });
+  const first = await f.accept();
+  for (let index = 0; index < 2; index++) await f.accept();
+  f.advance(HOUR + 1);
+  for (let index = 0; index < 2; index++) await f.accept();
+  await assert.rejects(f.accept(), errorIs(429, 'rate_limited'));
+  assert.equal(await f.store.acquireWorker('upgrade-owner'), true);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    assert.equal((await f.store.beginAction(first.reference, 'confirmation', 'upgrade-owner')).attempts, attempt);
+    await f.store.finishAction(first.reference, 'confirmation', { status: 'failed', error: 'google_http_429' }, 'upgrade-owner');
+  }
+  await assert.rejects(f.store.beginAction(first.reference, 'confirmation', 'upgrade-owner'), errorIs(429, 'rate_limited'));
+  assert.ok(await f.store.beginAction(first.reference, 'staff', 'upgrade-owner'));
+  await f.store.finishAction(first.reference, 'staff', { status: 'done', resultId: 'existing-message' }, 'upgrade-owner');
+  const snapshot = () => ['inquiries', 'actions', 'rate_events'].map(table => f.sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  const before = snapshot();
+  for (const migration of migrations.slice(1)) f.sqlite.exec(migration);
+  assert.deepEqual(snapshot(), before);
+  assert.deepEqual(await f.store.replay(first.meta.submissionId, first.meta.payloadHash), { reference: first.reference, duplicate: true });
+  assert.equal((await f.store.beginAction(first.reference, 'confirmation', 'upgrade-owner')).attempts, 4);
+  await f.store.finishAction(first.reference, 'confirmation', { status: 'done', resultId: 'upgraded-message' }, 'upgrade-owner');
+  await f.store.releaseWorker('upgrade-owner');
+  // Two existing submissions still count in this hour; all five count today.
+  for (let index = 0; index < 8; index++) await f.accept({}, { ipHash: `upgrade-ip-${index}` });
+  await assert.rejects(f.accept({}, { ipHash: 'upgrade-hour-over' }), errorIs(429, 'rate_limited'));
+  f.advance(HOUR + 1);
+  for (let index = 0; index < 7; index++) await f.accept({}, { ipHash: `upgrade-day-ip-${index}` });
+  assert.equal(count(f, 'inquiries'), 20);
+  await assert.rejects(f.accept({}, { ipHash: 'upgrade-day-over' }), errorIs(429, 'rate_limited'));
+  assert.equal(action(f, first.reference, 'staff').result_id, 'existing-message');
 });
 
 test('D1 global daily acceptance limit is atomic across unique emails and IPs', async t => {
@@ -332,24 +371,25 @@ test('failed work respects backoff while successful work cannot be claimed again
 });
 
 test('confirmation quotas are durable, defer sends, and do not block staff or Contacts actions', async t => {
-  const f = fixture(t);
+  const f = fixture(t, { persistent: true });
   const { reference } = await f.accept();
   await f.store.acquireWorker('owner-a');
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 10; attempt++) {
     const started = await f.store.beginAction(reference, 'confirmation', 'owner-a');
     assert.equal(started.attempts, attempt);
     await f.store.finishAction(reference, 'confirmation', { status: 'failed', error: 'google_http_429' }, 'owner-a');
   }
   assert.equal(await f.store.beginAction(reference, 'confirmation', 'owner-a'), null);
   assert.equal(action(f, reference, 'confirmation').available_at, f.clock.value + HOUR);
-  assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS total FROM rate_events WHERE bucket='confirmation'").get().total, 3);
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS total FROM rate_events WHERE bucket='confirmation'").get().total, 10);
   for (const kind of ['staff', 'contact']) {
     assert.ok(await f.store.beginAction(reference, kind, 'owner-a'));
     await f.store.finishAction(reference, kind, { status: 'done' }, 'owner-a');
   }
+  f.reopen();
   f.advance(HOUR + 1);
   await f.store.acquireWorker('owner-b');
-  for (let attempt = 4; attempt <= 5; attempt++) {
+  for (let attempt = 11; attempt <= 20; attempt++) {
     assert.equal((await f.store.beginAction(reference, 'confirmation', 'owner-b')).attempts, attempt);
     await f.store.finishAction(reference, 'confirmation', { status: 'failed' }, 'owner-b');
   }
@@ -357,6 +397,11 @@ test('confirmation quotas are durable, defer sends, and do not block staff or Co
   f.advance(HOUR + 1);
   await f.store.acquireWorker('owner-c');
   assert.equal(await f.store.beginAction(reference, 'confirmation', 'owner-c'), null);
+  assert.equal(action(f, reference, 'confirmation').attempts, 20);
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS total FROM rate_events WHERE bucket='confirmation'").get().total, 20);
+  f.advance(24 * HOUR);
+  await f.store.acquireWorker('owner-d');
+  assert.equal((await f.store.beginAction(reference, 'confirmation', 'owner-d')).attempts, 21);
 });
 
 test('contact IDs survive restart and exclude pseudo IDs without overwriting stored data', async t => {

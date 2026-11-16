@@ -4,8 +4,8 @@ const HOUR = 3600000;
 const LEASE = 180000;
 const activeLease = 'EXISTS (SELECT 1 FROM worker_lock WHERE id = 1 AND owner = ? AND expires_at > ?)';
 const confirmationLimited = `(
-  (SELECT COUNT(*) FROM rate_events WHERE bucket = 'confirmation' AND key = (SELECT email FROM inquiries WHERE reference = actions.reference) AND at > ? - 3600000) >= 3 OR
-  (SELECT COUNT(*) FROM rate_events WHERE bucket = 'confirmation' AND key = (SELECT email FROM inquiries WHERE reference = actions.reference) AND at > ? - 86400000) >= 5
+  (SELECT COUNT(*) FROM rate_events WHERE bucket = 'confirmation' AND key = (SELECT email FROM inquiries WHERE reference = actions.reference) AND at > ? - 3600000) >= 10 OR
+  (SELECT COUNT(*) FROM rate_events WHERE bucket = 'confirmation' AND key = (SELECT email FROM inquiries WHERE reference = actions.reference) AND at > ? - 86400000) >= 20
 )`;
 
 /** D1 writes use atomic statements/batches; never issue BEGIN on a D1 binding. */
