@@ -17,14 +17,14 @@
   "related_applications": [],
   "icons": [
     {
-      "src": "/favicon.ico",
-      "sizes": "16x16 32x32 48x48",
-      "type": "image/x-icon",
+      "src": "/assets/logos/rayan-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/logos/rayan_Logo.png",
-      "sizes": "557x776",
+      "src": "/assets/logos/rayan-icon-512.png",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     }

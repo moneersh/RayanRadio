@@ -3,7 +3,9 @@ import en from '../i18n/en.json';
 import programs from '../data/programs.json';
 
 export const SITE_URL = 'https://rayanfm.net';
-export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan_Logo.png`;
+export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan-logo.png`;
+export const SITE_PREVIEW_IMAGE = `${SITE_URL}/assets/logos/rayan-preview.png`;
+export const SITE_FAVICON = '/assets/logos/rayan-icon-64.png';
 export const WHATSAPP_CHANNEL = 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l';
 export const SOCIAL_LINKS = [
   'https://www.facebook.com/RayanFMRadio',
@@ -37,12 +39,13 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const title = program ? `${locale === 'en' ? program.titleEn : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`;
   const description = program ? (locale === 'en' ? program.descriptionEn : program.description) : page?.metaDescription || messages['404'].description;
   const url = SITE_URL + localizedPath(clean, locale);
-  const image = program ? `${SITE_URL}/${program.image}` : SITE_LOGO;
+  const image = program ? `${SITE_URL}/${program.image}` : SITE_PREVIEW_IMAGE;
+  const imageAlt = program ? (locale === 'en' ? program.titleEn : program.title) : locale === 'en' ? 'Rayan FM 90.2 logo' : 'شعار إذاعة الريّان 90.2';
   const noindex = !indexablePaths.includes(clean);
   const station = {
     '@type': 'RadioStation', '@id': `${SITE_URL}/#station`,
     name: messages.seo.siteName, alternateName: ['Rayan FM', 'Rayan Radio', 'إذاعة الريان'],
-    url: `${SITE_URL}/`, logo: { '@type': 'ImageObject', url: SITE_LOGO },
+    url: `${SITE_URL}/`, logo: { '@type': 'ImageObject', url: SITE_LOGO, width: 557, height: 776 },
     foundingDate: '2009', description: messages.hero.aboutText,
     address: { '@type': 'PostalAddress', addressLocality: 'As-Suwayda', addressCountry: 'SY' },
     telephone: '+971555986871', email: 'info@rayanradio.com', sameAs: SOCIAL_LINKS,
@@ -85,7 +88,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
     graph.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: crumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, ...item })) });
     webpage.breadcrumb = { '@id': `${url}#breadcrumbs` };
   }
-  return { title, description, url, image, noindex, graph, alternates: [
+  return { title, description, url, image, imageAlt, imageWidth: program ? undefined : 1200, imageHeight: program ? undefined : 630, noindex, graph, alternates: [
     { hreflang: 'ar', href: SITE_URL + localizedPath(clean, 'ar') },
     { hreflang: 'en', href: SITE_URL + localizedPath(clean, 'en') },
     { hreflang: 'x-default', href: SITE_URL + localizedPath(clean, 'ar') },

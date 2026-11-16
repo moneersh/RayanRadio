@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import type { SiteSettings } from "../types/content";
 import logoUrl from "../assets/logos/logo.png";
-import { WHATSAPP_CHANNEL } from "../seo/site";
+import { SITE_FAVICON, WHATSAPP_CHANNEL } from "../seo/site";
 
 interface SiteState {
   settings: SiteSettings;
@@ -20,7 +20,7 @@ export const useSiteStore = defineStore("site", {
       descriptionEn:
         "The Most Popular Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze Radio in the Southern Region",
       logo: logoUrl,
-      favicon: "/favicon.ico",
+      favicon: SITE_FAVICON,
       socialMedia: {
         facebook: "https://www.facebook.com/RayanFMRadio",
         youtube: "https://www.youtube.com/@RayanFMRadio",
