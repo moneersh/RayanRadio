@@ -135,9 +135,9 @@ for (const [label, headers] of [
   });
 }
 
-test('CLI fails clearly when the repository setting is missing', () => {
+test('CLI fails clearly when the API-origin setting is missing', () => {
   const result = spawnSync(process.execPath, ['scripts/check-contact-deployment.mjs'], { encoding: 'utf8', env: { ...process.env, VITE_CONTACT_API_BASE_URL: '' } });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Set the GitHub repository variable VITE_CONTACT_API_BASE_URL/);
+  assert.match(result.stderr, /Set VITE_CONTACT_API_BASE_URL/);
   assert.equal(result.stdout, '');
 });

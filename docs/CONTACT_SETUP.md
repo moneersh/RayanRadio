@@ -131,7 +131,7 @@ The configuration is [deployment/cloudflare/wrangler.jsonc](../deployment/cloudf
 | Worker publication | Published at `https://rayan-fm-contact-api.rayanfm902.workers.dev` |
 | Cron Trigger | Once per minute, processing one available action per tick |
 | HTTPS/readiness | All five public health/challenge/CORS preflight checks passed |
-| Pages configuration | Published frontend bundles verified to use the Worker origin; workflow uses that verified default with an optional repository-variable override |
+| Pages configuration | Published frontend bundles verified to use the Worker origin; push-triggered deployments use that checked-in verified default, and manual workflow runs can override it with `contact_api_base_url` |
 | Observability | Included Workers Logs enabled in the deployment configuration; failure events redact customer details and credentials |
 
 The real account and database IDs are already stored in the configuration. Reuse these resources for this station; do not create another database or replace its IDs with placeholders. Readiness checks verify API availability and permitted browser access. Inbox delivery and Google action completion are separate release checks.
@@ -211,17 +211,17 @@ npm run contact:worker:check -- https://rayan-fm-contact-api.rayanfm902.workers.
 
 The check requests health, a challenge, and the JSON-submission preflight for both Pages origins. It sends no inquiry or email. The Pages workflow also runs this check and fails before publishing if no backend origin is available, it returns static HTML/404, or it does not allow the expected CORS origins.
 
-The Pages workflow uses `https://rayan-fm-contact-api.rayanfm902.workers.dev` as its checked-in verified public default. An optional repository variable can override that default; it is not required to finish publication. To use an override, open **Settings → Secrets and variables → Actions → Variables → New repository variable**:
+The Pages workflow uses `https://rayan-fm-contact-api.rayanfm902.workers.dev` as its checked-in verified public default for push-triggered deployments. To override the origin for a manual deployment, open **Actions → 🚀 Deploy Rayan FM → Run workflow** and set the optional input:
 
-| Repository variable | Value |
+| Workflow input | Value |
 | --- | --- |
-| `VITE_CONTACT_API_BASE_URL` | Optional override; current origin is `https://rayan-fm-contact-api.rayanfm902.workers.dev` |
+| `contact_api_base_url` | Defaults to `https://rayan-fm-contact-api.rayanfm902.workers.dev`; optionally supply another public HTTPS origin for this run |
 
-The URL is public configuration and may be checked into the workflow. An override belongs in an Actions **variable**, not a credential secret. The workflow passes the selected origin to the readiness check and Vite build. Google secrets and the challenge secret remain exclusively on the backend. [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables).
+The URL is public configuration and may be checked into the workflow. The workflow no longer reads the `VITE_CONTACT_API_BASE_URL` repository variable. It passes the selected origin to both the readiness check and Vite build. Google secrets and the challenge secret remain exclusively on the backend. [GitHub Actions workflow inputs](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs).
 
-After adding or changing the workflow default or optional override, **rebuild and redeploy GitHub Pages** by running the deployment workflow again or pushing a new change to its configured branch. A configuration change does not update JavaScript that is already deployed: Vite embeds the selected origin at build time. The browser then uses the Worker origin for both `/api/contact/challenge` and `/api/contact`, while navigation stays on `rayanfm.net`. [Vite environment variables](https://vite.dev/guide/env-and-mode).
+After changing the checked-in workflow default, **rebuild and redeploy GitHub Pages** by pushing the change to its configured branch or running the deployment workflow again. To deploy a temporary override, run the workflow manually with the desired `contact_api_base_url` input; a later push uses the checked-in default again. A configuration change does not update JavaScript that is already deployed: Vite embeds the selected origin at build time. The browser then uses the Worker origin for both `/api/contact/challenge` and `/api/contact`, while navigation stays on `rayanfm.net`. [Vite environment variables](https://vite.dev/guide/env-and-mode).
 
-For the local Vite proxy or the combined Node/Caddy option, leave `VITE_CONTACT_API_BASE_URL` unset. A manually invoked local build does not automatically read GitHub repository variables; provide the public origin to that build explicitly if it is intended for the separate API deployment.
+For the local Vite proxy or the combined Node/Caddy option, leave `VITE_CONTACT_API_BASE_URL` unset. This environment variable remains supported for manually invoked local builds: provide the public origin explicitly if the build is intended for the separate API deployment. Local builds do not read GitHub workflow defaults or inputs.
 
 ### Verify after both deployments
 

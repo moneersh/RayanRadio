@@ -11,7 +11,7 @@
     "build:local": "VITE_BASE=./ vite build --config config/vite.config.ts && node --import tsx scripts/prerender.ts",
     "build:static": "VITE_DEPLOY_TARGET=github-pages vite build --config config/vite.config.ts && node --import tsx scripts/prerender.ts",
     "build:ssr": "npm run build && npm run build:server",
-    "build:server": "tsc server/dynamic-rendering-server.ts --outDir dist/server --target es2020 --module esnext --moduleResolution node --esModuleInterop && node scripts/copy-contact-runtime.mjs",
+    "build:server": "tsc server/dynamic-rendering-server.ts --outDir dist/server --target es2020 --module esnext --moduleResolution bundler --esModuleInterop && node scripts/copy-contact-runtime.mjs",
     "prepare-deploy": "node -e \"if (!require('fs').existsSync('dist/404.html')) process.exit(1)\"",
     "preview": "vite preview --config config/vite.config.ts --port 4173 --host",
     "serve:dist": "npx serve -s dist",

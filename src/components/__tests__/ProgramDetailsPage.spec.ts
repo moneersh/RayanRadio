@@ -63,7 +63,7 @@ describe('listed program detail pages', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true, json: async () => programs }));
     const wrapper = await setup('1');
     await flushPromises();
-    expect(wrapper.get('[role="alert"]').exists()).toBe(true);
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
     await wrapper.get('button').trigger('click');
     await flushPromises();
     expect(wrapper.get('h1').text()).toBe(programs[0].titleEn);

@@ -1,5 +1,6 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import process from 'node:process';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -11,7 +12,15 @@ const template = await readFile(path.join(dist, 'index.html'), 'utf8');
 // Production mode makes Vue's rendered scope IDs match the production CSS.
 process.env.NODE_ENV = 'production';
 const middlewareServer = createHttpServer();
-const server = await createServer({ configFile: false, plugins: [vue()], resolve: { alias: { '@': path.resolve('src') } }, mode: 'production', appType: 'custom', optimizeDeps: { disabled: true }, server: { middlewareMode: { server: middlewareServer }, hmr: { server: middlewareServer } } });
+const server = await createServer({
+  configFile: false,
+  plugins: [vue()],
+  resolve: { alias: { '@': path.resolve('src') } },
+  mode: 'production',
+  appType: 'custom',
+  optimizeDeps: { disabled: true },
+  server: { middlewareMode: true, hmr: { server: middlewareServer } },
+});
 const urls: string[] = [];
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
 const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy' };
@@ -66,4 +75,4 @@ await writeFile('public/sitemap.xml', sitemap);
 const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/programs\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => `- [${program.titleEn} — ${program.title}](${SITE_URL + localizedPath(`/programs/${program.id}`, 'en')}): ${program.descriptionEn}`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
 await writeFile('public/llms.txt', llms);
 await writeFile(path.join(dist, 'llms.txt'), llms);
-console.log(`Rendered ${urls.length} public pages; generated sitemap.xml and llms.txt.`);
+process.stdout.write(`Rendered ${urls.length} public pages; generated sitemap.xml and llms.txt.\n`);

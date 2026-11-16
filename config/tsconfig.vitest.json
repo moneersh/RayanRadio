@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.app.json",
-  "exclude": [],
+  "exclude": ["../src/components/player/shaka-player/**", "../src/components/player/shaka-player-themes/**"],
   "compilerOptions": {
     "composite": true,
     "lib": [],

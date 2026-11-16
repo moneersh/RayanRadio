@@ -5,6 +5,12 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+    inputs:
+      contact_api_base_url:
+        description: "Public HTTPS origin of the contact API"
+        required: false
+        type: string
+        default: "https://rayan-fm-contact-api.rayanfm902.workers.dev"
 
 permissions:
   contents: read
@@ -18,6 +24,8 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      VITE_CONTACT_API_BASE_URL: ${{ inputs.contact_api_base_url || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -46,14 +54,11 @@ jobs:
 
       - name: Verify deployed contact backend
         run: npm run contact:deployment:check
-        env:
-          VITE_CONTACT_API_BASE_URL: ${{ vars.VITE_CONTACT_API_BASE_URL || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
 
       - name: 🏗️ Build application for GitHub Pages
         run: npm run build:static
         env:
           VITE_DEPLOY_TARGET: "github-pages"
-          VITE_CONTACT_API_BASE_URL: ${{ vars.VITE_CONTACT_API_BASE_URL || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
 
       - name: Verify generated SEO pages and metadata
         run: npm run test:seo && npm run test:seo:unit

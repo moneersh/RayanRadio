@@ -16,7 +16,7 @@ describe('program card RTL styles', () => {
     expect(result.errors).toEqual([]);
     const rotationRules = result.code.match(/[^{}]+\{[^{}]*rotate\(180deg\)[^{}]*\}/g) || [];
     expect(rotationRules).toHaveLength(1);
-    const selector = rotationRules[0].split('{')[0].trim();
+    const selector = rotationRules[0]?.split('{')[0]?.trim();
     expect(selector).toBe('[dir="rtl"] .details-arrow[data-v-regression]');
   });
 });
