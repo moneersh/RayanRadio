@@ -69,7 +69,10 @@
 
       <div class="footer-bottom">
         <p>{{ locale === 'en' ? `© ${currentYear} Rayan FM — All Rights Reserved` : `© ${currentYear} إذاعة الريان — جميع الحقوق محفوظة` }}</p>
-        <router-link :to="localizedPath('/privacy-policy', locale)">{{ t('privacy.title') }}</router-link>
+        <nav class="footer-legal-links" :aria-label="locale === 'ar' ? 'روابط قانونية' : 'Legal links'">
+          <router-link :to="localizedPath('/privacy-policy', locale)">{{ t('privacy.title') }}</router-link>
+          <router-link :to="localizedPath('/terms-of-service', locale)">{{ t('terms.title') }}</router-link>
+        </nav>
       </div>
     </div>
   </footer>
@@ -213,6 +216,7 @@ const socialItems = [
 .frequency-number span { font-size: 12px; letter-spacing: 0.08em; color: #dce5f7; margin-inline-start: 3px; }
 .footer-bottom {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -223,6 +227,7 @@ const socialItems = [
   line-height: 1.8;
 }
 .footer-bottom p { margin: 0; }
+.footer-legal-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
 .footer-bottom a { display: inline-flex; align-items: center; min-height: 44px; color: #dce5f7; text-decoration: none; }
 .footer-bottom a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 .site-footer a:focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 8px; }

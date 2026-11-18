@@ -23,7 +23,7 @@ const server = await createServer({
 });
 const urls: string[] = [];
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
-const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy' };
+const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
 const allCss = (entry: string, visited = new Set<string>()): string[] => {
   if (visited.has(entry) || !assets[entry]) return [];
   visited.add(entry);

@@ -9,6 +9,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/programs/:id', alias: '/en/programs/:id', name: 'program-details', component: () => import('../pages/ProgramDetailsPage.vue') },
   { path: '/contact', alias: '/en/contact', name: 'contact', component: () => import('../pages/Contact.vue') },
   { path: '/privacy-policy', alias: '/en/privacy-policy', name: 'privacy-policy', component: () => import('../pages/PrivacyPolicy.vue') },
+  { path: '/terms-of-service', alias: '/en/terms-of-service', name: 'terms-of-service', component: () => import('../pages/TermsOfService.vue') },
   { path: '/PrivacyPolicy', redirect: '/privacy-policy/' },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: () => import('../pages/NotFound.vue') },
 ];

@@ -16,7 +16,7 @@ export const SOCIAL_LINKS = [
 ];
 export type SiteLocale = 'ar' | 'en';
 export const activePrograms = programs.filter(program => program.isActive);
-export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', ...activePrograms.map(program => `/programs/${program.id}`)];
+export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', ...activePrograms.map(program => `/programs/${program.id}`)];
 
 export function basePath(path: string): string {
   const clean = path.split(/[?#]/)[0].replace(/^\/en(?=\/|$)/, '').replace(/\/+$/, '');
@@ -34,7 +34,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const messages = locale === 'en' ? en : ar;
   const clean = basePath(path);
   const program = activePrograms.find(item => clean === `/programs/${item.id}`);
-  const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy' };
+  const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
   const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string } : null;
   const title = program ? `${locale === 'en' ? program.titleEn : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`;
   const description = program ? (locale === 'en' ? program.descriptionEn : program.description) : page?.metaDescription || messages['404'].description;

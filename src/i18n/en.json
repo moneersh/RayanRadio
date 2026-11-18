@@ -264,6 +264,10 @@
       "inDevelopment": "This page is under development",
       "comingSoon": "Coming Soon",
       "backHome": "Back to Home"
+    },
+    "termsOfService": {
+      "metaTitle": "Terms of Service - Rayan FM 90.2",
+      "metaDescription": "Read the terms for using Rayan FM 90.2, listening to live audio, sharing content, and sending inquiries through our contact form."
     }
   },
   "footer": {
@@ -403,5 +407,96 @@
     "footer": {
       "commitment": "Clear information. A reference for your inquiry. A way to reach our team."
     }
+  },
+  "terms": {
+    "title": "Terms of Service",
+    "subtitle": "Listening, browsing, and getting in touch",
+    "description": "These terms explain how to use the Rayan FM 90.2 website, listen to our stream, and contact the station.",
+    "lastUpdated": "Last updated",
+    "updateDate": "November 17, 2026",
+    "onThisPage": "On this page",
+    "summaryTitle": "A clear guide to using our website",
+    "summaryText": "Enjoy the broadcast, respect other people and content rights, and send our team the information needed to answer your inquiry.",
+    "summaryNote": "Sending an inquiry does not give permission to publish your message or subscribe you to marketing.",
+    "scope": {
+      "title": "About these terms",
+      "content1": "These terms apply to the Rayan FM 90.2 website, including live audio, program information, website content, and the inquiry form. They describe the conditions for using these services.",
+      "content2": "Please use the website in line with these terms and applicable law. These terms do not limit rights you have under applicable law."
+    },
+    "listening": {
+      "title": "Listening and program information",
+      "content1": "You may use the website and live stream for personal listening. Your internet or mobile provider may charge for the connection and data you use.",
+      "content2": "Broadcasts, programs, and schedules may change. Stream access depends on your connection and the availability of the station and streaming services; uninterrupted listening is not guaranteed."
+    },
+    "acceptableUse": {
+      "title": "Using the website respectfully",
+      "intro": "When using the website or sending a message, please do not:",
+      "spam": "Send spam, repeated abusive messages, threats, or harassment.",
+      "identity": "Impersonate another person or misrepresent your identity or authority to contact us.",
+      "lawful": "Submit unlawful content or material you do not have the right to share.",
+      "security": "Bypass security controls, seek unauthorized access, or send malicious software.",
+      "disruption": "Deliberately overload, damage, or disrupt the website, stream, or inquiry service.",
+      "access": "Ordinary browsing, public link sharing, search-engine indexing, and accessibility tools are welcome when used without disrupting the service."
+    },
+    "contentRights": {
+      "title": "Content and sharing",
+      "content1": "Programs, music, recordings, photographs, logos, and text may belong to Rayan FM or their respective rights holders. Access to the website does not transfer those rights or give a general license for commercial republication or rebroadcasting.",
+      "content2": "Obtain permission from the relevant rights holder before reusing protected material unless applicable law permits the use. You may share links to our public pages and stream."
+    },
+    "inquiries": {
+      "title": "Sending an inquiry",
+      "content1": "Choose General Inquiries, Career Opportunities, or Technical Support. Provide your full name, email address, and message; a phone number is optional. Use accurate details that belong to you or that you have permission to use for replies.",
+      "content2": "Include only what we need to handle your inquiry. Do not send passwords, payment card details, access tokens, or unnecessary sensitive personal information.",
+      "content3": "Our confirmation email includes your reference number and states that we will respond within five business days. Receiving a confirmation does not create a job offer or employment contract. Sending your inquiry does not authorize us to publish or broadcast it, or subscribe you to marketing."
+    },
+    "processing": {
+      "title": "What happens to your inquiry",
+      "intro": "All three inquiry categories follow the same process:",
+      "steps": {
+        "save": {
+          "title": "Save and assign a reference",
+          "content": "We store your message and submitted contact details first, then display a reference number. Keep this reference for follow-up."
+        },
+        "email": {
+          "title": "Notify the team and confirm receipt",
+          "content": "Background processing sends a staff notification and a separate confirmation email to you. The confirmation includes your reference number. Delivery may take time if an email service is unavailable."
+        },
+        "contacts": {
+          "title": "Save contact details for follow-up",
+          "content": "We check the station’s Google Contacts for an exact email match. An existing contact is reused without overwriting its details; otherwise, we create a contact with your name, email, and optional phone number. Your message is not added to the contact record."
+        }
+      },
+      "sender": "Station email sender",
+      "destination": "Staff inbox and reply address",
+      "routing": "Staff notifications use your email address as Reply-To so the team can reply directly to you. Replies to confirmation emails go to the station’s inquiries inbox.",
+      "reliability": "Staff notification, confirmation, and contact saving are tracked separately. A Contacts failure does not discard an accepted inquiry or block its confirmation; failed steps can be retried without repeating completed steps."
+    },
+    "googleAuthorization": {
+      "title": "Google authorization is for the station",
+      "notice": "Google OAuth is used only by our authorized station account. Website visitors are not asked to authorize access to their Google accounts. The station grants permission for sending email and managing its contacts.",
+      "content": "The Rayan FM Contact app connects the station account to Gmail for sending messages and Google Contacts for managing inquiry contact details. Visitors do not need Google sign-in to send an inquiry."
+    },
+    "privacy": {
+      "title": "Your information and privacy",
+      "content": "Our Privacy Policy explains the contact details and inquiry records we save, the services that process them, retention, and how to request access, correction, or deletion. Please read it when deciding what to include in your message.",
+      "link": "Read the Privacy Policy"
+    },
+    "externalServices": {
+      "title": "External services and availability",
+      "content1": "Links, embedded media, and listening platforms may take you to services operated by others. Their own terms and privacy policies apply when you use those services.",
+      "content2": "We work to keep website information accurate and the service available, but errors, maintenance, network problems, and changes to external services can affect what you see or hear.",
+      "content3": "If you find an error or cannot use part of the website, contact our team with the relevant page or program details so we can review it."
+    },
+    "changes": {
+      "title": "Changes to these terms",
+      "content": "We may update these terms as the website or inquiry service changes. The date at the top identifies the latest revision. Changes apply to use of the service after the revised terms are posted, rather than changing the terms of earlier use retrospectively."
+    },
+    "contact": {
+      "title": "Contact us about these terms",
+      "content": "For questions about these terms or help using the website, email the station or use the inquiry form. Include your inquiry reference if you have one.",
+      "form": "Go to the inquiry form"
+    },
+    "returnHome": "Return to home",
+    "footer": "Questions about using the website? Our team can help."
   }
 }

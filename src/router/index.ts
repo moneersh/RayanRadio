@@ -14,7 +14,7 @@ const router = createRouter({
 });
 router.beforeEach(to => {
   const lower = to.path.toLowerCase();
-  if (lower !== to.path && /^\/(?:en\/)?(?:about|programs|contact|privacy-policy)(?:\/|$)/.test(lower)) {
+  if (lower !== to.path && /^\/(?:en\/)?(?:about|programs|contact|privacy-policy|terms-of-service)(?:\/|$)/.test(lower)) {
     return { path: lower, query: to.query, hash: to.hash, replace: true };
   }
   // Preserve legacy language links while moving them to crawlable static URLs.
