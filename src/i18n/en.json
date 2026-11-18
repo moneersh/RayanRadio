@@ -27,7 +27,7 @@
   },
   "programs": {
     "title": "Our Programs",
-    "subtitle": "A variety of cultural and social programs",
+    "subtitle": "Watch programs and videos from Rayan FM’s YouTube channel, organized by the station’s playlists.",
     "viewAll": "View All Programs",
     "host": "Hosted by",
     "schedule": "Schedule",
@@ -224,11 +224,11 @@
       "ogDescription": "Since 2009, we've been reviving heritage and delivering distinguished media content to Al-Arab and the southern region"
     },
     "programs": {
-      "metaTitle": "Programs - Rayan Radio | Diverse Cultural & Social Programs",
-      "metaDescription": "Explore Rayan Radio's diverse programs - morning shows, cultural programs, heritage programs, and interactive content. Quality programming that meets community interests",
+      "metaTitle": "Programs & YouTube Videos - Rayan FM 90.2",
+      "metaDescription": "Watch public videos from Rayan FM Radio on YouTube. Browse the station’s playlists, explore its video library, and keep listening live on FM 90.2.",
       "keywords": "Rayan Radio programs, morning shows, cultural programs, heritage programs, interactive programs, Nabati poetry, folk heritage",
-      "ogTitle": "Rayan Radio Programs - Diversity & Quality",
-      "ogDescription": "A diverse collection of cultural and social programs reflecting both heritage and modernity"
+      "ogTitle": "Programs & YouTube Videos - Rayan FM 90.2",
+      "ogDescription": "Watch public videos from Rayan FM Radio on YouTube. Browse the station’s playlists, explore its video library, and keep listening live on FM 90.2."
     },
     "programDetails": {
       "metaTitleTemplate": "{programName} - Rayan Radio",
@@ -288,7 +288,7 @@
     "subtitle": "How we handle your information",
     "description": "Learn what happens to your details when you browse Rayan FM or send our team an inquiry.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 15, 2026",
+    "updateDate": "November 17, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Your inquiry, step by step",
     "summaryText": "We save your message, give it a reference number, and send an email confirmation. Our team then follows up with you.",
@@ -406,6 +406,15 @@
     "returnHome": "Return to home",
     "footer": {
       "commitment": "Clear information. A reference for your inquiry. A way to reach our team."
+    },
+    "youtube": {
+      "title": "YouTube program videos",
+      "content1": "The Programs page uses YouTube API Services to display public videos and playlists from {'@'}RayanFMRadio. We cache video and playlist identifiers, titles, descriptions, thumbnail URLs, publication dates, durations, and playback availability. Video and audio files remain hosted by YouTube; we do not download or store them.",
+      "content2": "The catalog checks for new uploads and playlist changes hourly and performs a complete reconciliation daily. Stored YouTube metadata is refreshed or deleted within 30 days. Temporary failures may leave the last successfully synchronized catalog available until that data expires.",
+      "content3": "Before loading the YouTube catalog, we ask you to agree to this Privacy Policy and the YouTube Terms of Service. After you accept, your browser may request thumbnail images from YouTube. A YouTube player loads only when you select a video. YouTube may receive your IP address, device and request information, use cookies or similar technologies, and serve advertisements under its own policies.",
+      "content4": "You can choose Hide YouTube videos to close the player, hide the catalog, and stop further catalog requests until you accept again. This does not erase data already received by YouTube. The catalog uses a server-held API key and does not request access to your Google or YouTube account. Contact the station with privacy questions or requests about metadata displayed here; removing data from our catalog does not delete the original content on YouTube.",
+      "termsLink": "YouTube Terms of Service",
+      "privacyLink": "Google Privacy Policy"
     }
   },
   "terms": {
@@ -497,6 +506,55 @@
       "form": "Go to the inquiry form"
     },
     "returnHome": "Return to home",
-    "footer": "Questions about using the website? Our team can help."
+    "footer": "Questions about using the website? Our team can help.",
+    "youtube": {
+      "title": "YouTube video features",
+      "content1": "Our Programs page uses YouTube API Services for public videos and playlists from {'@'}RayanFMRadio. By using these YouTube features, you agree to be bound by the YouTube Terms of Service. You can read the linked policies before accepting the notice that enables the catalog and player.",
+      "content2": "Videos play through YouTube and remain subject to the uploader’s settings, availability, geographic or age restrictions, and YouTube’s terms. If embedded playback is unavailable, use Watch on YouTube. Access to our catalog does not grant permission to download or reuse protected content. No Google account authorization is requested for this public catalog.",
+      "termsLink": "YouTube Terms of Service",
+      "privacyLink": "Google Privacy Policy"
+    }
+  },
+  "youtube": {
+    "libraryTitle": "From our YouTube channel",
+    "browseVideos": "Browse videos",
+    "channelAttribution": "Watch on YouTube",
+    "consentTitle": "Choose whether to load YouTube videos",
+    "consentDescription": "This section uses YouTube API Services. After you accept, we load the video catalog and YouTube thumbnails. Selecting a video loads a YouTube player. Google may receive browser request information when its content loads. No Google sign-in is required.",
+    "consentAgreement": "Select the button to accept our Privacy Policy and YouTube’s Terms of Service for this feature. Google’s Privacy Policy explains how Google handles your information.",
+    "privacyPolicy": "Rayan FM Privacy Policy",
+    "youtubeTerms": "YouTube Terms of Service",
+    "googlePrivacy": "Google Privacy Policy",
+    "accept": "Accept and show YouTube videos",
+    "consentOptional": "You can keep browsing the website and listening to the radio without enabling YouTube.",
+    "hideVideos": "Hide YouTube videos",
+    "allVideos": "All videos",
+    "filterCategories": "Filter videos by playlist",
+    "showingCount": "{shown} of {total} videos shown",
+    "updated": "Catalog updated:",
+    "syncing": "The video library is updating. Available videos are shown below.",
+    "catalogUpdated": "The catalog changed while you were browsing. The latest videos are now shown.",
+    "loading": "Loading YouTube videos…",
+    "loadError": "We could not load the video library. Please try again.",
+    "retry": "Try again",
+    "refresh": "Refresh videos",
+    "empty": "No public videos are available in this catalog yet.",
+    "emptyCategory": "No videos are currently available in this playlist.",
+    "initialSync": "The video library is being prepared. Please refresh again shortly.",
+    "videoResults": "YouTube video results",
+    "openVideo": "Watch {title}",
+    "live": "Live",
+    "upcoming": "Upcoming",
+    "externalOnly": "Available to watch on YouTube.",
+    "watchOnYouTube": "Watch on YouTube",
+    "closePlayer": "Close player",
+    "playerTitle": "YouTube video: {title}",
+    "embedUnavailable": "This video cannot play here. Use the YouTube link below to watch it.",
+    "playbackHelp": "Trouble playing this video? You can always open it on YouTube.",
+    "loadMoreError": "We could not load more videos. Your current videos are still here; please try again.",
+    "loadMore": "Load more videos",
+    "loadingMore": "Loading more videos…",
+    "liveDescription": "Keep listening to Rayan FM 90.2 live, wherever you are.",
+    "appComingSoon": "Rayan App — Coming Soon"
   }
 }

@@ -1,38 +1,336 @@
 <template>
-  <div class="programs-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
-    <section class="programs-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
-      <div class="hero-shade" aria-hidden="true" />
+  <div
+    class="programs-page"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
+    <section
+      class="programs-hero"
+      :style="{ backgroundImage: `url('${currentBackground}')` }"
+    >
+      <div
+        class="hero-shade"
+        aria-hidden="true"
+      />
       <div class="programs-container container mx-auto">
-        <span class="hero-eyebrow" dir="ltr">RAYAN FM · 90.2</span>
+        <span
+          class="hero-eyebrow"
+          dir="ltr"
+        >RAYAN FM · 90.2</span>
         <h1>{{ t('programs.title') }}</h1>
         <p>{{ t('programs.subtitle') }}</p>
         <div class="hero-actions">
-          <a href="#programs" class="programs-button button-orange">{{ t('programs.viewAll') }}</a>
-          <button type="button" class="programs-button button-glass" @click="playLive">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          <a
+            href="#programs"
+            class="programs-button button-orange"
+          >{{ t('youtube.browseVideos') }}</a>
+          <button
+            type="button"
+            class="programs-button button-glass"
+            @click="playLive"
+          >
+            <svg
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            ><path d="M8 5v14l11-7z" /></svg>
             {{ t('hero.listenLive') }}
           </button>
         </div>
       </div>
     </section>
 
-    <CategoryGrid />
-
-    <section id="programs" class="programs-section" aria-labelledby="programs-title">
+    <section
+      id="programs"
+      class="programs-section"
+      aria-labelledby="programs-title"
+    >
       <div class="programs-container container mx-auto">
-        <div class="section-heading">
-          <span class="section-mark" aria-hidden="true" />
-          <h2 id="programs-title">{{ t('programs.title') }}</h2>
+        <div class="catalog-heading">
+          <div class="section-heading">
+            <span
+              class="section-mark"
+              aria-hidden="true"
+            />
+            <h2 id="programs-title">
+              {{ t('youtube.libraryTitle') }}
+            </h2>
+          </div>
+          <a
+            :href="YOUTUBE_CHANNEL_URL"
+            target="_blank"
+            rel="noopener"
+            class="channel-link"
+          ><span>{{ t('youtube.channelAttribution') }}</span><bdi dir="ltr">@RayanFMRadio</bdi><span aria-hidden="true">↗</span></a>
         </div>
-        <div v-if="programsStore.loading" class="programs-message" role="status">{{ t('common.loading') }}</div>
-        <div v-else-if="programsStore.error" class="programs-message" role="alert">
-          <p>{{ t('common.error') }}</p>
-          <button type="button" class="programs-button button-blue" @click="programsStore.fetchPrograms()">{{ locale === 'ar' ? 'إعادة المحاولة' : 'Try Again' }}</button>
+
+        <div
+          v-if="!accepted"
+          class="youtube-consent"
+          aria-labelledby="youtube-consent-title"
+          aria-describedby="youtube-consent-description"
+        >
+          <span class="consent-eyebrow">YouTube</span>
+          <h3 id="youtube-consent-title">
+            {{ t('youtube.consentTitle') }}
+          </h3>
+          <p id="youtube-consent-description">
+            {{ t('youtube.consentDescription') }}
+          </p>
+          <p>{{ t('youtube.consentAgreement') }}</p>
+          <ul class="consent-links">
+            <li>
+              <router-link :to="localizedPath('/privacy-policy', locale)">
+                {{ t('youtube.privacyPolicy') }}
+              </router-link>
+            </li>
+            <li>
+              <a
+                href="https://www.youtube.com/t/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t('youtube.youtubeTerms') }}<span aria-hidden="true">↗</span></a>
+            </li>
+            <li>
+              <a
+                href="https://policies.google.com/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t('youtube.googlePrivacy') }}<span aria-hidden="true">↗</span></a>
+            </li>
+          </ul>
+          <button
+            type="button"
+            class="programs-button button-orange accept-youtube"
+            @click="acceptYouTube"
+          >
+            {{ t('youtube.accept') }}
+          </button>
+          <p class="consent-note">
+            {{ t('youtube.consentOptional') }}
+          </p>
         </div>
-        <div v-else-if="!featuredPrograms.length" class="programs-message">{{ t('programs.comingSoon') }}</div>
-        <div v-else class="programs-grid">
-          <ProgramCard v-for="program in featuredPrograms" :key="program.id" :program="program" />
-        </div>
+
+        <template v-else>
+          <div class="catalog-toolbar">
+            <p
+              v-if="catalogStore.catalog"
+              class="catalog-summary"
+            >
+              {{ t('youtube.showingCount', { shown: number(catalogStore.videos.length), total: number(selectedTotal) }) }}
+            </p>
+            <button
+              type="button"
+              class="text-button hide-youtube"
+              @click="hideYouTube"
+            >
+              {{ t('youtube.hideVideos') }}
+            </button>
+          </div>
+          <nav
+            v-if="catalogStore.catalog"
+            class="category-filters"
+            :aria-label="t('youtube.filterCategories')"
+          >
+            <button
+              type="button"
+              class="category-filter"
+              :class="{ active: !catalogStore.selectedCategory }"
+              :aria-pressed="!catalogStore.selectedCategory"
+              data-category=""
+              @click="chooseCategory('')"
+            >
+              {{ t('youtube.allVideos') }} <span>{{ number(catalogStore.catalog.totalVideos) }}</span>
+            </button>
+            <button
+              v-for="category in catalogStore.catalog.categories"
+              :key="category.id"
+              type="button"
+              class="category-filter"
+              :class="{ active: catalogStore.selectedCategory === category.id }"
+              :aria-pressed="catalogStore.selectedCategory === category.id"
+              :data-category="category.id"
+              @click="chooseCategory(category.id)"
+            >
+              <bdi>{{ category.title }}</bdi><span>{{ number(category.videoCount) }}</span>
+            </button>
+          </nav>
+          <p
+            v-if="catalogStore.catalog?.syncedAt"
+            class="sync-date"
+          >
+            {{ t('youtube.updated') }} <time :datetime="catalogStore.catalog.syncedAt">{{ formatDate(catalogStore.catalog.syncedAt) }}</time>
+          </p>
+          <p
+            v-if="catalogStore.catalog?.status === 'syncing'"
+            class="sync-notice"
+            role="status"
+          >
+            {{ t('youtube.syncing') }}
+          </p>
+          <p
+            v-if="catalogStore.catalogRefreshed"
+            class="sync-notice"
+            role="status"
+          >
+            {{ t('youtube.catalogUpdated') }}
+          </p>
+
+          <div
+            v-if="selectedVideo"
+            ref="playerRegion"
+            class="selected-player"
+          >
+            <YouTubePlayer
+              :key="selectedVideo.id"
+              :video="selectedVideo"
+              @close="closePlayer()"
+            />
+          </div>
+          <div
+            v-if="catalogStore.loading"
+            class="programs-message"
+            role="status"
+            aria-live="polite"
+          >
+            {{ t('youtube.loading') }}
+          </div>
+          <div
+            v-else-if="catalogStore.error && catalogStore.error !== 'loadMore'"
+            class="programs-message"
+            role="alert"
+          >
+            <p>{{ t('youtube.loadError') }}</p>
+            <button
+              type="button"
+              class="programs-button button-blue retry-youtube"
+              @click="retryCatalog"
+            >
+              {{ t('youtube.retry') }}
+            </button>
+          </div>
+          <div
+            v-else-if="!catalogStore.videos.length"
+            class="programs-message"
+            role="status"
+          >
+            <p>{{ t(catalogStore.selectedCategory ? 'youtube.emptyCategory' : catalogStore.catalog?.status === 'syncing' ? 'youtube.initialSync' : 'youtube.empty') }}</p>
+            <button
+              type="button"
+              class="programs-button button-blue"
+              @click="catalogStore.initialize()"
+            >
+              {{ t('youtube.refresh') }}
+            </button>
+          </div>
+          <div
+            v-else
+            class="programs-grid"
+            :aria-label="t('youtube.videoResults')"
+          >
+            <article
+              v-for="video in catalogStore.videos"
+              :key="video.id"
+              class="video-card"
+            >
+              <button
+                type="button"
+                class="video-preview"
+                :aria-label="t('youtube.openVideo', { title: video.title })"
+                :data-video-id="video.id"
+                @click="openVideo(video, $event)"
+              >
+                <img
+                  v-if="video.thumbnailUrl && !brokenThumbnails.has(video.id)"
+                  :src="video.thumbnailUrl"
+                  alt=""
+                  loading="lazy"
+                  width="480"
+                  height="270"
+                  referrerpolicy="strict-origin-when-cross-origin"
+                  @error="brokenThumbnails.add(video.id)"
+                >
+                <span
+                  v-else
+                  class="thumbnail-placeholder"
+                  aria-hidden="true"
+                >RAYAN FM · 90.2</span>
+                <span
+                  class="video-play"
+                  aria-hidden="true"
+                ><svg
+                  width="25"
+                  height="25"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                ><path d="M8 5v14l11-7z" /></svg></span>
+                <span
+                  v-if="video.liveBroadcastContent === 'live'"
+                  class="video-duration live-badge"
+                >{{ t('youtube.live') }}</span>
+                <span
+                  v-else-if="video.liveBroadcastContent === 'upcoming'"
+                  class="video-duration"
+                >{{ t('youtube.upcoming') }}</span>
+                <span
+                  v-else-if="video.durationSeconds !== null && video.durationSeconds > 0"
+                  class="video-duration"
+                  dir="ltr"
+                >{{ formatDuration(video.durationSeconds) }}</span>
+              </button>
+              <div class="video-copy">
+                <h3 dir="auto">
+                  {{ video.title }}
+                </h3>
+                <time
+                  v-if="video.publishedAt"
+                  class="video-date"
+                  :datetime="video.publishedAt"
+                >{{ formatDate(video.publishedAt) }}</time>
+                <p
+                  v-if="video.description"
+                  class="video-description"
+                  dir="auto"
+                >
+                  {{ video.description }}
+                </p>
+                <p
+                  v-if="!video.embeddable"
+                  class="video-availability"
+                >
+                  {{ t('youtube.externalOnly') }}
+                </p>
+                <a
+                  :href="youtubeWatchUrl(video.id)"
+                  target="_blank"
+                  rel="noopener"
+                  class="video-watch"
+                >{{ t('youtube.watchOnYouTube') }}<span aria-hidden="true">↗</span></a>
+              </div>
+            </article>
+          </div>
+          <div
+            v-if="catalogStore.error === 'loadMore'"
+            class="load-more-error"
+            role="alert"
+          >
+            {{ t('youtube.loadMoreError') }}
+          </div>
+          <div
+            v-if="(catalogStore.nextCursor || catalogStore.refreshRequired) && !catalogStore.loading"
+            class="load-more-row"
+          >
+            <button
+              type="button"
+              class="programs-button button-blue load-more"
+              :disabled="catalogStore.loadingMore"
+              @click="catalogStore.loadMore()"
+            >
+              {{ t(catalogStore.loadingMore ? 'youtube.loadingMore' : catalogStore.refreshRequired ? 'youtube.refresh' : 'youtube.loadMore') }}
+            </button>
+          </div>
+        </template>
       </div>
     </section>
 
@@ -40,16 +338,28 @@
       <div class="programs-container container mx-auto">
         <div class="listen-panel">
           <div>
-            <span class="cta-frequency" dir="ltr">FM 90.2</span>
+            <span
+              class="cta-frequency"
+              dir="ltr"
+            >FM 90.2</span>
             <h2>{{ t('hero.listenLive') }}</h2>
-            <p>{{ locale === 'ar' ? 'انضم إلينا واستمع إلى أفضل البرامج مباشرة من إذاعة الريان' : 'Join us and listen to the best programs live from Rayan Radio' }}</p>
+            <p>{{ t('youtube.liveDescription') }}</p>
           </div>
           <div class="listen-actions">
-            <button type="button" class="programs-button button-orange" @click="playLive">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-              {{ t('player.liveStream') }}
+            <button
+              type="button"
+              class="programs-button button-orange"
+              @click="playLive"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              ><path d="M8 5v14l11-7z" /></svg>{{ t('player.liveStream') }}
             </button>
-            <span class="app-coming-soon">{{ locale === 'ar' ? 'تطبيق الريان — قريباً' : 'Rayan App — Coming Soon' }}</span>
+            <span class="app-coming-soon">{{ t('youtube.appComingSoon') }}</span>
           </div>
         </div>
       </div>
@@ -58,41 +368,77 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
-import { useI18n } from "vue-i18n";
-import ProgramCard from "../components/cards/ProgramCard.vue";
-import CategoryGrid from "../components/category/CategoryGrid.vue";
-import { useProgramsStore } from "../store/useProgramsStore";
-import { usePlayerStore } from "../store/usePlayerStore";
-import { useSeo } from "../composables/useSeo";
-import { useRandomBackground } from "../composables/useRandomBackground";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import YouTubePlayer from '../components/programs/YouTubePlayer.vue';
+import { useYouTubeCatalog } from '../store/useYouTubeCatalog';
+import { usePlayerStore } from '../store/usePlayerStore';
+import { useSeo } from '../composables/useSeo';
+import { useRandomBackground } from '../composables/useRandomBackground';
+import { localizedPath } from '../seo/site';
+import { YOUTUBE_CHANNEL_URL, youtubeWatchUrl } from '../utils/youtubeApi';
+import type { YouTubeVideo } from '../types/youtube';
 
-const { locale, t } = useI18n();
-
-const programsStore = useProgramsStore();
+const { locale, t } = useI18n({ useScope: 'global' });
+const catalogStore = useYouTubeCatalog();
 const playerStore = usePlayerStore();
-
-// Random background
 const { currentBackground } = useRandomBackground();
-
-const featuredPrograms = computed(() => programsStore.featuredPrograms);
-
-const playLive = async () => {
-  try {
-    // Start live stream and show player
-    await playerStore.playLiveStream();
-    // Note: Player will show automatically via the watcher in App.vue
-  } catch {
-    // Silently handle error - player will handle user feedback
-  }
+const accepted = ref(false);
+const selectedVideo = ref<YouTubeVideo | null>(null);
+const playerRegion = ref<HTMLElement | null>(null);
+const brokenThumbnails = ref(new Set<string>());
+let openingButton: HTMLElement | null = null;
+const selectedTotal = computed(() => catalogStore.selectedCategory
+  ? catalogStore.catalog?.categories.find(category => category.id === catalogStore.selectedCategory)?.videoCount ?? 0
+  : catalogStore.catalog?.totalVideos ?? 0);
+const number = (value: number) => new Intl.NumberFormat(locale.value === 'ar' ? 'ar' : 'en').format(value);
+const formatDate = (value: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar' : 'en', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value));
+const formatDuration = (seconds: number) => {
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor(whole % 3600 / 60);
+  return `${hours ? `${hours}:` : ''}${hours ? String(minutes).padStart(2, '0') : minutes}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-// SEO with comprehensive metadata
+function acceptYouTube() {
+  accepted.value = true;
+  void catalogStore.initialize();
+}
+async function closePlayer(restoreFocus = true) {
+  selectedVideo.value = null;
+  if (restoreFocus) {
+    await nextTick();
+    if (openingButton?.isConnected) openingButton.focus({ preventScroll: true });
+  }
+}
+function hideYouTube() {
+  void closePlayer(false);
+  catalogStore.cancelRequests();
+  accepted.value = false;
+}
+async function chooseCategory(category: string) {
+  void closePlayer(false);
+  await catalogStore.selectCategory(category);
+}
+function retryCatalog() {
+  if (!catalogStore.catalog) void catalogStore.initialize();
+  else void catalogStore.selectCategory(catalogStore.selectedCategory);
+}
+async function openVideo(video: YouTubeVideo, event: Event) {
+  openingButton = event.currentTarget as HTMLElement;
+  playerStore.stop();
+  selectedVideo.value = video;
+  await nextTick();
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  playerRegion.value?.scrollIntoView?.({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
+}
+async function playLive() {
+  await closePlayer(false);
+  try { await playerStore.playLiveStream(); } catch { /* The radio player presents playback feedback. */ }
+}
+watch(() => playerStore.isPlaying, playing => { if (playing && selectedVideo.value) void closePlayer(false); });
+onBeforeUnmount(() => catalogStore.cancelRequests());
 useSeo();
-
-onMounted(() => {
-  programsStore.fetchPrograms();
-});
 </script>
 
 <style scoped>
@@ -138,4 +484,48 @@ onMounted(() => {
 }
 @media (max-width: 560px) { .programs-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
 @media (prefers-reduced-motion: reduce) { .programs-page * { transition: none !important; } }
+
+.catalog-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 28px; }
+.catalog-heading .section-heading { margin-bottom: 0; }
+.channel-link { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; color: #25397c; font-size: 13px; text-decoration: none; }
+.channel-link bdi { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.youtube-consent { padding: clamp(24px, 4vw, 40px); border: 1px solid #dee5f3; border-radius: 22px; background: #fff; }
+.consent-eyebrow { display: inline-block; margin-bottom: 12px; color: #a8480c; font-size: 13px; font-weight: 700; }
+.youtube-consent h3 { margin: 0 0 16px; color: #25397c; font-size: clamp(22px, 2.6vw, 28px); font-weight: 800; line-height: 1.6; }
+.youtube-consent p { max-width: 80ch; margin: 0 0 16px; color: #4a5d82; font-size: 15px; line-height: 1.9; }
+.consent-links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 12px 0 22px; padding: 0; list-style: none; }
+.consent-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #25397c; font-size: 14px; font-weight: 600; text-underline-offset: 4px; }
+.youtube-consent .consent-note { margin: 16px 0 0; font-size: 13px; }
+.catalog-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-block: 12px 20px; }
+.catalog-summary { margin: 0; color: #4a5d82; font-size: 14px; line-height: 1.8; }
+.text-button { min-height: 44px; padding: 8px 0; border: 0; color: #25397c; background: none; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.category-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.category-filter { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; max-width: 100%; padding: 10px 16px; border: 1px solid #dee5f3; border-radius: 12px; background: #fff; color: #4a5d82; font-size: 13px; line-height: 1.6; cursor: pointer; }
+.category-filter bdi { overflow-wrap: anywhere; }
+.category-filter span { flex-shrink: 0; color: #68799a; font-size: 11px; font-variant-numeric: tabular-nums; }
+.category-filter:hover { border-color: #25397c; }
+.category-filter.active { border-color: #25397c; background: #25397c; color: #fff; }
+.category-filter.active span { color: #dce5f7; }
+.sync-date { margin: 0 0 24px; color: #68799a; font-size: 12px; line-height: 1.8; }
+.sync-notice { margin: 0 0 24px; padding: 14px 18px; border-inline-start: 3px solid #f57e20; background: #fff0e4; color: #25397c; font-size: 14px; line-height: 1.8; }
+.selected-player { scroll-margin-top: 110px; }
+.video-card { min-width: 0; overflow: hidden; border: 1px solid #dee5f3; border-radius: 18px; background: #fff; }
+.video-preview { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; color: #fff; background: #25397c; cursor: pointer; }
+.video-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.thumbnail-placeholder { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding-bottom: 64px; background: linear-gradient(135deg, #25397c, #1a4d9f); font-size: 11px; letter-spacing: 0.1em; }
+.video-play { display: inline-flex; position: absolute; inset-block-start: 50%; inset-inline-start: 50%; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: rgb(15 29 71 / 86%); transform: translate(-50%, -50%); transition: background 180ms ease; }
+[dir="rtl"] .video-play { transform: translate(50%, -50%); }
+.video-preview:hover .video-play { background: #a8480c; }
+.video-duration { position: absolute; inset-block-end: 10px; inset-inline-end: 10px; padding: 4px 7px; border-radius: 5px; color: #fff; background: rgb(15 29 71 / 92%); font-size: 11px; font-weight: 700; line-height: 1.5; }
+.live-badge { background: #a02c23; }
+.video-copy { display: flex; align-items: flex-start; flex-direction: column; padding: 22px; }
+.video-copy h3 { margin: 0 0 10px; color: #25397c; font-size: 17px; font-weight: 700; line-height: 1.7; overflow-wrap: anywhere; }
+.video-date { color: #68799a; font-size: 12px; line-height: 1.7; }
+.video-description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 12px 0 0; color: #4a5d82; font-size: 13px; line-height: 1.9; overflow-wrap: anywhere; white-space: pre-line; }
+.video-availability { margin: 12px 0 0; color: #a8480c; font-size: 12px; line-height: 1.8; }
+.video-watch { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-top: 12px; color: #25397c; font-size: 13px; font-weight: 600; text-underline-offset: 4px; }
+.load-more-row { display: flex; justify-content: center; margin-top: 32px; }
+.programs-button:disabled { opacity: 0.65; cursor: wait; }
+.load-more-error { margin-top: 24px; color: #8f2a20; font-size: 14px; text-align: center; line-height: 1.8; }
+@media (max-width: 767px) { .video-copy { padding: 20px; } }
 </style>

@@ -182,6 +182,15 @@
             </router-link>
           </template>
 
+          <template v-else-if="section.key === 'youtube'">
+            <p>{{ t('terms.youtube.content1') }}</p>
+            <p>{{ t('terms.youtube.content2') }}</p>
+            <ul class="policy-list">
+              <li><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">{{ t('terms.youtube.termsLink') }}</a></li>
+              <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">{{ t('terms.youtube.privacyLink') }}</a></li>
+            </ul>
+          </template>
+
           <template v-else-if="section.key === 'contact'">
             <p>{{ t('terms.contact.content') }}</p>
             <p class="terms-contact-email">
@@ -249,6 +258,7 @@ const sections = [
   { id: 'terms-google-authorization', key: 'googleAuthorization', paragraphs: [] },
   { id: 'terms-privacy', key: 'privacy', paragraphs: [] },
   { id: 'terms-external-services', key: 'externalServices', paragraphs: ['content1', 'content2', 'content3'] },
+  { id: 'terms-youtube', key: 'youtube', paragraphs: [] },
   { id: 'terms-changes', key: 'changes', paragraphs: ['content'] },
   { id: 'terms-contact', key: 'contact', paragraphs: [] },
 ];

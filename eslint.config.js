@@ -83,4 +83,14 @@ export default [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  // The YouTube Worker and its Node 24 checks use standard Web/Node globals.
+  {
+    files: ['server/youtube/**/*.mjs', 'scripts/youtube-*.test.mjs', 'scripts/check-youtube-deployment.mjs'],
+    languageOptions: {
+      globals: Object.fromEntries([
+        'AbortSignal', 'Buffer', 'Headers', 'Request', 'Response', 'URL',
+        'clearTimeout', 'console', 'process', 'setTimeout',
+      ].map(name => [name, 'readonly'])),
+    },
+  },
 ]

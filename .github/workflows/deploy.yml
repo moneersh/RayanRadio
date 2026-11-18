@@ -11,6 +11,11 @@ on:
         required: false
         type: string
         default: "https://rayan-fm-contact-api.rayanfm902.workers.dev"
+      youtube_api_base_url:
+        description: "Public HTTPS origin of the YouTube catalog API"
+        required: false
+        type: string
+        default: "https://rayan-fm-youtube-api.rayanfm902.workers.dev"
 
 permissions:
   contents: read
@@ -26,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITE_CONTACT_API_BASE_URL: ${{ inputs.contact_api_base_url || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
+      VITE_YOUTUBE_API_BASE_URL: ${{ inputs.youtube_api_base_url || 'https://rayan-fm-youtube-api.rayanfm902.workers.dev' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -54,6 +60,12 @@ jobs:
 
       - name: Verify deployed contact backend
         run: npm run contact:deployment:check
+
+      - name: Verify YouTube catalog workflow
+        run: npm run test:youtube && npm run test:youtube:ui
+
+      - name: Verify deployed YouTube catalog
+        run: npm run youtube:worker:check
 
       - name: 🏗️ Build application for GitHub Pages
         run: npm run build:static

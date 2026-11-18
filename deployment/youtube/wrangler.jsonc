@@ -1,0 +1,65 @@
+// Minute heartbeat resumes durable jobs; YouTube syncs start hourly, with a daily full pass.
+// Upload YOUTUBE_API_KEY as a Worker secret. Never prefix it with VITE_.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "rayan-fm-youtube-api",
+  "account_id": "935ae780b38a3e9c6483c67a47bd08da",
+  "main": "../../server/youtube/worker.mjs",
+  "compatibility_date": "2026-11-17",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": false
+    }
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "YOUTUBE_SYNC_QUEUE",
+        "queue": "rayan-fm-youtube-sync"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "rayan-fm-youtube-sync",
+        "max_batch_size": 1,
+        "max_batch_timeout": 0,
+        "max_concurrency": 1,
+        "max_retries": 3,
+        "retry_delay": 60
+      }
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "YOUTUBE_DB",
+      "database_name": "rayan-fm-youtube",
+      "database_id": "7d061262-7652-438f-9b19-82881788d04f",
+      "migrations_dir": "./migrations"
+    }
+  ],
+  "dev": {
+    "ip": "127.0.0.1",
+    "port": 8788
+  },
+  "vars": {
+    "YOUTUBE_ALLOWED_ORIGINS": "https://rayanfm.net,https://www.rayanfm.net",
+    "YOUTUBE_CHANNEL_ID": "UCjCoA6w1QXUVmUfTqhPt8Yw",
+    "YOUTUBE_UPLOADS_PLAYLIST_ID": "UUjCoA6w1QXUVmUfTqhPt8Yw"
+  }
+}

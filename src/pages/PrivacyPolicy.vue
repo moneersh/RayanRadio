@@ -10,7 +10,7 @@
           <p class="hero-description">{{ t('privacy.description') }}</p>
           <p class="updated-date">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
-            <span>{{ t('privacy.lastUpdated') }}: <time datetime="2026-11-15">{{ t('privacy.updateDate') }}</time></span>
+            <span>{{ t('privacy.lastUpdated') }}: <time datetime="2026-11-17">{{ t('privacy.updateDate') }}</time></span>
           </p>
         </div>
         <aside class="privacy-summary" aria-labelledby="privacy-summary-title">
@@ -88,6 +88,14 @@
             </ul>
           </template>
 
+          <template v-else-if="section.key === 'youtube'">
+            <p v-for="paragraph in ['content1', 'content2', 'content3', 'content4']" :key="paragraph">{{ t(`privacy.youtube.${paragraph}`) }}</p>
+            <ul class="provider-links">
+              <li><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">{{ t('privacy.youtube.termsLink') }}<span aria-hidden="true">↗</span></a></li>
+              <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">{{ t('privacy.youtube.privacyLink') }}<span aria-hidden="true">↗</span></a></li>
+            </ul>
+          </template>
+
           <template v-else-if="section.key === 'rights'">
             <p>{{ t('privacy.rights.intro') }}</p>
             <ul class="policy-list"><li v-for="right in ['access', 'correction', 'withdraw']" :key="right">{{ t(`privacy.rights.${right}`) }}</li></ul>
@@ -134,6 +142,7 @@ const sections = [
   { id: 'privacy-inquiry-form', key: 'contactForm', paragraphs: [] },
   { id: 'privacy-use', key: 'usage', paragraphs: [] },
   { id: 'privacy-providers', key: 'sharing', paragraphs: [] },
+  { id: 'privacy-youtube', key: 'youtube', paragraphs: [] },
   { id: 'privacy-retention', key: 'retention', paragraphs: ['content1', 'content2', 'content3'] },
   { id: 'privacy-security', key: 'security', paragraphs: ['content1', 'content2', 'content3'] },
   { id: 'privacy-browser-storage', key: 'cookies', paragraphs: ['content1', 'content2'] },

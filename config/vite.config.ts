@@ -101,6 +101,14 @@ export default defineConfig(({ command, mode }) => {
       port: 3000, // Nuxt-like default port
       strictPort: false,
       proxy: {
+        "/api/programs": {
+          target: "http://127.0.0.1:8788",
+          changeOrigin: false,
+        },
+        "/api/videos": {
+          target: "http://127.0.0.1:8788",
+          changeOrigin: false,
+        },
         "/api": {
           target: "http://127.0.0.1:3001",
           changeOrigin: false,

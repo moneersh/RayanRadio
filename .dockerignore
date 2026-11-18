@@ -1,6 +1,7 @@
 .git
 .env*
 .contact-google.env*
+.youtube-api.env.local
 .contact-data
 **/*.sqlite*
 node_modules

@@ -40,7 +40,14 @@
     "contact:d1:create": "wrangler d1 create rayan-fm-contact --config deployment/cloudflare/wrangler.jsonc",
     "contact:d1:migrate": "wrangler d1 migrations apply CONTACT_DB --config deployment/cloudflare/wrangler.jsonc",
     "test:contact": "node --test scripts/contact-*.test.mjs",
-    "test:contact:ui": "vitest run --config config/contact.vitest.config.ts"
+    "test:contact:ui": "vitest run --config config/contact.vitest.config.ts",
+    "test:youtube": "node --test scripts/youtube-*.test.mjs",
+    "test:youtube:ui": "vitest run --config config/youtube.vitest.config.ts",
+    "youtube:worker:dev": "wrangler dev --config deployment/youtube/wrangler.jsonc --test-scheduled",
+    "youtube:worker:build": "wrangler deploy --dry-run --config deployment/youtube/wrangler.jsonc",
+    "youtube:worker:deploy": "wrangler deploy --config deployment/youtube/wrangler.jsonc",
+    "youtube:worker:check": "node scripts/check-youtube-deployment.mjs",
+    "youtube:d1:migrate": "wrangler d1 migrations apply YOUTUBE_DB --config deployment/youtube/wrangler.jsonc"
   },
   "dependencies": {
     "@unhead/vue": "^1.1.29",

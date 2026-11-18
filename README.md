@@ -79,6 +79,8 @@ For local development, `npm run dev:with-api` retains the Node/SQLite version, a
 
 ### Deploy to GitHub Pages
 
+The Programs page uses the public **@RayanFMRadio YouTube catalog** through a separate Cloudflare Worker and D1 database. Setup, API-key restrictions, resumable synchronization, privacy, and release checks are documented in [YouTube catalog setup](docs/YOUTUBE_SETUP.md). The YouTube API key stays in the Worker secret store; `VITE_YOUTUBE_API_BASE_URL` is only a public origin. The Pages workflow checks that the first complete catalog has been published before deploying the new page.
+
 The Actions workflow uses its checked-in API-origin default or the manual `contact_api_base_url` input described above. For a manually invoked local deployment, `VITE_CONTACT_API_BASE_URL` remains supported: supply the public origin in the local build environment; `npm run deploy` does not read GitHub's workflow defaults or inputs.
 
 ```bash

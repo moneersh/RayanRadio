@@ -19,5 +19,6 @@ declare module 'vue' {
     ShakaPlayerBar: typeof import('./src/components/player/ShakaPlayerBar.vue')['default']
     StaffTeam: typeof import('./src/components/about/StaffTeam.vue')['default']
     StatisticsSection: typeof import('./src/components/about/StatisticsSection.vue')['default']
+    YouTubePlayer: typeof import('./src/components/programs/YouTubePlayer.vue')['default']
   }
 }

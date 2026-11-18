@@ -74,13 +74,8 @@ export function pageSeo(path: string, locale: SiteLocale) {
       productionCompany: { '@id': `${SITE_URL}/#station` },
     });
   }
-  if (clean === '/programs') {
-    graph.push({ '@type': 'ItemList', '@id': `${url}#programs`,
-      itemListElement: activePrograms.map((item, index) => ({ '@type': 'ListItem', position: index + 1,
-        name: locale === 'en' ? item.titleEn : item.title, url: SITE_URL + localizedPath(`/programs/${item.id}`, locale) })),
-    });
-    webpage.mainEntity = { '@id': `${url}#programs` };
-  }
+  // The YouTube catalog loads after the visitor accepts its privacy notice.
+  // Do not advertise the old static program list as this page's video catalog.
   if (clean !== '/' && !noindex) {
     const crumbs = [{ name: messages.nav.home, item: SITE_URL + localizedPath('/', locale) }];
     if (program) crumbs.push({ name: messages.nav.programs, item: SITE_URL + localizedPath('/programs', locale) });

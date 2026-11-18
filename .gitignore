@@ -65,6 +65,7 @@ lerna-debug.log*
 # Private contact workflow credentials and durable inquiry data
 .contact-google.env
 .contact-google.env.*
+.youtube-api.env.local
 .contact-data/
 *.sqlite
 *.sqlite-shm
