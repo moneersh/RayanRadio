@@ -13,6 +13,16 @@
     "editorialStandards": "Editorial Standards",
     "podcast": "Podcast"
   },
+  "referrals": {
+    "label": "Affiliate link",
+    "title": "Referral program",
+    "description": "Explore ShoutStream’s internet radio hosting for your own station.",
+    "disclosure": "We may receive a commission if you sign up through this link.",
+    "visit": "Visit ShoutStream",
+    "bannerAlt": "ShoutStream radio hosting advert — affiliate link, opens in a new tab",
+    "pauseAdvert": "Pause advert animation",
+    "playAdvert": "Play advert animation"
+  },
   "hero": {
     "title": "Rayan Radio",
     "subtitle": "A Melody on Every String",
