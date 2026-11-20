@@ -10,7 +10,7 @@
           <p class="hero-description">{{ t('privacy.description') }}</p>
           <p class="updated-date">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
-            <span>{{ t('privacy.lastUpdated') }}: <time datetime="2026-11-17">{{ t('privacy.updateDate') }}</time></span>
+            <span>{{ t('privacy.lastUpdated') }}: <time datetime="2026-11-20">{{ t('privacy.updateDate') }}</time></span>
           </p>
         </div>
         <aside class="privacy-summary" aria-labelledby="privacy-summary-title">
@@ -52,6 +52,14 @@
             <p class="policy-note">{{ t('privacy.infoCollection.note') }}</p>
           </template>
 
+          <template v-else-if="section.key === 'analytics'">
+            <p v-for="paragraph in ['content1', 'content2', 'content3', 'content4', 'content5']" :key="paragraph">{{ t(`privacy.analytics.${paragraph}`) }}</p>
+            <ul class="provider-links">
+              <li><a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">{{ t('privacy.analytics.googleInfo') }}<span aria-hidden="true">↗</span></a></li>
+              <li><a href="https://tools.google.com/dlpage/gaoptout/" target="_blank" rel="noopener noreferrer">{{ t('privacy.analytics.optOut') }}<span aria-hidden="true">↗</span></a></li>
+            </ul>
+          </template>
+
           <template v-else-if="section.key === 'contactForm'">
             <p>{{ t('privacy.contactForm.intro') }}</p>
             <ol class="workflow-steps">
@@ -70,7 +78,7 @@
 
           <template v-else-if="section.key === 'usage'">
             <p>{{ t('privacy.usage.intro') }}</p>
-            <ul class="policy-list"><li v-for="point in ['point1', 'point2', 'point3', 'point4']" :key="point">{{ t(`privacy.usage.${point}`) }}</li></ul>
+            <ul class="policy-list"><li v-for="point in ['point1', 'point2', 'point3', 'point4', 'point5']" :key="point">{{ t(`privacy.usage.${point}`) }}</li></ul>
             <p class="policy-note">{{ t('privacy.usage.note') }}</p>
           </template>
 
@@ -81,10 +89,12 @@
               <div v-for="provider in providers" :key="provider.key"><h3><bdi>{{ provider.name }}</bdi></h3><p>{{ t(`privacy.sharing.${provider.key}`) }}</p></div>
             </div>
             <p>{{ t('privacy.sharing.legal') }}</p>
+            <p>{{ t('privacy.sharing.international') }}</p>
             <p>{{ t('privacy.sharing.providerPolicies') }}</p>
             <ul class="provider-links">
               <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">{{ t('privacy.sharing.googlePolicy') }}<span aria-hidden="true">↗</span></a></li>
               <li><a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">{{ t('privacy.sharing.cloudflarePolicy') }}<span aria-hidden="true">↗</span></a></li>
+              <li><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">{{ t('privacy.sharing.githubPolicy') }}<span aria-hidden="true">↗</span></a></li>
             </ul>
           </template>
 
@@ -139,13 +149,15 @@ useSeo();
 const sections = [
   { id: 'privacy-overview', key: 'introduction', paragraphs: ['content1', 'content2'] },
   { id: 'privacy-information', key: 'infoCollection', paragraphs: [] },
+  { id: 'privacy-analytics', key: 'analytics', paragraphs: [] },
   { id: 'privacy-inquiry-form', key: 'contactForm', paragraphs: [] },
   { id: 'privacy-use', key: 'usage', paragraphs: [] },
   { id: 'privacy-providers', key: 'sharing', paragraphs: [] },
+  { id: 'privacy-media', key: 'media', paragraphs: ['content1', 'content2', 'content3'] },
   { id: 'privacy-youtube', key: 'youtube', paragraphs: [] },
-  { id: 'privacy-retention', key: 'retention', paragraphs: ['content1', 'content2', 'content3'] },
+  { id: 'privacy-retention', key: 'retention', paragraphs: ['content1', 'content2', 'content3', 'content4'] },
   { id: 'privacy-security', key: 'security', paragraphs: ['content1', 'content2', 'content3'] },
-  { id: 'privacy-browser-storage', key: 'cookies', paragraphs: ['content1', 'content2'] },
+  { id: 'privacy-browser-storage', key: 'cookies', paragraphs: ['content1', 'content2', 'content3'] },
   { id: 'privacy-requests', key: 'rights', paragraphs: [] },
   { id: 'privacy-children', key: 'children', paragraphs: ['content1', 'content2'] },
   { id: 'privacy-changes', key: 'changes', paragraphs: ['content'] },
@@ -155,6 +167,7 @@ const providers = [
   { key: 'github', name: 'GitHub Pages' },
   { key: 'cloudflare', name: 'Cloudflare' },
   { key: 'google', name: 'Google' },
+  { key: 'shoutstream', name: 'ShoutStream' },
   { key: 'mailbox', name: 'Titan' },
 ];
 const numbers = computed(() => new Intl.NumberFormat(locale.value === 'ar' ? 'ar' : 'en', { minimumIntegerDigits: 2, useGrouping: false }));
@@ -183,7 +196,7 @@ const sectionNumber = (index: number) => numbers.value.format(index + 1);
 .privacy-summary p { margin: 0; color: #e0e8f7; font-size: 14px; line-height: 1.9; }
 .privacy-summary .summary-note { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgb(255 255 255 / 20%); color: #fff; font-size: 13px; }
 .policy-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; gap: 32px; padding-block: 56px 64px; }
-.policy-toc { position: sticky; top: 104px; padding: 24px 18px; border: 1px solid #dee5f3; border-radius: 20px; background: #fff; }
+.policy-toc { position: sticky; top: 104px; max-height: calc(100dvh - var(--radio-player-height, 91px) - 130px); overflow-y: auto; padding: 24px 18px; border: 1px solid #dee5f3; border-radius: 20px; background: #fff; }
 .policy-toc h2 { margin: 0 10px 14px; font-size: 16px; font-weight: 700; line-height: 1.6; }
 .policy-toc ol { list-style: none; padding: 0; margin: 0; }
 .policy-toc a { display: flex; align-items: baseline; gap: 10px; padding: 9px 10px; border-radius: 8px; color: #4a5d82; font-size: 13px; line-height: 1.65; text-decoration: none; }
@@ -257,7 +270,7 @@ const sectionNumber = (index: number) => numbers.value.format(index + 1);
   .privacy-summary h2 { font-size: 20px; }
   .summary-icon { width: 42px; height: 42px; margin-bottom: 14px; }
   .policy-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 32px 40px; }
-  .policy-toc { position: static; padding: 20px 14px; }
+  .policy-toc { position: static; max-height: none; overflow-y: visible; padding: 20px 14px; }
   .policy-toc ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
   .policy-toc a { padding-inline: 6px; font-size: 12px; }
   .policy-card { padding: 24px 20px; border-radius: 18px; }

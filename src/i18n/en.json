@@ -278,7 +278,7 @@
     },
     "privacyPolicy": {
       "metaTitle": "Privacy Policy - Rayan Radio",
-      "metaDescription": "Read Rayan Radio's privacy policy. We are committed to protecting your privacy and personal information",
+      "metaDescription": "How Rayan FM handles website analytics, cookies, streaming, YouTube, inquiry records, service providers, and your privacy choices.",
       "keywords": "privacy policy, data protection, listener privacy, Rayan Radio",
       "ogTitle": "Privacy Policy - Rayan Radio",
       "ogDescription": "Our commitment to protecting your privacy and personal information"
@@ -300,8 +300,8 @@
       "backHome": "Back to Home"
     },
     "termsOfService": {
-      "metaTitle": "Terms of Service - Rayan FM 90.2",
-      "metaDescription": "Read the terms for using Rayan FM 90.2, listening to live audio, sharing content, and sending inquiries through our contact form."
+      "metaTitle": "Terms and Conditions - Rayan FM 90.2",
+      "metaDescription": "Terms for using Rayan FM 90.2, live radio, YouTube features, website measurement, affiliate links, and the inquiry form."
     }
   },
   "footer": {
@@ -320,21 +320,21 @@
   "privacy": {
     "title": "Privacy Policy",
     "subtitle": "How we handle your information",
-    "description": "Learn what happens to your details when you browse Rayan FM or send our team an inquiry.",
+    "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, and the information you send to our team.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 19, 2026",
+    "updateDate": "November 20, 2026",
     "onThisPage": "On this page",
-    "summaryTitle": "Your inquiry, step by step",
-    "summaryText": "We save your message, give it a reference number, and send an email confirmation. Our team then follows up with you.",
-    "summaryNote": "You do not need a Google account or Google sign-in to use the form.",
+    "summaryTitle": "Browsing, listening, and contacting us",
+    "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
+    "summaryNote": "The YouTube choice applies to YouTube content. Browser privacy controls and Google’s Analytics opt-out tools are described below.",
     "introduction": {
       "title": "About this policy",
-      "content1": "Rayan FM 90.2 uses the information you provide to operate its website and respond to listeners, applicants, and people who need technical support.",
-      "content2": "This policy explains the updated inquiry form, where submitted information is stored, which services help us process it, and how to contact us about your information."
+      "content1": "Rayan FM 90.2 operates this website to share its broadcast and programs and respond to listeners, applicants, and people who need technical support.",
+      "content2": "This policy covers browsing and measurement data, external media, cookies and browser storage, inquiry records, service providers, retention, and privacy requests."
     },
     "infoCollection": {
       "title": "Information we collect",
-      "intro": "The inquiry form asks for:",
+      "intro": "The information processed depends on how you use the website:",
       "personal": {
         "title": "Contact details",
         "content": "Your full name and email address are required. Your phone number and birthday are optional. You can provide a birthday with only the day and month, without a year."
@@ -345,9 +345,19 @@
       },
       "technical": {
         "title": "Service and security information",
-        "content": "Our hosting services receive normal web request information, such as your IP address. The inquiry system stores a protected hash of the address, submission identifiers, processing status, and service result identifiers to limit spam and prevent duplicate processing."
+        "content": "Hosting and measurement services receive web request information, such as IP addresses, browser and device information, pages visited, referring pages, and timestamps. The inquiry system stores a protected address hash, submission identifiers, processing status, and service result identifiers to limit spam and prevent duplicate processing."
       },
       "note": "Please include only the information needed for your inquiry. Avoid sending passwords, payment details, or other sensitive information."
+    },
+    "analytics": {
+      "title": "Google Analytics and Tag Manager",
+      "content1": "We use Google Analytics and Google Tag Manager to understand website use and improve content and reliability. Google receives technical request data, browser and device information, browser or cookie identifiers, page addresses and titles, referring pages, timestamps, and interaction events.",
+      "content2": "Measurement includes page views and navigation between pages, scroll activity, outbound link clicks, file downloads, form interactions, and supported embedded video activity. Data can be sent to multiple Google Analytics destinations managed by the station.",
+      "content3": "For the page’s content area, we also measure when 90% becomes visible after scrolling. This measurement is sent once per page visit with the percentage, page address, title, and language. This custom event omits URL query strings and fragments and does not include inquiry-form field values.",
+      "content4": "The Google tag allows supported user-provided-data features, which can detect contact details such as email addresses, phone numbers, or addresses when available. Actual collection depends on the enabled destination features and Google’s requirements. Please avoid submitting unnecessary sensitive information.",
+      "content5": "Google measurement tags load when pages open. The YouTube accept or hide choice controls YouTube content only. You can restrict cookies or tracking requests through browser settings or compatible tools. Google also offers an Analytics opt-out browser add-on for supported browsers.",
+      "googleInfo": "How Google uses information from partner sites",
+      "optOut": "Google Analytics opt-out browser add-on"
     },
     "contactForm": {
       "title": "How the updated inquiry form works",
@@ -373,33 +383,43 @@
     },
     "usage": {
       "title": "How we use your details",
-      "intro": "We use submitted information to:",
+      "intro": "We use website and submitted information to:",
       "point1": "Understand and respond to your inquiry or application.",
       "point2": "Send a receipt confirmation and follow up about your message.",
       "point3": "Maintain contact records and the status of your inquiry.",
       "point4": "Protect the form from spam, repeated submissions, and service errors.",
-      "note": "Submitting this form does not automatically subscribe you to a newsletter or marketing list."
+      "note": "Submitting this form does not automatically subscribe you to a newsletter or marketing list.",
+      "point5": "Understand website use and improve content, navigation, streaming, and service reliability."
     },
     "sharing": {
       "title": "Services that process information",
       "guarantee": "We do not sell or rent your personal information.",
-      "intro": "The following services help us host the website and handle inquiries:",
+      "intro": "These providers support the website, measurement, media, and inquiry services:",
       "github": "GitHub Pages hosts the website you browse.",
-      "cloudflare": "Cloudflare Workers receives form submissions, and Cloudflare D1 stores inquiry details, references, and processing records. Cloudflare also provides operational logs for investigating service failures.",
-      "google": "Google Gmail sends staff notifications and customer confirmations from the station account. Google Contacts stores the submitted name, email, optional phone number and birthday, and inquiry references in the contact’s notes. A birthday year is optional.",
+      "cloudflare": "Cloudflare helps deliver and protect the website. Cloudflare Workers handles inquiry and video-catalog requests, while Cloudflare D1 stores inquiry details, processing records, and cached catalog metadata. Operational logs help us investigate service failures.",
+      "google": "Google Gmail sends station notifications and confirmations. Google Contacts stores submitted contact details, optional birthday information, and inquiry references. Google also provides Analytics, Tag Manager, fonts, and YouTube services, as described in the relevant sections of this policy.",
       "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
       "legal": "We may also disclose information when required by applicable law or a valid legal request.",
       "providerPolicies": "You can read more about how these providers handle information:",
       "googlePolicy": "Google Privacy Policy",
       "cloudflarePolicy": "Cloudflare Privacy Policy",
       "githubPolicy": "GitHub Privacy Statement",
-      "titanPolicy": "Titan Privacy Policy"
+      "titanPolicy": "Titan Privacy Policy",
+      "shoutstream": "ShoutStream provides the live audio stream and station or track metadata. Your browser contacts its services for player information and, when you start listening, the audio stream.",
+      "international": "Providers may process information in countries other than your own under their service terms and privacy arrangements."
+    },
+    "media": {
+      "title": "Live radio, fonts, and external links",
+      "content1": "The player requests station and track information from ShoutStream when a page opens and periodically while it remains open, including before you press Play. The audio stream starts when you use a play or listen control. Track artwork may load from an external image host. These requests disclose normal network and browser information to the service receiving them.",
+      "content2": "Google Fonts and icon resources load from Google when pages open. Their delivery can disclose your IP address, browser information, and the requested resource to Google.",
+      "content3": "External links, including marked ShoutStream affiliate links, take you to another provider. That provider may receive request information and a referral identifier when you follow the link, and handles information under its own policies."
     },
     "retention": {
       "title": "How long information is kept",
       "content1": "Inquiry records remain in our inquiry storage until we remove them. The current form does not automatically delete inquiries after a fixed period.",
       "content2": "Related emails and Google Contacts are separate records and remain in those systems until removed. Deleting a record in one system does not automatically delete its copies elsewhere.",
-      "content3": "You can request access, correction, or deletion using the privacy contact below. Include your inquiry reference if you have it so we can locate the related records."
+      "content3": "You can request access, correction, or deletion using the privacy contact below. Include your inquiry reference if you have it so we can locate the related records.",
+      "content4": "Analytics data is kept according to the station’s Google Analytics settings and Google’s policies. Cookie lifetimes and provider records can differ. This website does not apply one fixed deletion period to every type of analytics, hosting, streaming, or browser-storage record."
     },
     "security": {
       "title": "Protecting your inquiry",
@@ -408,17 +428,18 @@
       "content3": "No online service can guarantee complete security. Please avoid including information that is not needed to handle your request."
     },
     "cookies": {
-      "title": "Browser storage and external media",
-      "content1": "The inquiry form does not require Google sign-in or a tracking cookie. Form checks and submission limits help us protect it from abuse.",
-      "content2": "The website and embedded streaming or video services may use browser storage, cookies, or receive request information when their content loads. Those external services handle information under their own policies. You can manage cookies and site storage in your browser settings."
+      "title": "Cookies, browser storage, and your choices",
+      "content1": "The website uses Google measurement tags when pages open. Google Analytics and external services may use cookies or similar identifiers to recognize browsers and measure use. The inquiry form itself does not require Google sign-in or a tracking cookie to accept your message.",
+      "content2": "You can manage or remove cookies and site storage in your browser and use compatible tools to limit tracking requests. Blocking an external service can affect its features. These controls can limit future collection, but do not by themselves delete records already held by a provider.",
+      "content3": "The website uses temporary session storage to complete page redirects. Your YouTube choice lasts within the current page session and resets when that feature is reloaded or hidden. There is currently no separate on-site Analytics preference panel; the YouTube accept or hide controls do not switch Analytics on or off."
     },
     "rights": {
       "title": "Your privacy requests",
-      "intro": "Contact our team if you would like to:",
-      "access": "Ask for a copy of information connected to your inquiry.",
-      "correction": "Correct your contact details or request removal of inquiry, email, or contact records.",
-      "withdraw": "Ask us to stop further nonessential contact about your inquiry.",
-      "note": "Your request can cover inquiry storage, the staff mailbox, sent emails, and Google Contacts. Please identify the records involved, where possible. We will review the request and any applicable retention requirements."
+      "intro": "Contact our team about information linked to your inquiry or use of the website. Depending on the records involved and applicable requirements, you can ask us to:",
+      "access": "Provide access to information we can identify as connected to you.",
+      "correction": "Correct your details or review a request to delete inquiry, email, contact, or identifiable measurement records.",
+      "withdraw": "Stop further nonessential contact and explain available choices for future collection.",
+      "note": "An inquiry reference helps us find form records. For a website measurement request, describe the pages and approximate visit dates; we may need more information to locate a record and verify your request. We may not be able to link every browser identifier or aggregate report to a person. Removing a record in one system does not automatically remove copies held elsewhere."
     },
     "children": {
       "title": "Children’s information",
@@ -427,7 +448,7 @@
     },
     "changes": {
       "title": "Changes to this policy",
-      "content": "We will update this page when the inquiry process or the services we use change. The date at the top shows when this policy was last revised."
+      "content": "We update this page when our website, measurement, media, inquiry process, or providers change. The date at the top identifies the latest revision."
     },
     "contact": {
       "title": "Contact us about privacy",
@@ -439,7 +460,7 @@
     },
     "returnHome": "Return to home",
     "footer": {
-      "commitment": "Clear information. A reference for your inquiry. A way to reach our team."
+      "commitment": "Clear information about browsing, listening, measurement, and your inquiry."
     },
     "youtube": {
       "title": "YouTube program videos",
@@ -452,24 +473,25 @@
     }
   },
   "terms": {
-    "title": "Terms of Service",
+    "title": "Terms and Conditions",
     "subtitle": "Listening, browsing, and getting in touch",
-    "description": "These terms explain how to use the Rayan FM 90.2 website, listen to our stream, and contact the station.",
+    "description": "These terms explain using the Rayan FM 90.2 website, live radio, videos, measurement services, external links, and the inquiry form.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 19, 2026",
+    "updateDate": "November 20, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "A clear guide to using our website",
     "summaryText": "Enjoy the broadcast, respect other people and content rights, and send our team the information needed to answer your inquiry.",
     "summaryNote": "Sending an inquiry does not give permission to publish your message or subscribe you to marketing.",
     "scope": {
       "title": "About these terms",
-      "content1": "These terms apply to the Rayan FM 90.2 website, including live audio, program information, website content, and the inquiry form. They describe the conditions for using these services.",
+      "content1": "These terms apply to the Rayan FM 90.2 website, live audio, program information, video features, website content, external links, and inquiry form. They describe the conditions for using these services.",
       "content2": "Please use the website in line with these terms and applicable law. These terms do not limit rights you have under applicable law."
     },
     "listening": {
       "title": "Listening and program information",
       "content1": "You may use the website and live stream for personal listening. Your internet or mobile provider may charge for the connection and data you use.",
-      "content2": "Broadcasts, programs, and schedules may change. Stream access depends on your connection and the availability of the station and streaming services; uninterrupted listening is not guaranteed."
+      "content2": "Broadcasts, programs, and schedules may change. Stream access depends on your connection and the availability of the station and streaming services; uninterrupted listening is not guaranteed.",
+      "content3": "The player uses ShoutStream for streaming and station or track information. Metadata and artwork may load when a page opens; audio starts when you select a play or listen control. The Privacy Policy explains the associated browser requests."
     },
     "acceptableUse": {
       "title": "Using the website respectfully",
@@ -521,18 +543,28 @@
     },
     "privacy": {
       "title": "Your information and privacy",
-      "content": "Our Privacy Policy explains the contact details and inquiry records we save, the services that process them, retention, and how to request access, correction, or deletion. Please read it when deciding what to include in your message.",
+      "content": "Our Privacy Policy explains browsing and measurement data, cookies, streaming and video requests, inquiry records, service providers, retention, and available privacy choices. Please read it when deciding which features to use and what information to submit.",
       "link": "Read the Privacy Policy"
+    },
+    "measurement": {
+      "title": "Website measurement and privacy choices",
+      "content1": "The website uses Google Analytics and Tag Manager to measure visits and interactions, including navigation and content scrolling. The Privacy Policy explains the information involved and browser-based choices for limiting collection.",
+      "content2": "YouTube acceptance applies to its catalog and player and does not control Analytics. Using this website or sending an inquiry does not replace a separate consent choice where one is required. No Google account authorization is needed just to browse, listen, or send an inquiry."
     },
     "externalServices": {
       "title": "External services and availability",
-      "content1": "Links, embedded media, and listening platforms may take you to services operated by others. Their own terms and privacy policies apply when you use those services.",
+      "content1": "Hosting, streaming, fonts, analytics, embedded media, and linked platforms involve services operated by others. Their terms and privacy policies apply to their services. We describe their role and available privacy controls in our Privacy Policy.",
       "content2": "We work to keep website information accurate and the service available, but errors, maintenance, network problems, and changes to external services can affect what you see or hear.",
       "content3": "If you find an error or cannot use part of the website, contact our team with the relevant page or program details so we can review it."
     },
+    "referrals": {
+      "title": "Affiliate links and provider subscriptions",
+      "content1": "Some promotional links are marked as affiliate referrals, including links to ShoutStream. The station may receive a commission if you subscribe through one of those links.",
+      "content2": "Any purchase or subscription through an external provider is governed by that provider’s prices, billing, cancellation rules, and terms. Contact that provider about its product or billing; following a referral link does not create a purchase contract with the station."
+    },
     "changes": {
       "title": "Changes to these terms",
-      "content": "We may update these terms as the website or inquiry service changes. The date at the top identifies the latest revision. Changes apply to use of the service after the revised terms are posted, rather than changing the terms of earlier use retrospectively."
+      "content": "We may update these terms as the website, media, measurement, or inquiry services change. The date at the top identifies the latest revision. Changes apply to use after the revised terms are posted and do not change the terms of earlier use retrospectively."
     },
     "contact": {
       "title": "Contact us about these terms",

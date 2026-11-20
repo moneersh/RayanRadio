@@ -38,7 +38,7 @@
               height="16"
               rx="3"
             /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
-            <span>{{ t('terms.lastUpdated') }}: <time datetime="2026-11-17">{{ t('terms.updateDate') }}</time></span>
+            <span>{{ t('terms.lastUpdated') }}: <time datetime="2026-11-20">{{ t('terms.updateDate') }}</time></span>
           </p>
         </div>
         <aside
@@ -250,14 +250,16 @@ useSeo();
 
 const sections = [
   { id: 'terms-overview', key: 'scope', paragraphs: ['content1', 'content2'] },
-  { id: 'terms-listening', key: 'listening', paragraphs: ['content1', 'content2'] },
+  { id: 'terms-listening', key: 'listening', paragraphs: ['content1', 'content2', 'content3'] },
   { id: 'terms-acceptable-use', key: 'acceptableUse', paragraphs: [] },
   { id: 'terms-content-rights', key: 'contentRights', paragraphs: ['content1', 'content2'] },
   { id: 'terms-inquiries', key: 'inquiries', paragraphs: ['content1', 'content2', 'content3'] },
   { id: 'terms-inquiry-processing', key: 'processing', paragraphs: [] },
   { id: 'terms-google-authorization', key: 'googleAuthorization', paragraphs: [] },
   { id: 'terms-privacy', key: 'privacy', paragraphs: [] },
+  { id: 'terms-measurement', key: 'measurement', paragraphs: ['content1', 'content2'] },
   { id: 'terms-external-services', key: 'externalServices', paragraphs: ['content1', 'content2', 'content3'] },
+  { id: 'terms-referrals', key: 'referrals', paragraphs: ['content1', 'content2'] },
   { id: 'terms-youtube', key: 'youtube', paragraphs: [] },
   { id: 'terms-changes', key: 'changes', paragraphs: ['content'] },
   { id: 'terms-contact', key: 'contact', paragraphs: [] },
@@ -288,7 +290,7 @@ const sectionNumber = (index: number) => numbers.value.format(index + 1);
 .terms-summary p { margin: 0; color: #e0e8f7; font-size: 14px; line-height: 1.9; }
 .terms-summary .summary-note { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgb(255 255 255 / 20%); color: #fff; font-size: 13px; }
 .policy-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; gap: 32px; padding-block: 56px 64px; }
-.policy-toc { position: sticky; top: 104px; padding: 24px 18px; border: 1px solid #dee5f3; border-radius: 20px; background: #fff; }
+.policy-toc { position: sticky; top: 104px; max-height: calc(100dvh - var(--radio-player-height, 91px) - 130px); overflow-y: auto; padding: 24px 18px; border: 1px solid #dee5f3; border-radius: 20px; background: #fff; }
 .policy-toc h2 { margin: 0 10px 14px; font-size: 16px; font-weight: 700; line-height: 1.6; }
 .policy-toc ol { list-style: none; padding: 0; margin: 0; }
 .policy-toc a { display: flex; align-items: baseline; gap: 10px; padding: 9px 10px; border-radius: 8px; color: #4a5d82; font-size: 13px; line-height: 1.65; text-decoration: none; }
@@ -350,7 +352,7 @@ const sectionNumber = (index: number) => numbers.value.format(index + 1);
   .terms-summary h2 { font-size: 20px; }
   .summary-icon { width: 42px; height: 42px; margin-bottom: 14px; }
   .policy-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 32px 40px; }
-  .policy-toc { position: static; padding: 20px 14px; }
+  .policy-toc { position: static; max-height: none; overflow-y: visible; padding: 20px 14px; }
   .policy-toc ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
   .policy-toc a { padding-inline: 6px; font-size: 12px; }
   .policy-card { padding: 24px 20px; border-radius: 18px; }
