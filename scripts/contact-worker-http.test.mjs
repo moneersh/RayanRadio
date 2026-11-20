@@ -261,17 +261,28 @@ test('Worker Google wrapper preserves routing, caches authorization, and caps ou
 
 test('Worker Google wrapper forwards a saved contact ID for verification instead of scanning blindly', async () => {
   const requests = [];
+  const person = {
+    resourceName: 'people/saved-contact', emailAddresses: [{ value: inquiry.email }],
+    metadata: { sources: [{ type: 'CONTACT', id: 'saved-contact', etag: 'saved-v1' }] },
+  };
   const google = createWorkerGoogle({ env, fetchImpl: async (url, init) => {
     requests.push({ url, init });
     if (url.includes('/token') || url.includes('/userinfo')) return googleResponse(url);
-    assert.equal(new URL(url).pathname, '/v1/people/saved-contact');
-    assert.equal(init.method || 'GET', 'GET');
-    return new Response(JSON.stringify({ resourceName: 'people/saved-contact', emailAddresses: [{ value: inquiry.email }] }), {
+    const parsed = new URL(url);
+    if (init.method === 'PATCH') {
+      assert.equal(parsed.pathname, '/v1/people/saved-contact:updateContact');
+      assert.equal(parsed.searchParams.get('updatePersonFields'), 'biographies');
+      assert.deepEqual(JSON.parse(init.body).biographies, [{ value: `Reference number: ${inquiry.reference}`, contentType: 'TEXT_PLAIN' }]);
+    } else {
+      assert.equal(parsed.pathname, '/v1/people/saved-contact');
+      assert.equal(init.method || 'GET', 'GET');
+    }
+    return new Response(JSON.stringify(person), {
       headers: { 'Content-Type': 'application/json' },
     });
   } });
   assert.deepEqual(await google.ensureContact(inquiry, 'people/saved-contact'), { resourceName: 'people/saved-contact' });
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
   assert.ok(requests.every(({ init }) => init.redirect === 'manual'));
 });
 

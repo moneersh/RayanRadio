@@ -13,6 +13,11 @@ const inquiry = {
   createdAt: '2026-11-15T17:00:00.000Z',
 };
 const response = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const savedContact = person => ({
+  metadata: { sources: [{ type: 'CONTACT', id: 'existing', etag: 'version-1' }] },
+  biographies: [{ value: `Reference number: ${inquiry.reference}`, contentType: 'TEXT_PLAIN' }],
+  ...person,
+});
 
 function fixture(handler, options = {}) {
   const requests = [];
@@ -80,18 +85,34 @@ test('header injection and unknown categories cannot send mail', async () => {
   assert.equal(calls, 0);
 });
 
-test('People exact email matching scans pages and reuses contact without writes', async () => {
+test('People exact email matching scans pages and appends reference to existing notes', async () => {
+  const existing = savedContact({
+    resourceName: 'people/existing', names: [{ givenName: 'Original name' }],
+    emailAddresses: [{ value: 'CUSTOMER@example.com' }],
+    biographies: [{ value: 'Keep this existing note.', contentType: 'TEXT_PLAIN' }],
+  });
   const { client, requests } = fixture(async (url, init) => {
-    assert.equal(init.method, undefined);
     const query = new URL(url).searchParams;
-    assert.equal(query.get('personFields'), 'names,emailAddresses');
+    assert.equal(query.get('personFields'), 'names,emailAddresses,metadata,biographies,birthdays');
+    if (init.method === 'PATCH') {
+      assert.equal(new URL(url).pathname, '/v1/people/existing:updateContact');
+      assert.equal(query.get('updatePersonFields'), 'biographies');
+      assert.equal(query.get('sources'), 'READ_SOURCE_TYPE_CONTACT');
+      const update = JSON.parse(init.body);
+      assert.deepEqual(update, {
+        resourceName: existing.resourceName, metadata: existing.metadata,
+        biographies: [{ value: `Keep this existing note.\n\nReference number: ${inquiry.reference}`, contentType: 'TEXT_PLAIN' }],
+      });
+      return response({ ...existing, ...update });
+    }
+    assert.equal(init.method, undefined);
     assert.equal(query.get('pageSize'), '1000');
     if (!query.has('pageToken')) return response({ connections: [{ resourceName: 'people/partial', emailAddresses: [{ value: 'prefix-customer@example.com' }] }], nextPageToken: 'next' });
     assert.equal(query.get('pageToken'), 'next');
-    return response({ connections: [{ resourceName: 'people/existing', names: [{ givenName: 'Original name' }], emailAddresses: [{ value: 'CUSTOMER@example.com' }] }] });
+    return response({ connections: [existing] });
   });
   assert.deepEqual(await client.ensureContact(inquiry), { resourceName: 'people/existing' });
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 5);
 });
 
 test('creates a missing contact with name, email and optional phone', async () => {
@@ -99,10 +120,162 @@ test('creates a missing contact with name, email and optional phone', async () =
     if (url.includes('/connections')) return response({});
     assert.ok(url.startsWith('https://people.googleapis.com/v1/people:createContact?'));
     assert.equal(init.method, 'POST');
-    assert.deepEqual(JSON.parse(init.body), { names: [{ givenName: inquiry.name }], emailAddresses: [{ value: inquiry.email }], phoneNumbers: [{ value: inquiry.phone }] });
+    assert.deepEqual(JSON.parse(init.body), {
+      names: [{ givenName: inquiry.name }], emailAddresses: [{ value: inquiry.email }], phoneNumbers: [{ value: inquiry.phone }],
+      biographies: [{ value: `Reference number: ${inquiry.reference}`, contentType: 'TEXT_PLAIN' }],
+    });
     return response({ resourceName: 'people/created' });
   });
   assert.deepEqual(await client.ensureContact(inquiry), { resourceName: 'people/created' });
+});
+
+for (const birthday of [{ day: 29, month: 2 }, { day: 15, month: 6, year: 1990 }]) {
+  test(`creates a contact with the optional birthday ${JSON.stringify(birthday)}`, async () => {
+    const { client } = fixture(async (url, init) => {
+      if (url.includes('/connections')) return response({});
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.birthdays, [{ date: { ...birthday, year: birthday.year ?? 0 } }]);
+      assert.deepEqual(body.biographies, [{ value: `Reference number: ${inquiry.reference}`, contentType: 'TEXT_PLAIN' }]);
+      assert.ok(!JSON.stringify(body).includes(inquiry.message));
+      return response({ resourceName: 'people/birthday' });
+    });
+    await client.ensureContact({ ...inquiry, birthday });
+  });
+
+  test(`includes the supplied birthday ${JSON.stringify(birthday)} in staff email`, async () => {
+    const { client } = fixture(async (_, init) => {
+      assert.ok(decodeMail(init).body.includes(birthday.year ? 'Birthday: 1990-06-15' : 'Birthday: 02-29 (year not provided)'));
+      return response({ id: 'birthday-mail' });
+    });
+    await client.notifyStaff({ ...inquiry, birthday });
+  });
+}
+
+test('updates only Notes and an explicitly supplied birthday, then avoids duplicate updates on retry', async () => {
+  let person = savedContact({
+    resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }],
+    names: [{ givenName: 'Keep name' }], phoneNumbers: [{ value: '+12025550123' }],
+    biographies: [{ value: 'Keep note.\n\nReference number: RFM-EARLIER', contentType: 'TEXT_PLAIN' }],
+    birthdays: [{ date: { year: 1990, month: 1, day: 1 } }],
+  });
+  let patches = 0;
+  const { client } = fixture(async (url, init) => {
+    assert.ok(!url.includes('/connections'));
+    if (init.method === 'PATCH') {
+      patches++;
+      assert.equal(new URL(url).searchParams.get('updatePersonFields'), 'biographies,birthdays');
+      const body = JSON.parse(init.body);
+      assert.deepEqual(Object.keys(body).sort(), ['biographies', 'birthdays', 'metadata', 'resourceName']);
+      assert.deepEqual(body.birthdays, [{ date: { day: 29, month: 2, year: 0 } }]);
+      assert.deepEqual(body.metadata, person.metadata);
+      person = { ...person, ...body, metadata: { sources: [{ type: 'CONTACT', id: 'existing', etag: 'version-2' }] } };
+    }
+    return response(person);
+  });
+  const withBirthday = { ...inquiry, birthday: { day: 29, month: 2 } };
+  await client.ensureContact(withBirthday, person.resourceName);
+  await client.ensureContact(withBirthday, person.resourceName);
+  assert.equal(patches, 1);
+  assert.equal(person.biographies[0].value, `Keep note.\n\nReference number: RFM-EARLIER\n\nReference number: ${inquiry.reference}`);
+  assert.equal(person.names[0].givenName, 'Keep name');
+  assert.equal(person.phoneNumbers[0].value, '+12025550123');
+});
+
+test('an omitted birthday leaves the saved birthday intact when adding a reference', async () => {
+  const person = savedContact({
+    resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }],
+    biographies: [], birthdays: [{ date: { day: 12, month: 4, year: 1980 } }],
+  });
+  const { client } = fixture(async (_, init) => {
+    if (init.method !== 'PATCH') return response(person);
+    const body = JSON.parse(init.body);
+    assert.ok(!Object.hasOwn(body, 'birthdays'));
+    return response({ ...person, ...body });
+  });
+  await client.ensureContact(inquiry, person.resourceName);
+});
+
+test('preserves HTML notes and recognizes the reference after a successful update', async () => {
+  let person = savedContact({
+    resourceName: 'people/html', emailAddresses: [{ value: inquiry.email }],
+    biographies: [{ value: '<p>Keep <b>formatted</b> notes.</p>', contentType: 'TEXT_HTML' }],
+  });
+  let patches = 0;
+  const { client } = fixture(async (_, init) => {
+    if (init.method === 'PATCH') {
+      patches++;
+      person = { ...person, ...JSON.parse(init.body) };
+    }
+    return response(person);
+  });
+  await client.ensureContact(inquiry, person.resourceName);
+  await client.ensureContact(inquiry, person.resourceName);
+  assert.equal(patches, 1);
+  assert.deepEqual(person.biographies, [{ value: `<p>Keep <b>formatted</b> notes.</p><br><br>Reference number: ${inquiry.reference}`, contentType: 'TEXT_HTML' }]);
+});
+
+test('a reference with a matching prefix does not suppress a new reference', async () => {
+  const person = savedContact({
+    resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }],
+    biographies: [{ value: `Reference number: ${inquiry.reference}-OTHER`, contentType: 'TEXT_PLAIN' }],
+  });
+  let patches = 0;
+  const { client } = fixture(async (_, init) => {
+    if (init.method === 'PATCH') { patches++; return response({ ...person, ...JSON.parse(init.body) }); }
+    return response(person);
+  });
+  await client.ensureContact(inquiry, person.resourceName);
+  assert.equal(patches, 1);
+});
+
+test('a failed update is retried after reading the latest notes and etag', async () => {
+  let reads = 0;
+  let patches = 0;
+  const { client } = fixture(async (_, init) => {
+    if (init.method === 'PATCH') {
+      if (++patches === 1) return response({}, 400);
+      const body = JSON.parse(init.body);
+      assert.equal(body.metadata.sources[0].etag, 'version-2');
+      assert.equal(body.biographies[0].value, `Someone edited these notes.\n\nReference number: ${inquiry.reference}`);
+      return response(body);
+    }
+    return response(savedContact({
+      resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }],
+      metadata: { sources: [{ type: 'CONTACT', id: 'existing', etag: `version-${++reads}` }] },
+      biographies: [{ value: reads === 1 ? 'Old notes.' : 'Someone edited these notes.', contentType: 'TEXT_PLAIN' }],
+    }));
+  });
+  await assert.rejects(client.ensureContact(inquiry, 'people/existing'), { code: 'google_http_400' });
+  await client.ensureContact(inquiry, 'people/existing');
+  assert.equal(reads, 2);
+  assert.equal(patches, 2);
+});
+
+test('an ambiguous update is recovered without appending the same reference again', async () => {
+  let person = savedContact({ resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }], biographies: [] });
+  let patches = 0;
+  const { client } = fixture(async (_, init) => {
+    if (init.method === 'PATCH') {
+      patches++;
+      person = { ...person, ...JSON.parse(init.body) };
+      throw new Error('Response lost after saving');
+    }
+    return response(person);
+  });
+  await assert.rejects(client.ensureContact(inquiry, person.resourceName), { code: 'google_network_error' });
+  await client.ensureContact(inquiry, person.resourceName);
+  assert.equal(patches, 1);
+});
+
+test('missing etag cannot overwrite notes or create another contact', async () => {
+  let reads = 0;
+  const { client } = fixture(async (_, init) => {
+    assert.equal(init.method, undefined);
+    reads++;
+    return response({ resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }], biographies: [] });
+  });
+  await assert.rejects(client.ensureContact(inquiry, 'people/existing'), { code: 'google_missing_contact_etag', retryable: true });
+  assert.equal(reads, 1);
 });
 
 test('serial contact calls share successful result and prevent propagation-delay duplicates', async () => {
@@ -110,7 +283,7 @@ test('serial contact calls share successful result and prevent propagation-delay
   const { client } = fixture(async url => {
     if (url.includes('/connections')) return response({ connections: [] });
     if (new URL(url).pathname === '/v1/people/created') {
-      return response({ resourceName: 'people/created', emailAddresses: [{ value: inquiry.email }] });
+      return response(savedContact({ resourceName: 'people/created', emailAddresses: [{ value: inquiry.email }] }));
     }
     creations += 1;
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -121,15 +294,15 @@ test('serial contact calls share successful result and prevent propagation-delay
   assert.equal(creations, 1);
 });
 
-test('a known contact is verified by exact email and reused without changing its name or phone', async () => {
-  const existing = {
+test('a known contact with the reference already in Notes is reused without writes', async () => {
+  const existing = savedContact({
     resourceName: 'people/existing', names: [{ givenName: 'Original name' }],
     emailAddresses: [{ value: 'CUSTOMER@example.com' }], phoneNumbers: [{ value: '+12025550111' }], metadata: {},
-  };
+  });
   const { client, requests } = fixture(async (url, init) => {
     const parsed = new URL(url);
     assert.equal(parsed.pathname, '/v1/people/existing');
-    assert.equal(parsed.searchParams.get('personFields'), 'emailAddresses,metadata');
+    assert.equal(parsed.searchParams.get('personFields'), 'names,emailAddresses,metadata,biographies,birthdays');
     assert.equal(parsed.searchParams.get('sources'), 'READ_SOURCE_TYPE_CONTACT');
     assert.equal(init.method, undefined);
     assert.equal(init.body, undefined);
@@ -152,7 +325,7 @@ for (const deleted of ['404', 'metadata']) {
         : response({ resourceName: 'people/deleted', metadata: { deleted: true } });
       if (pathname === '/v1/people/me/connections') return response({ connections: [] });
       if (pathname === '/v1/people/replacement') {
-        return response({ resourceName: 'people/replacement', emailAddresses: [{ value: inquiry.email }] });
+        return response(savedContact({ resourceName: 'people/replacement', emailAddresses: [{ value: inquiry.email }] }));
       }
       assert.equal(pathname, '/v1/people:createContact');
       assert.equal(init.method, 'POST');
@@ -178,7 +351,7 @@ for (const found of [false, true]) {
       events.push(pathname);
       if (pathname === '/v1/people/changed') return response({ resourceName: 'people/changed', emailAddresses: [{ value: 'other@example.com' }] });
       if (pathname === '/v1/people/me/connections') return response({ connections: found
-        ? [{ resourceName: 'people/matching', emailAddresses: [{ value: inquiry.email }] }] : [] });
+        ? [savedContact({ resourceName: 'people/matching', emailAddresses: [{ value: inquiry.email }] })] : [] });
       assert.equal(pathname, '/v1/people:createContact');
       assert.equal(init.method, 'POST');
       return response({ resourceName: 'people/replacement' });
@@ -245,7 +418,7 @@ test('cached contact verification refreshes an expired token once before reuse',
   let reads = 0;
   const { client, requests } = fixture(async url => {
     assert.equal(new URL(url).pathname, '/v1/people/existing');
-    return ++reads === 1 ? response({}, 401) : response({ resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }] });
+    return ++reads === 1 ? response({}, 401) : response(savedContact({ resourceName: 'people/existing', emailAddresses: [{ value: inquiry.email }] }));
   });
   assert.deepEqual(await client.ensureContact(inquiry, 'people/existing'), { resourceName: 'people/existing' });
   assert.equal(reads, 2);
@@ -298,7 +471,7 @@ test('a newly created contact returning temporary 404 is retried without another
 test('contact failure does not poison subsequent contact operations or Gmail sends', async () => {
   let attempts = 0;
   const { client } = fixture(async url => {
-    if (url.includes('/connections')) return ++attempts === 1 ? response({}, 503) : response({ connections: [{ resourceName: 'people/recovered', emailAddresses: [{ value: inquiry.email }] }] });
+    if (url.includes('/connections')) return ++attempts === 1 ? response({}, 503) : response({ connections: [savedContact({ resourceName: 'people/recovered', emailAddresses: [{ value: inquiry.email }] })] });
     return response({ id: 'confirmation-1' });
   });
   await assert.rejects(client.ensureContact(inquiry), { status: 503, retryable: true, ambiguous: false });

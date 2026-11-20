@@ -29,7 +29,7 @@ export function createWorkerContactService({ store, google, secret, now = Date.n
   }
 
   async function accept(body, ip) {
-    const input = validateSubmission(body);
+    const input = validateSubmission(body, now());
     const payloadHash = hash(JSON.stringify(input));
     // Recover saved references before checking token age/use or intake limits.
     const replay = await store.replay(body.submissionId, payloadHash);

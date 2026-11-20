@@ -149,6 +149,12 @@ test('real workerd/D1 intake allows ten submissions per hour and twenty per day'
 test('real scheduled workerd processing drains one mocked Google action per tick exactly once', { timeout: 30000 }, async t => {
   const email = 'runtime-cron-test@example.com';
   const sent = [];
+  const updated = [];
+  const existing = {
+    resourceName: 'people/runtime-existing', emailAddresses: [{ value: email }],
+    metadata: { sources: [{ type: 'CONTACT', id: 'runtime-existing', etag: 'runtime-v1' }] },
+    biographies: [{ value: 'Existing station note.', contentType: 'TEXT_PLAIN' }],
+  };
   const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
   const { runtime, db, outbound } = await runtimeFixture(t, async request => {
     const url = new URL(request.url);
@@ -171,13 +177,21 @@ test('real scheduled workerd processing drains one mocked Google action per tick
     }
     if (url.origin === 'https://people.googleapis.com' && url.pathname === '/v1/people/me/connections') {
       assert.equal(request.method, 'GET');
-      return json({ connections: [{ resourceName: 'people/runtime-existing', emailAddresses: [{ value: email }] }] });
+      return json({ connections: [existing] });
+    }
+    if (url.origin === 'https://people.googleapis.com' && url.pathname === '/v1/people/runtime-existing:updateContact') {
+      assert.equal(request.method, 'PATCH');
+      const body = await request.json();
+      updated.push(body);
+      assert.equal(url.searchParams.get('updatePersonFields'), 'biographies,birthdays');
+      return json({ ...existing, ...body, metadata: { sources: [{ type: 'CONTACT', id: 'runtime-existing', etag: 'runtime-v2' }] } });
     }
     return new Response('Unexpected outbound requests are blocked.', { status: 503 });
   });
   const store = new D1ContactStore(db);
   const result = await store.accept({
     category: 'support', name: 'Runtime Cron Listener', email, phone: '',
+    birthday: { day: 15, month: 6, year: 1990 },
     message: 'This fake local inquiry exercises the scheduled Google wrapper.',
   }, { submissionId: crypto.randomUUID(), payloadHash: 'runtime-cron-payload', ipHash: 'runtime-cron-ip', challengeNonce: 'runtime-cron-nonce' });
   const worker = await runtime.getWorker();
@@ -199,12 +213,17 @@ test('real scheduled workerd processing drains one mocked Google action per tick
     { kind: 'staff', status: 'done', attempts: 1, result_id: 'mock-runtime-message-1', last_error: null },
   ]);
   assert.equal(sent.length, 2);
+  assert.equal(updated.length, 1);
+  assert.deepEqual(updated[0].biographies, [{ value: `Existing station note.\n\nReference number: ${result.reference}`, contentType: 'TEXT_PLAIN' }]);
+  assert.deepEqual(updated[0].birthdays, [{ date: { day: 15, month: 6, year: 1990 } }]);
+  assert.equal(updated[0].names, undefined);
+  assert.equal(updated[0].phoneNumbers, undefined);
   assert.match(sent[0], /To: inquiries@rayanfm\.net/);
   assert.match(sent[0], /Reply-To: runtime-cron-test@example\.com/);
   assert.match(sent[1], /To: runtime-cron-test@example\.com/);
   assert.match(sent[1], /Reply-To: inquiries@rayanfm\.net/);
   const calls = outbound.length;
-  assert.equal(calls, 9);
+  assert.equal(calls, 10);
   for (const index of [0, 3, 6]) {
     assert.equal(outbound[index].url, 'https://oauth2.googleapis.com/token');
     assert.equal(outbound[index + 1].url, 'https://openidconnect.googleapis.com/v1/userinfo');
@@ -217,10 +236,11 @@ test('real scheduled workerd processing drains one mocked Google action per tick
 function queuedGoogleMock({ beforeRequest = async () => {}, failContactRead = false, lookupPerson, createdResourceName = 'people/runtime-queue-created' } = {}) {
   const sent = [];
   const created = [];
+  const updated = [];
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   let contactReads = 0;
   return {
-    sent, created,
+    sent, created, updated,
     async handle(request) {
       await beforeRequest();
       if (request.url === 'https://oauth2.googleapis.com/token') {
@@ -235,6 +255,12 @@ function queuedGoogleMock({ beforeRequest = async () => {}, failContactRead = fa
         return json({ id: `mock-queue-message-${sent.length}` });
       }
       const url = new URL(request.url);
+      if (url.origin === 'https://people.googleapis.com' && url.pathname.endsWith(':updateContact')) {
+        assert.equal(request.method, 'PATCH');
+        const body = await request.json();
+        updated.push(body);
+        return json({ ...body, resourceName: url.pathname.slice('/v1/'.length).replace(':updateContact', '') });
+      }
       if (url.origin === 'https://people.googleapis.com' && url.pathname.startsWith('/v1/people/') && url.pathname !== '/v1/people/me/connections') {
         assert.equal(request.method, 'GET');
         if (lookupPerson) return lookupPerson(request);
@@ -271,6 +297,7 @@ test('real workerd Queue drains a saved form promptly and duplicate wakeups do n
   await new Promise(resolve => setTimeout(resolve, 2100));
   const body = {
     category: 'career', name: 'Queue Runtime Listener', email: 'runtime-queue@example.com', phone: '+12025550123',
+    birthday: { day: 29, month: 2 },
     message: 'This local-only form uses a real Queue and mocked Google APIs.', website: '',
     submissionId: crypto.randomUUID(), challengeToken: token,
   };
@@ -286,6 +313,8 @@ test('real workerd Queue drains a saved form promptly and duplicate wakeups do n
   assert.equal(google.created.length, 1);
   assert.deepEqual(google.created[0], {
     names: [{ givenName: body.name }], emailAddresses: [{ value: body.email }], phoneNumbers: [{ value: body.phone }],
+    biographies: [{ value: `Reference number: ${result.reference}`, contentType: 'TEXT_PLAIN' }],
+    birthdays: [{ date: { day: 29, month: 2, year: 0 } }],
   });
   assert.match(google.sent[0], /To: inquiries@rayanfm\.net/);
   assert.match(google.sent[1], /To: runtime-queue@example\.com/);
@@ -359,7 +388,7 @@ test('real Queue replaces a deleted cached contact and verifies the replacement 
       if (url.pathname === '/v1/people/runtime-deleted') return json({ error: { code: 404 } }, 404);
       if (url.pathname === '/v1/people/runtime-replacement') return json({
         resourceName: 'people/runtime-replacement',
-        metadata: { sources: [{ type: 'CONTACT', id: 'runtime-replacement' }] },
+        metadata: { sources: [{ type: 'CONTACT', id: 'runtime-replacement', etag: 'runtime-v1' }] },
         emailAddresses: [{ value: email, metadata: { source: { type: 'CONTACT', id: 'runtime-replacement' } } }],
       });
       return new Response('Unexpected cached contact ID is blocked.', { status: 503 });
@@ -388,6 +417,8 @@ test('real Queue replaces a deleted cached contact and verifies the replacement 
   assert.equal(reused.find(row => row.kind === 'contact').result_id, 'people/runtime-replacement');
   assert.deepEqual(lookups, ['/v1/people/runtime-deleted', '/v1/people/runtime-replacement']);
   assert.equal(google.created.length, 1, 'A verified replacement must be reused without creating another contact');
+  assert.equal(google.updated.length, 1);
+  assert.ok(google.updated[0].biographies[0].value.includes(`Reference number: ${next.reference}`));
   assert.equal(google.sent.length, 4);
   assert.equal(outbound.filter(call => new URL(call.url).pathname === '/v1/people/me/connections').length, 1);
 });
@@ -403,7 +434,7 @@ test('real Queue keeps a cached-contact lookup outage retryable without creating
     assert.equal(url.pathname, '/v1/people/runtime-known');
     if (unavailable) return json({ error: { code: 503 } }, 503);
     return json({
-      resourceName: 'people/runtime-known', metadata: { sources: [{ type: 'CONTACT', id: 'runtime-known' }] },
+      resourceName: 'people/runtime-known', metadata: { sources: [{ type: 'CONTACT', id: 'runtime-known', etag: 'runtime-v1' }] },
       emailAddresses: [{ value: email, metadata: { source: { type: 'CONTACT', id: 'runtime-known' } } }],
     });
   } });

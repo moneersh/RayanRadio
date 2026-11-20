@@ -64,6 +64,28 @@
               <input id="contact-phone" v-model="form.phone" name="phone" type="tel" autocomplete="tel" dir="ltr" maxlength="40" :disabled="isSubmitting" :placeholder="t('contact.form.phone.placeholder')" :aria-invalid="!!errors.phone" :aria-describedby="errors.phone ? 'phone-error' : undefined" />
               <span v-if="errors.phone" id="phone-error" class="field-error">{{ errors.phone }}</span>
             </div>
+            <fieldset class="birthday-field" aria-describedby="birthday-help">
+              <legend>{{ t('contact.form.birthday.label') }}</legend>
+              <p id="birthday-help" class="field-help">{{ t('contact.form.birthday.help') }}</p>
+              <div class="birthday-row">
+                <div class="form-field">
+                  <label for="contact-birthday-day">{{ t('contact.form.birthday.day') }}</label>
+                  <input id="contact-birthday-day" v-model="form.birthdayDay" name="birthdayDay" type="text" inputmode="numeric" autocomplete="bday-day" maxlength="2" dir="ltr" :disabled="isSubmitting" :aria-invalid="!!errors.birthday" :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'" />
+                </div>
+                <div class="form-field">
+                  <label for="contact-birthday-month">{{ t('contact.form.birthday.month') }}</label>
+                  <select id="contact-birthday-month" v-model="form.birthdayMonth" name="birthdayMonth" autocomplete="bday-month" :disabled="isSubmitting" :aria-invalid="!!errors.birthday" :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'">
+                    <option value="">{{ t('contact.form.birthday.monthPlaceholder') }}</option>
+                    <option v-for="month in birthdayMonths" :key="month.value" :value="month.value">{{ month.label }}</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="contact-birthday-year">{{ t('contact.form.birthday.year') }}</label>
+                  <input id="contact-birthday-year" v-model="form.birthdayYear" name="birthdayYear" type="text" inputmode="numeric" autocomplete="bday-year" maxlength="4" dir="ltr" :disabled="isSubmitting" :aria-invalid="!!errors.birthday" :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'" />
+                </div>
+              </div>
+              <span v-if="errors.birthday" id="birthday-error" class="field-error">{{ errors.birthday }}</span>
+            </fieldset>
             <div class="form-field">
               <label for="contact-message">{{ t('contact.form.message.label') }} <span aria-hidden="true">*</span></label>
               <textarea id="contact-message" v-model="form.message" name="message" rows="6" minlength="10" maxlength="5000" :disabled="isSubmitting" :placeholder="t('contact.form.message.placeholder')" required :aria-invalid="!!errors.message" :aria-describedby="errors.message ? 'message-error' : undefined" />
@@ -114,7 +136,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
+import { computed, ref, reactive, onMounted, onBeforeUnmount } from "vue";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
@@ -123,10 +145,15 @@ import { localizedPath } from "../seo/site";
 import { resolveContactApi } from "../utils/contactApi";
 
 const { t, locale } = useI18n();
+const birthdayMonths = computed(() => {
+  const formatter = new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' });
+  return Array.from({ length: 12 }, (_, month) => ({ value: String(month + 1), label: formatter.format(new Date(Date.UTC(2000, month, 1))) }));
+});
 const siteStore = useSiteStore();
 const { currentBackground } = useRandomBackground();
 const contactApi = resolveContactApi(import.meta.env.VITE_CONTACT_API_BASE_URL, import.meta.env.DEV);
-const form = reactive({ category: "", name: "", email: "", phone: "", message: "", website: "" });
+const emptyForm = () => ({ category: "", name: "", email: "", phone: "", birthdayDay: "", birthdayMonth: "", birthdayYear: "", message: "", website: "" });
+const form = reactive(emptyForm());
 const errors = ref<Record<string, string>>({});
 const isSubmitting = ref(false);
 const feedbackKey = ref("");
@@ -178,12 +205,34 @@ function isValidEmail(email: string) {
   return local.length <= 64 && domain.split(".").every(label => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label));
 }
 
+function birthdayValue() {
+  if (!form.birthdayDay.trim() && !form.birthdayMonth && !form.birthdayYear.trim()) return undefined;
+  return { day: Number(form.birthdayDay), month: Number(form.birthdayMonth), ...(form.birthdayYear.trim() ? { year: Number(form.birthdayYear) } : {}) };
+}
+
+function isValidBirthday() {
+  const birthday = birthdayValue();
+  if (!birthday) return true;
+  if (!/^\d{1,2}$/.test(form.birthdayDay.trim()) || !/^\d{1,2}$/.test(form.birthdayMonth)
+    || (form.birthdayYear.trim() && !/^\d{1,4}$/.test(form.birthdayYear.trim()))) return false;
+  const { day, month, year } = birthday;
+  const today = new Date();
+  if (month < 1 || month > 12 || day < 1 || (year !== undefined && (year < 1 || year > today.getUTCFullYear()))) return false;
+  const dateYear = year ?? 2000;
+  const leapYear = dateYear % 4 === 0 && (dateYear % 100 !== 0 || dateYear % 400 === 0);
+  const monthDays = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day > monthDays[month - 1]) return false;
+  return year === undefined || year < today.getUTCFullYear() || month < today.getUTCMonth() + 1
+    || (month === today.getUTCMonth() + 1 && day <= today.getUTCDate());
+}
+
 function validateForm() {
   const nextErrors: Record<string, string> = {};
   if (!["general", "career", "support"].includes(form.category)) nextErrors.category = t("contact.form.required");
   if (form.name.trim().length < 2 || form.name.trim().length > 120 || /[\r\n\x00-\x1f\x7f]/.test(form.name)) nextErrors.name = t("contact.form.nameInvalid");
   if (!isValidEmail(form.email.trim())) nextErrors.email = t("contact.form.emailInvalid");
   if ((form.phone.trim() && !/^[+\d\s().-]{5,40}$/.test(form.phone.trim())) || /[\r\n\x00-\x1f\x7f]/.test(form.phone)) nextErrors.phone = t("contact.form.phoneInvalid");
+  if (!isValidBirthday()) nextErrors.birthday = t("contact.form.birthdayInvalid");
   if (form.message.trim().length < 10 || form.message.trim().length > 5000) nextErrors.message = t("contact.form.messageInvalid");
   errors.value = nextErrors;
   return Object.keys(nextErrors).length === 0;
@@ -204,7 +253,8 @@ async function submitForm() {
     await loadChallenge();
     return;
   }
-  const details = { category: form.category, name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim(), message: form.message.trim(), website: form.website };
+  const birthday = birthdayValue();
+  const details = { category: form.category, name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim(), ...(birthday ? { birthday } : {}), message: form.message.trim(), website: form.website };
   const fingerprint = JSON.stringify(details);
   // Keep an unchanged inquiry's ID after a timeout or lost response, so retrying can
   // retrieve the saved reference without sending another confirmation email.
@@ -227,7 +277,7 @@ async function submitForm() {
     if (response.ok && data?.success === true && typeof data.reference === "string" && data.reference.length > 0) {
       reference.value = data.reference;
       feedbackKey.value = "contact.form.success";
-      Object.assign(form, { category: "", name: "", email: "", phone: "", message: "", website: "" });
+      Object.assign(form, emptyForm());
       errors.value = {};
       submissionId = "";
       submissionFingerprint = "";
@@ -290,6 +340,11 @@ useSeo();
 .form-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .form-field label { font-size: 13px; font-weight: 600; }
 .form-field label span { color: #a8480d; }
+.birthday-field { min-width: 0; padding: 0; margin: 0; border: 0; }
+.birthday-field legend { padding: 0; font-size: 13px; font-weight: 600; }
+.field-help { margin: 8px 0 12px; color: #4a5d82; font-size: 12px; line-height: 1.6; }
+.birthday-row { display: grid; grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.35fr) minmax(0, 1fr); align-items: end; gap: 12px; }
+.birthday-field > .field-error { display: block; margin-top: 8px; }
 .form-field :is(input, select, textarea) { width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid #c5cfe1; border-radius: 10px; background: #fbfcff; color: #25397C; font: inherit; font-size: 15px; line-height: 1.6; transition: border-color 180ms ease, box-shadow 180ms ease; }
 .form-field select { padding-inline-end: 28px; }
 .form-field textarea { resize: vertical; min-height: 160px; }
@@ -333,5 +388,6 @@ useSeo();
   .chairman-message summary { padding: 20px; font-size: 15px; }
   .chairman-copy { padding: 20px; }
 }
+@media (max-width: 380px) { .birthday-row { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .contact-page * { transition: none !important; } }
 </style>

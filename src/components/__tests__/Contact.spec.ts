@@ -192,6 +192,74 @@ describe('saved contact inquiries', () => {
     expect(sent(post).phone).toBe('+1 (303) 555-0100');
   });
 
+  it('allows leaving the birthday entirely blank', async () => {
+    const { wrapper, post } = await setup();
+    await fill(wrapper);
+    await submit(wrapper);
+    expect(sent(post)).not.toHaveProperty('birthday');
+  });
+
+  it.each([
+    { day: '15', month: '6', year: '', expected: { day: 15, month: 6 } },
+    { day: '29', month: '2', year: '', expected: { day: 29, month: 2 } },
+    { day: '29', month: '2', year: '2000', expected: { day: 29, month: 2, year: 2000 } },
+    { day: '15', month: '6', year: '1995', expected: { day: 15, month: 6, year: 1995 } },
+  ])('saves optional birthday $expected and resets its fields after success', async ({ day, month, year, expected }) => {
+    const { wrapper, post } = await setup();
+    await fill(wrapper);
+    await wrapper.get('#contact-birthday-day').setValue(day);
+    await wrapper.get('#contact-birthday-month').setValue(month);
+    await wrapper.get('#contact-birthday-year').setValue(year);
+    await submit(wrapper);
+    expect(sent(post).birthday).toEqual(expected);
+    expect(wrapper.get<HTMLInputElement>('#contact-birthday-day').element.value).toBe('');
+    expect(wrapper.get<HTMLSelectElement>('#contact-birthday-month').element.value).toBe('');
+    expect(wrapper.get<HTMLInputElement>('#contact-birthday-year').element.value).toBe('');
+  });
+
+  it.each([
+    { day: '12', month: '', year: '' },
+    { day: '', month: '6', year: '' },
+    { day: '', month: '', year: '1995' },
+    { day: '30', month: '2', year: '' },
+    { day: '31', month: '4', year: '1995' },
+    { day: '29', month: '2', year: '1900' },
+    { day: '15', month: '6', year: '0' },
+    { day: '20', month: '11', year: '2026' },
+    { day: '1', month: '1', year: '2027' },
+    { day: '0', month: '6', year: '' },
+    { day: '1.5', month: '6', year: '' },
+    { day: 'ab', month: '6', year: '' },
+  ])('rejects incomplete or invalid birthday $day/$month/$year before submitting', async ({ day, month, year }) => {
+    vi.setSystemTime(new Date('2026-11-19T12:00:00Z'));
+    const { wrapper, post } = await setup();
+    await fill(wrapper);
+    await wrapper.get('#contact-birthday-day').setValue(day);
+    await wrapper.get('#contact-birthday-month').setValue(month);
+    await wrapper.get('#contact-birthday-year').setValue(year);
+    await submit(wrapper);
+    expect(post).not.toHaveBeenCalled();
+    expect(wrapper.get('#contact-birthday-day').attributes('aria-invalid')).toBe('true');
+    expect(wrapper.get('#birthday-error').text()).toContain('valid day and month');
+  });
+
+  it('preserves birthday on failure and includes birthday changes in retry identity', async () => {
+    const post = vi.fn().mockResolvedValue(reply(503, { error: 'Unavailable' }));
+    const { wrapper } = await setup(post);
+    await fill(wrapper);
+    await wrapper.get('#contact-birthday-day').setValue('15');
+    await wrapper.get('#contact-birthday-month').setValue('6');
+    await submit(wrapper);
+    expect(wrapper.get<HTMLInputElement>('#contact-birthday-day').element.value).toBe('15');
+    expect(wrapper.get<HTMLSelectElement>('#contact-birthday-month').element.value).toBe('6');
+    await submit(wrapper);
+    expect(sent(post, 0)).toEqual(sent(post, 1));
+    await wrapper.get('#contact-birthday-year').setValue('1995');
+    await submit(wrapper);
+    expect(sent(post, 2).submissionId).not.toBe(sent(post, 1).submissionId);
+    expect(sent(post, 2).birthday).toEqual({ day: 15, month: 6, year: 1995 });
+  });
+
   it('refreshes the challenge after a backend validation failure', async () => {
     const { wrapper, fetchMock } = await setup(vi.fn().mockResolvedValue(reply(400, { error: 'Invalid challenge' })));
     await fill(wrapper);
@@ -224,6 +292,9 @@ describe('saved contact inquiries', () => {
     await submit(wrapper);
     expect(wrapper.get('[type="submit"]').attributes('disabled')).toBeDefined();
     expect(wrapper.get('#contact-email').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#contact-birthday-day').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#contact-birthday-month').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#contact-birthday-year').attributes('disabled')).toBeDefined();
     await submit(wrapper);
     expect(post).toHaveBeenCalledOnce();
     finish(reply(202, { success: true, reference: 'RFM-ONE-INQUIRY' }));
@@ -235,6 +306,9 @@ describe('saved contact inquiries', () => {
     const { wrapper } = await setup(undefined, 'ar');
     expect(wrapper.get('.contact-page').attributes('dir')).toBe('rtl');
     expect(wrapper.get('#contact-privacy a').attributes('href')).toBe('/privacy-policy/');
+    expect(wrapper.get('.birthday-field legend').text()).toContain('تاريخ الميلاد');
+    expect(wrapper.get('#birthday-help').text()).toContain('السنة اختيارية');
+    expect(wrapper.get('#contact-birthday-month option[value="2"]').text()).toBe('فبراير');
     await fill(wrapper);
     await submit(wrapper);
     expect(wrapper.get('[role="status"]').text()).toContain('خمسة أيام عمل');

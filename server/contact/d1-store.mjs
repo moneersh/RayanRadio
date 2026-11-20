@@ -39,10 +39,11 @@ export class D1ContactStore {
       const now = this.now();
       const reference = `RFM-${new Date(now).toISOString().slice(0, 10).replaceAll('-', '')}-${crypto.randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`;
       const results = await this.db.batch([
-        this.statement(`INSERT INTO inquiries(reference, submission_id, payload_hash, category, name, email, phone, message, created_at, ip_hash, challenge_nonce)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        this.statement(`INSERT INTO inquiries(reference, submission_id, payload_hash, category, name, email, phone, message, created_at, ip_hash, challenge_nonce${input.birthday ? ', birthday' : ''})
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${input.birthday ? ', ?' : ''}
           WHERE NOT EXISTS (SELECT 1 FROM inquiries WHERE submission_id = ?) RETURNING reference`,
-        reference, submissionId, payloadHash, input.category, input.name, input.email, input.phone || '', input.message, now, ipHash, challengeNonce, submissionId),
+        reference, submissionId, payloadHash, input.category, input.name, input.email, input.phone || '', input.message, now, ipHash, challengeNonce,
+        ...(input.birthday ? [JSON.stringify(input.birthday)] : []), submissionId),
         this.statement('SELECT reference, payload_hash FROM inquiries WHERE submission_id = ?', submissionId),
       ]);
       const existing = results[1].results?.[0];
@@ -86,7 +87,8 @@ export class D1ContactStore {
   async ready() {
     return this.safe(async () => (await this.statement(`SELECT i.* FROM actions a JOIN inquiries i ON i.reference = a.reference
       WHERE a.status IN ('pending', 'failed') AND a.available_at <= ?
-      ORDER BY i.created_at, i.reference LIMIT 1`, this.now()).all()).results);
+      ORDER BY i.created_at, i.reference LIMIT 1`, this.now()).all()).results
+      .map(({ birthday, ...inquiry }) => ({ ...inquiry, ...(birthday ? { birthday: JSON.parse(birthday) } : {}) })));
   }
 
   async hasReady() {

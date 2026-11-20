@@ -137,6 +137,24 @@ test('Worker intake validates, normalizes and awaits durable save without starti
   assert.ok(Object.values(f.store.actions.get(reference)).every(action => action.status === 'pending'));
 });
 
+test('Worker saves a yearless birthday and forwards it unchanged to Google actions', async () => {
+  const f = fixture({ maxActions: 3 });
+  const birthday = { day: 29, month: 2 };
+  const { body, reference } = await f.accept({ birthday });
+  assert.deepEqual(f.store.rows[0].birthday, birthday);
+  assert.deepEqual(await f.service.accept(body, ip), { reference, duplicate: true });
+  await assert.rejects(f.service.accept({ ...body, birthday: { ...birthday, year: 2000 } }, ip), { status: 409, code: 'submission_conflict' });
+  await f.service.processPending();
+  assert.equal(f.calls.length, 3);
+  assert.ok(f.calls.every(call => JSON.stringify(call.inquiry.birthday) === JSON.stringify(birthday)));
+});
+
+test('Worker rejects a birthday after its current date before touching storage', async () => {
+  const f = fixture();
+  await assert.rejects(f.service.accept(form({ birthday: { day: 16, month: 11, year: 2026 } }), ip), { status: 400, code: 'invalid_fields' });
+  assert.equal(f.store.events.length, 0);
+});
+
 test('Worker invalid input is rejected before touching the durable store', async () => {
   const f = fixture();
   for (const body of [null, [], form({ category: '__proto__' }), form({ email: 'person@example.com\r\nBcc: bad@example.com' })]) {

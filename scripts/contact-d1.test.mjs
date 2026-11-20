@@ -108,6 +108,17 @@ test('D1 accepts each category atomically with one reference and three outbox ac
   assert.equal(count(f, 'rate_events'), 9);
 });
 
+test('D1 preserves optional full and yearless birthdays across restarts and background reads', async t => {
+  for (const birthday of [{ day: 29, month: 2 }, { day: 29, month: 2, year: 2000 }]) {
+    const f = fixture(t, { persistent: true });
+    const saved = await f.accept({ birthday });
+    assert.deepEqual(JSON.parse(f.sqlite.prepare('SELECT birthday FROM inquiries WHERE reference=?').get(saved.reference).birthday), birthday);
+    f.reopen();
+    assert.deepEqual((await f.store.ready())[0].birthday, birthday);
+    assert.deepEqual(await f.store.replay(saved.meta.submissionId, saved.meta.payloadHash), { reference: saved.reference, duplicate: true });
+  }
+});
+
 test('concurrent identical submissions recover one reference and consume rates once', async t => {
   const f = fixture(t);
   const meta = { submissionId: crypto.randomUUID(), payloadHash: 'same-body', ipHash: 'same-ip', challengeNonce: 'same-challenge' };
@@ -192,10 +203,12 @@ test('upgrading existing D1 data preserves inquiries, actions and quota history 
   await assert.rejects(f.store.beginAction(first.reference, 'confirmation', 'upgrade-owner'), errorIs(429, 'rate_limited'));
   assert.ok(await f.store.beginAction(first.reference, 'staff', 'upgrade-owner'));
   await f.store.finishAction(first.reference, 'staff', { status: 'done', resultId: 'existing-message' }, 'upgrade-owner');
-  const snapshot = () => ['inquiries', 'actions', 'rate_events'].map(table => f.sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  const snapshot = () => ['inquiries', 'actions', 'rate_events'].map(table => f.sqlite.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()
+    .map(({ birthday, ...row }) => row));
   const before = snapshot();
   for (const migration of migrations.slice(1)) f.sqlite.exec(migration);
   assert.deepEqual(snapshot(), before);
+  assert.ok(f.sqlite.prepare('SELECT birthday FROM inquiries').all().every(row => row.birthday === null));
   assert.deepEqual(await f.store.replay(first.meta.submissionId, first.meta.payloadHash), { reference: first.reference, duplicate: true });
   assert.equal((await f.store.beginAction(first.reference, 'confirmation', 'upgrade-owner')).attempts, 4);
   await f.store.finishAction(first.reference, 'confirmation', { status: 'done', resultId: 'upgraded-message' }, 'upgrade-owner');

@@ -2,6 +2,8 @@
 
 The Vue form submits to `/api/contact` on the configured backend. The selected hosted setup keeps the frontend on GitHub Pages and uses a Cloudflare Worker with D1 for the API and durable inquiry storage. Cloudflare Queues wakes the worker after a saved submission and between actions; a one-minute Cron Trigger recovers missed wake-ups and due retries. Staff email, Google contact, and customer confirmation are tracked separately. The local Node/SQLite and combined Node/Caddy options remain available. Visitors do not sign in to Google; only the station owner completes OAuth setup.
 
+The optional birthday fields accept a day and month without a year, or a complete birth date. The backend saves the supplied date with the inquiry and writes it to the Google Contact's Birthday field; no year is invented when omitted. Each inquiry's reference number is added to the contact's Notes. Existing notes are preserved and the same reference is not appended again during a retry. The message text remains in the inquiry and email, rather than being copied into contact Notes.
+
 ## Accounts and mailbox verification
 
 | Purpose | Account |
@@ -174,7 +176,9 @@ New or changed Cron Triggers can take up to 15 minutes to propagate before sched
 
 ### Reuse the configured account and D1
 
-The station account is already connected and remote D1 migrations `0001` and `0002` have succeeded. For subsequent releases, run from the repository root after installing dependencies:
+The station account is already connected and remote D1 migrations `0001`, `0002`, and `0003` have succeeded. Migration `0003` and the nullable birthday column were verified in the station's production database on November 19, 2026. For subsequent releases, run from the repository root after installing dependencies:
+
+The birthday update adds migration `0003`, which preserves saved inquiries and action state while adding the optional birthday column. Apply it before deploying the updated Worker, then rebuild/deploy the frontend to show the birthday fields. The Node/SQLite alternative adds the matching nullable column automatically at startup. No additional Google OAuth scope is needed: the existing Contacts permission covers Notes and Birthday updates.
 
 ```sh
 npx wrangler whoami
@@ -298,7 +302,7 @@ npm run contact:status
 npm run contact:retry -- --reference RFM-... --step contact
 ```
 
-Status reports queue counts and failure references without displaying customers' personal information. Select a stored reference and a step (`staff`, `confirmation`, or `contact`) when requesting an explicit retry. The worker retries eligible failed steps without repeating successful steps. Google contact operations are serialized. A stored Google resource ID is verified through People API before reuse; it must still exist and contain the exact submitted email. A missing/deleted contact or changed email triggers a fresh exact-email lookup, creating a replacement only when no match exists. Existing matches keep their original name and phone number. Authorization, temporary Google errors, and malformed responses remain retryable failures rather than permission to create another contact. The resulting resource ID is stored with the inquiry. Google's API recommends serial mutation requests for each account. [Contacts creation behavior](https://developers.google.com/people/api/rest/v1/people/createContact).
+Status reports queue counts and failure references without displaying customers' personal information. Select a stored reference and a step (`staff`, `confirmation`, or `contact`) when requesting an explicit retry. The worker retries eligible failed steps without repeating successful steps. Google contact operations are serialized. A stored Google resource ID is verified through People API before reuse; it must still exist and contain the exact submitted email. A missing/deleted contact or changed email triggers a fresh exact-email lookup, creating a replacement only when no match exists. Existing matches keep their original name and phone number. The contact's Notes gain the inquiry reference while retaining previous notes. A supplied birthday updates the Birthday field; omitting it leaves any existing birthday intact. Updates use the contact's current etag so a conflicting edit is retried after rereading the contact. Authorization, temporary Google errors, and malformed responses remain retryable failures rather than permission to create another contact. The resulting resource ID is stored with the inquiry. Google's API recommends serial mutation requests for each account. [Contacts creation behavior](https://developers.google.com/people/api/rest/v1/people/createContact), [contact updates](https://developers.google.com/people/api/rest/v1/people/updateContact).
 
 An ambiguous Gmail send result, such as a timeout after the request was dispatched, requires review because Google may have accepted the message. Check the sender's Sent folder and the destination mailbox using the stored reference before resolving that step. If delivery is confirmed, use `npm run contact:retry -- --reference RFM-... --step staff --resolve sent`; if it is confirmed not sent, use `--resolve not-sent` to permit another attempt. Substitute `confirmation` for the customer email. Do not blindly resend an ambiguous email. Contact failures leave the saved inquiry, staff notification, and customer confirmation independent.
 
@@ -342,10 +346,10 @@ The latest inquiry, `RFM-20261116-27D0797BD6904888`, had reused a previously sto
 
 Run automated tests first, then use real addresses controlled by the station for the following delivery checks:
 
-1. Submit each category: General Inquiries, Career Opportunities, and Technical Support. Check bilingual success feedback and reference numbers, including optional-phone submissions.
+1. Submit each category: General Inquiries, Career Opportunities, and Technical Support. Check bilingual success feedback and reference numbers, including optional-phone submissions. Check birthdays left blank, day/month only (including February 29), and full dates; incomplete or impossible dates should be rejected.
 2. Confirm staff notification arrives at the verified `inquiries@rayanfm.net` mailbox from `rayanfm90.2@gmail.com`, includes all submitted fields and the reference, and its Reply-To opens the customer's address.
 3. Confirm the customer's email subject is `We received your message — Rayan FM`. Verify the body promises a reply within five business days and contains the same reference. Its Reply-To must be `inquiries@rayanfm.net`.
-4. Submit an address absent from the station's Google Contacts; verify its name, email, optional phone, and stored contact ID. Submit an existing exact address with different name/phone; verify existing details remain unchanged. Contacts must be stored under the station account.
+4. Submit an address absent from the station's Google Contacts; verify its name, email, optional phone, optional birthday, reference in Notes, and stored contact ID. Submit an existing exact address with different name/phone; verify its name, phone and previous notes are preserved, its Notes include the new reference, and a supplied birthday is saved. Check that omitting birthday preserves any existing birthday. Contacts must be stored under the station account.
 5. Retry the same submission after an interrupted response; confirm the same reference and no repeated successful actions. Test rate limits without using third-party recipient addresses.
 6. Simulate Gmail and Contacts request failures in automated tests. Verify a Contacts failure does not block the staff email or confirmation, and that recovery retries only failed steps. Confirm ambiguous mail outcomes require operator review.
 7. Restart the backend with work pending and confirm persisted inquiries resume. Verify validation, header-injection rejection, request-size limits, spam controls, allowed origins, and trusted-proxy behavior.

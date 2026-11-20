@@ -20,7 +20,8 @@ export class ContactStore {
         reference TEXT PRIMARY KEY, submission_id TEXT UNIQUE NOT NULL,
         payload_hash TEXT NOT NULL, category TEXT NOT NULL, name TEXT NOT NULL,
         email TEXT NOT NULL, phone TEXT NOT NULL, message TEXT NOT NULL,
-        created_at INTEGER NOT NULL, ip_hash TEXT NOT NULL, challenge_nonce TEXT UNIQUE NOT NULL
+        created_at INTEGER NOT NULL, ip_hash TEXT NOT NULL, challenge_nonce TEXT UNIQUE NOT NULL,
+        birthday TEXT
       );
       CREATE TABLE IF NOT EXISTS actions (
         reference TEXT NOT NULL REFERENCES inquiries(reference), kind TEXT NOT NULL,
@@ -32,6 +33,9 @@ export class ContactStore {
       CREATE INDEX IF NOT EXISTS rate_lookup ON rate_events(bucket, key, at);
       CREATE TABLE IF NOT EXISTS worker_lock (id INTEGER PRIMARY KEY CHECK(id=1), owner TEXT, expires_at INTEGER NOT NULL);
       INSERT OR IGNORE INTO worker_lock VALUES (1, NULL, 0);`);
+    if (!this.db.prepare('PRAGMA table_info(inquiries)').all().some(column => column.name === 'birthday')) {
+      this.db.exec('ALTER TABLE inquiries ADD COLUMN birthday TEXT');
+    }
   }
 
   transaction(fn) {
@@ -65,7 +69,8 @@ export class ContactStore {
       this.checkRate('global', 'all', 24 * hour, 200);
       const now = this.now();
       const reference = `RFM-${new Date(now).toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 12).replaceAll('-', '').toUpperCase()}`;
-      this.db.prepare('INSERT INTO inquiries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(reference, submissionId, payloadHash, input.category, input.name, input.email, input.phone, input.message, now, ipHash, challengeNonce);
+      this.db.prepare(`INSERT INTO inquiries(reference, submission_id, payload_hash, category, name, email, phone, message, created_at, ip_hash, challenge_nonce, birthday)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(reference, submissionId, payloadHash, input.category, input.name, input.email, input.phone, input.message, now, ipHash, challengeNonce, input.birthday ? JSON.stringify(input.birthday) : null);
       for (const kind of ['staff', 'confirmation', 'contact']) {
         this.db.prepare('INSERT INTO actions(reference, kind, available_at, updated_at) VALUES (?, ?, ?, ?)').run(reference, kind, now, now);
       }
@@ -98,7 +103,8 @@ export class ContactStore {
 
   ready() {
     return this.db.prepare(`SELECT DISTINCT i.* FROM inquiries i JOIN actions a ON a.reference=i.reference
-      WHERE a.status IN ('pending','failed') AND a.available_at<=? ORDER BY i.created_at LIMIT 50`).all(this.now());
+      WHERE a.status IN ('pending','failed') AND a.available_at<=? ORDER BY i.created_at LIMIT 50`).all(this.now())
+      .map(({ birthday, ...inquiry }) => ({ ...inquiry, ...(birthday ? { birthday: JSON.parse(birthday) } : {}) }));
   }
 
   beginAction(reference, kind) {

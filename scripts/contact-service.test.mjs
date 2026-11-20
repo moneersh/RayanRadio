@@ -72,6 +72,56 @@ test('normalizes contact fields and allows optional phone plus multiline message
   assert.equal(input.email, 'customer@example.com');
   assert.equal(input.phone, '');
   assert.ok(input.message.includes('\n'));
+  assert.equal(Object.hasOwn(input, 'birthday'), false);
+});
+
+test('accepts an optional birthday with or without a year and normalizes its field order', () => {
+  const at = Date.parse('2026-11-15T12:00:00Z');
+  for (const birthday of [{ day: 29, month: 2 }, { day: 29, month: 2, year: 2000 }, { day: 1, month: 1, year: 1 }, { day: 15, month: 11, year: 2026 }]) {
+    assert.deepEqual(validateSubmission(form({ birthday }), at).birthday, birthday);
+  }
+  assert.equal(JSON.stringify(validateSubmission(form({ birthday: { year: 2000, month: 2, day: 29 } }), at).birthday), '{"day":29,"month":2,"year":2000}');
+});
+
+for (const birthday of [
+  null, '', [], {}, { day: 1 }, { month: 1 }, { year: 2000 },
+  { day: '1', month: 1 }, { day: 1.5, month: 1 }, { day: 1, month: '1' },
+  { day: 0, month: 1 }, { day: 32, month: 1 }, { day: 1, month: 0 }, { day: 1, month: 13 },
+  { day: 31, month: 4 }, { day: 30, month: 2 }, { day: 29, month: 2, year: 1900 },
+  { day: 29, month: 2, year: 2025 }, { day: 1, month: 1, year: 0 }, { day: 1, month: 1, year: -1 },
+  { day: 1, month: 1, year: null }, { day: 1, month: 1, year: '2000' }, { day: 1, month: 1, year: 2000.5 },
+  { day: 16, month: 11, year: 2026 }, { day: 1, month: 1, year: 2027 },
+]) {
+  test(`rejects invalid birthday ${JSON.stringify(birthday)}`, () => {
+    assert.throws(() => validateSubmission(form({ birthday }), Date.parse('2026-11-15T12:00:00Z')), { status: 400, code: 'invalid_fields' });
+  });
+}
+
+test('birthdays survive restart and reach all background actions without adding an omitted year', async t => {
+  const f = fixture(t);
+  const birthday = { day: 29, month: 2 };
+  const { body, reference } = f.accept({ birthday });
+  assert.deepEqual(JSON.parse(f.store.db.prepare('SELECT birthday FROM inquiries WHERE reference=?').get(reference).birthday), birthday);
+  await f.reopen();
+  assert.deepEqual(f.service.accept(body, ip), { reference, duplicate: true });
+  assert.throws(() => f.service.accept({ ...body, birthday: { ...birthday, year: 2000 } }, ip), { status: 409, code: 'submission_conflict' });
+  await f.service.processPending();
+  assert.equal(f.calls.length, 3);
+  assert.ok(f.calls.every(call => JSON.stringify(call.inquiry.birthday) === JSON.stringify(birthday)));
+});
+
+test('SQLite upgrades existing inquiries without changing saved replays or pending actions', async t => {
+  const f = fixture(t);
+  const { body, reference } = f.accept();
+  // Emulate the schema used before optional birthdays were introduced.
+  f.store.db.exec('ALTER TABLE inquiries DROP COLUMN birthday');
+  await f.reopen();
+  assert.equal(f.store.db.prepare('SELECT birthday FROM inquiries WHERE reference=?').get(reference).birthday, null);
+  assert.deepEqual(f.service.accept(body, ip), { reference, duplicate: true });
+  await f.service.processPending();
+  assert.equal(f.calls.length, 3);
+  assert.ok(f.calls.every(call => !Object.hasOwn(call.inquiry, 'birthday')));
+  assert.ok(f.accept({ birthday: { day: 10, month: 5, year: 1990 } }).reference);
 });
 
 for (const [description, overrides] of [

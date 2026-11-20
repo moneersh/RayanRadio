@@ -15,6 +15,17 @@ const categories = {
 
 const contactResource = /^people\/[A-Za-z0-9_-]+$/;
 const contactPropagationMs = 30000;
+const contactFields = 'names,emailAddresses,metadata,biographies,birthdays';
+
+function referenceNote(reference) {
+  if (typeof reference !== 'string' || !reference || reference.length > 120 || /[\u0000-\u001f\u007f]/.test(reference)) {
+    throw new GoogleApiError('invalid_inquiry_reference');
+  }
+  return `Reference number: ${reference}`;
+}
+
+// Google represents birthdays without a year using year: 0.
+const contactBirthday = birthday => ({ date: { day: birthday.day, month: birthday.month, year: birthday.year ?? 0 } });
 
 // Errors contain operational metadata only. Never surface Google response bodies,
 // submitted contact information, or OAuth credentials in logs/API responses.
@@ -204,6 +215,11 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
       || (expectedResourceName && value.resourceName !== expectedResourceName)
       || (value.emailAddresses !== undefined && (!Array.isArray(value.emailAddresses)
         || value.emailAddresses.some(address => !address || typeof address !== 'object' || typeof address.value !== 'string')))
+      || (value.biographies !== undefined && (!Array.isArray(value.biographies) || value.biographies.length > 1
+        || value.biographies.some(note => !note || typeof note.value !== 'string'
+          || (note.contentType !== undefined && !['CONTENT_TYPE_UNSPECIFIED', 'TEXT_PLAIN', 'TEXT_HTML'].includes(note.contentType)))))
+      || (value.birthdays !== undefined && (!Array.isArray(value.birthdays) || value.birthdays.length > 1
+        || value.birthdays.some(birthday => !birthday || typeof birthday !== 'object' || Array.isArray(birthday))))
       || (value.metadata !== undefined && (!value.metadata || typeof value.metadata !== 'object' || Array.isArray(value.metadata)
         || (value.metadata.deleted !== undefined && typeof value.metadata.deleted !== 'boolean')))) {
       throw new GoogleApiError('google_invalid_contact_response', { retryable: true });
@@ -220,8 +236,52 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
     return { resourceName };
   }
 
+  async function updateContact(person, inquiry, createdAt = null) {
+    const line = referenceNote(inquiry.reference);
+    const note = person.biographies?.[0];
+    const value = note?.value || '';
+    const html = note?.contentType === 'TEXT_HTML';
+    const escapedLine = html ? line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;') : line;
+    const lines = html ? value.replace(/<br\s*\/?\s*>|<\/(?:p|div)>/gi, '\n').replace(/<[^>]*>/g, '').split(/\r?\n/) : value.split(/\r?\n/);
+    const changes = {};
+    if (!lines.some(existing => existing.trim() === escapedLine)) {
+      changes.biographies = [{
+        value: value ? `${value}${html ? '<br><br>' : '\n\n'}${escapedLine}` : escapedLine,
+        contentType: html ? 'TEXT_HTML' : 'TEXT_PLAIN',
+      }];
+    }
+    if (inquiry.birthday) {
+      const birthday = contactBirthday(inquiry.birthday);
+      const saved = person.birthdays?.[0]?.date;
+      if (!saved || saved.day !== birthday.date.day || saved.month !== birthday.date.month || (saved.year || 0) !== birthday.date.year) {
+        changes.birthdays = [birthday];
+      }
+    }
+    const fields = Object.keys(changes);
+    if (fields.length) {
+      // The source etag prevents a concurrent edit from losing existing notes.
+      // A conflict is retried by the durable outbox after a fresh contact read.
+      const sources = person.metadata?.sources;
+      if (!Array.isArray(sources) || !sources.some(source => source?.type === 'CONTACT'
+        && typeof source.id === 'string' && source.id && typeof source.etag === 'string' && source.etag)) {
+        throw new GoogleApiError('google_missing_contact_etag', { retryable: true });
+      }
+      const url = new URL(`https://people.googleapis.com/v1/${person.resourceName}:updateContact`);
+      url.searchParams.set('updatePersonFields', fields.join(','));
+      url.searchParams.set('personFields', contactFields);
+      url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
+      const result = await api(url.toString(), {
+        method: 'PATCH',
+        body: JSON.stringify({ resourceName: person.resourceName, metadata: { sources }, ...changes }),
+      });
+      readContact(result, person.resourceName);
+    }
+    return rememberContact(inquiry.email.toLowerCase(), person.resourceName, createdAt);
+  }
+
   async function findOrCreateContact(inquiry, knownResourceName) {
     const email = emailAddress(inquiry.email).toLowerCase();
+    const note = referenceNote(inquiry.reference);
     if (knownResourceName !== null && (typeof knownResourceName !== 'string' || !contactResource.test(knownResourceName))) {
       throw new GoogleApiError('google_invalid_contact_id');
     }
@@ -231,7 +291,7 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
     const cachedResourceName = recent?.resourceName || knownResourceName;
     if (cachedResourceName) {
       const url = new URL(`https://people.googleapis.com/v1/${cachedResourceName}`);
-      url.searchParams.set('personFields', 'emailAddresses,metadata');
+      url.searchParams.set('personFields', contactFields);
       url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
       const result = await api(url.toString(), {}, { allowNotFound: true });
       const person = result === undefined ? null : readContact(result, cachedResourceName);
@@ -245,7 +305,7 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
         }
       }
       if (person && matchesEmail(person, email)) {
-        return rememberContact(email, person.resourceName, recent?.createdAt ?? null);
+        return updateContact(person, inquiry, recent?.createdAt ?? null);
       }
       recentContacts.delete(email);
     }
@@ -253,7 +313,7 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
     const pages = new Set();
     do {
       const url = new URL('https://people.googleapis.com/v1/people/me/connections');
-      url.searchParams.set('personFields', 'names,emailAddresses');
+      url.searchParams.set('personFields', contactFields);
       url.searchParams.set('pageSize', '1000');
       url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
       if (pageToken) url.searchParams.set('pageToken', pageToken);
@@ -265,17 +325,19 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
       }
       const contacts = (result.connections || []).map(person => readContact(person));
       const match = contacts.find(person => matchesEmail(person, email));
-      if (match) return rememberContact(email, match.resourceName);
+      if (match) return updateContact(match, inquiry);
       pageToken = result.nextPageToken;
       if (pageToken && pages.has(pageToken)) throw new GoogleApiError('google_repeated_page_token');
       if (pageToken) pages.add(pageToken);
     } while (pageToken);
-    const result = await api('https://people.googleapis.com/v1/people:createContact?personFields=names,emailAddresses,phoneNumbers', {
+    const result = await api(`https://people.googleapis.com/v1/people:createContact?personFields=${contactFields}`, {
       method: 'POST',
       body: JSON.stringify({
         names: [{ givenName: inquiry.name }],
         emailAddresses: [{ value: inquiry.email }],
         ...(inquiry.phone ? { phoneNumbers: [{ value: inquiry.phone }] } : {}),
+        biographies: [{ value: note, contentType: 'TEXT_PLAIN' }],
+        ...(inquiry.birthday ? { birthdays: [contactBirthday(inquiry.birthday)] } : {}),
       }),
     });
     if (!result || typeof result.resourceName !== 'string' || !contactResource.test(result.resourceName)) {
@@ -293,6 +355,7 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
         `Full name: ${inquiry.name}`,
         `Email: ${inquiry.email}`,
         `Phone: ${inquiry.phone || 'Not provided'}`,
+        ...(inquiry.birthday ? [`Birthday: ${inquiry.birthday.year ? `${String(inquiry.birthday.year).padStart(4, '0')}-` : ''}${String(inquiry.birthday.month).padStart(2, '0')}-${String(inquiry.birthday.day).padStart(2, '0')}${inquiry.birthday.year ? '' : ' (year not provided)'}`] : []),
         `Submitted: ${inquiry.createdAt}`,
         '',
         'Message:',

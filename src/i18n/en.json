@@ -100,7 +100,7 @@
       "required": "Please select a category",
       "emailInvalid": "Enter a valid email address, up to 254 characters.",
       "preparing": "Preparing form...",
-      "privacyNotice": "We save your message and contact details to handle your inquiry, save your details in Google Contacts, and send a confirmation email.",
+      "privacyNotice": "We save your message and contact details to handle your inquiry, save your details and reference number in Google Contacts, and send a confirmation email. Birthday is optional.",
       "privacyLink": "Privacy policy",
       "reference": "Your reference number:",
       "unavailable": "The contact service is temporarily unavailable. Your details are still here. Please try again later.",
@@ -110,7 +110,16 @@
       "retryPreparation": "Try preparing the form again",
       "nameInvalid": "Enter a full name between 2 and 120 characters, on one line.",
       "phoneInvalid": "Enter a phone number of 5 to 40 characters using digits, spaces, +, parentheses, dots, or hyphens.",
-      "messageInvalid": "Enter a message between 10 and 5,000 characters."
+      "messageInvalid": "Enter a message between 10 and 5,000 characters.",
+      "birthday": {
+        "label": "Birthday (optional)",
+        "help": "You can enter just the day and month. The year is optional.",
+        "day": "Day",
+        "month": "Month",
+        "monthPlaceholder": "Select month",
+        "year": "Year (optional)"
+      },
+      "birthdayInvalid": "Enter a valid day and month, or leave all birthday fields blank. The year is optional; a full birthday cannot be in the future."
     }
   },
   "player": {
@@ -298,7 +307,7 @@
     "subtitle": "How we handle your information",
     "description": "Learn what happens to your details when you browse Rayan FM or send our team an inquiry.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 17, 2026",
+    "updateDate": "November 19, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Your inquiry, step by step",
     "summaryText": "We save your message, give it a reference number, and send an email confirmation. Our team then follows up with you.",
@@ -313,7 +322,7 @@
       "intro": "The inquiry form asks for:",
       "personal": {
         "title": "Contact details",
-        "content": "Your full name and email address are required. A phone number is optional."
+        "content": "Your full name and email address are required. Your phone number and birthday are optional. You can provide a birthday with only the day and month, without a year."
       },
       "interaction": {
         "title": "Your inquiry",
@@ -339,7 +348,7 @@
         },
         "contacts": {
           "title": "Keep your contact details with the station",
-          "content": "We look for an exact email match in the station’s Google Contacts. We reuse an existing contact without overwriting its details; otherwise, we create a contact with your name, email, and optional phone number. Your message is kept with the inquiry and emails, not added to the contact record."
+          "content": "We look for an exact email match in the station’s Google Contacts. We add your inquiry reference to the contact’s notes and save your birthday if you provide it, preserving existing notes and other contact details. If no contact exists, we create one with your name, email, optional phone number and birthday, and the reference in its notes. Your message is kept with the inquiry and emails and is not added to the contact record."
         }
       },
       "sender": "Confirmation sender",
@@ -362,7 +371,7 @@
       "intro": "The following services help us host the website and handle inquiries:",
       "github": "GitHub Pages hosts the website you browse.",
       "cloudflare": "Cloudflare Workers receives form submissions, and Cloudflare D1 stores inquiry details, references, and processing records. Cloudflare also provides operational logs for investigating service failures.",
-      "google": "Google Gmail sends staff notifications and customer confirmations from the station account. Google Contacts stores the submitted name, email, and optional phone number.",
+      "google": "Google Gmail sends staff notifications and customer confirmations from the station account. Google Contacts stores the submitted name, email, optional phone number and birthday, and inquiry references in the contact’s notes. A birthday year is optional.",
       "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
       "legal": "We may also disclose information when required by applicable law or a valid legal request.",
       "providerPolicies": "You can read more about how these providers handle information:",
@@ -432,7 +441,7 @@
     "subtitle": "Listening, browsing, and getting in touch",
     "description": "These terms explain how to use the Rayan FM 90.2 website, listen to our stream, and contact the station.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 17, 2026",
+    "updateDate": "November 19, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "A clear guide to using our website",
     "summaryText": "Enjoy the broadcast, respect other people and content rights, and send our team the information needed to answer your inquiry.",
@@ -464,7 +473,7 @@
     },
     "inquiries": {
       "title": "Sending an inquiry",
-      "content1": "Choose General Inquiries, Career Opportunities, or Technical Support. Provide your full name, email address, and message; a phone number is optional. Use accurate details that belong to you or that you have permission to use for replies.",
+      "content1": "Choose General Inquiries, Career Opportunities, or Technical Support. Provide your full name, email address, and message; your phone number and birthday are optional. You can provide a birthday with just the day and month, without a year. Use accurate details that belong to you or that you have permission to use for replies.",
       "content2": "Include only what we need to handle your inquiry. Do not send passwords, payment card details, access tokens, or unnecessary sensitive personal information.",
       "content3": "Our confirmation email includes your reference number and states that we will respond within five business days. Receiving a confirmation does not create a job offer or employment contract. Sending your inquiry does not authorize us to publish or broadcast it, or subscribe you to marketing."
     },
@@ -482,7 +491,7 @@
         },
         "contacts": {
           "title": "Save contact details for follow-up",
-          "content": "We check the station’s Google Contacts for an exact email match. An existing contact is reused without overwriting its details; otherwise, we create a contact with your name, email, and optional phone number. Your message is not added to the contact record."
+          "content": "We check the station’s Google Contacts for an exact email match. We add the inquiry reference to the contact’s notes and save your birthday when provided, preserving existing notes and other contact details. Otherwise, we create a contact with your name, email, optional phone number and birthday, and the reference in its notes. Your message is not added to the contact record."
         }
       },
       "sender": "Station email sender",

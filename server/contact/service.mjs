@@ -4,7 +4,7 @@ import { ContactError } from './errors.mjs';
 export const CATEGORIES = ['general', 'career', 'support'];
 const control = /[\u0000-\u001f\u007f]/;
 
-export function validateSubmission(body) {
+export function validateSubmission(body, at = Date.now()) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ContactError(400, 'invalid_fields');
   const input = {};
   for (const [key, min, max] of [['name', 2, 120], ['email', 3, 254], ['phone', 0, 40], ['message', 10, 5000]]) {
@@ -23,6 +23,26 @@ export function validateSubmission(body) {
     || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.message)
     || (body.website !== undefined && body.website !== '')
     || typeof body.submissionId !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(body.submissionId)) throw new ContactError(400, 'invalid_fields');
+  if (body.birthday !== undefined) {
+    const birthday = body.birthday;
+    if (!birthday || typeof birthday !== 'object' || Array.isArray(birthday)
+      || !Number.isInteger(birthday.day) || !Number.isInteger(birthday.month)
+      || birthday.month < 1 || birthday.month > 12 || birthday.day < 1
+      || (birthday.year !== undefined && (!Number.isInteger(birthday.year) || birthday.year < 1 || birthday.year > 9999))) {
+      throw new ContactError(400, 'invalid_fields');
+    }
+    // A yearless February 29 is valid. Never invent a birth year for it.
+    const year = birthday.year ?? 2000;
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    const today = new Date(at);
+    const birthDate = birthday.year * 10000 + birthday.month * 100 + birthday.day;
+    const currentDate = today.getUTCFullYear() * 10000 + (today.getUTCMonth() + 1) * 100 + today.getUTCDate();
+    if (birthday.day > days[birthday.month - 1] || (birthday.year !== undefined && birthDate > currentDate)) {
+      throw new ContactError(400, 'invalid_fields');
+    }
+    input.birthday = { day: birthday.day, month: birthday.month, ...(birthday.year !== undefined ? { year: birthday.year } : {}) };
+  }
   return { category: body.category, ...input };
 }
 
@@ -59,7 +79,7 @@ export function createContactService({ store, google, secret, now = Date.now, lo
   }
 
   function accept(body, ip) {
-    const input = validateSubmission(body);
+    const input = validateSubmission(body, now());
     const payloadHash = hash(JSON.stringify(input));
     const replay = store.replay(body.submissionId, payloadHash);
     if (replay) return replay;
