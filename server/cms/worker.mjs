@@ -1,0 +1,212 @@
+import { authenticateAccess, assertMutation, csrfToken } from './auth.mjs';
+import { CmsError } from './errors.mjs';
+import { CmsStore } from './store.mjs';
+import { translateStaffText } from './translate.mjs';
+
+const MAX_IMAGE = 768 * 1024;
+const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
+const staffId = /^[A-Za-z0-9_-]{1,80}$/;
+const jsonType = 'application/json; charset=utf-8';
+const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://rayanfm.net data: blob:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+
+async function limitedBody(request, limit) {
+  if (request.headers.has('Content-Encoding')) throw new CmsError('content_encoding_not_supported', 415);
+  const declared = request.headers.get('Content-Length');
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > limit)) throw new CmsError('request_too_large', 413);
+  if (!request.body) throw new CmsError('request_body_required', 400);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) { await reader.cancel(); throw new CmsError('request_too_large', 413); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+
+async function bodyJson(request) {
+  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new CmsError('json_required', 415);
+  const bytes = await limitedBody(request, 16384);
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  catch { throw new CmsError('invalid_json', 400); }
+}
+
+function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
+function revision(value) { if (!Number.isSafeInteger(value) || value < 1) throw new CmsError('revision_required', 400); return value; }
+function text(value, maximum, label, { multiline = false } = {}) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > maximum
+    || (multiline ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u : /[\u0000-\u001f\u007f]/u).test(value)) {
+    throw new CmsError(`${label}_invalid`, 400);
+  }
+  return value.trim();
+}
+
+function staffInput(value, updating) {
+  const fields = new Set(['nameEn', 'nameAr', 'positionEn', 'bioEn', 'image', 'sortOrder', ...(updating ? ['revision'] : [])]);
+  if (!object(value) || Object.keys(value).some(key => !fields.has(key))) throw new CmsError('unexpected_staff_fields', 400);
+  const input = {
+    nameEn: text(value.nameEn, 120, 'english_name'), nameAr: text(value.nameAr, 120, 'arabic_name'),
+    positionEn: text(value.positionEn, 160, 'english_title'), bioEn: text(value.bioEn, 600, 'english_description', { multiline: true }),
+    image: text(value.image, 300, 'image'), sortOrder: value.sortOrder ?? 0,
+    ...(updating ? { revision: revision(value.revision) } : {}),
+  };
+  if (!/[A-Za-z]/.test(input.nameEn) || /\p{Script=Arabic}/u.test(input.nameEn)
+    || !/\p{Script=Arabic}/u.test(input.nameAr)
+    || [input.positionEn, input.bioEn].some(value => !/[A-Za-z]/.test(value) || /\p{Script=Arabic}/u.test(value))) {
+    throw new CmsError('field_language_invalid', 400);
+  }
+  if (!Number.isSafeInteger(input.sortOrder) || input.sortOrder < 0 || input.sortOrder > 1000) throw new CmsError('sort_order_invalid', 400);
+  return input;
+}
+
+async function translatedInput(input, current, ai) {
+  const [positionAr, bioAr] = await Promise.all([
+    current?.positionEn === input.positionEn ? current.positionAr : translateStaffText(ai, input.positionEn, 640),
+    current?.bio.en === input.bioEn ? current.bio.ar : translateStaffText(ai, input.bioEn, 2400),
+  ]);
+  return { ...input, positionAr, bioAr };
+}
+
+function detectImage(bytes) {
+  if (bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte)) return { type: 'image/png', extension: 'png' };
+  if (bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return { type: 'image/jpeg', extension: 'jpg' };
+  const ascii = (start, length) => String.fromCharCode(...bytes.slice(start, start + length));
+  if (bytes.length >= 16 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP' && ['VP8 ', 'VP8L', 'VP8X'].includes(ascii(12, 4))) return { type: 'image/webp', extension: 'webp' };
+  throw new CmsError('image_format_invalid', 400);
+}
+
+function allowedOrigins(env) {
+  const configured = env.CMS_PUBLIC_ORIGINS || 'https://rayanfm.net,https://www.rayanfm.net';
+  const origins = configured.split(',').map(value => value.trim()).filter(Boolean);
+  if (!origins.length || origins.some(value => {
+    try { const url = new URL(value); return url.origin !== value || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))); }
+    catch { return true; }
+  })) throw new CmsError('cms_cors_not_configured');
+  return new Set(origins);
+}
+
+export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console } = {}) {
+  return {
+    async fetch(request, env) {
+      const url = new URL(request.url);
+      const path = url.pathname;
+      const headers = new Headers({
+        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'same-origin',
+        'Content-Security-Policy': csp, 'X-Frame-Options': 'DENY',
+      });
+      const respond = (data, status = 200) => {
+        headers.set('Content-Type', jsonType);
+        return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
+      };
+      try {
+        if (path === '/api/staff') {
+          const origin = request.headers.get('Origin');
+          headers.set('Vary', 'Origin');
+          if (origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
+          if (origin) headers.set('Access-Control-Allow-Origin', origin);
+          if (request.method === 'OPTIONS') {
+            if (!origin || request.headers.get('Access-Control-Request-Method') !== 'GET'
+              || (request.headers.get('Access-Control-Request-Headers') || '').split(',').some(value => value.trim() && value.trim().toLowerCase() !== 'accept')) throw new CmsError('preflight_not_allowed', 403);
+            headers.set('Access-Control-Allow-Methods', 'GET');
+            headers.set('Access-Control-Allow-Headers', 'Accept');
+            return respond(null, 204);
+          }
+          if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+          if (url.search) throw new CmsError('invalid_query', 400);
+          if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+          headers.set('Cache-Control', 'no-cache');
+          return respond(await storeFactory(env).publicData(url.origin));
+        }
+        if (path.startsWith('/media/')) {
+          const key = path.slice('/media/'.length);
+          if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
+          if (!imageKey.test(key) || url.search) throw new CmsError('not_found', 404);
+          if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+          const picture = await storeFactory(env).media(key);
+          if (!picture) throw new CmsError('not_found', 404);
+          headers.set('Content-Type', picture.content_type);
+          headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+          const imageBytes = Array.isArray(picture.bytes) ? Uint8Array.from(picture.bytes) : picture.bytes;
+          return new Response(request.method === 'HEAD' ? null : imageBytes, { status: 200, headers });
+        }
+        if (path.startsWith('/api/admin/')) {
+          const identity = await authenticate(request, env);
+          if (path === '/api/admin/login' && request.method === 'GET') {
+            headers.set('Location', '/');
+            return new Response(null, { status: 302, headers });
+          }
+          if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+          const store = storeFactory(env);
+          if (path === '/api/admin/staff' && request.method === 'GET') return respond({ members: await store.list() });
+          if (!['POST', 'PUT', 'DELETE'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
+          await assertMutation(request, identity, env);
+          if (path === '/api/admin/media' && request.method === 'POST') {
+            if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('multipart/form-data;')) throw new CmsError('multipart_required', 415);
+            const bytes = await limitedBody(request, MAX_IMAGE + 16384);
+            let form;
+            try { form = await new Request(request.url, { method: 'POST', headers: { 'Content-Type': request.headers.get('Content-Type') }, body: bytes }).formData(); }
+            catch { throw new CmsError('invalid_multipart', 400); }
+            const file = form.get('file');
+            if ([...form.keys()].length !== 1 || !file || typeof file.arrayBuffer !== 'function' || file.size < 1) throw new CmsError('image_required', 400);
+            if (file.size > MAX_IMAGE) throw new CmsError('image_too_large', 413);
+            const imageBytes = new Uint8Array(await file.arrayBuffer());
+            const format = detectImage(imageBytes);
+            if (file.type !== format.type) throw new CmsError('image_type_mismatch', 400);
+            await store.consumeWriteRate(identity.email);
+            const key = `${crypto.randomUUID()}.${format.extension}`;
+            await store.saveMedia(key, format.type, imageBytes.buffer, identity.email);
+            return respond({ image: `/media/${key}` }, 201);
+          }
+          const match = /^\/api\/admin\/staff\/([^/]+)$/.exec(path);
+          const id = match?.[1];
+          if (id && !staffId.test(id)) throw new CmsError('not_found', 404);
+          if (!(path === '/api/admin/staff' && request.method === 'POST') && !(id && ['PUT', 'DELETE'].includes(request.method))) throw new CmsError('not_found', 404);
+          const body = await bodyJson(request);
+          const current = id ? await store.get(id) : null;
+          if (id && !current) throw new CmsError('staff_not_found', 404);
+          if (request.method === 'DELETE') {
+            if (!object(body) || Object.keys(body).some(key => key !== 'revision')) throw new CmsError('unexpected_staff_fields', 400);
+            const expected = revision(body.revision);
+            if (current.revision !== expected) throw new CmsError('revision_conflict', 409);
+            await store.consumeWriteRate(identity.email);
+            await store.archive(id, expected, identity.email);
+            return respond({ success: true });
+          }
+          const input = staffInput(body, Boolean(id));
+          if (current && current.revision !== input.revision) throw new CmsError('revision_conflict', 409);
+          if (input.image.startsWith('/media/')) {
+            const key = input.image.slice('/media/'.length);
+            if (!imageKey.test(key) || !await store.mediaExists(key)) throw new CmsError('image_not_found', 400);
+          } else if (!current || input.image !== current.image) throw new CmsError('uploaded_image_required', 400);
+          await store.consumeWriteRate(identity.email);
+          const translated = await translatedInput(input, current, env.AI);
+          const saved = current ? await store.update(id, translated, identity.email) : await store.create(translated, identity.email);
+          return respond({ member: saved }, current ? 200 : 201);
+        }
+        if (path.startsWith('/api/') || path === '/api') throw new CmsError('not_found', 404);
+        if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
+        if (!env.ASSETS?.fetch) throw new CmsError('cms_assets_not_configured');
+        const response = await env.ASSETS.fetch(request);
+        const assetHeaders = new Headers(response.headers);
+        for (const [key, value] of headers) assetHeaders.set(key, value);
+        return new Response(response.body, { status: response.status, headers: assetHeaders });
+      } catch (error) {
+        if (error instanceof CmsError) return respond({ error: error.code }, error.status);
+        logger.error(JSON.stringify({ event: 'cms_request_failed' }));
+        return respond({ error: 'cms_unavailable' }, 503);
+      }
+    },
+  };
+}
+
+export default createCmsWorker();

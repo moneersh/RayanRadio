@@ -20,7 +20,7 @@ npm run dev
 
 Vite serves the frontend at `http://localhost:3000`. After configuring the contact backend using [Contact setup](docs/CONTACT_SETUP.md), `npm run dev:with-api` starts the frontend and Node/SQLite inquiry API together. `npm run youtube:worker:dev` starts the separate local YouTube catalog Worker on port 8788.
 
-For the Cloudflare backend workflow, follow [Cloudflare setup and releases](docs/CLOUDFLARE.md), apply the local D1 migrations, and run `npm run dev:cloudflare`. This starts Vite and both local Workers on ports 8787/8788. Private development settings stay in each Worker's ignored `.dev.vars` file; templates are provided. `npm run cloudflare:plan` validates the checked-in resources offline, `cloudflare:status` checks production resource metadata and migrations, and `cloudflare:check` runs the public readiness checks.
+For the Cloudflare backend workflow, follow [Cloudflare setup and releases](docs/CLOUDFLARE.md), apply the local D1 migrations, and run `npm run dev:cloudflare`. This builds the CMS assets and starts Vite plus the contact, YouTube, and staff Workers on ports 8787/8788/8789. Private development settings stay in each Worker's ignored `.dev.vars` file; templates are provided. `npm run cloudflare:plan` validates the checked-in contact and YouTube resources offline, `cloudflare:status` checks their production resource metadata and migrations, and `cloudflare:check` runs their public readiness checks. The staff CMS has [separate setup and deployment commands](docs/CMS.md).
 
 ```sh
 npm run build
@@ -49,17 +49,20 @@ src/
 ├── utils/              # API helpers, assets, scrolling, analytics
 ├── entry-prerender.ts  # Vue rendering entry used by the static build
 └── main.ts             # Browser entry
+admin/                  # Separate staff CMS application
 public/                 # Static assets, hosting files, manifest, 404 page
 server/
 ├── contact/            # Inquiry processing, Google APIs, SQLite/D1, Worker
+├── cms/                # Staff editing, Google Access validation, translation, D1
 └── youtube/            # Catalog synchronization, storage, Worker
 scripts/
 ├── build/              # Static page rendering and server-build helpers
+├── cms/                # Existing staff and portrait import
 ├── contact/            # Authorization, deployment checks, inquiry operations
 └── youtube/            # Catalog deployment checks
 tests/
 ├── unit/               # Vue components, navigation, analytics, player tests
-├── integration/        # Contact and YouTube backend/runtime tests
+├── integration/        # Contact, YouTube, staff, and Cloudflare runtime tests
 └── seo/                # Generated HTML and discovery-file checks
 config/                 # Vite, Vitest, and TypeScript configuration
 deployment/             # Cloudflare Workers/migrations and Node/Caddy hosting
@@ -79,7 +82,7 @@ npm run build
 npm run test:seo
 ```
 
-`npm test` runs all Vue/unit, contact, and YouTube backend tests. The backend tests use temporary databases and mocked Google services; runtime tests need permission to open local sockets. `test:seo` reads the generated `dist/` files, so build first.
+`npm test` runs the Vue/unit, contact, YouTube, Cloudflare release, and CMS tests. Backend tests use temporary databases and simulated external services; runtime tests need permission to open local sockets. `test:seo` reads the generated `dist/` files, so build first.
 
 For focused work, use `npm run test:unit -- --run`, `npm run test:contact`, `npm run test:contact:ui`, `npm run test:youtube`, `npm run test:youtube:ui`, or `npm run test:seo:unit`. Running `npm run test:unit` without `--run` starts watch mode. `npm run lint` applies automatic lint fixes.
 
@@ -96,9 +99,11 @@ For focused work, use `npm run test:unit -- --run`, `npm run test:contact`, `npm
 
 Individual programs use `/programs/:id/` and `/en/programs/:id/`. The language switch preserves the current page.
 
-Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/programs.json`, `staff.json`, and `BroadcastingPlatforms.json` for station content, and `src/store/useSiteStore.ts` for shared station settings. Keep canonical metadata in `src/seo/site.ts` aligned with that content. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
+Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/programs.json` and `BroadcastingPlatforms.json` for station content, and `src/store/useSiteStore.ts` for shared station settings. Manage staff in the [staff CMS](docs/CMS.md); `src/data/staff.json` holds the initial import and build-time/outage fallback. Keep canonical metadata in `src/seo/site.ts` aligned with that content. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
 
 ## APIs and deployment
+
+The separate [staff CMS](docs/CMS.md) uses `admin/`, its own Cloudflare Worker, and a dedicated D1 database at `admin.rayanfm.net`. Google-only manager access is limited to `rayanfm90.2@gmail.com`. The manager supplies names in Arabic and English; English titles and biographies are translated into Arabic on save. Public staff cards read its separate read-only feed. Use `npm run cms:build`, `npm run test:cms`, and `npm run cms:deploy` for its release.
 
 The frontend is configured for GitHub Pages. The [Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` and can also be started manually. It checks the configured contact and YouTube backends, builds the site, verifies generated metadata, and uploads `dist/`. Its manual inputs select public API origins; changing an origin requires rebuilding because Vite embeds it in the frontend.
 

@@ -1,0 +1,8 @@
+# Copy to ignored .dev.vars for local work. Never commit real values.
+CMS_ADMIN_EMAIL=rayanfm90.2@gmail.com
+CMS_PUBLIC_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:4173,http://127.0.0.1:4173,http://localhost:5174,http://127.0.0.1:5174
+# Trusted Google-only Cloudflare Access application configuration.
+CMS_ACCESS_TEAM_DOMAIN=
+CMS_ACCESS_AUD=
+# A stable random secret of at least 32 characters; no local authentication bypass.
+CMS_CSRF_SECRET=

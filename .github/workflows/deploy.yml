@@ -61,6 +61,9 @@ jobs:
       - name: Verify frontend
         run: npm run test:unit -- --run
 
+      - name: Verify staff CMS
+        run: npm run test:cms && npm run cms:worker:build
+
       - name: Verify contact workflow
         run: npm run test:contact
 

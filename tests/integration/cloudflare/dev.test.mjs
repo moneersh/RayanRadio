@@ -8,6 +8,7 @@ import { loadConfigFromFile } from 'vite';
 import { parse } from 'dotenv';
 import { createContactWorker } from '../../../server/contact/worker.mjs';
 import { createYouTubeWorker } from '../../../server/youtube/worker.mjs';
+import { createCmsWorker } from '../../../server/cms/worker.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const read = relative => readFileSync(path.join(root, relative), 'utf8');
@@ -23,6 +24,7 @@ test('Vite reaches the configured local Workers and keeps the optional Node targ
     delete process.env.CONTACT_DEV_API_TARGET;
     const contact = config('deployment/cloudflare/wrangler.jsonc');
     const youtube = config('deployment/youtube/wrangler.jsonc');
+    const cms = config('deployment/cms/wrangler.jsonc');
     const load = () => loadConfigFromFile({ command: 'serve', mode: 'development' }, path.join(root, 'config/vite.config.ts'), temporaryDirectory);
     const workerConfig = (await load()).config;
     const proxy = workerConfig.server.proxy;
@@ -30,11 +32,16 @@ test('Vite reaches the configured local Workers and keeps the optional Node targ
     for (const route of ['/api/programs', '/api/videos']) {
       assert.equal(proxy[route].target, `http://${youtube.dev.ip}:${youtube.dev.port}`);
     }
+    for (const route of ['/api/staff', '/media']) {
+      assert.equal(proxy[route].target, `http://${cms.dev.ip}:${cms.dev.port}`);
+    }
+    assert.ok(Object.keys(proxy).indexOf('/api/staff') < Object.keys(proxy).indexOf('/api'), 'The staff feed must reach its Worker before the generic contact proxy');
 
     process.env.CONTACT_DEV_API_TARGET = 'http://127.0.0.1:3001';
     const nodeConfig = (await load()).config;
     assert.equal(nodeConfig.server.proxy['/api'].target, process.env.CONTACT_DEV_API_TARGET);
     assert.equal(nodeConfig.server.proxy['/api/videos'].target, proxy['/api/videos'].target);
+    assert.equal(nodeConfig.server.proxy['/api/staff'].target, proxy['/api/staff'].target);
   } finally {
     process.chdir(originalDirectory);
     if (originalTarget === undefined) delete process.env.CONTACT_DEV_API_TARGET;
@@ -47,6 +54,7 @@ test('local examples allow browser preflights while production Workers continue 
   const services = [
     { directory: 'cloudflare', create: createContactWorker, route: '/api/contact', method: 'POST' },
     { directory: 'youtube', create: createYouTubeWorker, route: '/api/programs', method: 'GET' },
+    { directory: 'cms', create: createCmsWorker, route: '/api/staff', method: 'GET' },
   ];
   for (const { directory, create, route, method } of services) {
     const local = parse(read(`deployment/${directory}/.dev.vars.example`));

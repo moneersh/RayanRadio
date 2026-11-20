@@ -1,0 +1,77 @@
+import { CmsError } from './errors.mjs';
+
+const member = row => ({
+  id: row.id, nameEn: row.name_en, nameAr: row.name_ar,
+  positionEn: row.position_en, positionAr: row.position_ar,
+  bio: { en: row.bio_en, ar: row.bio_ar }, image: row.image,
+  sortOrder: row.sort_order, revision: row.revision, active: row.active === 1,
+  ...Object.fromEntries(Object.entries(JSON.parse(row.extras_json)).filter(([key]) => ['speciality', 'experience', 'programs'].includes(key))),
+});
+
+export class CmsStore {
+  constructor(db, { now = Date.now } = {}) { this.db = db; this.now = now; }
+  statement(sql, ...values) { return this.db.prepare(sql).bind(...values); }
+  async safe(operation) {
+    try { return await operation(); }
+    catch (error) {
+      if (error instanceof CmsError) throw error;
+      if (`${error?.message || ''} ${error?.cause?.message || ''}`.includes('cms:staff_capacity')) throw new CmsError('staff_capacity', 409);
+      throw new CmsError('cms_storage_unavailable');
+    }
+  }
+  list() { return this.safe(async () => (await this.statement('SELECT * FROM cms_staff WHERE active = 1 ORDER BY sort_order, id').all()).results.map(member)); }
+  get(id) { return this.safe(async () => { const row = await this.statement('SELECT * FROM cms_staff WHERE id = ? AND active = 1', id).first(); return row ? member(row) : null; }); }
+  media(key) { return this.safe(() => this.statement('SELECT content_type, bytes FROM cms_media WHERE key = ?', key).first()); }
+  mediaExists(key) { return this.safe(async () => Boolean(await this.statement('SELECT key FROM cms_media WHERE key = ?', key).first())); }
+  saveMedia(key, contentType, bytes, actor) { return this.safe(() => this.statement('INSERT INTO cms_media(key, content_type, bytes, created_at, created_by) VALUES(?, ?, ?, ?, ?)', key, contentType, bytes, this.now(), actor).run()); }
+  async publicData(origin) {
+    return this.safe(async () => {
+      const [settings, members, state] = await Promise.all([
+        this.statement("SELECT key, value FROM cms_settings WHERE key IN ('teamInfo', 'departments')").all(),
+        this.list(), this.statement('SELECT MAX(updated_at) AS updated_at, SUM(revision) AS revision FROM cms_staff').first(),
+      ]);
+      const values = Object.fromEntries(settings.results.map(row => [row.key, JSON.parse(row.value)]));
+      if (!values.teamInfo || !Array.isArray(values.departments)) throw new CmsError('cms_seed_required');
+      const ids = new Set(members.map(item => item.id));
+      const departments = values.departments.map(item => ({ ...item, memberIds: item.memberIds.filter(id => ids.has(id)) }));
+      return {
+        teamInfo: values.teamInfo,
+        members: members.map(item => ({ ...item, image: item.image.startsWith('/media/') ? `${origin}${item.image}` : item.image.startsWith('images/staff/') ? `https://rayanfm.net/${item.image}` : item.image })),
+        departments,
+        metadata: { totalMembers: members.length, departments: departments.length, lastUpdated: new Date(state.updated_at || this.now()).toISOString(), version: String(state.revision || 0) },
+      };
+    });
+  }
+  async consumeWriteRate(actor) {
+    return this.safe(async () => {
+      const now = this.now();
+      const consume = (bucket, duration, limit) => this.statement(`INSERT INTO cms_rate_limits(actor, bucket, window_start, count) VALUES(?, ?, ?, 1)
+        ON CONFLICT(actor, bucket, window_start) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count`, actor, bucket, Math.floor(now / duration) * duration, limit);
+      const result = await this.db.batch([consume('minute', 60000, 30), consume('day', 86400000, 250), this.statement('DELETE FROM cms_rate_limits WHERE window_start < ?', now - 2 * 86400000)]);
+      if (!result[0].results.length || !result[1].results.length) throw new CmsError('cms_write_rate_limited', 429);
+    });
+  }
+  async create(input, actor) {
+    return this.safe(async () => {
+      const id = crypto.randomUUID();
+      const now = this.now();
+      const result = await this.statement(`INSERT INTO cms_staff(id, name_en, name_ar, position_en, position_ar, bio_en, bio_ar, image, sort_order, created_at, updated_at, updated_by)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, id, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, now, now, actor).first();
+      return member(result);
+    });
+  }
+  async update(id, input, actor) {
+    return this.safe(async () => {
+      const row = await this.statement(`UPDATE cms_staff SET name_en=?, name_ar=?, position_en=?, position_ar=?, bio_en=?, bio_ar=?, image=?, sort_order=?, revision=revision+1, updated_at=?, updated_by=?
+        WHERE id=? AND active=1 AND revision=? RETURNING *`, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, this.now(), actor, id, input.revision).first();
+      if (!row) throw new CmsError('revision_conflict', 409);
+      return member(row);
+    });
+  }
+  async archive(id, revision, actor) {
+    return this.safe(async () => {
+      const result = await this.statement('UPDATE cms_staff SET active=0, revision=revision+1, updated_at=?, updated_by=? WHERE id=? AND active=1 AND revision=? RETURNING id', this.now(), actor, id, revision).first();
+      if (!result) throw new CmsError('revision_conflict', 409);
+    });
+  }
+}

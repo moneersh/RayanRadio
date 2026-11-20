@@ -1,6 +1,6 @@
 # Cloudflare backend hosting
 
-The production frontend remains on GitHub Pages. Both application backends and their durable databases run in Cloudflare account `935ae780b38a3e9c6483c67a47bd08da`. Gmail, Google Contacts, YouTube, and ShoutStream remain external providers; hosting the backend on Cloudflare does not move those providers' own data or media.
+The production frontend remains on GitHub Pages. Inquiry and YouTube backends run in Cloudflare account `935ae780b38a3e9c6483c67a47bd08da`. The separate [staff CMS](CMS.md) adds its own Worker and D1 database at `admin.rayanfm.net`; it uses the `cms:*` commands rather than the contact/YouTube release helper below. Gmail, Google Contacts, YouTube, and ShoutStream remain external providers; hosting the backend on Cloudflare does not move those providers' own data or media.
 
 | Service | Worker and public origin | D1 binding / database | Queue |
 | --- | --- | --- | --- |
@@ -72,18 +72,21 @@ Inspect aggregate D1/job state, queue backlog, redacted Worker events, error rat
 
 ## Local development and alternate hosting
 
-Initialize local databases and private development settings, then start both Workers and Vite together:
+Initialize local databases and private development settings, then start all three Workers and Vite together:
 
 ```sh
 cp deployment/cloudflare/.dev.vars.example deployment/cloudflare/.dev.vars
 cp deployment/youtube/.dev.vars.example deployment/youtube/.dev.vars
+cp deployment/cms/.dev.vars.example deployment/cms/.dev.vars
 # Fill the private development values locally; the contact challenge secret needs 32+ characters.
 npm run contact:d1:migrate:local
 npm run youtube:d1:migrate:local
+npm run cms:d1:migrate:local
+npm run cms:seed:local
 npm run dev:cloudflare
 ```
 
-Vite uses port 3000, the contact Worker uses 8787, and the catalog Worker uses 8788. The combined command clears public production API-origin overrides for this session, so the browser uses Vite's local proxies. The example files allow local origins while production CORS stays restricted to the station website. Each individual `contact:worker:dev` / `youtube:worker:dev` command remains available. Keep development credentials separate from production. The optional Node/SQLite contact backend remains available through `npm run dev:with-api` and the Node/Caddy deployment; it is an alternative, not an additional production requirement.
+Vite uses port 3000, the contact Worker uses 8787, the catalog Worker uses 8788, and the staff Worker uses 8789. The combined command builds the CMS assets and clears public production API-origin overrides for this session, so the browser uses Vite's local proxies. The example files allow local origins while production CORS stays restricted to the station website. Each individual `contact:worker:dev` / `youtube:worker:dev` / `cms:worker:dev` command remains available. Protected CMS editing still requires a valid Access identity; see [CMS setup](CMS.md). Keep development credentials separate from production. The optional Node/SQLite contact backend remains available through `npm run dev:with-api` and the Node/Caddy deployment; it is an alternative, not an additional production requirement.
 
 `npm run contact:status:local` and `npm run contact:retry:local` (also available as the existing `contact:status` / `contact:retry` aliases) operate on the **local Node SQLite** database at `CONTACT_DATA_DIR`. They do not manage hosted D1. Use the Cloudflare status command for production resource checks, and the service-specific operations guidance for authorized production repairs.
 

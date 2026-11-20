@@ -396,7 +396,7 @@
       "guarantee": "We do not sell or rent your personal information.",
       "intro": "These providers support the website, measurement, media, and inquiry services:",
       "github": "GitHub Pages hosts the website you browse.",
-      "cloudflare": "Cloudflare helps deliver and protect the website. Cloudflare Workers handles inquiry and video-catalog requests, while Cloudflare D1 stores inquiry details, processing records, and cached catalog metadata. Operational logs help us investigate service failures.",
+      "cloudflare": "Cloudflare helps deliver and protect the website. Cloudflare Workers handles inquiry, video-catalog, and staff-profile requests. Cloudflare D1 stores inquiry details, processing records, cached catalog metadata, and published staff names, portraits, titles, biographies, and edit records. Workers AI translates staff titles and biographies from English into Arabic; names are entered separately and are not sent for translation. Cloudflare Access verifies the approved manager through Google sign-in. Operational logs help us investigate service failures.",
       "google": "Google Gmail sends station notifications and confirmations. Google Contacts stores submitted contact details, optional birthday information, and inquiry references. Google also provides Analytics, Tag Manager, fonts, and YouTube services, as described in the relevant sections of this policy.",
       "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
       "legal": "We may also disclose information when required by applicable law or a valid legal request.",

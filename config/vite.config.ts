@@ -23,6 +23,8 @@ export default defineConfig(({ command, mode }) => {
       host: true,
       port: 3000,
       proxy: {
+        "/api/staff": { target: "http://127.0.0.1:8789", changeOrigin: false },
+        "/media": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/api/programs": { target: "http://127.0.0.1:8788", changeOrigin: false },
         "/api/videos": { target: "http://127.0.0.1:8788", changeOrigin: false },
         "/api": { target: contactDevApiTarget, changeOrigin: false },

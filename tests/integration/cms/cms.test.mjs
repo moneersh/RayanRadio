@@ -1,0 +1,190 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { generateKeyPair, exportJWK, createLocalJWKSet, SignJWT } from 'jose';
+import { createAccessAuthenticator, csrfToken, ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
+import { createCmsWorker } from '../../../server/cms/worker.mjs';
+import { staffSeedSql } from '../../../scripts/cms/seed.mjs';
+import { translateStaffText, TRANSLATION_MODEL } from '../../../server/cms/translate.mjs';
+
+const origin = 'https://admin.rayanfm.net';
+const seed = JSON.parse(readFileSync(new URL('../../../src/data/staff.json', import.meta.url), 'utf8'));
+const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms.sql', import.meta.url), 'utf8');
+const identity = { email: ADMIN_EMAIL, sub: 'manager-google-subject', token: 'test-only-session-token' };
+const csrfSecret = 'cms-test-secret-with-more-than-32-characters';
+const authEnv = { CMS_ACCESS_TEAM_DOMAIN: 'https://rayan-test.cloudflareaccess.com', CMS_ACCESS_AUD: 'cms-application-audience', CMS_ADMIN_EMAIL: ADMIN_EMAIL, CMS_CSRF_SECRET: csrfSecret };
+
+// Match the documented D1 BLOB read format, including JSON arrays of bytes.
+function d1(sqlite) {
+  const normalize = row => row ? Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Uint8Array ? Array.from(value) : value])) : null;
+  const statement = (sql, values = []) => ({
+    bind: (...args) => statement(sql, args.map(value => value instanceof ArrayBuffer ? new Uint8Array(value) : value)),
+    async first() { return normalize(sqlite.prepare(sql).get(...values)); },
+    async all() { return { success: true, results: sqlite.prepare(sql).all(...values).map(normalize) }; },
+    async run() { const result = sqlite.prepare(sql).run(...values); return { success: true, results: [], meta: { changes: result.changes } }; },
+  });
+  return {
+    prepare: sql => statement(sql),
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try { const results = []; for (const item of statements) results.push(await item.all()); sqlite.exec('COMMIT'); return results; }
+      catch (error) { sqlite.exec('ROLLBACK'); throw error; }
+    },
+  };
+}
+
+async function setup({ translationFails = false } = {}) {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(schema);
+  sqlite.exec(staffSeedSql());
+  const translated = [];
+  const env = { ...authEnv, CMS_DB: d1(sqlite), AI: { async run(model, input) {
+    translated.push({ model, ...input });
+    if (translationFails) throw new Error('provider unavailable');
+    return { choices: [{ finish_reason: 'stop', message: { content: `ترجمة عربية: ${JSON.parse(input.messages[1].content).text}` } }] };
+  } } };
+  const worker = createCmsWorker({ authenticate: async () => identity, logger: { error() {} } });
+  const token = await csrfToken(identity, env);
+  const call = (path, { method = 'GET', data, headers = {}, body } = {}) => worker.fetch(new Request(origin + path, {
+    method,
+    headers: { ...(method === 'GET' ? {} : { Origin: origin, 'X-CSRF-Token': token }), ...(data ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: data ? JSON.stringify(data) : body,
+  }), env);
+  const current = () => sqlite.prepare('SELECT * FROM cms_staff WHERE id = ?').get(seed.members[0].id);
+  const input = () => { const row = current(); return { nameEn: row.name_en, nameAr: row.name_ar, positionEn: row.position_en, bioEn: row.bio_en, image: row.image, sortOrder: row.sort_order, revision: row.revision }; };
+  return { sqlite, env, worker, call, translated, current, input };
+}
+
+test('migration imports all five current profiles and exact portraits without overwriting later CMS edits', () => {
+  const database = new DatabaseSync(':memory:');
+  try {
+    database.exec(schema);
+    const sql = staffSeedSql();
+    assert.ok(sql.split('\n').every(statement => Buffer.byteLength(statement) < 100000), 'Each seed statement must fit D1 limits');
+    database.exec(sql);
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM cms_staff').get().count, 5);
+    for (const profile of seed.members) {
+      const row = database.prepare('SELECT * FROM cms_staff WHERE id = ?').get(profile.id);
+      assert.equal(row.name_en, profile.nameEn);
+      assert.equal(row.name_ar, profile.nameAr);
+      assert.equal(row.position_ar, profile.positionAr);
+      assert.equal(row.bio_en, profile.bio.en);
+      const stored = database.prepare('SELECT bytes FROM cms_media WHERE key = ?').get(row.image.slice('/media/'.length));
+      assert.deepEqual(Buffer.from(stored.bytes), readFileSync(new URL(`../../../public/${profile.image}`, import.meta.url)));
+    }
+    database.prepare("UPDATE cms_staff SET name_en='Edited by manager',revision=revision+1 WHERE id=?").run(seed.members[0].id);
+    database.exec(sql);
+    assert.equal(database.prepare('SELECT name_en FROM cms_staff WHERE id=?').get(seed.members[0].id).name_en, 'Edited by manager');
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM cms_media').get().count, 5);
+  } finally { database.close(); }
+});
+
+test('real Access signatures, audience, lifetime and the exact manager identity are required', async () => {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const jwk = { ...await exportJWK(publicKey), kid: 'cms-test-key', alg: 'RS256', use: 'sig' };
+  const now = Math.floor(Date.now() / 1000);
+  const claims = { iss: authEnv.CMS_ACCESS_TEAM_DOMAIN, aud: authEnv.CMS_ACCESS_AUD, sub: 'google-subject', email: ADMIN_EMAIL, type: 'app', iat: now, exp: now + 3600 };
+  const authenticate = createAccessAuthenticator({ resolveKeys: createLocalJWKSet({ keys: [jwk] }) });
+  const request = async change => new Request(origin + '/api/admin/session', { headers: { 'Cf-Access-Jwt-Assertion': await new SignJWT({ ...claims, ...change }).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(privateKey) } });
+  assert.equal((await authenticate(await request({}), authEnv)).email, ADMIN_EMAIL);
+  for (const change of [{ email: 'other@gmail.com' }, { aud: 'another-app' }, { iss: 'https://untrusted.cloudflareaccess.com' }, { exp: now - 60 }, { iat: now + 600 }, { type: 'service-token' }]) {
+    await assert.rejects(() => request(change).then(value => authenticate(value, authEnv)));
+  }
+  const forged = await request({});
+  const parts = forged.headers.get('Cf-Access-Jwt-Assertion').split('.');
+  parts[1] = Buffer.from(JSON.stringify({ ...claims, sub: 'forged' })).toString('base64url');
+  await assert.rejects(() => authenticate(new Request(forged, { headers: { 'Cf-Access-Jwt-Assertion': parts.join('.') } }), authEnv));
+  await assert.rejects(() => authenticate(new Request(origin, { headers: { 'Cf-Access-Authenticated-User-Email': ADMIN_EMAIL } }), authEnv));
+  await assert.rejects(() => authenticate(new Request(origin), { ...authEnv, CMS_ACCESS_AUD: '' }));
+});
+
+test('public staff and binary images are readable, while every admin request fails closed without a signed identity', async () => {
+  const context = await setup();
+  try {
+    const worker = createCmsWorker({ logger: { error() {} } });
+    const feed = await worker.fetch(new Request(origin + '/api/staff', { headers: { Origin: 'https://rayanfm.net' } }), context.env);
+    assert.equal(feed.status, 200);
+    assert.equal(feed.headers.get('Access-Control-Allow-Origin'), 'https://rayanfm.net');
+    const profiles = await feed.json();
+    assert.equal(profiles.members.length, 5);
+    assert.ok(profiles.members.every(profile => profile.image.startsWith(origin + '/media/')));
+    const photo = await worker.fetch(new Request(profiles.members[0].image), context.env);
+    assert.equal(photo.status, 200);
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), readFileSync(new URL(`../../../public/${seed.members[0].image}`, import.meta.url)));
+    for (const route of ['/api/admin/session', '/api/admin/staff', '/api/admin/login']) {
+      assert.equal((await worker.fetch(new Request(origin + route), context.env)).status, 401);
+    }
+    assert.equal((await worker.fetch(new Request(origin + '/api/staff', { method: 'POST' }), context.env)).status, 405);
+    assert.equal((await worker.fetch(new Request(origin + '/api/staff', { headers: { Origin: 'https://other.example' } }), context.env)).status, 403);
+  } finally { context.sqlite.close(); }
+});
+
+test('English edits translate only title and biography; both provided names stay unchanged and updates are conflict-safe', async () => {
+  const context = await setup();
+  try {
+    const input = { ...context.input(), nameEn: 'Rama A. Kareem', nameAr: 'راما عبد الكريم', positionEn: 'Radio Editor', bioEn: 'Produces heritage and community programs.' };
+    const saved = await context.call(`/api/admin/staff/${seed.members[0].id}`, { method: 'PUT', data: input });
+    assert.equal(saved.status, 200);
+    const { member } = await saved.json();
+    assert.equal(member.nameEn, input.nameEn);
+    assert.equal(member.nameAr, input.nameAr);
+    assert.match(member.positionAr, /ترجمة عربية/);
+    assert.match(member.bio.ar, /ترجمة عربية/);
+    assert.deepEqual(context.translated.map(value => JSON.parse(value.messages[1].content).text).sort(), [input.positionEn, input.bioEn].sort());
+    assert.ok(context.translated.every(value => value.model === TRANSLATION_MODEL && value.max_completion_tokens === 1024));
+    assert.ok(context.translated.every(value => !JSON.stringify(value).includes(input.nameEn) && !JSON.stringify(value).includes(input.nameAr)));
+    assert.equal((await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data: input })).status, 409);
+    const before = context.translated.length;
+    assert.equal((await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data: { ...context.input(), nameAr: 'راما كريم' } })).status, 200);
+    assert.equal(context.translated.length, before, 'Names must never be sent for translation');
+  } finally { context.sqlite.close(); }
+});
+
+test('translation failure preserves the saved profile and CSRF or arbitrary Arabic overrides cannot write', async () => {
+  const context = await setup({ translationFails: true });
+  try {
+    const before = context.current();
+    const data = { ...context.input(), positionEn: 'Changed title' };
+    assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data })).status, 503);
+    assert.deepEqual(context.current(), before);
+    const calls = context.translated.length;
+    assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data, headers: { Origin: 'https://evil.example' } })).status, 403);
+    assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data, headers: { 'X-CSRF-Token': 'wrong' } })).status, 403);
+    assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data: { ...data, positionAr: 'تجاوز' } })).status, 400);
+    assert.equal(context.translated.length, calls);
+  } finally { context.sqlite.close(); }
+});
+
+test('photo uploads validate content, store durable immutable bytes, and reject active SVG content', async () => {
+  const context = await setup();
+  try {
+    const bytes = readFileSync(new URL('../../../public/images/staff/rama1.webp', import.meta.url));
+    const body = new FormData();
+    body.set('file', new File([bytes], 'photo.webp', { type: 'image/webp' }));
+    const upload = await context.call('/api/admin/media', { method: 'POST', body });
+    assert.equal(upload.status, 201);
+    const { image } = await upload.json();
+    const response = await context.call(image);
+    assert.equal(response.headers.get('Content-Type'), 'image/webp');
+    assert.match(response.headers.get('Cache-Control'), /immutable/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    const invalid = new FormData();
+    invalid.set('file', new File(['<svg onload="alert(1)"></svg>'], 'photo.png', { type: 'image/png' }));
+    assert.equal((await context.call('/api/admin/media', { method: 'POST', body: invalid })).status, 400);
+  } finally { context.sqlite.close(); }
+});
+
+test('incomplete, refused, malformed or non-Arabic model responses cannot become published translations', async () => {
+  for (const response of [
+    { choices: [{ finish_reason: 'length', message: { content: 'ترجمة غير مكتملة' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'نص', refusal: 'refused' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'English only' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'مقدم <script>' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'ع'.repeat(641) } }] },
+    { choices: [] },
+  ]) {
+    await assert.rejects(() => translateStaffText({ run: async () => response }, 'Program Host', 640), { code: 'translation_unavailable' });
+  }
+  await assert.rejects(() => translateStaffText(null, 'Program Host', 640), { code: 'translation_not_configured' });
+});

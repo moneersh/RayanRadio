@@ -1,109 +1,50 @@
-import { defineStore } from 'pinia'
-import staffUrl from '../data/staff.json?url'
+import { defineStore } from 'pinia';
+import initialStaffData from '../data/staff.json';
+import type { StaffData, StaffMember } from '../types/staff';
+import { fetchPublicStaff } from '../utils/staffApi';
 
-export interface StaffMember {
-  id: string
-  nameAr: string
-  nameEn: string
-  positionAr: string
-  positionEn: string
-  image: string
-  speciality: string
-  experience: string
-  programs?: string[]
-  bio: {
-    ar: string
-    en: string
-  }
-}
-
-export interface StaffDepartment {
-  nameAr: string
-  nameEn: string
-  memberIds: string[]
-}
-
-export interface StaffData {
-  teamInfo: {
-    titleAr: string
-    titleEn: string
-    descriptionAr: string
-    descriptionEn: string
-  }
-  members: StaffMember[]
-  departments: StaffDepartment[]
-  metadata: {
-    totalMembers: number
-    departments: number
-    lastUpdated: string
-    version: string
-  }
-}
+export type { StaffData, StaffDepartment, StaffMember } from '../types/staff';
 
 interface StaffState {
-  staffData: StaffData | null
-  loading: boolean
-  error: string | null
+  staffData: StaffData;
+  loading: boolean;
+  error: string | null;
 }
+
+const visibleMembers = (members: StaffMember[]) => members
+  .filter(member => member.active !== false)
+  .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0));
 
 export const useStaffStore = defineStore('staff', {
   state: (): StaffState => ({
-    staffData: null,
+    // The imported roster keeps the current team readable in static HTML and offline.
+    staffData: initialStaffData,
     loading: false,
-    error: null
+    error: null,
   }),
-
   getters: {
-    teamMembers: (state) => state.staffData?.members || [],
-    departments: (state) => state.staffData?.departments || [],
-    membersByDepartment: (state) => (departmentName: string) => {
-      const department = state.staffData?.departments.find(d => 
-        d.nameEn === departmentName || d.nameAr === departmentName
-      )
-      if (!department || !state.staffData) return []
-      
-      return state.staffData.members.filter(member => 
-        department.memberIds.includes(member.id)
-      )
+    teamMembers: state => visibleMembers(state.staffData.members),
+    departments: state => state.staffData.departments,
+    membersByDepartment: state => (departmentName: string) => {
+      const department = state.staffData.departments.find(item => item.nameEn === departmentName || item.nameAr === departmentName);
+      return department ? visibleMembers(state.staffData.members).filter(member => department.memberIds.includes(member.id)) : [];
     },
-    getMemberById: (state) => (id: string) => {
-      return state.staffData?.members.find(member => member.id === id)
-    }
+    getMemberById: state => (id: string) => state.staffData.members.find(member => member.id === id),
   },
-
   actions: {
-    async fetchStaffData() {
-      this.loading = true
-      this.error = null
+    async fetchStaffData(signal?: AbortSignal) {
+      if (this.loading) return;
+      this.loading = true;
+      this.error = null;
       try {
-        const response = await fetch(staffUrl)
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
-        }
-        const data = await response.json()
-        this.staffData = data
+        const staffData = await fetchPublicStaff(signal);
+        if (!signal?.aborted) this.staffData = staffData;
       } catch {
-        this.error = 'فشل في تحميل بيانات فريق العمل'
-        // Fallback to empty data
-        this.staffData = {
-          teamInfo: {
-            titleAr: 'فريق العمل',
-            titleEn: 'Our Team',
-            descriptionAr: 'فريق عمل متميز',
-            descriptionEn: 'Distinguished team'
-          },
-          members: [],
-          departments: [],
-          metadata: {
-            totalMembers: 0,
-            departments: 0,
-            lastUpdated: new Date().toISOString().split('T')[0],
-            version: '1.0.0'
-          }
-        }
+        // A failed refresh must not remove staff already shown to visitors.
+        if (!signal?.aborted) this.error = 'staff_unavailable';
       } finally {
-        this.loading = false
+        this.loading = false;
       }
-    }
-  }
-})
+    },
+  },
+});

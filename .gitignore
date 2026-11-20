@@ -2,6 +2,7 @@
 /node_modules/
 /dist/
 /dist-ssr/
+/dist-admin/
 /build/
 *.tsbuildinfo
 /auto-imports.d.ts
@@ -23,6 +24,7 @@
 .dev.vars.*
 !/deployment/cloudflare/.dev.vars.example
 !/deployment/youtube/.dev.vars.example
+!/deployment/cms/.dev.vars.example
 .netlify/
 
 # Editor, operating system, and temporary files

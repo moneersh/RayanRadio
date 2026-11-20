@@ -39,6 +39,9 @@ export default [
         HTMLElement: 'readonly',
         HTMLImageElement: 'readonly',
         HTMLInputElement: 'readonly',
+        URL: 'readonly',
+        FormData: 'readonly',
+        BeforeUnloadEvent: 'readonly',
       },
       parserOptions: {
         parser: tseslint.parser,
