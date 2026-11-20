@@ -13,7 +13,10 @@ import en from '../../i18n/en.json';
 async function setup() {
   const Page = defineComponent({ setup() { useSeo(); return () => h('div', 'Page content'); } });
   const i18n = createI18n({ legacy: false, locale: 'ar', messages: { ar, en } });
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: Page }] });
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/programs/:id/', alias: '/en/programs/:id/', component: Page },
+    { path: '/:pathMatch(.*)*', component: Page },
+  ] });
   router.beforeEach(to => { i18n.global.locale.value = to.path.startsWith('/en/') ? 'en' : 'ar'; });
   await router.push('/programs/1/');
   await router.isReady();

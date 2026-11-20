@@ -1,16 +1,34 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { nextTick } from 'vue';
 import i18n from '../i18n';
 import { routes } from './routes';
 import { localizedPath } from '../seo/site';
+import { createPageScroll } from '../utils/pageScroll';
+
+const history = createWebHistory(import.meta.env.BASE_URL);
+const pageScroll = createPageScroll();
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history,
   routes,
-  scrollBehavior(to, from, savedPosition) {
-    if (savedPosition) return savedPosition;
-    if (to.hash) return { el: to.hash, behavior: 'smooth', top: 112 };
-    return { top: 0 };
+  async scrollBehavior(to, _from, savedPosition): Promise<false> {
+    // Initial navigation completes before main.ts mounts App. One additional
+    // tick also lets the destination's content render inside the scroller.
+    await nextTick();
+    if (router.currentRoute.value !== to) return false;
+    if ((savedPosition || to.hash) && typeof document !== 'undefined') {
+      // Font changes can alter document height and anchor positions, especially
+      // when returning to Arabic content after switching languages.
+      document.querySelector<HTMLElement>('[data-page-scroll]')?.getBoundingClientRect();
+      if (document.fonts?.status === 'loading') await document.fonts.ready;
+    }
+    if (router.currentRoute.value === to) pageScroll.restore(to.hash, Boolean(savedPosition));
+    return false;
   },
+});
+router.beforeResolve(() => pageScroll.save());
+router.afterEach((_to, _from, failure) => {
+  if (!failure) pageScroll.activate();
 });
 router.beforeEach(to => {
   const lower = to.path.toLowerCase();

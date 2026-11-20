@@ -137,7 +137,18 @@
     "error": "Playback Error",
     "currentShow": "Current Show",
     "liveStream": "Live Stream",
-    "expand": "Expand Player"
+    "expand": "Expand Player",
+    "ready": "Ready",
+    "connecting": "Connecting",
+    "buffering": "Buffering",
+    "reconnecting": "Reconnecting",
+    "paused": "Paused",
+    "onAir": "On air",
+    "pressPlay": "Press play",
+    "streamError": "Stream error",
+    "loadingInfo": "Loading info",
+    "stationArtwork": "Station artwork",
+    "liveRadio": "Live radio"
   },
   "common": {
     "loading": "Loading...",

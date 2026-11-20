@@ -15,15 +15,15 @@
             <div class="flex justify-center mb-4">
               <div
                 class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden"
-                :class="{ 'bg-white bg-none': platform.id === 'local-shaka-player' }"
+                :class="{ 'bg-white bg-none': platform.id === 'local-shoutstream-player' }"
               >
                 <!-- Image Icon -->
                 <img
                   v-if="platform.iconType === 'image'"
-                  :src="platform.id === 'local-shaka-player' ? logoUrl : resolveIcon(platform.icon)"
+                  :src="platform.id === 'local-shoutstream-player' ? logoUrl : resolveIcon(platform.icon)"
                   :alt="locale === 'ar' ? platform.nameAr : platform.nameEn"
                   class="w-full h-full"
-                  :class="platform.id === 'local-shaka-player' ? 'object-contain p-2' : 'object-cover rounded-full'"
+                  :class="platform.id === 'local-shoutstream-player' ? 'object-contain p-2' : 'object-cover rounded-full'"
                   @error="handleImageError($event, platform)"
                 />
                 <!-- Text Icon (fallback when no image/logo) -->

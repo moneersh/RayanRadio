@@ -1,104 +1,63 @@
 <script setup lang="ts">
-import { onMounted, ref, onUnmounted } from "vue";
-// Update the import paths below if your folder structure is different.
-// For example, if your files are in 'src/store', 'src/composables', and 'src/components', use relative paths:
+import { onMounted } from "vue";
 import { useSiteStore } from "./store/useSiteStore";
-import { usePlayerStore } from "./store/usePlayerStore";
 import { useRtl } from "./composables/useRtl";
 import AppHeader from "./components/layout/AppHeader.vue";
 import AppFooter from "./components/layout/AppFooter.vue";
-import ShakaPlayerBar from "./components/player/ShakaPlayerBar.vue";
+import ShoutstreamPlayer from "./components/player/ShoutstreamPlayer.vue";
 
 const siteStore = useSiteStore();
-const playerStore = usePlayerStore();
 const { setLanguage } = useRtl();
-const shakaPlayerRef = ref<InstanceType<typeof ShakaPlayerBar> | null>(null);
-
-// Flag to prevent recursive calls
-let isShowingPlayer = false;
-// Store the unsubscribe function
-let unsubscribe: (() => void) | null = null;
-
-// Method to show player when listen live is clicked
-const showPlayer = async () => {
-  try {
-    if (shakaPlayerRef.value) {
-      await shakaPlayerRef.value.showRadioPlayer();
-    }
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.warn("Failed to show player:", error);
-  }
-};
-
-// Watch for when live stream is played to automatically show player
-const setupLiveStreamWatcher = () => {
-  unsubscribe = playerStore.$subscribe(async (mutation, state) => {
-    // Prevent recursive calls and only show player if not already showing
-    if (
-      state.isPlaying &&
-      state.isLive &&
-      shakaPlayerRef.value &&
-      !isShowingPlayer
-    ) {
-      isShowingPlayer = true;
-      try {
-        await shakaPlayerRef.value.showRadioPlayer();
-      } catch (error) {
-        // eslint-disable-next-line no-console
-        console.warn("Failed to show radio player:", error);
-      } finally {
-        // Reset flag after a delay to allow for proper state updates
-        setTimeout(() => {
-          isShowingPlayer = false;
-        }, 500); // Reduced timeout to be more responsive
-      }
-    }
-  });
-};
 
 onMounted(() => {
-  // Initialize language and RTL settings
   setLanguage(window.location.pathname.startsWith("/en/") || window.location.pathname === "/en" ? "en" : "ar");
-
-  // Initialize site theme to use Rayan FM theme
   siteStore.setTheme("light");
-
-  // Set DaisyUI theme attribute
   document.documentElement.setAttribute("data-theme", "rayanfm");
-
-  // Start watching for live stream changes
-  setupLiveStreamWatcher();
-});
-
-// Cleanup subscription on unmount
-onUnmounted(() => {
-  if (unsubscribe) {
-    unsubscribe();
-  }
-});
-
-// Expose showPlayer method globally for pages to use
-defineExpose({
-  showPlayer,
 });
 </script>
 
 <template>
   <div
-    id="app"
-    class="bg-gradient-to-br from-rayan-light via-white to-rayan-gray min-h-screen"
+    class="app-shell bg-gradient-to-br from-rayan-light via-white to-rayan-gray"
   >
-    <AppHeader />
-    <main class="min-h-screen">
-      <RouterView />
-    </main>
-    <AppFooter />
-    <ShakaPlayerBar ref="shakaPlayerRef" />
+    <div class="app-content" data-page-scroll>
+      <AppHeader />
+      <main class="min-h-screen">
+        <RouterView />
+      </main>
+      <AppFooter />
+    </div>
+    <ShoutstreamPlayer />
   </div>
 </template>
 
 <style>
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: var(--radio-player-height, calc(82px + env(safe-area-inset-bottom)));
+}
+.app-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding-bottom: 16px;
+}
+@media (max-width: 900px) {
+  .app-shell {
+    padding-bottom: var(--radio-player-height, calc(78px + env(safe-area-inset-bottom)));
+  }
+}
+@media (max-width: 620px) {
+  .app-shell {
+    padding-bottom: var(--radio-player-height, calc(70px + env(safe-area-inset-bottom)));
+  }
+}
+
 /* RTL Support */
 [dir="rtl"] {
   text-align: right;

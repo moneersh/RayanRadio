@@ -12,7 +12,7 @@ A comprehensive Al-bashaan mountain heritage radio station website built with Vu
 
 - ✅ **Full Arabic language and RTL support**
 - ✅ **Internationalization (i18n)** - Arabic/English
-- ✅ **Advanced audio player** for live streaming and podcasts
+- ✅ **ShoutStream radio player** with live track information, artwork fallback, and audio visualizer
 - ✅ **Responsive design** with DaisyUI and Tailwind CSS
 - ✅ **Optimized SEO** with Unhead
 - ✅ **State management** with Pinia
@@ -26,7 +26,7 @@ src/
 ├── components/          # Reusable components
 │   ├── cards/          # Program and news cards
 │   ├── nav/            # Navigation components
-│   ├── podcast/        # Audio player
+│   ├── player/         # Persistent ShoutStream live radio player
 │   └── sections/       # Page sections
 ├── pages/              # Website pages
 │   ├── News/           # News pages

@@ -1,15 +1,15 @@
 {
   "platforms": [
     {
-      "id": "local-shaka-player",
-      "nameEn": "Direct Stream",
-      "nameAr": "البث المباشر",
-      "descriptionEn": "Listen live with our built-in high-quality player - Optimized for the best listening experience",
-      "descriptionAr": "استمع مباشرة عبر مشغلنا المدمج عالي الجودة - محسّن لأفضل تجربة استماع",
+      "id": "local-shoutstream-player",
+      "nameEn": "ShoutStream Player",
+      "nameAr": "مشغل شاوت ستريم",
+      "descriptionEn": "Listen live with our ShoutStream player, with track information and station artwork",
+      "descriptionAr": "استمع مباشرة عبر مشغل شاوت ستريم، مع معلومات المقطع وصورة المحطة",
       "type": "single",
       "icon": "/assets/logos/rayan_Logo.png",
       "iconType": "image",
-      "url": "https://broadcast.shoutstream.co.uk:8078/stream",
+      "url": "https://broadcast.shoutstream.co.uk/stream/8078/stream",
       "external": false,
       "priority": 1,
       "status": "active",

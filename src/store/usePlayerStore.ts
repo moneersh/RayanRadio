@@ -1,270 +1,104 @@
 import { defineStore } from "pinia";
-import { useSiteStore } from "./useSiteStore";
 import i18n from "../i18n";
+
+export interface PlayerController {
+  play(): Promise<void>;
+  pause(): void;
+  togglePlay(): Promise<void>;
+  setVolume(volume: number): void;
+  setMuted(muted: boolean): void;
+  destroy(): void;
+}
 
 interface PlayerState {
   isPlaying: boolean;
   isLive: boolean;
   isLoading: boolean;
-  currentTrack: {
-    title: string;
-    image?: string;
-    duration?: number;
-    currentTime?: number;
-  } | null;
+  currentTrack: { title: string; image?: string } | null;
   volume: number;
   isMuted: boolean;
-  streamUrl: string;
-  audioElement: HTMLAudioElement | null;
 }
+
+export type PlaybackUpdate = Partial<PlayerState>;
+
+// The mounted player owns the only audio element. Keep its imperative controller
+// outside Pinia's serializable state so Vue never proxies browser audio objects.
+const controllers = new WeakMap<object, PlayerController>();
 
 export const usePlayerStore = defineStore("player", {
   state: (): PlayerState => ({
     isPlaying: false,
-    isLive: false,
+    isLive: true,
     isLoading: false,
     currentTrack: null,
     volume: 0.8,
     isMuted: false,
-    streamUrl: "https://broadcast.shoutstream.co.uk:8078/stream",
-    audioElement: null,
   }),
 
   getters: {
-    currentTrackTitle: (state) => state.currentTrack?.title || "إذاعة الريّان",
-    progress: (state) => {
-      if (!state.currentTrack?.duration || !state.currentTrack?.currentTime)
-        return 0;
-      return (
-        (state.currentTrack.currentTime / state.currentTrack.duration) * 100
-      );
-    },
+    currentTrackTitle: state => state.currentTrack?.title || i18n.global.t("player.liveRadio"),
   },
 
   actions: {
-    initializePlayer() {
-      if (!this.audioElement) {
-        this.audioElement = new Audio();
-        this.audioElement.volume = this.volume;
-        this.audioElement.crossOrigin = "anonymous";
+    registerController(controller: PlayerController) {
+      const previous = controllers.get(this);
+      if (previous === controller) return;
+      if (previous) previous.destroy();
+      controllers.set(this, controller);
+      controller.setVolume(this.volume);
+      controller.setMuted(this.isMuted);
+    },
 
-        this.audioElement.addEventListener("play", () => {
-          // Only update if state has actually changed to prevent recursion
-          if (!this.isPlaying) {
-            this.isPlaying = true;
-          }
-        });
+    unregisterController(controller: PlayerController) {
+      if (controllers.get(this) !== controller) return;
+      controllers.delete(this);
+      this.isPlaying = false;
+      this.isLoading = false;
+    },
 
-        this.audioElement.addEventListener("pause", () => {
-          // Only update if state has actually changed to prevent recursion
-          if (this.isPlaying) {
-            this.isPlaying = false;
-          }
-        });
-
-        this.audioElement.addEventListener("timeupdate", () => {
-          if (this.currentTrack && this.audioElement) {
-            this.currentTrack.currentTime = this.audioElement.currentTime;
-          }
-        });
-
-        this.audioElement.addEventListener("loadedmetadata", () => {
-          if (this.currentTrack && this.audioElement) {
-            this.currentTrack.duration = this.audioElement.duration;
-          }
-        });
-
-        this.audioElement.addEventListener("error", () => {
-          // Only update if state has actually changed to prevent recursion
-          if (this.isPlaying) {
-            this.isPlaying = false;
-          }
-        });
-
-        this.audioElement.addEventListener("loadstart", () => {
-          // Stream loading started
-        });
-
-        this.audioElement.addEventListener("canplay", () => {
-          // Stream ready to play
-        });
+    updatePlayback(update: PlaybackUpdate) {
+      if (update.isPlaying !== undefined) this.isPlaying = update.isPlaying;
+      if (update.isLoading !== undefined) this.isLoading = update.isLoading;
+      if (update.isLive !== undefined) this.isLive = update.isLive;
+      if (update.isMuted !== undefined) this.isMuted = update.isMuted;
+      if (update.volume !== undefined && Number.isFinite(update.volume)) {
+        this.volume = Math.max(0, Math.min(1, update.volume));
       }
+      if (update.currentTrack !== undefined) this.currentTrack = update.currentTrack;
     },
 
     async playLiveStream() {
-      // Prevent concurrent play requests
-      if (this.isLoading) {
-        return;
-      }
-
-      this.isLoading = true;
-
-      try {
-        this.initializePlayer();
-        const siteStore = useSiteStore();
-
-        if (!this.audioElement) {
-          throw new Error("Audio element not initialized");
-        }
-
-        const newStreamUrl = siteStore.settings.radioStream.liveUrl;
-
-        // Only change src if it's different to avoid interrupting current stream
-        if (this.audioElement.src !== newStreamUrl) {
-          // Stop current audio before changing source
-          if (!this.audioElement.paused) {
-            this.audioElement.pause();
-          }
-          this.audioElement.src = newStreamUrl;
-          this.streamUrl = newStreamUrl;
-        }
-
-        this.isLive = true;
-        this.currentTrack = {
-          title: i18n.global.t("player.liveStream"),
-        }; // Wait for the audio to be ready before attempting to play
-        if (this.audioElement.readyState < 3) {
-          // HAVE_FUTURE_DATA
-          await new Promise((resolve, reject) => {
-            const timeoutId = setTimeout(() => {
-              reject(new Error("Stream load timeout"));
-            }, 10000); // 10 second timeout
-
-            const onCanPlay = () => {
-              clearTimeout(timeoutId);
-              this.audioElement?.removeEventListener("canplay", onCanPlay);
-              this.audioElement?.removeEventListener("error", onError);
-              resolve(void 0);
-            };
-
-            const onError = () => {
-              clearTimeout(timeoutId);
-              this.audioElement?.removeEventListener("canplay", onCanPlay);
-              this.audioElement?.removeEventListener("error", onError);
-              reject(new Error("Stream load error"));
-            };
-
-            if (this.audioElement) {
-              this.audioElement.addEventListener("canplay", onCanPlay, {
-                once: true,
-              });
-              this.audioElement.addEventListener("error", onError, {
-                once: true,
-              });
-
-              // Trigger loading if not already started
-              this.audioElement.load();
-            }
-          });
-        }
-
-        await this.audioElement.play();
-      } catch (error) {
-        // Handle CORS or other streaming issues gracefully
-        // eslint-disable-next-line no-console
-        console.warn("Unable to play live stream:", error);
-        this.isPlaying = false;
-
-        // Throw a descriptive error for better UX
-        throw new Error(
-          "Unable to play live stream. Please check your internet connection."
-        );
-      } finally {
-        this.isLoading = false;
-      }
-    },
-
-    async playEpisode(episode: {
-      title: string;
-      audioUrl: string;
-      image?: string;
-    }) {
-      // Prevent concurrent play requests
-      if (this.isLoading) {
-        return;
-      }
-
-      this.isLoading = true;
-
-      try {
-        this.initializePlayer();
-        if (this.audioElement) {
-          // Stop current audio before changing source
-          if (!this.audioElement.paused) {
-            this.audioElement.pause();
-          }
-
-          this.audioElement.src = episode.audioUrl;
-          this.isLive = false;
-          this.currentTrack = {
-            title: episode.title,
-            image: episode.image,
-          };
-
-          await this.audioElement.play();
-        }
-      } catch (error) {
-        // eslint-disable-next-line no-console
-        console.warn("Error playing episode:", error);
-        this.isPlaying = false;
-      } finally {
-        this.isLoading = false;
-      }
+      const controller = controllers.get(this);
+      if (!controller) throw new Error("The radio player is not ready.");
+      if (this.isPlaying) return;
+      await controller.play();
     },
 
     async togglePlay() {
-      if (!this.audioElement || this.isLoading) return;
-
-      if (this.isPlaying) {
-        this.audioElement.pause();
-      } else {
-        try {
-          await this.audioElement.play();
-        } catch (error) {
-          // eslint-disable-next-line no-console
-          console.warn(
-            "Unable to play live stream. Please check your internet connection.",
-            error
-          );
-          this.isPlaying = false;
-        }
-      }
+      const controller = controllers.get(this);
+      if (!controller) return;
+      await controller.togglePlay();
     },
 
     stop() {
-      if (this.audioElement) {
-        this.audioElement.pause();
-        this.audioElement.currentTime = 0;
-        this.isPlaying = false;
-      }
+      controllers.get(this)?.pause();
+      this.isPlaying = false;
+      this.isLoading = false;
     },
 
     setVolume(volume: number) {
+      if (!Number.isFinite(volume)) return;
       this.volume = Math.max(0, Math.min(1, volume));
-      if (this.audioElement) {
-        this.audioElement.volume = this.isMuted ? 0 : this.volume;
-      }
+      controllers.get(this)?.setVolume(this.volume);
     },
 
     setMuted(muted: boolean) {
       this.isMuted = muted;
-      if (this.audioElement) {
-        this.audioElement.muted = muted;
-        // If unmuting, restore the volume
-        if (!muted) {
-          this.audioElement.volume = this.volume;
-        }
-      }
+      controllers.get(this)?.setMuted(muted);
     },
 
     toggleMute() {
       this.setMuted(!this.isMuted);
-    },
-
-    seek(time: number) {
-      if (this.audioElement && !this.isLive) {
-        this.audioElement.currentTime = time;
-      }
     },
   },
 });

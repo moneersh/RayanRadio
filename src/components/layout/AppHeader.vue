@@ -119,7 +119,8 @@ const toggleLanguage = () => {
   const newLocale = locale.value === "ar" ? "en" : "ar";
   locale.value = newLocale;
   siteStore.setLocale(newLocale);
-  router.replace({ path: localizedPath(route.path, newLocale), query: route.query, hash: route.hash });
+  // Localized URLs share route records; still navigate when changing language.
+  router.replace({ path: localizedPath(route.path, newLocale), query: route.query, hash: route.hash, force: true });
   closeMobileMenu();
 };
 
@@ -281,7 +282,7 @@ const navItems = [
     display: grid;
     gap: 6px;
     padding: 12px 20px 20px;
-    max-height: calc(100dvh - 80px);
+    max-height: calc(100dvh - 80px - var(--radio-player-height, 70px));
     overflow-y: auto;
     border-top: 1px solid rgb(255 255 255 / 12%);
     background: #25397C;
@@ -322,7 +323,7 @@ const navItems = [
   .brand-frequency { font-size: 10px; }
   .language-button { padding: 0 10px; }
   .language-button svg { display: none; }
-  .mobile-nav { padding-inline: 12px; max-height: calc(100dvh - 76px); }
+  .mobile-nav { padding-inline: 12px; max-height: calc(100dvh - 76px - var(--radio-player-height, 70px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

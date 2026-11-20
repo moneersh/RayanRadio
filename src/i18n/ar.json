@@ -137,7 +137,18 @@
     "error": "خطأ في التشغيل",
     "currentShow": "البرنامج الحالي",
     "liveStream": "البث المباشر",
-    "expand": "توسيع المشغل"
+    "expand": "توسيع المشغل",
+    "ready": "جاهز",
+    "connecting": "جارٍ الاتصال",
+    "buffering": "جارٍ التحميل",
+    "reconnecting": "جارٍ إعادة الاتصال",
+    "paused": "متوقف مؤقتاً",
+    "onAir": "على الهواء",
+    "pressPlay": "اضغط للتشغيل",
+    "streamError": "خطأ في البث",
+    "loadingInfo": "جارٍ تحميل المعلومات",
+    "stationArtwork": "صورة المحطة",
+    "liveRadio": "البث الإذاعي المباشر"
   },
   "common": {
     "loading": "جاري التحميل...",

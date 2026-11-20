@@ -158,7 +158,7 @@ const socialItems = [
   position: relative;
   color: #fff;
   background: linear-gradient(120deg, #25397C 25%, #1A4D9F 100%);
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  padding-bottom: 40px;
 }
 .site-footer::before {
   content: "";
