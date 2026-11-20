@@ -67,6 +67,14 @@ npm run dev
 npm run build
 ```
 
+### Google Analytics and Tag Manager
+
+The shared HTML template loads `GTM-K5H322X8` once. Its connected destinations are managed in Google Tag Manager: `G-69MK5NGS6G`, `G-YMHJ4Z1JGB`, and `G-BYEVHE4ZSG`. Page views, browser-history navigation, standard scrolls, outbound clicks, downloads, forms, and supported embedded video events are already enabled in the published container. Keep destination configuration there so site code does not send duplicate page views.
+
+The website scrolls inside `[data-page-scroll]`, rather than the browser window. Production builds also send `rayan_content_scroll` when 90% of that content becomes visible after scrolling, once per page view, including visits through Back/Forward. Its parameters are `percent_scrolled`, `page_location`, `page_title`, and `language`; URLs omit query strings and fragments. The event uses the existing Google tag and its connected destinations. Development builds disable this additional measurement. Use this custom event to measure content engagement independently of Google's window-based `scroll` event.
+
+In Tag Assistant, `gtm.init`, `gtm.dom`, `gtm.load`, consent initialization, and `set` messages do not each require an Analytics hit. The reported "Hits delayed" means collection waited for destination configuration; inspect the resulting hits and Analytics Realtime before treating it as an error. See Google's [trigger lifecycle](https://support.google.com/tagmanager/answer/7679319) and [Google tag API reference](https://developers.google.com/tag-platform/gtagjs/reference). After deployment, scroll a page's content past 90% in Tag Assistant and verify one `rayan_content_scroll` hit per connected destination; reload or navigate to another page to start a new view.
+
 ### Contact form and API deployment
 
 The contact form uses Gmail API and Google Contacts through a saved inquiry workflow. Authorize `rayanfm90.2@gmail.com`; staff inquiries and confirmation replies go to `inquiries@rayanfm.net`. The selected hosted backend is **Cloudflare Workers + D1**, while the frontend stays on GitHub Pages. An HTML 404 from `/api/contact/challenge` on Pages means the backend has not been connected to that frontend.

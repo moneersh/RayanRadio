@@ -1,26 +1,52 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useSiteStore } from "./store/useSiteStore";
 import { useRtl } from "./composables/useRtl";
+import { installContentScrollTracking } from "./utils/analytics";
 import AppHeader from "./components/layout/AppHeader.vue";
 import AppFooter from "./components/layout/AppFooter.vue";
 import ShoutstreamPlayer from "./components/player/ShoutstreamPlayer.vue";
 
 const siteStore = useSiteStore();
 const { setLanguage } = useRtl();
+const route = useRoute();
+const contentRef = ref<HTMLElement | null>(null);
+let pageView = 0;
+let stopScrollTracking: (() => void) | undefined;
+
+// Returning through history starts a new view, even if the URL was seen before.
+watch(() => route.fullPath, () => { pageView++; }, { flush: "sync" });
 
 onMounted(() => {
   setLanguage(window.location.pathname.startsWith("/en/") || window.location.pathname === "/en" ? "en" : "ar");
   siteStore.setTheme("light");
   document.documentElement.setAttribute("data-theme", "rayanfm");
+  if (contentRef.value) {
+    stopScrollTracking = installContentScrollTracking(contentRef.value, {
+      enabled: import.meta.env.PROD,
+      getPage: () => ({
+        key: String(pageView),
+        location: window.location.origin + route.path,
+        title: document.title,
+        language: document.documentElement.lang,
+      }),
+    });
+  }
 });
+
+onUnmounted(() => stopScrollTracking?.());
 </script>
 
 <template>
   <div
     class="app-shell bg-gradient-to-br from-rayan-light via-white to-rayan-gray"
   >
-    <div class="app-content" data-page-scroll>
+    <div
+      ref="contentRef"
+      class="app-content"
+      data-page-scroll
+    >
       <AppHeader />
       <main class="min-h-screen">
         <RouterView />
