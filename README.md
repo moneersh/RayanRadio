@@ -6,7 +6,7 @@
 
 <small>Vue 3 + TypeScript + Vite + Tailwind CSS + DaisyUI + i18n + RTL Support</small>
 
-A comprehensive Al-bashaan mountain heritage radio station website built with Vue 3, featuring full Arabic language and RTL support. This platform provides live streaming, podcasts, and interactive content specializing in Al-bashaan mountain heritage, folk traditions, and Nabati poetry.
+A comprehensive Basalt Mountain heritage radio station website built with Vue 3, featuring full Arabic language and RTL support. This platform provides live streaming, podcasts, and interactive content specializing in Basalt Mountain heritage, folk traditions, and Nabati poetry.
 
 ## 🎯 Features
 
@@ -182,7 +182,7 @@ This project is licensed under the MIT License.
 
 ---
 
-**Developed with ❤️ to serve Al-bashaan mountain heritage and cultural preservation**
+**Developed with ❤️ to serve Basalt Mountain heritage and cultural preservation**
 
 ## Features
 

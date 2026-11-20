@@ -16,9 +16,9 @@ export const useSiteStore = defineStore("site", {
       siteName: "",
       siteNameEn: "",
       description:
-        "إذاعة جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها الأكثر انتشاراً في المنطقة الجنوبية",
+        "إذاعة جبل البازلت و السهل والبادية إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها الأكثر انتشاراً في المنطقة الجنوبية",
       descriptionEn:
-        "The Most Popular Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze Radio in the Southern Region",
+        "The Most Popular Basalt Mountain, the Plain and the Desert to south Lebanon and Druze Israel to Jordan and its Druze Radio in the Southern Region",
       logo: logoUrl,
       favicon: SITE_FAVICON,
       socialMedia: {
@@ -33,9 +33,9 @@ export const useSiteStore = defineStore("site", {
         email: "info@rayanradio.com",
         phone: "+971 55 598 6871",
         address:
-          "السويداء، جبل الباشاان والسهل إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها",
+          "السويداء، جبل البازلت و السهل والبادية إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها",
         addressEn:
-          "As-Suwayda, Al-bashaan mountain and plain to south Lebanon and Druze Israel to Jordan and its Druze",
+          "As-Suwayda, Basalt Mountain, the Plain and the Desert to south Lebanon and Druze Israel to Jordan and its Druze",
       },
       radioStream: {
         liveUrl: "https://broadcast.shoutstream.co.uk/stream/8078/stream",

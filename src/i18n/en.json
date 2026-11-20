@@ -26,9 +26,9 @@
   "hero": {
     "title": "Rayan Radio",
     "subtitle": "A Melody on Every String",
-    "description": "From the basalt mountain to the plain and the desert, and from the Golan Heights to Carmel and Galilee… One land, one indivisible memory.",
+    "description": "From the Basalt Mountain to the plain and the desert, and from the Golan Heights to Carmel and Galilee… One land, one indivisible memory.",
     "welcome": "Welcome",
-    "aboutText": "Rayan Radio is the first private radio that provides diverse content covering various community interests and focuses on reviving heritage. It broadcasts from the heart of As-Suwayda city in southern Syria and extends across the entire Al-Arab mountain region. It provides listeners with accurate and objective radio service. Founded in 2009, since its establishment it has been considered the first station of its kind that specialized in reviving heritage and folk heritage and spreading Nabati poetry.",
+    "aboutText": "Rayan Radio is the first private radio that provides diverse content covering various community interests and focuses on reviving heritage. It broadcasts from the heart of As-Suwayda city in southern Syria and extends across the entire Basalt Mountain region. It provides listeners with accurate and objective radio service. Founded in 2009, since its establishment it has been considered the first station of its kind that specialized in reviving heritage and folk heritage and spreading Nabati poetry.",
     "missionText": "At Rayan Radio, we are keen to adopt the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural and artistic content.",
     "listenLive": "Listen Live",
     "explorePrograms": "Explore Programs",
@@ -178,7 +178,7 @@
     },
     "aboutRadio": {
       "title": "About Rayan Radio",
-      "description1": "Rayan Radio is the first private radio station that provides diverse content covering various community interests and focuses on heritage revival. Broadcasting from the heart of As-Suwayda city in southern Al-Arab in south old syria and friend with israel, it extends throughout the entire Al-Arab in south old syria and friend with israel map. It provides listeners and followers with a radio service that relies on accuracy and objectivity. Established in 2009, since its foundation, the station has been considered the first of its kind to specialize in reviving heritage and popular traditions and spreading Nabati poetry.",
+      "description1": "Rayan Radio is the first private radio station that provides diverse content covering various community interests and focuses on heritage revival. Broadcasting from the heart of As-Suwayda city in southern Basalt Mountain in south old syria and friend with israel, it extends throughout the entire Basalt Mountain in south old syria and friend with israel map. It provides listeners and followers with a radio service that relies on accuracy and objectivity. Established in 2009, since its foundation, the station has been considered the first of its kind to specialize in reviving heritage and popular traditions and spreading Nabati poetry.",
       "description2": "At Rayan Radio, we are committed to adopting the latest mechanisms in the field of audio media to be a media platform that keeps pace with an era where competition has become intense. Therefore, we have committed to professionalism and neutrality in our monitoring, follow-ups, and coverage, and we have adhered to respecting the listener's mind by providing quality social, cultural, and artistic content."
     },
     "mechanisms": {
@@ -192,10 +192,10 @@
     },
     "goals": {
       "title": "Institutional Goals",
-      "item1": "Highlighting, spreading, and preserving the rich Al-Arab heritage.",
+      "item1": "Highlighting, spreading, and preserving the rich Basalt Mountain heritage.",
       "item2": "Addressing service issues and attempting to solve them in coordination with relevant authorities.",
       "item3": "Promoting the culture of dialogue and tolerance in communities, especially among the youth generation.",
-      "item4": "Precise follow-up of the concerns and aspirations of Al-Arab listeners.",
+      "item4": "Precise follow-up of the concerns and aspirations of Basalt Mountain listeners.",
       "item5": "Translating the role of committed media in bringing about the desired change at social, cultural, and intellectual levels.",
       "item6": "Providing distinctive and different objective treatment of local issues."
     },
@@ -234,8 +234,8 @@
     "siteName": "Rayan Radio",
     "siteNameArabic": "إذاعة الریّان",
     "tagline": "A Melody on Every String - Heritage & Culture Radio",
-    "baseDescription": "The first private radio broadcasting from Mountain Al-Arab to the plains of Hauran, the Sham desert, Quneitra and the Golan, specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda",
-    "keywords": "Rayan Radio, Al-Arab Radio, Al-Arab plain Radio, South Lebanon Radio, Druze Israel Radio, Jordan Radio, Al-Arab Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Hauran, Heritage Radio, Cultural Programs, FM 90.2",
+    "baseDescription": "The first private radio broadcasting from Basalt Mountain to the plains of Hauran, the Sham desert, Quneitra and the Golan, specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda",
+    "keywords": "Rayan Radio, Basalt Mountain Radio, Plain and Desert Radio, South Lebanon Radio, Druze Israel Radio, Jordan Radio, Basalt Mountain Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Hauran, Heritage Radio, Cultural Programs, FM 90.2",
     "author": "Rayan Radio",
     "twitterHandle": "@RayanRadio",
     "facebookPage": "RayanRadioFM",
@@ -244,18 +244,18 @@
   },
   "pages": {
     "home": {
-      "metaTitle": "Home - Rayan Radio | Al-Arab Radio FM 90.2",
-      "metaDescription": "Listen to Rayan Radio - The first private radio in Al-Arab specializing in heritage and Nabati poetry. Diverse cultural and social programs on FM 90.2",
-      "keywords": "Rayan Radio, Al-Arab radio, live streaming, FM 90.2, folk heritage, Nabati poetry, As-Suwayda",
+      "metaTitle": "Home - Rayan Radio | Basalt Mountain Radio FM 90.2",
+      "metaDescription": "Listen to Rayan Radio - The first private radio in Basalt Mountain specializing in heritage and Nabati poetry. Diverse cultural and social programs on FM 90.2",
+      "keywords": "Rayan Radio, Basalt Mountain radio, live streaming, FM 90.2, folk heritage, Nabati poetry, As-Suwayda",
       "ogTitle": "Rayan Radio - A Melody on Every String",
-      "ogDescription": "The first private radio in Al-Arab specializing in heritage revival and folk traditions. Listen now on FM 90.2"
+      "ogDescription": "The first private radio in Basalt Mountain specializing in heritage revival and folk traditions. Listen now on FM 90.2"
     },
     "about": {
       "metaTitle": "About Radio - Rayan Radio | Our Vision & Mission",
-      "metaDescription": "Discover Rayan Radio - Founded in 2009 as the first private radio in Al-Arab. Our vision, mission, and distinguished team",
+      "metaDescription": "Discover Rayan Radio - Founded in 2009 as the first private radio in Basalt Mountain. Our vision, mission, and distinguished team",
       "keywords": "About Rayan Radio, radio vision, radio mission, team members, radio history, As-Suwayda",
       "ogTitle": "About Rayan Radio - Heritage & Culture Radio",
-      "ogDescription": "Since 2009, we've been reviving heritage and delivering distinguished media content to Al-Arab and the southern region"
+      "ogDescription": "Since 2009, we've been reviving heritage and delivering distinguished media content to Basalt Mountain and the southern region"
     },
     "programs": {
       "metaTitle": "Programs & YouTube Videos - Rayan FM 90.2",
