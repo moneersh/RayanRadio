@@ -207,7 +207,9 @@
         <div
           class="text-center p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-rayan-blue/10 hover:border-rayan-blue/30 transition-all duration-300"
         >
-          <div class="text-3xl font-bold text-rayan-blue mb-2">24/7</div>
+          <div class="text-3xl font-bold text-rayan-blue mb-2">
+            24/7
+          </div>
           <div class="text-sm font-medium text-rayan-dark">
             {{ locale === "ar" ? "بث مستمر" : "Live Broadcasting" }}
           </div>
@@ -227,7 +229,9 @@
         <div
           class="text-center p-6 bg-white/60 backdrop-blur-sm rounded-2xl border border-rayan-blue/10 hover:border-rayan-blue/30 transition-all duration-300"
         >
-          <div class="text-3xl font-bold text-rayan-blue mb-2">90.2</div>
+          <div class="text-3xl font-bold text-rayan-blue mb-2">
+            90.2
+          </div>
           <div class="text-sm font-medium text-rayan-dark">
             {{ locale === "ar" ? "تردد إف إم" : "FM Frequency" }}
           </div>

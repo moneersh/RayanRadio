@@ -25,7 +25,7 @@
                   class="w-full h-full"
                   :class="platform.id === 'local-shoutstream-player' ? 'object-contain p-2' : 'object-cover rounded-full'"
                   @error="handleImageError($event, platform)"
-                />
+                >
                 <!-- Text Icon (fallback when no image/logo) -->
                 <div
                   v-else-if="platform.iconType === 'text'"
@@ -34,9 +34,9 @@
                 >
                   {{
                     platform.icon ||
-                    (locale === "ar"
-                      ? platform.nameAr.charAt(0)
-                      : platform.nameEn.charAt(0))
+                      (locale === "ar"
+                        ? platform.nameAr.charAt(0)
+                        : platform.nameEn.charAt(0))
                   }}
                 </div>
                 <!-- SVG Icon (default/other) -->
@@ -64,12 +64,15 @@
             </p>
 
             <!-- Action Button/Links -->
-            <div v-if="platform.type === 'single'" class="space-y-2">
+            <div
+              v-if="platform.type === 'single'"
+              class="space-y-2"
+            >
               <!-- Local Stream Player Button -->
               <button
                 v-if="platform.action === 'play-stream'"
-                @click="handleStreamPlay"
                 class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap"
+                @click="handleStreamPlay"
               >
                 {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
               </button>
@@ -83,7 +86,10 @@
               >
                 {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
               </a>
-              <div v-else class="text-sm text-rayan-blue/70">
+              <div
+                v-else
+                class="text-sm text-rayan-blue/70"
+              >
                 {{
                   platform.id === "fm-frequency"
                     ? locale === "ar"
@@ -95,7 +101,10 @@
             </div>
 
             <!-- Multiple Links -->
-            <div v-else-if="platform.type === 'multiple'" class="space-y-2">
+            <div
+              v-else-if="platform.type === 'multiple'"
+              class="space-y-2"
+            >
               <a
                 v-for="link in platform.links"
                 :key="link.name"
@@ -121,7 +130,10 @@
                 rel="noopener noreferrer"
                 :class="`btn btn-circle btn-outline ${social.color} btn-xs`"
               >
-                <component :is="getIcon(social.icon)" class="w-4 h-4" />
+                <component
+                  :is="getIcon(social.icon)"
+                  class="w-4 h-4"
+                />
               </a>
             </div>
           </div>

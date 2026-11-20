@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia } from 'pinia';
+import { createHead } from '@unhead/vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { createI18n } from 'vue-i18n';
+import ProgramDetailsPage from '../../src/pages/ProgramDetailsPage.vue';
+import programs from '../../src/data/programs.json';
+import en from '../../src/i18n/en.json';
+import ar from '../../src/i18n/ar.json';
+
+const { playLiveStream } = vi.hoisted(() => ({ playLiveStream: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => ({ playLiveStream }) }));
+
+async function setup(id: string, locale = 'en') {
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/programs/:id', alias: '/en/programs/:id', name: 'program-details', component: ProgramDetailsPage },
+    { path: '/programs', alias: '/en/programs', component: { template: '<div>Programs</div>' } },
+  ] });
+  await router.push(`/programs/${id}`);
+  await router.isReady();
+  return mount(ProgramDetailsPage, { global: { plugins: [createPinia(), createHead(), router, createI18n({ legacy: false, locale, messages: { en, ar } })] } });
+}
+
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+describe('listed program detail pages', () => {
+  for (const locale of ['ar', 'en']) {
+    it.each(programs)(`renders program $id on a direct visit in ${locale}`, async program => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+      const wrapper = await setup(program.id, locale);
+      await flushPromises();
+      expect(wrapper.get('h1').text()).toBe(locale === 'ar' ? program.title : program.titleEn);
+      expect(wrapper.get('.program-host').text()).toContain(locale === 'ar' ? program.host : program.hostEn);
+      expect(wrapper.get('.schedule-panel p').text()).toBe(locale === 'ar' ? program.schedule : program.scheduleEn);
+      expect(wrapper.get('.description-panel p').text()).toBe(locale === 'ar' ? program.description : program.descriptionEn);
+      expect(wrapper.get('.program-artwork img').attributes('src')).toContain(program.image);
+      expect(wrapper.find('header').exists()).toBe(false);
+      wrapper.unmount();
+    });
+  }
+
+  it('starts the live stream from the listen button', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+    const wrapper = await setup('1');
+    await flushPromises();
+    await wrapper.get('.listen-button').trigger('click');
+    await flushPromises();
+    expect(playLiveStream).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it('shows a missing program instead of loading forever', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+    const wrapper = await setup('missing');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Program Not Found');
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('allows retrying a failed program request', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true, json: async () => programs }));
+    const wrapper = await setup('1');
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe(programs[0].titleEn);
+    wrapper.unmount();
+  });
+});

@@ -1,18 +1,69 @@
 <template>
-  <router-link :to="localizedPath(`/programs/${program.id}`, locale)" class="program-card">
-    <div class="program-image" :class="{ 'image-fallback': hasImageError }">
-      <img v-if="!hasImageError" :src="getImagePath(program.image)" :alt="localizedTitle" loading="lazy" @error="hasImageError = true" />
-      <img v-else :src="logoUrl" alt="Rayan FM" class="fallback-logo" />
+  <router-link
+    :to="localizedPath(`/programs/${program.id}`, locale)"
+    class="program-card"
+  >
+    <div
+      class="program-image"
+      :class="{ 'image-fallback': hasImageError }"
+    >
+      <img
+        v-if="!hasImageError"
+        :src="getImagePath(program.image)"
+        :alt="localizedTitle"
+        loading="lazy"
+        @error="hasImageError = true"
+      >
+      <img
+        v-else
+        :src="logoUrl"
+        alt="Rayan FM"
+        class="fallback-logo"
+      >
     </div>
     <div class="program-copy">
       <h3>{{ localizedTitle }}</h3>
-      <p class="program-description">{{ localizedDescription }}</p>
-      <p v-if="localizedHost" class="program-host">{{ t('programs.host') }} {{ localizedHost }}</p>
-      <p v-if="localizedSchedule" class="program-schedule">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
+      <p class="program-description">
+        {{ localizedDescription }}
+      </p>
+      <p
+        v-if="localizedHost"
+        class="program-host"
+      >
+        {{ t('programs.host') }} {{ localizedHost }}
+      </p>
+      <p
+        v-if="localizedSchedule"
+        class="program-schedule"
+      >
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          aria-hidden="true"
+        ><rect
+          x="3"
+          y="5"
+          width="18"
+          height="16"
+          rx="3"
+        /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
         <span>{{ localizedSchedule }}</span>
       </p>
-      <span class="program-details">{{ t('programs.details') }}<svg class="details-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg></span>
+      <span class="program-details">{{ t('programs.details') }}<svg
+        class="details-arrow"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        aria-hidden="true"
+      ><path d="M4 12h16m-6-6 6 6-6 6" /></svg></span>
     </div>
   </router-link>
 </template>

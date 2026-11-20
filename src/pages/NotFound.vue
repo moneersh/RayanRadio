@@ -1,28 +1,80 @@
 <template>
-  <section class="not-found-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'" aria-labelledby="not-found-title">
+  <section
+    class="not-found-page"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+    aria-labelledby="not-found-title"
+  >
     <div class="not-found-layout">
-      <div class="error-visual" aria-hidden="true" dir="ltr">
+      <div
+        class="error-visual"
+        aria-hidden="true"
+        dir="ltr"
+      >
         <span class="error-frequency">RAYAN FM · 90.2</span>
-        <div class="error-code"><span>4</span><span class="error-zero">0</span><span>4</span></div>
-        <svg class="error-wave" viewBox="0 0 280 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+        <div class="error-code">
+          <span>4</span><span class="error-zero">0</span><span>4</span>
+        </div>
+        <svg
+          class="error-wave"
+          viewBox="0 0 280 48"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+        >
           <path d="M4 24h34m8-5v10m10-15v20m10-10v0m10-21v42m10-33v24m10-18v12m10-25v38m10-29v20m10-13v6m10-23v40m10-30v20m10-14v8m10-23v38m10-29v20m10-14v8m10-17v26m10-18v10m10-5h44" />
         </svg>
       </div>
       <div class="error-content">
-        <span class="error-label" dir="ltr">404</span>
-        <h1 id="not-found-title">{{ t('404.title') }}</h1>
-        <p class="error-description">{{ t('404.description') }}</p>
+        <span
+          class="error-label"
+          dir="ltr"
+        >404</span>
+        <h1 id="not-found-title">
+          {{ t('404.title') }}
+        </h1>
+        <p class="error-description">
+          {{ t('404.description') }}
+        </p>
         <div class="error-actions">
-          <router-link :to="localizedPath('/', locale)" class="home-button">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" /></svg>
+          <router-link
+            :to="localizedPath('/', locale)"
+            class="home-button"
+          >
+            <svg
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            ><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" /></svg>
             {{ t('404.goHome') }}
           </router-link>
-          <button type="button" class="back-button" @click="goBack">{{ t('404.goBack') }}</button>
+          <button
+            type="button"
+            class="back-button"
+            @click="goBack"
+          >
+            {{ t('404.goBack') }}
+          </button>
         </div>
-        <nav class="helpful-links" :aria-label="t('footer.quickLinks')">
-          <router-link :to="localizedPath('/programs', locale)">{{ t('nav.programs') }}</router-link>
-          <router-link :to="localizedPath('/about', locale)">{{ t('nav.about') }}</router-link>
-          <router-link :to="localizedPath('/contact', locale)">{{ t('nav.contact') }}</router-link>
+        <nav
+          class="helpful-links"
+          :aria-label="t('footer.quickLinks')"
+        >
+          <router-link :to="localizedPath('/programs', locale)">
+            {{ t('nav.programs') }}
+          </router-link>
+          <router-link :to="localizedPath('/about', locale)">
+            {{ t('nav.about') }}
+          </router-link>
+          <router-link :to="localizedPath('/contact', locale)">
+            {{ t('nav.contact') }}
+          </router-link>
         </nav>
       </div>
     </div>

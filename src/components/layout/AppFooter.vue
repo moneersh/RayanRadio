@@ -1,38 +1,99 @@
 <template>
-  <footer class="site-footer" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+  <footer
+    class="site-footer"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
     <div class="footer-inner container mx-auto">
       <div class="footer-grid">
-        <section class="footer-about" aria-labelledby="footer-about-title">
-          <router-link :to="localizedPath('/', locale)" class="footer-brand" :aria-label="locale === 'ar' ? 'راديو الريان' : 'Rayan FM'">
+        <section
+          class="footer-about"
+          aria-labelledby="footer-about-title"
+        >
+          <router-link
+            :to="localizedPath('/', locale)"
+            class="footer-brand"
+            :aria-label="locale === 'ar' ? 'راديو الريان' : 'Rayan FM'"
+          >
             <span class="footer-logo">
-              <img v-if="!logoError" :src="logoUrl" alt="Rayan FM" width="46" height="64" @error="logoError = true" />
-              <span v-else class="logo-fallback">R</span>
+              <img
+                v-if="!logoError"
+                :src="logoUrl"
+                alt="Rayan FM"
+                width="46"
+                height="64"
+                @error="logoError = true"
+              >
+              <span
+                v-else
+                class="logo-fallback"
+              >R</span>
             </span>
             <span class="brand-copy">
               <span class="brand-name">{{ locale === 'ar' ? 'راديو الريان' : 'Rayan FM' }}</span>
-              <span class="brand-frequency" dir="ltr"><span aria-hidden="true" />FM 90.2</span>
+              <span
+                class="brand-frequency"
+                dir="ltr"
+              ><span aria-hidden="true" />FM 90.2</span>
             </span>
           </router-link>
-          <h2 id="footer-about-title" class="about-title">{{ t('footer.about') }}</h2>
-          <p class="footer-description">{{ t('footer.description') }}</p>
+          <h2
+            id="footer-about-title"
+            class="about-title"
+          >
+            {{ t('footer.about') }}
+          </h2>
+          <p class="footer-description">
+            {{ t('footer.description') }}
+          </p>
         </section>
 
-        <nav class="footer-navigation" aria-labelledby="footer-links-title">
-          <h2 id="footer-links-title" class="footer-title">{{ t('footer.quickLinks') }}</h2>
+        <nav
+          class="footer-navigation"
+          aria-labelledby="footer-links-title"
+        >
+          <h2
+            id="footer-links-title"
+            class="footer-title"
+          >
+            {{ t('footer.quickLinks') }}
+          </h2>
           <ul class="footer-links">
-            <li v-for="link in quickLinks" :key="link.path">
+            <li
+              v-for="link in quickLinks"
+              :key="link.path"
+            >
               <router-link :to="localizedPath(link.path, locale)">
                 <span>{{ t(link.key) }}</span>
-                <svg class="link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+                <svg
+                  class="link-arrow"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  aria-hidden="true"
+                ><path d="m9 5 7 7-7 7" /></svg>
               </router-link>
             </li>
           </ul>
         </nav>
 
-        <section class="footer-social" aria-labelledby="footer-social-title">
-          <h2 id="footer-social-title" class="footer-title">{{ t('footer.followUs') }}</h2>
+        <section
+          class="footer-social"
+          aria-labelledby="footer-social-title"
+        >
+          <h2
+            id="footer-social-title"
+            class="footer-title"
+          >
+            {{ t('footer.followUs') }}
+          </h2>
           <div class="social-links">
-            <template v-for="social in socialItems" :key="social.key">
+            <template
+              v-for="social in socialItems"
+              :key="social.key"
+            >
               <a
                 v-if="siteStore.settings.socialMedia[social.key]"
                 :href="siteStore.settings.socialMedia[social.key]"
@@ -42,12 +103,44 @@
                 :aria-label="social.name"
                 :title="social.name"
               >
-                <svg v-if="social.key === 'instagram'" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="5" />
-                  <circle cx="12" cy="12" r="4" />
-                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                <svg
+                  v-if="social.key === 'instagram'"
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="3"
+                    y="3"
+                    width="18"
+                    height="18"
+                    rx="5"
+                  />
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r="4"
+                  />
+                  <circle
+                    cx="17.5"
+                    cy="6.5"
+                    r="1"
+                    fill="currentColor"
+                    stroke="none"
+                  />
                 </svg>
-                <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path :d="social.path" /></svg>
+                <svg
+                  v-else
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                ><path :d="social.path" /></svg>
               </a>
             </template>
           </div>
@@ -58,8 +151,21 @@
             target="_blank"
             rel="noopener noreferrer"
           >{{ t('footer.followWhatsAppChannel') }}</a>
-          <div class="frequency-card" dir="ltr" aria-label="FM 90.2">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <div
+            class="frequency-card"
+            dir="ltr"
+            aria-label="FM 90.2"
+          >
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
               <path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4" />
             </svg>
             <span class="frequency-number">90.2 <span>FM</span></span>
@@ -67,25 +173,65 @@
         </section>
       </div>
 
-      <section class="footer-referral" aria-labelledby="footer-referral-title">
+      <section
+        class="footer-referral"
+        aria-labelledby="footer-referral-title"
+      >
         <div class="referral-heading">
           <div class="referral-copy">
             <span class="referral-label">{{ t('referrals.label') }}</span>
-            <h2 id="footer-referral-title">{{ t('referrals.title') }}</h2>
+            <h2 id="footer-referral-title">
+              {{ t('referrals.title') }}
+            </h2>
             <p>{{ t('referrals.description') }}</p>
-            <p class="referral-disclosure">{{ t('referrals.disclosure') }}</p>
+            <p class="referral-disclosure">
+              {{ t('referrals.disclosure') }}
+            </p>
           </div>
-          <a :href="referralUrl" class="referral-cta" target="_blank" rel="sponsored noopener noreferrer">{{ t('referrals.visit') }}</a>
+          <a
+            :href="referralUrl"
+            class="referral-cta"
+            target="_blank"
+            rel="sponsored noopener noreferrer"
+          >{{ t('referrals.visit') }}</a>
         </div>
         <div class="referral-advert">
-          <a :href="referralUrl" class="referral-banner" target="_blank" rel="sponsored noopener noreferrer">
-            <img v-if="advertPaused" class="referral-static-logo" :src="shoutstreamLogoUrl" :alt="t('referrals.bannerAlt')" width="250" height="80" loading="lazy" decoding="async" />
+          <a
+            :href="referralUrl"
+            class="referral-banner"
+            target="_blank"
+            rel="sponsored noopener noreferrer"
+          >
+            <img
+              v-if="advertPaused"
+              class="referral-static-logo"
+              :src="shoutstreamLogoUrl"
+              :alt="t('referrals.bannerAlt')"
+              width="250"
+              height="80"
+              loading="lazy"
+              decoding="async"
+            >
             <picture v-else>
-              <source media="(prefers-reduced-motion: reduce)" :srcset="shoutstreamLogoUrl" />
-              <img :src="shoutstreamBannerUrl" :alt="t('referrals.bannerAlt')" width="728" height="90" loading="lazy" decoding="async" />
+              <source
+                media="(prefers-reduced-motion: reduce)"
+                :srcset="shoutstreamLogoUrl"
+              >
+              <img
+                :src="shoutstreamBannerUrl"
+                :alt="t('referrals.bannerAlt')"
+                width="728"
+                height="90"
+                loading="lazy"
+                decoding="async"
+              >
             </picture>
           </a>
-          <button type="button" class="referral-animation-toggle" @click="advertPaused = !advertPaused">
+          <button
+            type="button"
+            class="referral-animation-toggle"
+            @click="advertPaused = !advertPaused"
+          >
             {{ t(advertPaused ? 'referrals.playAdvert' : 'referrals.pauseAdvert') }}
           </button>
         </div>
@@ -93,9 +239,16 @@
 
       <div class="footer-bottom">
         <p>{{ locale === 'en' ? `© ${currentYear} Rayan FM — All Rights Reserved` : `© ${currentYear} إذاعة الريان — جميع الحقوق محفوظة` }}</p>
-        <nav class="footer-legal-links" :aria-label="locale === 'ar' ? 'روابط قانونية' : 'Legal links'">
-          <router-link :to="localizedPath('/privacy-policy', locale)">{{ t('privacy.title') }}</router-link>
-          <router-link :to="localizedPath('/terms-of-service', locale)">{{ t('terms.title') }}</router-link>
+        <nav
+          class="footer-legal-links"
+          :aria-label="locale === 'ar' ? 'روابط قانونية' : 'Legal links'"
+        >
+          <router-link :to="localizedPath('/privacy-policy', locale)">
+            {{ t('privacy.title') }}
+          </router-link>
+          <router-link :to="localizedPath('/terms-of-service', locale)">
+            {{ t('terms.title') }}
+          </router-link>
         </nav>
       </div>
     </div>

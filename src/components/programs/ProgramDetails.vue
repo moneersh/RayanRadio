@@ -1,23 +1,55 @@
 <template>
-  <section class="program-detail" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
+  <section
+    class="program-detail"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
     <div class="detail-container container mx-auto">
-      <router-link :to="localizedPath('/programs#programs', locale)" class="back-link">
-        <svg class="back-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg>
+      <router-link
+        :to="localizedPath('/programs#programs', locale)"
+        class="back-link"
+      >
+        <svg
+          class="back-arrow"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          aria-hidden="true"
+        ><path d="M20 12H4m6-6-6 6 6 6" /></svg>
         {{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}
       </router-link>
 
       <div class="detail-layout">
         <aside class="artwork-panel">
-          <div class="program-artwork" :class="{ 'artwork-fallback': hasImageError }">
-            <img v-if="!hasImageError" :src="getImagePath(program.image)" :alt="localizedTitle" @error="hasImageError = true" />
-            <img v-else :src="logoUrl" alt="Rayan FM" class="fallback-logo" />
+          <div
+            class="program-artwork"
+            :class="{ 'artwork-fallback': hasImageError }"
+          >
+            <img
+              v-if="!hasImageError"
+              :src="getImagePath(program.image)"
+              :alt="localizedTitle"
+              @error="hasImageError = true"
+            >
+            <img
+              v-else
+              :src="logoUrl"
+              alt="Rayan FM"
+              class="fallback-logo"
+            >
           </div>
           <div class="program-facts">
             <h2>{{ locale === 'ar' ? 'معلومات البرنامج' : 'Program Info' }}</h2>
             <dl>
               <div><dt>{{ locale === 'ar' ? 'الفئة' : 'Category' }}</dt><dd>{{ localizedCategory }}</dd></div>
-              <div v-if="program.duration"><dt>{{ locale === 'ar' ? 'المدة' : 'Duration' }}</dt><dd>{{ localizedDuration }}</dd></div>
-              <div v-if="program.frequency"><dt>{{ locale === 'ar' ? 'التكرار' : 'Frequency' }}</dt><dd>{{ localizedFrequency }}</dd></div>
+              <div v-if="program.duration">
+                <dt>{{ locale === 'ar' ? 'المدة' : 'Duration' }}</dt><dd>{{ localizedDuration }}</dd>
+              </div>
+              <div v-if="program.frequency">
+                <dt>{{ locale === 'ar' ? 'التكرار' : 'Frequency' }}</dt><dd>{{ localizedFrequency }}</dd>
+              </div>
             </dl>
           </div>
         </aside>
@@ -25,10 +57,32 @@
         <div class="detail-content">
           <span class="program-category">{{ localizedCategory }}</span>
           <h1>{{ localizedTitle }}</h1>
-          <p v-if="localizedHost" class="program-host">{{ t('programs.host') }} <strong>{{ localizedHost }}</strong></p>
+          <p
+            v-if="localizedHost"
+            class="program-host"
+          >
+            {{ t('programs.host') }} <strong>{{ localizedHost }}</strong>
+          </p>
           <div class="schedule-panel">
-            <span class="schedule-icon" aria-hidden="true">
-              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
+            <span
+              class="schedule-icon"
+              aria-hidden="true"
+            >
+              <svg
+                width="23"
+                height="23"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              ><rect
+                x="3"
+                y="5"
+                width="18"
+                height="16"
+                rx="3"
+              /><path d="M7 3v4m10-4v4M3 11h18" /></svg>
             </span>
             <div><h2>{{ t('programs.schedule') }}</h2><p>{{ localizedSchedule }}</p></div>
           </div>
@@ -38,20 +92,55 @@
             <p>{{ localizedDescription }}</p>
           </article>
 
-          <div v-if="program.tags?.length" class="program-tags">
+          <div
+            v-if="program.tags?.length"
+            class="program-tags"
+          >
             <h2>{{ locale === 'ar' ? 'الوسوم' : 'Tags' }}</h2>
-            <ul><li v-for="tag in program.tags" :key="tag">{{ tag }}</li></ul>
+            <ul>
+              <li
+                v-for="tag in program.tags"
+                :key="tag"
+              >
+                {{ tag }}
+              </li>
+            </ul>
           </div>
 
           <div class="listen-panel">
-            <span class="listen-frequency" dir="ltr">FM 90.2</span>
-            <button type="button" class="listen-button" :disabled="isStarting" @click="playLive">
-              <span v-if="isStarting" class="loading loading-spinner loading-xs" aria-hidden="true" />
-              <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            <span
+              class="listen-frequency"
+              dir="ltr"
+            >FM 90.2</span>
+            <button
+              type="button"
+              class="listen-button"
+              :disabled="isStarting"
+              @click="playLive"
+            >
+              <span
+                v-if="isStarting"
+                class="loading loading-spinner loading-xs"
+                aria-hidden="true"
+              />
+              <svg
+                v-else
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              ><path d="M8 5v14l11-7z" /></svg>
               {{ t(isStarting ? 'player.loading' : 'hero.listenLive') }}
             </button>
           </div>
-          <p v-if="playError" class="play-error" role="alert">{{ t('player.error') }}</p>
+          <p
+            v-if="playError"
+            class="play-error"
+            role="alert"
+          >
+            {{ t('player.error') }}
+          </p>
         </div>
       </div>
     </div>

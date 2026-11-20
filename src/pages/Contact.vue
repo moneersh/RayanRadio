@@ -1,119 +1,402 @@
 <template>
-  <div class="contact-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
-    <section class="contact-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
-      <div class="hero-shade" aria-hidden="true" />
+  <div
+    class="contact-page"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
+    <section
+      class="contact-hero"
+      :style="{ backgroundImage: `url('${currentBackground}')` }"
+    >
+      <div
+        class="hero-shade"
+        aria-hidden="true"
+      />
       <div class="contact-container container mx-auto">
-        <span class="hero-eyebrow" dir="ltr">RAYAN FM · 90.2</span>
+        <span
+          class="hero-eyebrow"
+          dir="ltr"
+        >RAYAN FM · 90.2</span>
         <h1>{{ t('contact.title') }}</h1>
         <p>{{ t('contact.subtitle') }}</p>
-        <a href="#contact-form" class="hero-contact-link">
+        <a
+          href="#contact-form"
+          class="hero-contact-link"
+        >
           {{ t('contact.form.title') }}
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6" /></svg>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          ><path d="M12 4v16m-6-6 6 6 6-6" /></svg>
         </a>
       </div>
     </section>
 
     <section class="contact-section">
       <div class="contact-container container mx-auto contact-layout">
-        <aside class="contact-info" aria-labelledby="contact-info-title">
-          <span class="section-mark" aria-hidden="true" />
-          <h2 id="contact-info-title">{{ t('contact.reachUs') }}</h2>
+        <aside
+          class="contact-info"
+          aria-labelledby="contact-info-title"
+        >
+          <span
+            class="section-mark"
+            aria-hidden="true"
+          />
+          <h2 id="contact-info-title">
+            {{ t('contact.reachUs') }}
+          </h2>
           <p>{{ t('contact.connectMessage') }}</p>
-          <a class="contact-channel" href="mailto:inquiries@rayanfm.net">
-            <span class="channel-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 7 9 6 9-6" /></svg>
+          <a
+            class="contact-channel"
+            href="mailto:inquiries@rayanfm.net"
+          >
+            <span
+              class="channel-icon"
+              aria-hidden="true"
+            >
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ><rect
+                x="3"
+                y="5"
+                width="18"
+                height="14"
+                rx="3"
+              /><path d="m3 7 9 6 9-6" /></svg>
             </span>
-            <span class="channel-copy"><span class="channel-label">{{ t('contact.email') }}</span><span class="channel-value" dir="ltr">inquiries@rayanfm.net</span></span>
+            <span class="channel-copy"><span class="channel-label">{{ t('contact.email') }}</span><span
+              class="channel-value"
+              dir="ltr"
+            >inquiries@rayanfm.net</span></span>
           </a>
-          <a class="contact-channel" :href="`tel:${siteStore.settings.contact.phone.replace(/\s/g, '')}`">
-            <span class="channel-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h3l2 5-2 2a15 15 0 0 0 5 5l2-2 5 2v3a3 3 0 0 1-3 3A18 18 0 0 1 3 6a3 3 0 0 1 3-3Z" /></svg>
+          <a
+            class="contact-channel"
+            :href="`tel:${siteStore.settings.contact.phone.replace(/\s/g, '')}`"
+          >
+            <span
+              class="channel-icon"
+              aria-hidden="true"
+            >
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ><path d="M6 3h3l2 5-2 2a15 15 0 0 0 5 5l2-2 5 2v3a3 3 0 0 1-3 3A18 18 0 0 1 3 6a3 3 0 0 1 3-3Z" /></svg>
             </span>
-            <span class="channel-copy"><span class="channel-label">{{ t('contact.phone') }}</span><span class="channel-value" dir="ltr">{{ siteStore.settings.contact.phone }}</span></span>
+            <span class="channel-copy"><span class="channel-label">{{ t('contact.phone') }}</span><span
+              class="channel-value"
+              dir="ltr"
+            >{{ siteStore.settings.contact.phone }}</span></span>
           </a>
         </aside>
 
-        <div id="contact-form" class="form-panel">
+        <div
+          id="contact-form"
+          class="form-panel"
+        >
           <div class="form-heading">
             <h2>{{ t('contact.form.title') }}</h2>
             <p>{{ t('contact.form.description') }}</p>
           </div>
-          <form class="contact-form" :aria-busy="isSubmitting" aria-describedby="contact-privacy" novalidate @submit.prevent="submitForm">
+          <form
+            class="contact-form"
+            :aria-busy="isSubmitting"
+            aria-describedby="contact-privacy"
+            novalidate
+            @submit.prevent="submitForm"
+          >
             <div class="form-field">
               <label for="contact-category">{{ t('contact.form.category.label') }} <span aria-hidden="true">*</span></label>
-              <select id="contact-category" v-model="form.category" name="category" required :disabled="isSubmitting" :aria-invalid="!!errors.category" :aria-describedby="errors.category ? 'category-error' : undefined">
-                <option value="" disabled>{{ t('contact.form.category.placeholder') }}</option>
-                <option v-for="category in ['general', 'career', 'support']" :key="category" :value="category">{{ t(`contact.form.category.${category}`) }}</option>
+              <select
+                id="contact-category"
+                v-model="form.category"
+                name="category"
+                required
+                :disabled="isSubmitting"
+                :aria-invalid="!!errors.category"
+                :aria-describedby="errors.category ? 'category-error' : undefined"
+              >
+                <option
+                  value=""
+                  disabled
+                >
+                  {{ t('contact.form.category.placeholder') }}
+                </option>
+                <option
+                  v-for="category in ['general', 'career', 'support']"
+                  :key="category"
+                  :value="category"
+                >
+                  {{ t(`contact.form.category.${category}`) }}
+                </option>
               </select>
-              <span v-if="errors.category" id="category-error" class="field-error">{{ errors.category }}</span>
+              <span
+                v-if="errors.category"
+                id="category-error"
+                class="field-error"
+              >{{ errors.category }}</span>
             </div>
             <div class="form-row">
               <div class="form-field">
                 <label for="contact-name">{{ t('contact.form.name.label') }} <span aria-hidden="true">*</span></label>
-                <input id="contact-name" v-model="form.name" name="name" type="text" autocomplete="name" minlength="2" maxlength="120" :disabled="isSubmitting" :placeholder="t('contact.form.name.placeholder')" required :aria-invalid="!!errors.name" :aria-describedby="errors.name ? 'name-error' : undefined" />
-                <span v-if="errors.name" id="name-error" class="field-error">{{ errors.name }}</span>
+                <input
+                  id="contact-name"
+                  v-model="form.name"
+                  name="name"
+                  type="text"
+                  autocomplete="name"
+                  minlength="2"
+                  maxlength="120"
+                  :disabled="isSubmitting"
+                  :placeholder="t('contact.form.name.placeholder')"
+                  required
+                  :aria-invalid="!!errors.name"
+                  :aria-describedby="errors.name ? 'name-error' : undefined"
+                >
+                <span
+                  v-if="errors.name"
+                  id="name-error"
+                  class="field-error"
+                >{{ errors.name }}</span>
               </div>
               <div class="form-field">
                 <label for="contact-email">{{ t('contact.form.email.label') }} <span aria-hidden="true">*</span></label>
-                <input id="contact-email" v-model="form.email" name="email" type="email" autocomplete="email" maxlength="254" :disabled="isSubmitting" dir="ltr" :placeholder="t('contact.form.email.placeholder')" required :aria-invalid="!!errors.email" :aria-describedby="errors.email ? 'email-error' : undefined" />
-                <span v-if="errors.email" id="email-error" class="field-error">{{ errors.email }}</span>
+                <input
+                  id="contact-email"
+                  v-model="form.email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  maxlength="254"
+                  :disabled="isSubmitting"
+                  dir="ltr"
+                  :placeholder="t('contact.form.email.placeholder')"
+                  required
+                  :aria-invalid="!!errors.email"
+                  :aria-describedby="errors.email ? 'email-error' : undefined"
+                >
+                <span
+                  v-if="errors.email"
+                  id="email-error"
+                  class="field-error"
+                >{{ errors.email }}</span>
               </div>
             </div>
             <div class="form-field">
               <label for="contact-phone">{{ t('contact.form.phone.label') }}</label>
-              <input id="contact-phone" v-model="form.phone" name="phone" type="tel" autocomplete="tel" dir="ltr" maxlength="40" :disabled="isSubmitting" :placeholder="t('contact.form.phone.placeholder')" :aria-invalid="!!errors.phone" :aria-describedby="errors.phone ? 'phone-error' : undefined" />
-              <span v-if="errors.phone" id="phone-error" class="field-error">{{ errors.phone }}</span>
+              <input
+                id="contact-phone"
+                v-model="form.phone"
+                name="phone"
+                type="tel"
+                autocomplete="tel"
+                dir="ltr"
+                maxlength="40"
+                :disabled="isSubmitting"
+                :placeholder="t('contact.form.phone.placeholder')"
+                :aria-invalid="!!errors.phone"
+                :aria-describedby="errors.phone ? 'phone-error' : undefined"
+              >
+              <span
+                v-if="errors.phone"
+                id="phone-error"
+                class="field-error"
+              >{{ errors.phone }}</span>
             </div>
-            <fieldset class="birthday-field" aria-describedby="birthday-help">
+            <fieldset
+              class="birthday-field"
+              aria-describedby="birthday-help"
+            >
               <legend>{{ t('contact.form.birthday.label') }}</legend>
-              <p id="birthday-help" class="field-help">{{ t('contact.form.birthday.help') }}</p>
+              <p
+                id="birthday-help"
+                class="field-help"
+              >
+                {{ t('contact.form.birthday.help') }}
+              </p>
               <div class="birthday-row">
                 <div class="form-field">
                   <label for="contact-birthday-day">{{ t('contact.form.birthday.day') }}</label>
-                  <input id="contact-birthday-day" v-model="form.birthdayDay" name="birthdayDay" type="text" inputmode="numeric" autocomplete="bday-day" maxlength="2" dir="ltr" :disabled="isSubmitting" :aria-invalid="!!errors.birthday" :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'" />
+                  <input
+                    id="contact-birthday-day"
+                    v-model="form.birthdayDay"
+                    name="birthdayDay"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="bday-day"
+                    maxlength="2"
+                    dir="ltr"
+                    :disabled="isSubmitting"
+                    :aria-invalid="!!errors.birthday"
+                    :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'"
+                  >
                 </div>
                 <div class="form-field">
                   <label for="contact-birthday-month">{{ t('contact.form.birthday.month') }}</label>
-                  <select id="contact-birthday-month" v-model="form.birthdayMonth" name="birthdayMonth" autocomplete="bday-month" :disabled="isSubmitting" :aria-invalid="!!errors.birthday" :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'">
-                    <option value="">{{ t('contact.form.birthday.monthPlaceholder') }}</option>
-                    <option v-for="month in birthdayMonths" :key="month.value" :value="month.value">{{ month.label }}</option>
+                  <select
+                    id="contact-birthday-month"
+                    v-model="form.birthdayMonth"
+                    name="birthdayMonth"
+                    autocomplete="bday-month"
+                    :disabled="isSubmitting"
+                    :aria-invalid="!!errors.birthday"
+                    :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'"
+                  >
+                    <option value="">
+                      {{ t('contact.form.birthday.monthPlaceholder') }}
+                    </option>
+                    <option
+                      v-for="month in birthdayMonths"
+                      :key="month.value"
+                      :value="month.value"
+                    >
+                      {{ month.label }}
+                    </option>
                   </select>
                 </div>
                 <div class="form-field">
                   <label for="contact-birthday-year">{{ t('contact.form.birthday.year') }}</label>
-                  <input id="contact-birthday-year" v-model="form.birthdayYear" name="birthdayYear" type="text" inputmode="numeric" autocomplete="bday-year" maxlength="4" dir="ltr" :disabled="isSubmitting" :aria-invalid="!!errors.birthday" :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'" />
+                  <input
+                    id="contact-birthday-year"
+                    v-model="form.birthdayYear"
+                    name="birthdayYear"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="bday-year"
+                    maxlength="4"
+                    dir="ltr"
+                    :disabled="isSubmitting"
+                    :aria-invalid="!!errors.birthday"
+                    :aria-describedby="errors.birthday ? 'birthday-help birthday-error' : 'birthday-help'"
+                  >
                 </div>
               </div>
-              <span v-if="errors.birthday" id="birthday-error" class="field-error">{{ errors.birthday }}</span>
+              <span
+                v-if="errors.birthday"
+                id="birthday-error"
+                class="field-error"
+              >{{ errors.birthday }}</span>
             </fieldset>
             <div class="form-field">
               <label for="contact-message">{{ t('contact.form.message.label') }} <span aria-hidden="true">*</span></label>
-              <textarea id="contact-message" v-model="form.message" name="message" rows="6" minlength="10" maxlength="5000" :disabled="isSubmitting" :placeholder="t('contact.form.message.placeholder')" required :aria-invalid="!!errors.message" :aria-describedby="errors.message ? 'message-error' : undefined" />
-              <span v-if="errors.message" id="message-error" class="field-error">{{ errors.message }}</span>
+              <textarea
+                id="contact-message"
+                v-model="form.message"
+                name="message"
+                rows="6"
+                minlength="10"
+                maxlength="5000"
+                :disabled="isSubmitting"
+                :placeholder="t('contact.form.message.placeholder')"
+                required
+                :aria-invalid="!!errors.message"
+                :aria-describedby="errors.message ? 'message-error' : undefined"
+              />
+              <span
+                v-if="errors.message"
+                id="message-error"
+                class="field-error"
+              >{{ errors.message }}</span>
             </div>
-            <div class="contact-trap" aria-hidden="true">
+            <div
+              class="contact-trap"
+              aria-hidden="true"
+            >
               <label for="contact-website">Website</label>
-              <input id="contact-website" v-model="form.website" name="website" tabindex="-1" autocomplete="off" />
+              <input
+                id="contact-website"
+                v-model="form.website"
+                name="website"
+                tabindex="-1"
+                autocomplete="off"
+              >
             </div>
-            <p id="contact-privacy" class="form-notice">
+            <p
+              id="contact-privacy"
+              class="form-notice"
+            >
               {{ t('contact.form.privacyNotice') }}
-              <router-link :to="localizedPath('/privacy-policy', locale)">{{ t('contact.form.privacyLink') }}</router-link>
+              <router-link :to="localizedPath('/privacy-policy', locale)">
+                {{ t('contact.form.privacyLink') }}
+              </router-link>
             </p>
-            <p v-if="challengeError" class="field-error" role="alert">
+            <p
+              v-if="challengeError"
+              class="field-error"
+              role="alert"
+            >
               {{ t('contact.form.unavailable') }}
-              <button type="button" class="retry-button" @click="loadChallenge">{{ t('contact.form.retryPreparation') }}</button>
+              <button
+                type="button"
+                class="retry-button"
+                @click="loadChallenge"
+              >
+                {{ t('contact.form.retryPreparation') }}
+              </button>
             </p>
             <div class="form-actions">
-              <button type="submit" class="contact-button email-button" :disabled="isSubmitting || !challengeReady">
-                <span v-if="isSubmitting" class="loading loading-spinner loading-xs" aria-hidden="true" />
-                <svg v-else width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m3 7 9 6 9-6" /></svg>
+              <button
+                type="submit"
+                class="contact-button email-button"
+                :disabled="isSubmitting || !challengeReady"
+              >
+                <span
+                  v-if="isSubmitting"
+                  class="loading loading-spinner loading-xs"
+                  aria-hidden="true"
+                />
+                <svg
+                  v-else
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                ><rect
+                  x="3"
+                  y="5"
+                  width="18"
+                  height="14"
+                  rx="3"
+                /><path d="m3 7 9 6 9-6" /></svg>
                 {{ t(isSubmitting ? 'contact.form.sending' : !challengeReady ? 'contact.form.preparing' : 'contact.form.submit') }}
               </button>
             </div>
           </form>
-          <div v-if="feedbackKey" class="form-feedback" :class="reference ? 'feedback-success' : 'feedback-error'" :role="reference ? 'status' : 'alert'" aria-live="polite">
+          <div
+            v-if="feedbackKey"
+            class="form-feedback"
+            :class="reference ? 'feedback-success' : 'feedback-error'"
+            :role="reference ? 'status' : 'alert'"
+            aria-live="polite"
+          >
             <p>{{ t(feedbackKey) }}</p>
-            <p v-if="reference" class="submission-reference">{{ t('contact.form.reference') }} <bdi dir="ltr">{{ reference }}</bdi></p>
+            <p
+              v-if="reference"
+              class="submission-reference"
+            >
+              {{ t('contact.form.reference') }} <bdi dir="ltr">{{ reference }}</bdi>
+            </p>
           </div>
         </div>
       </div>
@@ -122,12 +405,19 @@
     <section class="chairman-section">
       <div class="contact-container container mx-auto">
         <details class="chairman-message">
-          <summary>{{ t('contact.presidentTitle') }}<span class="summary-icon" aria-hidden="true">+</span></summary>
+          <summary>
+            {{ t('contact.presidentTitle') }}<span
+              class="summary-icon"
+              aria-hidden="true"
+            >+</span>
+          </summary>
           <div class="chairman-copy">
             <p>{{ t('contact.presidentMessage') }}</p>
             <p>{{ t('contact.presidentMessage2') }}</p>
             <p>{{ t('contact.presidentMessage3') }}</p>
-            <p class="chairman-closing">{{ t('contact.presidentClosing') }}</p>
+            <p class="chairman-closing">
+              {{ t('contact.presidentClosing') }}
+            </p>
           </div>
         </details>
       </div>
@@ -229,8 +519,10 @@ function isValidBirthday() {
 function validateForm() {
   const nextErrors: Record<string, string> = {};
   if (!["general", "career", "support"].includes(form.category)) nextErrors.category = t("contact.form.required");
+  // eslint-disable-next-line no-control-regex -- Reject ASCII control characters in single-line contact fields.
   if (form.name.trim().length < 2 || form.name.trim().length > 120 || /[\r\n\x00-\x1f\x7f]/.test(form.name)) nextErrors.name = t("contact.form.nameInvalid");
   if (!isValidEmail(form.email.trim())) nextErrors.email = t("contact.form.emailInvalid");
+  // eslint-disable-next-line no-control-regex -- Reject ASCII control characters in single-line contact fields.
   if ((form.phone.trim() && !/^[+\d\s().-]{5,40}$/.test(form.phone.trim())) || /[\r\n\x00-\x1f\x7f]/.test(form.phone)) nextErrors.phone = t("contact.form.phoneInvalid");
   if (!isValidBirthday()) nextErrors.birthday = t("contact.form.birthdayInvalid");
   if (form.message.trim().length < 10 || form.message.trim().length > 5000) nextErrors.message = t("contact.form.messageInvalid");

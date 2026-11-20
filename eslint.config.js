@@ -28,6 +28,9 @@ export default [
         document: 'readonly',
         window: 'readonly',
         fetch: 'readonly',
+        AbortController: 'readonly',
+        clearTimeout: 'readonly',
+        crypto: 'readonly',
         setTimeout: 'readonly',
         requestAnimationFrame: 'readonly',
         IntersectionObserver: 'readonly',
@@ -48,7 +51,7 @@ export default [
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
-      'no-console': 'warn',
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
       'no-debugger': 'warn',
       'prefer-const': 'error',
       'no-var': 'error',
@@ -65,7 +68,7 @@ export default [
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
-      'no-console': 'warn',
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
       'no-debugger': 'warn',
       'prefer-const': 'error',
       'no-var': 'error',
@@ -76,16 +79,21 @@ export default [
   {
     files: ['**/*.{js,jsx,mjs}'],
     rules: {
-      'no-console': 'warn',
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
       'no-debugger': 'warn',
       'prefer-const': 'error',
       'no-var': 'error',
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  // Test harnesses intentionally mount multiple lightweight components.
+  {
+    files: ['tests/unit/**/*.ts'],
+    rules: { 'vue/one-component-per-file': 'off' },
+  },
   // The YouTube Worker and its Node 24 checks use standard Web/Node globals.
   {
-    files: ['server/youtube/**/*.mjs', 'scripts/youtube-*.test.mjs', 'scripts/check-youtube-deployment.mjs'],
+    files: ['server/youtube/**/*.mjs', 'tests/integration/youtube/**/*.mjs', 'scripts/youtube/check-deployment.mjs'],
     languageOptions: {
       globals: Object.fromEntries([
         'AbortSignal', 'Buffer', 'Headers', 'Request', 'Response', 'URL',

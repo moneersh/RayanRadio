@@ -4,6 +4,8 @@ The Vue form submits to `/api/contact` on the configured backend. The selected h
 
 The optional birthday fields accept a day and month without a year, or a complete birth date. The backend saves the supplied date with the inquiry and writes it to the Google Contact's Birthday field; no year is invented when omitted. Each inquiry's reference number is added to the contact's Notes. Existing notes are preserved and the same reference is not appended again during a retry. The message text remains in the inquiry and email, rather than being copied into contact Notes.
 
+The backend lives in `server/contact/`, operational helpers in `scripts/contact/`, backend tests in `tests/integration/contact/`, and Worker configuration and migrations in `deployment/cloudflare/`. The root `contact-server.mjs` starts the local or combined Node deployment. Use the npm commands below to run authorization, checks, and operational tasks.
+
 ## Accounts and mailbox verification
 
 | Purpose | Account |
@@ -70,7 +72,7 @@ npm run contact:authorize
 
 The script prints an authorization URL, starts a temporary loopback callback listener, and waits up to ten minutes. Open that URL, sign in as `rayanfm90.2@gmail.com`, and grant **both** Gmail sending and Contacts access. It requests offline access and fresh consent. It verifies the Google-reported email before writing `.contact-google.env` with owner-only file permissions (`0600`). Tokens and the client secret are never printed.
 
-The default listener is IPv4 loopback on port 3002. `GOOGLE_CALLBACK_PORT` changes the listener port; `GOOGLE_REDIRECT_URI` changes the registered callback URL. For remote setup, either use an SSH port forward to the loopback listener with the registered localhost URL, or route the registered HTTPS callback to the listener. The helper does not overwrite `.env`, `.env.production`, or `.env.example`. An alternative private output file is supported with `node scripts/contact-google-authorize.mjs --output /private/path/google.env`.
+The default listener is IPv4 loopback on port 3002. `GOOGLE_CALLBACK_PORT` changes the listener port; `GOOGLE_REDIRECT_URI` changes the registered callback URL. For remote setup, either use an SSH port forward to the loopback listener with the registered localhost URL, or route the registered HTTPS callback to the listener. The helper does not overwrite `.env`, `.env.production`, or `.env.example`. An alternative private output file is supported with `node scripts/contact/authorize.mjs --output /private/path/google.env`.
 
 `.contact-google.env` is ignored by Git and loaded by the backend. For production, transfer its values through the hosting provider's secret manager or protected environment configuration. Do not upload it into `public/`, `dist/`, a Site artifact, or a repository. If Contacts access was added to a previous Gmail-only connection, run authorization again; an existing refresh token does not acquire the added permission automatically.
 

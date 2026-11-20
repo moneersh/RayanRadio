@@ -7,6 +7,7 @@ interface ContactApiEndpoints {
 export function resolveContactApi(baseUrl: string | undefined, development = false): ContactApiEndpoints | null {
   const configured = baseUrl?.trim();
   if (!configured) return { contact: "/api/contact", challenge: "/api/contact/challenge" };
+  // eslint-disable-next-line no-control-regex -- Control characters cannot appear in an API origin.
   if (!/^https?:\/\/[^/]+\/?$/i.test(configured) || /[\s\\@?#\u0000-\u001f\u007f]/.test(configured)) return null;
   try {
     const url = new URL(configured);

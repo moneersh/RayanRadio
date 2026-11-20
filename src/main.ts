@@ -1,10 +1,11 @@
-import "./assets/main.css";
-
-//Vue instance
+import "./assets/styles/main.css";
 import { createApp } from "vue";
+import { createHead } from "@unhead/vue";
+import { createPinia } from "pinia";
 import App from "./App.vue";
+import router from "./router";
+import i18n from "./i18n";
 
-// Error handling for white screen debugging
 const app = createApp(App);
 
 // Global error handler
@@ -28,32 +29,19 @@ window.addEventListener("unhandledrejection", (event) => {
   }
 });
 
-//Vue router
-import router from "./router";
 app.use(router);
-
-//Unhead
-import { createHead } from "@unhead/vue";
-const head = createHead();
-app.use(head);
-
-//Pinia
-import { createPinia } from "pinia";
-const pinia = createPinia();
-app.use(pinia);
-
-//i18n
-import i18n from "./i18n";
+app.use(createHead());
+app.use(createPinia());
 app.use(i18n);
 
 // Keep readable prerendered HTML until the initial language route is ready.
 router.isReady().then(() => {
-try {
-  document.head.querySelectorAll("[data-seo-prerender]").forEach(tag => tag.remove());
-  app.mount("#app");
-} catch (error) {
-  console.error("Failed to mount app:", error);
-  document.body.innerHTML = `
+  try {
+    document.head.querySelectorAll("[data-seo-prerender]").forEach(tag => tag.remove());
+    app.mount("#app");
+  } catch (error) {
+    console.error("Failed to mount app:", error);
+    document.body.innerHTML = `
     <div style="padding: 20px; background: #fee; border: 1px solid #f00; margin: 20px; font-family: monospace;">
       <h2>Application Failed to Mount</h2>
       <p><strong>Error:</strong> ${error}</p>
@@ -64,6 +52,6 @@ try {
         <li>All imports are resolved correctly</li>
       </ul>
     </div>
-  `;
-}
+    `;
+  }
 });

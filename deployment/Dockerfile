@@ -24,7 +24,7 @@ RUN npm ci --omit=dev \
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node server/contact ./server/contact
 COPY --chown=node:node contact-server.mjs ./
-COPY --chown=node:node scripts/contact-ops.mjs scripts/contact-google-authorize.mjs scripts/contact-google-check.mjs ./scripts/
+COPY --chown=node:node scripts/contact/ops.mjs scripts/contact/authorize.mjs scripts/contact/check-google.mjs ./scripts/contact/
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

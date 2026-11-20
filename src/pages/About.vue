@@ -1,12 +1,27 @@
 <template>
-  <div class="about-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
-    <section class="about-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
-      <div class="hero-shade" aria-hidden="true" />
+  <div
+    class="about-page"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
+    <section
+      class="about-hero"
+      :style="{ backgroundImage: `url('${currentBackground}')` }"
+    >
+      <div
+        class="hero-shade"
+        aria-hidden="true"
+      />
       <div class="about-container container mx-auto">
-        <span class="hero-eyebrow" dir="ltr">RAYAN FM · 90.2</span>
+        <span
+          class="hero-eyebrow"
+          dir="ltr"
+        >RAYAN FM · 90.2</span>
         <h1>{{ t('about.heroTitle') }}</h1>
         <p>{{ t('about.heroDescription1') }}</p>
-        <nav class="section-nav" :aria-label="locale === 'ar' ? 'أقسام الصفحة' : 'Page sections'">
+        <nav
+          class="section-nav"
+          :aria-label="locale === 'ar' ? 'أقسام الصفحة' : 'Page sections'"
+        >
           <a href="#mechanisms">{{ t('about.mechanisms.title') }}</a>
           <a href="#goals">{{ t('about.goals.title') }}</a>
           <a href="#editorial">{{ t('about.editorialStandards.title') }}</a>
@@ -18,41 +33,90 @@
     <section class="about-intro">
       <div class="about-container container mx-auto intro-layout">
         <div class="founding-year">
-          <span class="year-number" dir="ltr">2009</span>
+          <span
+            class="year-number"
+            dir="ltr"
+          >2009</span>
           <span>{{ t('about.story.milestone') }}</span>
         </div>
         <p>{{ t('about.heroDescription2') }}</p>
       </div>
     </section>
 
-    <div id="statistics" class="about-statistics"><StatisticsSection /></div>
+    <div
+      id="statistics"
+      class="about-statistics"
+    >
+      <StatisticsSection />
+    </div>
 
-    <section id="mechanisms" class="about-section mechanisms-section" aria-labelledby="mechanisms-title">
+    <section
+      id="mechanisms"
+      class="about-section mechanisms-section"
+      aria-labelledby="mechanisms-title"
+    >
       <div class="about-container container mx-auto">
         <div class="section-heading">
-          <span class="section-mark" aria-hidden="true" />
-          <h2 id="mechanisms-title">{{ t('about.mechanisms.title') }}</h2>
+          <span
+            class="section-mark"
+            aria-hidden="true"
+          />
+          <h2 id="mechanisms-title">
+            {{ t('about.mechanisms.title') }}
+          </h2>
           <p>{{ t('about.mechanisms.description') }}</p>
         </div>
         <ol class="mechanisms-grid">
-          <li v-for="index in 5" :key="index" class="mechanism-card">
-            <span class="item-number" aria-hidden="true">{{ String(index).padStart(2, '0') }}</span>
+          <li
+            v-for="index in 5"
+            :key="index"
+            class="mechanism-card"
+          >
+            <span
+              class="item-number"
+              aria-hidden="true"
+            >{{ String(index).padStart(2, '0') }}</span>
             <p>{{ t(`about.mechanisms.item${index}`) }}</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <section id="goals" class="about-section goals-section" aria-labelledby="goals-title">
+    <section
+      id="goals"
+      class="about-section goals-section"
+      aria-labelledby="goals-title"
+    >
       <div class="about-container container mx-auto">
         <div class="section-heading">
-          <span class="section-mark" aria-hidden="true" />
-          <h2 id="goals-title">{{ t('about.goals.title') }}</h2>
+          <span
+            class="section-mark"
+            aria-hidden="true"
+          />
+          <h2 id="goals-title">
+            {{ t('about.goals.title') }}
+          </h2>
         </div>
         <ul class="goals-grid">
-          <li v-for="index in 6" :key="index" class="goal-card">
-            <span class="goal-check" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6" /></svg>
+          <li
+            v-for="index in 6"
+            :key="index"
+            class="goal-card"
+          >
+            <span
+              class="goal-check"
+              aria-hidden="true"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ><path d="m5 12 4 4L19 6" /></svg>
             </span>
             <p>{{ t(`about.goals.item${index}`) }}</p>
           </li>
@@ -60,23 +124,50 @@
       </div>
     </section>
 
-    <section id="editorial" class="about-section editorial-section" aria-labelledby="editorial-title">
+    <section
+      id="editorial"
+      class="about-section editorial-section"
+      aria-labelledby="editorial-title"
+    >
       <div class="about-container container mx-auto editorial-layout">
         <div class="section-heading">
-          <span class="section-mark" aria-hidden="true" />
-          <h2 id="editorial-title">{{ t('about.editorialStandards.title') }}</h2>
+          <span
+            class="section-mark"
+            aria-hidden="true"
+          />
+          <h2 id="editorial-title">
+            {{ t('about.editorialStandards.title') }}
+          </h2>
           <p>{{ t('about.editorialStandards.description') }}</p>
         </div>
         <ul class="standards-grid">
-          <li v-for="standard in standards" :key="standard">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7z" /><path d="m8 12 3 3 5-6" /></svg>
+          <li
+            v-for="standard in standards"
+            :key="standard"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            ><path d="m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7z" /><path d="m8 12 3 3 5-6" /></svg>
             <span>{{ t(`about.editorialStandards.${standard}`) }}</span>
           </li>
         </ul>
       </div>
     </section>
 
-    <div id="team" class="about-team"><StaffTeam /></div>
+    <div
+      id="team"
+      class="about-team"
+    >
+      <StaffTeam />
+    </div>
   </div>
 </template>
 

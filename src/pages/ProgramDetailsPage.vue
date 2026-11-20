@@ -1,20 +1,42 @@
 <template>
   <div class="program-details-page">
-    <ProgramDetails v-if="program" :program="program" />
-    <div v-else class="program-state">
-      <div v-if="programsStore.loading" role="status">
-        <span class="loading loading-spinner text-primary" aria-hidden="true" />
+    <ProgramDetails
+      v-if="program"
+      :program="program"
+    />
+    <div
+      v-else
+      class="program-state"
+    >
+      <div
+        v-if="programsStore.loading"
+        role="status"
+      >
+        <span
+          class="loading loading-spinner text-primary"
+          aria-hidden="true"
+        />
         <p>{{ t('common.loading') }}</p>
       </div>
-      <div v-else-if="programsStore.error" role="alert">
+      <div
+        v-else-if="programsStore.error"
+        role="alert"
+      >
         <h1>{{ t('common.error') }}</h1>
-        <button type="button" @click="programsStore.fetchPrograms()">{{ locale === 'ar' ? 'إعادة المحاولة' : 'Try Again' }}</button>
+        <button
+          type="button"
+          @click="programsStore.fetchPrograms()"
+        >
+          {{ locale === 'ar' ? 'إعادة المحاولة' : 'Try Again' }}
+        </button>
       </div>
       <div v-else>
         <h1>{{ locale === 'ar' ? 'البرنامج غير موجود' : 'Program Not Found' }}</h1>
         <p>{{ t('common.noData') }}</p>
       </div>
-      <router-link :to="localizedPath('/programs', locale)">{{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}</router-link>
+      <router-link :to="localizedPath('/programs', locale)">
+        {{ locale === 'ar' ? 'العودة إلى البرامج' : 'Back to Programs' }}
+      </router-link>
     </div>
   </div>
 </template>

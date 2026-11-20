@@ -1,74 +1,197 @@
 <template>
-  <div class="home-page" :dir="locale === 'ar' ? 'rtl' : 'ltr'">
-    <section class="home-hero" :style="{ backgroundImage: `url('${currentBackground}')` }">
-      <div class="hero-shade" aria-hidden="true" />
+  <div
+    class="home-page"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
+    <section
+      class="home-hero"
+      :style="{ backgroundImage: `url('${currentBackground}')` }"
+    >
+      <div
+        class="hero-shade"
+        aria-hidden="true"
+      />
       <div class="home-container container mx-auto hero-layout">
         <div class="hero-copy">
           <span class="hero-eyebrow"><span aria-hidden="true" />{{ t('hero.welcome') }}</span>
           <h1>{{ t('hero.title') }}</h1>
-          <p class="hero-subtitle">{{ t('hero.subtitle') }}</p>
-          <p class="hero-description">{{ t('hero.description') }}</p>
+          <p class="hero-subtitle">
+            {{ t('hero.subtitle') }}
+          </p>
+          <p class="hero-description">
+            {{ t('hero.description') }}
+          </p>
           <div class="hero-actions">
-            <button type="button" class="home-button button-orange" @click="handlePlayStream">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            <button
+              type="button"
+              class="home-button button-orange"
+              @click="handlePlayStream"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              ><path d="M8 5v14l11-7z" /></svg>
               {{ t('hero.listenLive') }}
             </button>
-            <router-link :to="localizedPath('/programs', locale)" class="home-button button-glass">{{ t('hero.explorePrograms') }}</router-link>
+            <router-link
+              :to="localizedPath('/programs', locale)"
+              class="home-button button-glass"
+            >
+              {{ t('hero.explorePrograms') }}
+            </router-link>
           </div>
         </div>
-        <div class="hero-dial" aria-hidden="true" dir="ltr">
+        <div
+          class="hero-dial"
+          aria-hidden="true"
+          dir="ltr"
+        >
           <span class="dial-label">RAYAN FM</span>
           <span class="dial-frequency">90.2<span>FM</span></span>
-          <svg class="dial-wave" viewBox="0 0 320 80" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+          <svg
+            class="dial-wave"
+            viewBox="0 0 320 80"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
             <path d="M4 36v8m12-14v20m12-25v30m12-19v8m12-30v52m12-39v26m12-47v68m12-46v24m12-18v12m12-29v46m12-36v26m12-51v76m12-49v22m12-35v48m12-34v20m12-14v8m12-25v42m12-54v66m12-45v24m12-32v40m12-29v18m12-12v6m12-24v42m12-29v18m12-23v28m12-18v8" />
           </svg>
-          <div class="dial-scale"><span>88</span><span>90</span><span class="dial-marker">90.2</span><span>94</span><span>98</span><span>108</span></div>
+          <div class="dial-scale">
+            <span>88</span><span>90</span><span class="dial-marker">90.2</span><span>94</span><span>98</span><span>108</span>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="home-listen" aria-labelledby="home-listen-title">
+    <section
+      class="home-listen"
+      aria-labelledby="home-listen-title"
+    >
       <div class="home-container container mx-auto">
         <div class="section-heading">
-          <span class="section-mark" aria-hidden="true" />
-          <h2 id="home-listen-title">{{ t('hero.listenLive') }}</h2>
+          <span
+            class="section-mark"
+            aria-hidden="true"
+          />
+          <h2 id="home-listen-title">
+            {{ t('hero.listenLive') }}
+          </h2>
         </div>
-        <div class="home-platforms"><BroadcastingPlatforms @play-stream="handlePlayStream" /></div>
+        <div class="home-platforms">
+          <BroadcastingPlatforms @play-stream="handlePlayStream" />
+        </div>
       </div>
     </section>
 
-    <section class="home-story" aria-labelledby="home-story-title">
+    <section
+      class="home-story"
+      aria-labelledby="home-story-title"
+    >
       <div class="home-container container mx-auto">
         <div class="story-heading">
           <div class="section-heading">
-            <span class="section-mark" aria-hidden="true" />
-            <h2 id="home-story-title">{{ t('footer.about') }}</h2>
+            <span
+              class="section-mark"
+              aria-hidden="true"
+            />
+            <h2 id="home-story-title">
+              {{ t('footer.about') }}
+            </h2>
           </div>
-          <router-link :to="localizedPath('/about', locale)" class="story-link">
+          <router-link
+            :to="localizedPath('/about', locale)"
+            class="story-link"
+          >
             {{ t('hero.learnMore') }}
-            <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+            <svg
+              class="direction-arrow"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            ><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
           </router-link>
         </div>
         <div class="story-grid">
           <article class="story-card">
-            <div class="story-icon" aria-hidden="true">
-              <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="8" y="2" width="8" height="13" rx="4" /><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" /></svg>
+            <div
+              class="story-icon"
+              aria-hidden="true"
+            >
+              <svg
+                width="25"
+                height="25"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              ><rect
+                x="8"
+                y="2"
+                width="8"
+                height="13"
+                rx="4"
+              /><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" /></svg>
             </div>
             <h3>{{ locale === 'ar' ? 'عن الإذاعة' : 'About the Radio' }}</h3>
             <p>{{ t('hero.aboutText') }}</p>
           </article>
           <article class="story-card mission-card">
-            <div class="story-icon" aria-hidden="true">
-              <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>
+            <div
+              class="story-icon"
+              aria-hidden="true"
+            >
+              <svg
+                width="25"
+                height="25"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              ><circle
+                cx="12"
+                cy="12"
+                r="9"
+              /><circle
+                cx="12"
+                cy="12"
+                r="5"
+              /><circle
+                cx="12"
+                cy="12"
+                r="1"
+              /></svg>
             </div>
             <h3>{{ locale === 'ar' ? 'رسالتنا' : 'Our Mission' }}</h3>
             <p>{{ t('hero.missionText') }}</p>
           </article>
         </div>
         <div class="story-actions">
-          <router-link :to="localizedPath('/programs', locale)" class="home-button button-blue">
+          <router-link
+            :to="localizedPath('/programs', locale)"
+            class="home-button button-blue"
+          >
             {{ t('programs.viewAll') }}
-            <svg class="direction-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+            <svg
+              class="direction-arrow"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            ><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
           </router-link>
         </div>
       </div>

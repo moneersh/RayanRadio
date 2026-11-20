@@ -11,7 +11,10 @@
       </div>
 
       <!-- Loading State -->
-      <div v-if="loading" class="flex justify-center items-center py-16">
+      <div
+        v-if="loading"
+        class="flex justify-center items-center py-16"
+      >
         <div class="loading loading-spinner loading-lg text-primary" />
       </div>
 
@@ -33,7 +36,7 @@
               class="w-full h-full object-cover object-center transition-all duration-500 group-hover:scale-110"
               loading="lazy"
               @error="handleImageError"
-            />
+            >
             <!-- Gradient overlay for better text readability -->
             <div
               class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"
@@ -181,14 +184,6 @@ onMounted(async () => {
     loading.value = false;
   }
 });
-
-const getInitials = (name: string): string => {
-  return name
-    .split(" ")
-    .map((word) => word.charAt(0))
-    .slice(0, 2)
-    .join("");
-};
 
 // Handle image loading errors
 const handleImageError = (event: Event) => {

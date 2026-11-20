@@ -1,236 +1,119 @@
-# VFull - Starter Kit Vue 3 + Vite
+# Rayan Radio — إذاعة الريّان
 
-![VFullLogo](./public/vfull.png)
+The Arabic and English website for Rayan FM 90.2, serving Basalt Mountain and the surrounding plain and steppe. Built with Vue, TypeScript, Vite, Pinia, Vue Router, Vue I18n, Unhead, Tailwind CSS, and DaisyUI.
 
-# Rayan Radio - إذاعة الریّان
+- Website: [rayanfm.net](https://rayanfm.net/)
+- Repository: [moneersh/RayanRadio](https://github.com/moneersh/RayanRadio)
 
-<small>Vue 3 + TypeScript + Vite + Tailwind CSS + DaisyUI + i18n + RTL Support</small>
+The site includes a persistent ShoutStream player, station and program information, a YouTube program catalog, and an inquiry form. Arabic uses right-to-left layouts; English has its own `/en/` URLs. Production builds render readable HTML and metadata for both languages before JavaScript loads.
 
-A comprehensive Basalt Mountain heritage radio station website built with Vue 3, featuring full Arabic language and RTL support. This platform provides live streaming, podcasts, and interactive content specializing in Basalt Mountain heritage, folk traditions, and Nabati poetry.
+## Development
 
-## 🎯 Features
+Use Node.js 24 or later and npm.
 
-- ✅ **Full Arabic language and RTL support**
-- ✅ **Internationalization (i18n)** - Arabic/English
-- ✅ **ShoutStream radio player** with live track information, artwork fallback, and audio visualizer
-- ✅ **Responsive design** with DaisyUI and Tailwind CSS
-- ✅ **Optimized SEO** with Unhead
-- ✅ **State management** with Pinia
-- ✅ **TypeScript** for type-safe development
-- ✅ **GitHub Pages** ready for deployment
-
-## 🗂️ Project Structure
-
-```ini
-src/
-├── components/          # Reusable components
-│   ├── cards/          # Program and news cards
-│   ├── nav/            # Navigation components
-│   ├── player/         # Persistent ShoutStream live radio player
-│   └── sections/       # Page sections
-├── pages/              # Website pages
-│   ├── News/           # News pages
-│   ├── Programs/       # Programs pages
-│   ├── Events/         # Events pages
-│   ├── Blog/           # Blog pages
-│   └── Podcast/        # Podcast pages
-├── layouts/            # Page layouts
-├── store/              # State management (Pinia)
-├── i18n/               # Translation files
-├── composables/        # Vue composables
-├── types/              # TypeScript types
-└── content/            # Data content
-```
-
-## 🚀 Development & Deployment
-
-### System Requirements
-
-- Node.js 24+
-- npm
-
-### Install Dependencies
-
-```bash
-npm install
-```
-
-### Start Development Server
-
-```bash
+```sh
+git clone https://github.com/moneersh/RayanRadio.git
+cd RayanRadio
+npm ci
 npm run dev
 ```
 
-### Build for Production
+Vite serves the frontend at `http://localhost:3000`. After configuring the contact backend using [Contact setup](docs/CONTACT_SETUP.md), `npm run dev:with-api` starts the frontend and Node/SQLite inquiry API together. `npm run youtube:worker:dev` starts the separate local YouTube catalog Worker on port 8788.
 
-```bash
+```sh
 npm run build
+npm run preview
 ```
 
-### Google Analytics and Tag Manager
+The build writes `dist/`, generates localized pages, and refreshes `public/sitemap.xml` and `public/llms.txt`. Preview serves the result at `http://localhost:4173`. Build output is generated locally and is not source code.
 
-The shared HTML template loads `GTM-K5H322X8` once. Its connected destinations are managed in Google Tag Manager: `G-69MK5NGS6G`, `G-YMHJ4Z1JGB`, and `G-BYEVHE4ZSG`. Page views, browser-history navigation, standard scrolls, outbound clicks, downloads, forms, and supported embedded video events are already enabled in the published container. Keep destination configuration there so site code does not send duplicate page views.
+## Project structure
 
-The website scrolls inside `[data-page-scroll]`, rather than the browser window. Production builds also send `rayan_content_scroll` when 90% of that content becomes visible after scrolling, once per page view, including visits through Back/Forward. Its parameters are `percent_scrolled`, `page_location`, `page_title`, and `language`; URLs omit query strings and fragments. The event uses the existing Google tag and its connected destinations. Development builds disable this additional measurement. Use this custom event to measure content engagement independently of Google's window-based `scroll` event.
-
-In Tag Assistant, `gtm.init`, `gtm.dom`, `gtm.load`, consent initialization, and `set` messages do not each require an Analytics hit. The reported "Hits delayed" means collection waited for destination configuration; inspect the resulting hits and Analytics Realtime before treating it as an error. See Google's [trigger lifecycle](https://support.google.com/tagmanager/answer/7679319) and [Google tag API reference](https://developers.google.com/tag-platform/gtagjs/reference). After deployment, scroll a page's content past 90% in Tag Assistant and verify one `rayan_content_scroll` hit per connected destination; reload or navigate to another page to start a new view.
-
-### Contact form and API deployment
-
-The contact form uses Gmail API and Google Contacts through a saved inquiry workflow. Authorize `rayanfm90.2@gmail.com`; staff inquiries and confirmation replies go to `inquiries@rayanfm.net`. The selected hosted backend is **Cloudflare Workers + D1**, while the frontend stays on GitHub Pages. An HTML 404 from `/api/contact/challenge` on Pages means the backend has not been connected to that frontend.
-
-Birthday is optional: visitors may enter a day and month, with or without a year. The saved inquiry passes that birthday to the Google Contact. Every inquiry also adds its reference number to the contact's Notes, preserving previous notes and avoiding duplicate references on retries. Existing contacts keep their names and phone numbers; a supplied birthday updates their birthday, and an omitted birthday preserves it. Apply the additive `0003` D1 birthday migration before deploying this backend; the local SQLite backend upgrades its schema at startup. See the [release procedure](docs/CONTACT_SETUP.md#reuse-the-configured-account-and-d1).
-
-The [Worker configuration](deployment/cloudflare/wrangler.jsonc) targets **$0 hosting within Cloudflare's Free quotas**. The Worker is published at `https://rayan-fm-contact-api.rayanfm902.workers.dev`; all five public readiness checks passed, and a production test verified saved intake, replay recovery, and all three Google actions. The published Pages bundles use this API. Cloudflare Queues starts processing after the inquiry is saved in D1, with one Google action per invocation and immediate continuation while work is ready. This removes the previous one-minute pause between emails and contact storage. A once-per-minute Cron Trigger recovers missed wake-ups and due retries. Monitor usage and CPU; no paid upgrade is included. Included Workers Logs capture redacted failures. Follow the [Cloudflare setup instructions](docs/CONTACT_SETUP.md#github-pages-frontend-and-cloudflare-workers--d1) for quota limits and release checks. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/).
-
-Run `npm run contact:worker:check -- https://rayan-fm-contact-api.rayanfm902.workers.dev` when releasing changes. Push-triggered Pages deployments use this checked-in verified origin and check API readiness before publishing. For a manual Actions deployment, open **Actions → 🚀 Deploy Rayan FM → Run workflow** and optionally change the `contact_api_base_url` input. The workflow no longer reads the `VITE_CONTACT_API_BASE_URL` repository variable. Rebuild Pages after changing the origin because Vite embeds it at build time. Google credentials and the stable challenge secret stay in Worker secrets. No DNS migration is required.
-
-For local development, `npm run dev:with-api` retains the Node/SQLite version, and `npm run contact:worker:dev` runs the Worker locally. The combined Node/Caddy deployment remains available: leave the frontend API variable unset, build the site, set `CONTACT_SERVE_STATIC=true`, and run `npm start` behind an HTTPS reverse proxy.
-
-### Deploy to GitHub Pages
-
-The Programs page uses the public **@RayanFMRadio YouTube catalog** through a separate Cloudflare Worker and D1 database. Setup, API-key restrictions, resumable synchronization, privacy, and release checks are documented in [YouTube catalog setup](docs/YOUTUBE_SETUP.md). The YouTube API key stays in the Worker secret store; `VITE_YOUTUBE_API_BASE_URL` is only a public origin. The Pages workflow checks that the first complete catalog has been published before deploying the new page.
-
-The Actions workflow uses its checked-in API-origin default or the manual `contact_api_base_url` input described above. For a manually invoked local deployment, `VITE_CONTACT_API_BASE_URL` remains supported: supply the public origin in the local build environment; `npm run deploy` does not read GitHub's workflow defaults or inputs.
-
-```bash
-VITE_CONTACT_API_BASE_URL=https://rayan-fm-contact-api.rayanfm902.workers.dev npm run deploy
+```text
+src/
+├── assets/             # Imported images, global styles, shared policy styles
+├── components/         # Components grouped by page or feature
+│   ├── layout/         # Header and footer
+│   ├── player/         # Vue player and typed audio engine
+│   └── programs/       # Program details and YouTube player
+├── composables/        # Shared Vue behavior, locale direction, metadata
+├── data/               # Station program, staff, and platform data
+├── i18n/               # Arabic and English translations
+├── pages/              # Route-level page components
+├── router/             # Shared routes and browser navigation
+├── seo/                # Canonical URLs, metadata, structured data
+├── store/              # Pinia state
+├── types/              # Shared TypeScript interfaces
+├── utils/              # API helpers, assets, scrolling, analytics
+├── entry-prerender.ts  # Vue rendering entry used by the static build
+└── main.ts             # Browser entry
+public/                 # Static assets, hosting files, manifest, 404 page
+server/
+├── contact/            # Inquiry processing, Google APIs, SQLite/D1, Worker
+└── youtube/            # Catalog synchronization, storage, Worker
+scripts/
+├── build/              # Static page rendering and server-build helpers
+├── contact/            # Authorization, deployment checks, inquiry operations
+└── youtube/            # Catalog deployment checks
+tests/
+├── unit/               # Vue components, navigation, analytics, player tests
+├── integration/        # Contact and YouTube backend/runtime tests
+└── seo/                # Generated HTML and discovery-file checks
+config/                 # Vite, Vitest, and TypeScript configuration
+deployment/             # Cloudflare Workers/migrations and Node/Caddy hosting
+docs/                   # Setup, release, SEO, and analytics documentation
+contact-server.mjs      # Node contact API and optional static-site entry
 ```
 
-## 📱 Available Pages
+Application imports are explicit. Keep component code with its feature, operational commands under `scripts/`, and tests under `tests/`. The optional bot-rendering Express implementation remains under `server/`; static hosting uses the build-time renderer.
 
-- **Home** (`/`) - Main page with featured programs and news
-- **About** (`/about`) - Information about the radio station
-- **Programs** (`/programs`) - Programs list and details
-- **News** (`/news`) - Latest news and updates
-- **Events** (`/events`) - Events and conferences
-- **Blog** (`/blog`) - Blog articles
-- **Podcast** (`/podcast`) - Podcast episodes
-- **Editorial Standards** (`/editorial-standards`) - Content guidelines
-- **Contact** (`/contact`) - Contact information
+## Checks
 
-## 🎨 Design & Colors
-
-The project uses a Druze color scheme based on the five spiritual meanings from the Druze flag:
-
-- **Druze Green** (`#009639`) - al-ʿAql (Intelligence) - Primary color
-- **Druze Yellow/Gold** (`#ffd700`) - al-Kalima (Word) - Secondary color
-- **Druze Blue** (`#0057b7`) - as-Sābiq (Precedent) - Accent color
-- **Druze Red** (`#d7141a`) - an-Nafs (Soul) - Additional color
-- **Druze White** (`#ffffff`) - at-Tali (Immanence) - Additional color
-
-### Star Part Classes
-
-The project includes utility classes for styling Druze star elements:
-
-```css
-.star-part.green {
-  fill: var(--druze-green);
-}
-.star-part.red {
-  fill: var(--druze-red);
-}
-.star-part.yellow {
-  fill: var(--druze-yellow);
-}
-.star-part.blue {
-  fill: var(--druze-blue);
-}
-.star-part.white {
-  fill: var(--druze-white);
-}
+```sh
+npm run type-check
+npm run lint:check
+npm test
+npm run build
+npm run test:seo
 ```
 
-## 🔧 Configuration
+`npm test` runs all Vue/unit, contact, and YouTube backend tests. The backend tests use temporary databases and mocked Google services; runtime tests need permission to open local sockets. `test:seo` reads the generated `dist/` files, so build first.
 
-### Content Customization
+For focused work, use `npm run test:unit -- --run`, `npm run test:contact`, `npm run test:contact:ui`, `npm run test:youtube`, `npm run test:youtube:ui`, or `npm run test:seo:unit`. Running `npm run test:unit` without `--run` starts watch mode. `npm run lint` applies automatic lint fixes.
 
-Site settings can be modified in:
+## Pages and content
 
-- `src/store/useSiteStore.ts` - General settings
-- `src/i18n/ar.json` & `src/i18n/en.json` - Text content
+| Page | Arabic | English |
+| --- | --- | --- |
+| Home | `/` | `/en/` |
+| About | `/about/` | `/en/about/` |
+| Programs | `/programs/` | `/en/programs/` |
+| Contact | `/contact/` | `/en/contact/` |
+| Privacy Policy | `/privacy-policy/` | `/en/privacy-policy/` |
+| Terms and Conditions | `/terms-of-service/` | `/en/terms-of-service/` |
 
-### Adding New Programs
+Individual programs use `/programs/:id/` and `/en/programs/:id/`. The language switch preserves the current page.
 
-- Add data to `src/data/programs.json`
-- Or use external API in `src/store/useProgramsStore.ts`
+Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/programs.json`, `staff.json`, and `BroadcastingPlatforms.json` for station content, and `src/store/useSiteStore.ts` for shared station settings. Keep canonical metadata in `src/seo/site.ts` aligned with that content. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
 
-## 🌐 Live Demo
+## APIs and deployment
 
-Website available at: [https://rayanfm.net](https://rayanfm.net)
+The frontend is configured for GitHub Pages. The [Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` and can also be started manually. It checks the configured contact and YouTube backends, builds the site, verifies generated metadata, and uploads `dist/`. Its manual inputs select public API origins; changing an origin requires rebuilding because Vite embeds it in the frontend.
 
-## 🛠️ Technologies Used
+The contact form saves an inquiry and tracks staff email, confirmation, and Google Contacts processing separately. Cloudflare Workers, D1, and Queues provide the hosted backend; a Node/SQLite implementation supports local or combined hosting. Preserve existing inquiry data, authorization, and migration history when releasing changes. [Contact setup and release procedure](docs/CONTACT_SETUP.md) covers credentials, optional birthdays, retry handling, migrations, readiness checks, and Node/Caddy deployment.
 
-### Main Dependencies
+The Programs page reads public uploads and playlists for **@RayanFMRadio** from a separate Cloudflare Worker and D1 catalog. [YouTube setup](docs/YOUTUBE_SETUP.md) covers the server-side API key, synchronization, retention, player consent, and release checks. API keys and Google credentials belong in private backend configuration or Worker secrets. Only public API origins use `VITE_CONTACT_API_BASE_URL` and `VITE_YOUTUBE_API_BASE_URL`.
 
-- [Vue 3.3.4](https://vuejs.org/) - Progressive JavaScript framework
-- [Vue Router 4.2.2](https://router.vuejs.org/) - Official router for Vue.js
-- [Vue i18n 9](https://vue-i18n.intlify.dev/) - Internationalization plugin
-- [Pinia 2.1.4](https://pinia.vuejs.org/) - State management library
-- [Unhead 1.1.29](https://github.com/unjs/unhead) - Document head management
-- [VueUse 10.2.1](https://vueuse.org/) - Collection of Vue composition utilities
-- [Axios 1.4.0](https://axios-http.com/) - Promise-based HTTP client
+For a local GitHub Pages deployment through `npm run deploy`, supply both public API origins in the build environment; that command does not read the workflow's defaults or manual inputs:
 
-### Development Dependencies
-
-- [TypeScript ~5.0.4](https://www.typescriptlang.org/) - Typed superset of JavaScript
-- [Vite 4.3.9](https://vitejs.dev/) - Next generation frontend tooling
-- [Tailwind CSS 3.3.2](https://tailwindcss.com/) - Utility-first CSS framework
-- [DaisyUI 3.2.1](https://daisyui.com/) - Component library for Tailwind CSS
-- [Vitest 0.32.0](https://vitest.dev/) - Unit testing framework
-
-## 📞 Contact
-
-- **Email**: info@rayanradio.com
-- **Phone**: +966501234567
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
----
-
-**Developed with ❤️ to serve Basalt Mountain heritage and cultural preservation**
-
-## Features
-
-- 💚[Vue](https://vuejs.org/)
-- 🍍[Pinia](https://pinia.esm.dev/)
-- 🔄[Vue Router](https://router.vuejs.org/)
-- 👨🏽‍💻[VueUse](https://vueuse.org/)
-- 🤯[UnHead](https://unhead.harlanzw.com/)
-- 🤙🏽[Axios](https://axios-http.com/)
-- 🚗[Unplugin Vue Components](https://github.com/antfu/unplugin-vue-components)
-- 🚘[Unplugin Auto Import](https://github.com/antfu/unplugin-auto-import)
-- ⚡[Vite](https://vitejs.dev/)
-- 🧪[Vitest](https://vitest.dev/guide/)
-- 🧪[Vue Test Utils](https://next.vue-test-utils.vuejs.org/)
-- 🤩[Tailwind CSS](https://tailwindcss.com/)
-- 🎨[DaysiUI](https://daisyui.com/)
-- 🆔[TypeScript](https://www.typescriptlang.org/)
-
-### Quick Start
-
-## 🔁 SPA Routing on GitHub Pages
-
-If you open a deep link like `/about` or `/programs` directly you may get a 404 on GitHub Pages because it serves static files only. The deploy script copies `index.html` to `404.html` so GitHub Pages serves the app shell for unknown routes and Vue Router (history mode) can render the correct page. Nothing else is required—just run `npm run deploy`.
-
-This fallback handles Vue page routes. It does not create `/api` endpoints; the contact form still needs the separate backend described above.
-
-If you later migrate to Netlify/Vercel, replace this with their native redirect/rewrites (e.g. `_redirects` file).
-
-```bash
-# Clone the repo
-git clone https://github.com/andrefelipe18/VFull.git my-app
-
-# Enter the project directory
-cd my-app
-
-# Instal the dependencies
-npm install
-
-# Lift Vite's development server
-npm run dev
-
-# Go to http://localhost:5173
+```sh
+VITE_CONTACT_API_BASE_URL=https://rayan-fm-contact-api.rayanfm902.workers.dev \
+VITE_YOUTUBE_API_BASE_URL=https://rayan-fm-youtube-api.rayanfm902.workers.dev \
+npm run deploy
 ```
+
+The static build generates known page URLs directly. `public/404.html` supplies the GitHub Pages fallback for other deep links; keep its `noindex` behavior. Static hosting does not provide `/api` endpoints. See [Search discovery](docs/SEO.md) for rendering and canonical URLs, and [Analytics and Tag Manager](docs/ANALYTICS.md) for measurement configuration and verification.
+
+## License
+
+[MIT](LICENSE).

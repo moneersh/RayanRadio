@@ -1,15 +1,35 @@
 <template>
-  <section id="categories" class="categories-section" :dir="locale === 'ar' ? 'rtl' : 'ltr'" aria-labelledby="categories-title">
+  <section
+    id="categories"
+    class="categories-section"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+    aria-labelledby="categories-title"
+  >
     <div class="categories-container container mx-auto">
       <div class="categories-heading">
-        <span class="section-mark" aria-hidden="true" />
-        <h2 id="categories-title">{{ locale === 'ar' ? 'الفئات' : 'Categories' }}</h2>
+        <span
+          class="section-mark"
+          aria-hidden="true"
+        />
+        <h2 id="categories-title">
+          {{ locale === 'ar' ? 'الفئات' : 'Categories' }}
+        </h2>
       </div>
-      <p class="categories-description">{{ locale === 'ar' ? 'اكتشف جميع فئات برامجنا الرائعة' : 'Explore all our amazing program categories' }}</p>
+      <p class="categories-description">
+        {{ locale === 'ar' ? 'اكتشف جميع فئات برامجنا الرائعة' : 'Explore all our amazing program categories' }}
+      </p>
       <div class="categories-grid">
-        <article v-for="category in categoryImages" :key="category.name" class="category-card">
+        <article
+          v-for="category in categoryImages"
+          :key="category.name"
+          class="category-card"
+        >
           <div class="category-image">
-            <img :src="category.path" :alt="category.label" loading="lazy" />
+            <img
+              :src="category.path"
+              :alt="category.label"
+              loading="lazy"
+            >
           </div>
           <h3>{{ category.label }}</h3>
         </article>

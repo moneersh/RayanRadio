@@ -2,6 +2,8 @@
 
 The Vue website stays on GitHub Pages. The Programs page reads a separate Cloudflare Worker and D1 catalog for the public uploads and playlists of **@RayanFMRadio**. Videos play on YouTube; this application stores metadata and thumbnail URLs, never video or audio files. The contact API, its D1 database, and Gmail/Contacts authorization are separate.
 
+The backend lives in `server/youtube/`, deployment configuration and migrations in `deployment/youtube/`, and backend tests in `tests/integration/youtube/`. `scripts/youtube/check-deployment.mjs` implements the read-only release check exposed by `npm run youtube:worker:check`.
+
 ## Resources
 
 | Resource | Configuration |

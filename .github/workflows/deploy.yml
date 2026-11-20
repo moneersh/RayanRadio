@@ -55,14 +55,20 @@ jobs:
       - name: 🔍 Type check
         run: npm run type-check
 
+      - name: Check code style
+        run: npm run lint:check
+
+      - name: Verify frontend
+        run: npm run test:unit -- --run
+
       - name: Verify contact workflow
-        run: npm run test:contact && npm run test:contact:ui
+        run: npm run test:contact
 
       - name: Verify deployed contact backend
         run: npm run contact:deployment:check
 
       - name: Verify YouTube catalog workflow
-        run: npm run test:youtube && npm run test:youtube:ui
+        run: npm run test:youtube
 
       - name: Verify deployed YouTube catalog
         run: npm run youtube:worker:check
@@ -73,7 +79,7 @@ jobs:
           VITE_DEPLOY_TARGET: "github-pages"
 
       - name: Verify generated SEO pages and metadata
-        run: npm run test:seo && npm run test:seo:unit
+        run: npm run test:seo
 
       - name: 🔧 Prepare deployment files
         run: |

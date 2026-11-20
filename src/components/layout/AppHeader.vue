@@ -5,7 +5,11 @@
     @keydown.esc="closeMobileMenu"
   >
     <div class="header-inner container mx-auto">
-      <router-link :to="localizedPath('/', locale)" class="brand" @click="closeMobileMenu">
+      <router-link
+        :to="localizedPath('/', locale)"
+        class="brand"
+        @click="closeMobileMenu"
+      >
         <span class="brand-logo">
           <img
             v-if="!logoError"
@@ -14,19 +18,31 @@
             width="46"
             height="64"
             @error="logoError = true"
-          />
-          <span v-else class="brand-fallback">R</span>
+          >
+          <span
+            v-else
+            class="brand-fallback"
+          >R</span>
         </span>
         <span class="brand-copy">
           <span class="brand-name">{{ isArabic ? "راديو الريان" : "Rayan FM" }}</span>
-          <span class="brand-frequency" dir="ltr">
-            <span class="frequency-dot" aria-hidden="true" />
+          <span
+            class="brand-frequency"
+            dir="ltr"
+          >
+            <span
+              class="frequency-dot"
+              aria-hidden="true"
+            />
             FM 90.2
           </span>
         </span>
       </router-link>
 
-      <nav class="desktop-nav" :aria-label="isArabic ? 'التنقل الرئيسي' : 'Main navigation'">
+      <nav
+        class="desktop-nav"
+        :aria-label="isArabic ? 'التنقل الرئيسي' : 'Main navigation'"
+      >
         <router-link
           v-for="item in navItems"
           :key="item.path"
@@ -45,9 +61,26 @@
           :aria-label="isArabic ? 'Switch to English' : 'التبديل إلى العربية'"
           @click="toggleLanguage"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <ellipse cx="12" cy="12" rx="4" ry="9" />
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="9"
+            />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="4"
+              ry="9"
+            />
             <path d="M3 12h18" />
           </svg>
           <span :lang="isArabic ? 'en' : 'ar'">{{ isArabic ? "EN" : "العربية" }}</span>
@@ -61,9 +94,24 @@
           aria-controls="header-mobile-nav"
           @click="isMobileMenuOpen = !isMobileMenuOpen"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <path v-if="isMobileMenuOpen" d="m6 6 12 12M6 18 18 6" />
-            <path v-else d="M4 7h16M4 12h16M4 17h16" />
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path
+              v-if="isMobileMenuOpen"
+              d="m6 6 12 12M6 18 18 6"
+            />
+            <path
+              v-else
+              d="M4 7h16M4 12h16M4 17h16"
+            />
           </svg>
         </button>
       </div>
@@ -85,14 +133,26 @@
           @click="closeMobileMenu"
         >
           <span>{{ t(item.key) }}</span>
-          <svg class="nav-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <svg
+            class="nav-arrow"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
             <path d="m9 5 7 7-7 7" />
           </svg>
         </router-link>
       </nav>
     </transition>
   </header>
-  <div class="header-spacer" aria-hidden="true" />
+  <div
+    class="header-spacer"
+    aria-hidden="true"
+  />
 </template>
 
 <script setup lang="ts">

@@ -1,19 +1,16 @@
-import { fileURLToPath } from 'node:url'
-import { mergeConfig } from 'vite'
-import { configDefaults, defineConfig } from 'vitest/config'
-import viteConfig from './vite.config'
+import { fileURLToPath, URL } from "node:url";
+import { defineConfig } from "vitest/config";
+import vue from "@vitejs/plugin-vue";
 
-export default defineConfig((env) => mergeConfig(
-  viteConfig(env),
-  {
-    test: {
-      environment: 'jsdom',
-      include: ['src/**/__tests__/**/*.{test,spec}.{js,ts,jsx,tsx}'],
-      exclude: [...configDefaults.exclude, 'e2e/*'],
-      root: fileURLToPath(new URL('../', import.meta.url)),
-      transformMode: {
-        web: [/\.[jt]sx$/]
-      }
-    }
-  }
-))
+export default defineConfig({
+  plugins: [vue()],
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
+  },
+  test: {
+    root: fileURLToPath(new URL("../", import.meta.url)),
+    environment: "jsdom",
+    include: ["tests/unit/**/*.spec.ts"],
+    threads: false,
+  },
+});
