@@ -123,6 +123,10 @@
     }
   },
   "player": {
+    "label": "Rayan FM live radio player",
+    "poweredBy": "Stream by",
+    "addStreamUrl": "Stream unavailable",
+    "couldNotPlay": "Unable to play",
     "play": "Play",
     "pause": "Pause",
     "stop": "Stop",

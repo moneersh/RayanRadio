@@ -45,8 +45,9 @@ export const usePlayerStore = defineStore("player", {
       if (previous === controller) return;
       if (previous) previous.destroy();
       controllers.set(this, controller);
-      controller.setVolume(this.volume);
-      controller.setMuted(this.isMuted);
+      const { volume, isMuted } = this;
+      controller.setVolume(volume);
+      controller.setMuted(isMuted);
     },
 
     unregisterController(controller: PlayerController) {
