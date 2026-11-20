@@ -1,0 +1,100 @@
+name: Deploy Cloudflare backends
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Backend to release
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - contact
+          - youtube
+      apply_migrations:
+        description: Apply pending D1 migrations before deploying the selected Workers
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-backends
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ inputs.target }}
+      APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
+      CLOUDFLARE_ACCOUNT_ID: 935ae780b38a3e9c6483c67a47bd08da
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate release inputs
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in all|contact|youtube) ;; *) echo "Unsupported backend target." >&2; exit 1 ;; esac
+          case "$APPLY_MIGRATIONS" in true|false) ;; *) echo "Invalid migration choice." >&2; exit 1 ;; esac
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "Set the CLOUDFLARE_API_TOKEN repository secret before running this release." >&2
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+          CI: "true"
+
+      - name: Show release plan
+        run: node --import tsx scripts/cloudflare/manage.mjs plan "$TARGET"
+
+      - name: Verify release tooling
+        run: node --test tests/integration/cloudflare/*.test.mjs
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Test and build selected backends
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == all || "$TARGET" == contact ]]; then
+            npm run test:contact
+            npm run test:contact:ui
+            npm run contact:worker:build
+          fi
+          if [[ "$TARGET" == all || "$TARGET" == youtube ]]; then
+            npm run test:youtube
+            npm run test:youtube:ui
+            npm run youtube:worker:build
+          fi
+
+      - name: Deploy selected backends
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          args=(release "$TARGET")
+          if [[ "$APPLY_MIGRATIONS" == true ]]; then
+            args+=(--apply-migrations)
+          fi
+          node --import tsx scripts/cloudflare/manage.mjs "${args[@]}"

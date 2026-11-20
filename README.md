@@ -20,6 +20,8 @@ npm run dev
 
 Vite serves the frontend at `http://localhost:3000`. After configuring the contact backend using [Contact setup](docs/CONTACT_SETUP.md), `npm run dev:with-api` starts the frontend and Node/SQLite inquiry API together. `npm run youtube:worker:dev` starts the separate local YouTube catalog Worker on port 8788.
 
+For the Cloudflare backend workflow, follow [Cloudflare setup and releases](docs/CLOUDFLARE.md), apply the local D1 migrations, and run `npm run dev:cloudflare`. This starts Vite and both local Workers on ports 8787/8788. Private development settings stay in each Worker's ignored `.dev.vars` file; templates are provided. `npm run cloudflare:plan` validates the checked-in resources offline, `cloudflare:status` checks production resource metadata and migrations, and `cloudflare:check` runs the public readiness checks.
+
 ```sh
 npm run build
 npm run preview
@@ -99,6 +101,8 @@ Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. E
 ## APIs and deployment
 
 The frontend is configured for GitHub Pages. The [Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` and can also be started manually. It checks the configured contact and YouTube backends, builds the site, verifies generated metadata, and uploads `dist/`. Its manual inputs select public API origins; changing an origin requires rebuilding because Vite embeds it in the frontend.
+
+The separate [backend workflow](.github/workflows/deploy-backends.yml) releases the contact Worker, YouTube Worker, or both through a manual run. It tests and builds before checking existing resources and migration history. Pending migrations stop the release unless explicitly selected for application. It reuses the existing D1 databases, queues, and Worker secrets in the station's Cloudflare account. See the [Cloudflare runbook](docs/CLOUDFLARE.md) for the release order, token permissions, and rollback procedure.
 
 The contact form saves an inquiry and tracks staff email, confirmation, and Google Contacts processing separately. Cloudflare Workers, D1, and Queues provide the hosted backend; a Node/SQLite implementation supports local or combined hosting. Preserve existing inquiry data, authorization, and migration history when releasing changes. [Contact setup and release procedure](docs/CONTACT_SETUP.md) covers credentials, optional birthdays, retry handling, migrations, readiness checks, and Node/Caddy deployment.
 

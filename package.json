@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config config/vite.config.ts --port 3000 --host",
-    "dev:with-api": "concurrently \"npm run contact:server\" \"npm run dev\"",
+    "dev:with-api": "VITE_CONTACT_API_BASE_URL= CONTACT_DEV_API_TARGET=http://127.0.0.1:3001 concurrently \"npm run contact:server\" \"npm run dev\"",
     "contact:server": "node contact-server.mjs",
     "build": "vite build --config config/vite.config.ts && node --import tsx scripts/build/prerender.ts",
     "build:local": "VITE_BASE=./ vite build --config config/vite.config.ts && node --import tsx scripts/build/prerender.ts",
@@ -48,7 +48,22 @@
     "youtube:worker:deploy": "wrangler deploy --config deployment/youtube/wrangler.jsonc",
     "youtube:worker:check": "node scripts/youtube/check-deployment.mjs",
     "youtube:d1:migrate": "wrangler d1 migrations apply YOUTUBE_DB --config deployment/youtube/wrangler.jsonc",
-    "test": "npm run test:unit -- --run && npm run test:contact && npm run test:youtube"
+    "test": "npm run test:unit -- --run && npm run test:contact && npm run test:youtube && npm run test:cloudflare",
+    "dev:cloudflare": "VITE_CONTACT_API_BASE_URL= VITE_YOUTUBE_API_BASE_URL= concurrently --kill-others-on-fail \"npm run contact:worker:dev\" \"npm run youtube:worker:dev\" \"npm run dev\"",
+    "cloudflare:plan": "node --import tsx scripts/cloudflare/manage.mjs plan",
+    "cloudflare:status": "node --import tsx scripts/cloudflare/manage.mjs status",
+    "cloudflare:check": "node --import tsx scripts/cloudflare/manage.mjs check",
+    "cloudflare:release": "node --import tsx scripts/cloudflare/manage.mjs release",
+    "cloudflare:build": "npm run contact:worker:build && npm run youtube:worker:build",
+    "test:cloudflare": "node --test tests/integration/cloudflare/*.test.mjs",
+    "contact:d1:migrate:local": "wrangler d1 migrations apply CONTACT_DB --local --config deployment/cloudflare/wrangler.jsonc",
+    "contact:d1:migrate:remote": "wrangler d1 migrations apply CONTACT_DB --remote --config deployment/cloudflare/wrangler.jsonc",
+    "contact:d1:pending": "wrangler d1 migrations list CONTACT_DB --remote --config deployment/cloudflare/wrangler.jsonc",
+    "youtube:d1:migrate:local": "wrangler d1 migrations apply YOUTUBE_DB --local --config deployment/youtube/wrangler.jsonc",
+    "youtube:d1:migrate:remote": "wrangler d1 migrations apply YOUTUBE_DB --remote --config deployment/youtube/wrangler.jsonc",
+    "youtube:d1:pending": "wrangler d1 migrations list YOUTUBE_DB --remote --config deployment/youtube/wrangler.jsonc",
+    "contact:status:local": "node scripts/contact/ops.mjs status",
+    "contact:retry:local": "node scripts/contact/ops.mjs retry"
   },
   "dependencies": {
     "@unhead/vue": "^1.1.29",

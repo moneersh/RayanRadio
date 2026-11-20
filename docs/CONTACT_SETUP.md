@@ -6,6 +6,8 @@ The optional birthday fields accept a day and month without a year, or a complet
 
 The backend lives in `server/contact/`, operational helpers in `scripts/contact/`, backend tests in `tests/integration/contact/`, and Worker configuration and migrations in `deployment/cloudflare/`. The root `contact-server.mjs` starts the local or combined Node deployment. Use the npm commands below to run authorization, checks, and operational tasks.
 
+For coordinated Cloudflare releases, resource checks, explicit local/remote migration commands, and local Worker development, see the [Cloudflare backend runbook](CLOUDFLARE.md).
+
 ## Accounts and mailbox verification
 
 | Purpose | Account |
@@ -62,7 +64,7 @@ The following setup reference describes the configured resources and the remaini
 
 Completed November 15, 2026: after production publishing, the owner authorized the existing **Rayan FM Contact Backend** client through the localhost callback. The helper obtained fresh offline access with both required API permissions, verified `rayanfm90.2@gmail.com`, and saved the private backend credentials. The read-only connection check passed afterward. Use the procedure below when reauthorization is required; reuse the existing client.
 
-Use Node.js 24 or later and install the repository's dependencies. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the backend environment or ignored private `.env.contact.local` file. The existing `.env` is tracked in this checkout, so keep new secrets out of it. Never use a `VITE_` prefix for Google credentials; those variables can reach browser code.
+Use Node.js 24 or later and install the repository's dependencies. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the backend environment or ignored private `.env.contact.local` file. Private environment files are ignored by Git; keep new secrets in private local configuration or Cloudflare Worker secrets. Never use a `VITE_` prefix for Google credentials; those variables can reach browser code.
 
 Run from the repository root:
 

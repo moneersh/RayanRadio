@@ -4,6 +4,7 @@ import vue from "@vitejs/plugin-vue";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
+  const contactDevApiTarget = process.env.CONTACT_DEV_API_TARGET || "http://127.0.0.1:8787";
   const isGitHubPages =
     env.VITE_DEPLOY_TARGET === "github-pages" || mode === "github-pages";
   const base = env.VITE_BASE === "./"
@@ -24,7 +25,7 @@ export default defineConfig(({ command, mode }) => {
       proxy: {
         "/api/programs": { target: "http://127.0.0.1:8788", changeOrigin: false },
         "/api/videos": { target: "http://127.0.0.1:8788", changeOrigin: false },
-        "/api": { target: "http://127.0.0.1:3001", changeOrigin: false },
+        "/api": { target: contactDevApiTarget, changeOrigin: false },
       },
       cors: true,
       hmr: { overlay: false, port: 24678 },

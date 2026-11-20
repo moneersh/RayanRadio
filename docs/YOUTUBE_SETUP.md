@@ -4,6 +4,8 @@ The Vue website stays on GitHub Pages. The Programs page reads a separate Cloudf
 
 The backend lives in `server/youtube/`, deployment configuration and migrations in `deployment/youtube/`, and backend tests in `tests/integration/youtube/`. `scripts/youtube/check-deployment.mjs` implements the read-only release check exposed by `npm run youtube:worker:check`.
 
+For coordinated Cloudflare releases, resource checks, explicit local/remote migration commands, and local Worker development, see the [Cloudflare backend runbook](CLOUDFLARE.md).
+
 ## Resources
 
 | Resource | Configuration |

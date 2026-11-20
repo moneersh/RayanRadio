@@ -21,6 +21,8 @@
 .wrangler/
 .dev.vars
 .dev.vars.*
+!/deployment/cloudflare/.dev.vars.example
+!/deployment/youtube/.dev.vars.example
 .netlify/
 
 # Editor, operating system, and temporary files
