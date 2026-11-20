@@ -93,16 +93,16 @@
           </article>
 
           <div
-            v-if="program.tags?.length"
+            v-if="localizedTags.length"
             class="program-tags"
           >
-            <h2>{{ locale === 'ar' ? 'الوسوم' : 'Tags' }}</h2>
+            <h2>{{ locale === 'ar' ? 'وسوم البرنامج' : 'Program hashtags' }}</h2>
             <ul>
               <li
-                v-for="tag in program.tags"
+                v-for="tag in localizedTags"
                 :key="tag"
               >
-                {{ tag }}
+                <bdi>{{ hashtag(tag) }}</bdi>
               </li>
             </ul>
           </div>
@@ -166,6 +166,8 @@ const localizedTitle = computed(() => locale.value === "en" ? props.program.titl
 const localizedDescription = computed(() => locale.value === "en" ? props.program.descriptionEn || props.program.description : props.program.description);
 const localizedSchedule = computed(() => locale.value === "en" ? props.program.scheduleEn || props.program.schedule : props.program.schedule);
 const localizedHost = computed(() => locale.value === "en" ? props.program.hostEn || props.program.host : props.program.host);
+const localizedTags = computed(() => (locale.value === "en" ? props.program.tagsEn || props.program.tags : props.program.tags) || []);
+const hashtag = (tag: string) => `#${tag.trim().replace(/\s+/g, "_")}`;
 const categories: Record<string, [string, string]> = {
   morning: ["صباحي", "Morning"], interactive: ["تفاعلي", "Interactive"],
   heritage: ["تراث", "Heritage"], legal: ["قانوني", "Legal"], lifestyle: ["منوعات", "Lifestyle"],
@@ -217,7 +219,7 @@ const playLive = async () => {
 .program-tags { margin-bottom: 28px; }
 .program-tags h2 { font-size: 15px; }
 .program-tags ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
-.program-tags li { padding: 7px 12px; border: 1px solid #DEE5F3; border-radius: 8px; background: #fff; color: #4a5d82; font-size: 12px; line-height: 1.6; }
+.program-tags li { max-width: 100%; padding: 7px 12px; border: 1px solid #DEE5F3; border-radius: 8px; background: #fff; color: #4a5d82; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .listen-panel { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 24px; background: #25397C; border-radius: 16px; }
 .listen-frequency { color: #e0e8f7; font: 600 13px/1.5 "Inter", sans-serif; letter-spacing: 0.1em; }
 .listen-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 12px; color: #172656; background: #F57E20; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 180ms ease; }

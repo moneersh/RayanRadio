@@ -4,6 +4,8 @@ export interface Program {
   titleEn?: string;
   description: string;
   descriptionEn?: string;
+  seoDescription?: string;
+  seoDescriptionEn?: string;
   slug: string;
   host: string;
   hostEn?: string;
@@ -15,6 +17,7 @@ export interface Program {
   duration?: string;
   frequency?: string;
   tags?: string[];
+  tagsEn?: string[];
   episodes?: Episode[];
 }
 

@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import type { SiteSettings } from "../types/content";
 import logoUrl from "../assets/logos/logo.png";
-import { SITE_FAVICON, WHATSAPP_CHANNEL } from "../seo/site";
+import { SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL } from "../seo/site";
 
 interface SiteState {
   settings: SiteSettings;
@@ -30,7 +30,7 @@ export const useSiteStore = defineStore("site", {
         whatsappChannel: WHATSAPP_CHANNEL,
       },
       contact: {
-        email: "info@rayanradio.com",
+        email: STATION_EMAIL,
         phone: "+971 55 598 6871",
         address:
           "السويداء، جبل البازلت و السهل والبادية إلى جنوب لبنان و دروز اسرائيل إلى الاردن و دروزها",

@@ -18,6 +18,18 @@ for (const locale of ['ar', 'en'] as const) {
       assert.equal(document.title, expected.title);
       assert.equal(document.querySelectorAll('meta[name="description"]').length, 1);
       assert.equal(document.querySelector('meta[name="description"]')?.getAttribute('content'), expected.description);
+      for (const [selector, content] of [
+        ['meta[property="og:title"]', expected.ogTitle],
+        ['meta[property="og:description"]', expected.ogDescription],
+        ['meta[property="og:url"]', expected.url],
+        ['meta[property="og:image"]', expected.image],
+        ['meta[name="twitter:title"]', expected.ogTitle],
+        ['meta[name="twitter:description"]', expected.ogDescription],
+        ['meta[name="twitter:image"]', expected.image],
+      ]) {
+        assert.equal(document.querySelectorAll(selector).length, 1, `Duplicate or absent social metadata: ${selector}`);
+        assert.equal(document.querySelector(selector)?.getAttribute('content'), content);
+      }
       assert.equal(document.querySelectorAll('link[rel="canonical"]').length, 1);
       assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), expected.url);
       assert.equal(document.querySelectorAll('h1').length, 1);
@@ -25,7 +37,11 @@ for (const locale of ['ar', 'en'] as const) {
       assert.ok(!html.includes('/src/assets/'));
       for (const alternate of expected.alternates) assert.equal(document.querySelector(`link[hreflang="${alternate.hreflang}"]`)?.getAttribute('href'), alternate.href);
       const schema = JSON.parse(document.querySelector('script[type="application/ld+json"]')!.textContent!);
-      assert.ok(schema['@graph'].some((item: Record<string, unknown>) => item['@type'] === 'RadioStation'));
+      const station = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'RadioStation');
+      assert.ok(station);
+      assert.equal(station.email, 'inquiries@rayanfm.net');
+      const broadcast = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'BroadcastService');
+      assert.equal(broadcast.broadcastFrequency.broadcastFrequencyValue, 90.2);
       assert.ok(!html.includes('+963-16-222222'));
       const stylesheets = [...document.querySelectorAll('link[rel="stylesheet"][href^="/assets/"]')];
       assert.ok(stylesheets.length >= 2);
@@ -39,8 +55,40 @@ for (const locale of ['ar', 'en'] as const) {
       const program = activePrograms.find(item => route === `/programs/${item.id}`);
       if (program) {
         assert.equal(document.querySelector('h1')?.textContent?.trim(), locale === 'en' ? program.titleEn : program.title);
-        assert.ok(schema['@graph'].some((item: Record<string, unknown>) => item['@type'] === 'RadioSeries'));
+        const series = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'RadioSeries');
+        const fullDescription = locale === 'en' ? program.descriptionEn : program.description;
+        assert.equal(series?.description, fullDescription);
+        assert.ok(document.querySelector('main')?.textContent?.includes(fullDescription), 'Editorial program description must remain readable');
+        if (fullDescription.length > 240) {
+          assert.ok(expected.description.length < fullDescription.length, 'Search summary must not reuse the entire long editorial description');
+        }
       }
+    });
+  }
+}
+
+for (const locale of ['ar', 'en'] as const) {
+  test(`${locale}: every canonical page has a distinct title and search summary`, () => {
+    const documents = indexablePaths.map(route => new JSDOM(readFileSync(path.join('dist', localizedPath(route, locale), 'index.html'), 'utf8')).window.document);
+    const titles = documents.map(document => document.title);
+    const descriptions = documents.map(document => document.querySelector('meta[name="description"]')?.getAttribute('content'));
+    assert.ok(titles.every(title => title.trim().length > 0));
+    assert.ok(descriptions.every(description => description && description.trim().length > 0));
+    assert.equal(new Set(titles).size, titles.length);
+    assert.equal(new Set(descriptions).size, descriptions.length);
+  });
+
+  for (const route of ['/', '/programs']) {
+    test(`${locale}: ${route} exposes all station programs as crawlable links without JavaScript or YouTube consent`, () => {
+      const document = new JSDOM(readFileSync(path.join('dist', localizedPath(route, locale), 'index.html'), 'utf8')).window.document;
+      const links = [...document.querySelectorAll('main a[href]')];
+      for (const program of activePrograms) {
+        const href = localizedPath(`/programs/${program.id}`, locale);
+        const link = links.find(anchor => anchor.getAttribute('href') === href);
+        assert.ok(link, `No crawlable link to ${href}`);
+        assert.ok(link.textContent?.includes(locale === 'en' ? program.titleEn : program.title), `Missing descriptive anchor text for ${href}`);
+      }
+      assert.ok(!document.querySelector('iframe[src*="youtube"]'), 'Public program links must be available before a video player is loaded');
     });
   }
 }
@@ -66,4 +114,12 @@ test('search bots share public access restrictions and have a sitemap', () => {
   assert.ok(robots.includes('Disallow: /api/'));
   assert.ok(robots.includes(`Sitemap: ${SITE_URL}/sitemap.xml`));
   assert.ok(!robots.includes('Crawl-delay'));
+});
+
+test('the fallback remains non-indexable and its noindex is accessible to crawlers', () => {
+  const document = new JSDOM(readFileSync('dist/404.html', 'utf8')).window.document;
+  const robots = readFileSync('public/robots.txt', 'utf8');
+  assert.equal(document.querySelector('meta[name="robots"]')?.getAttribute('content'), 'noindex, follow');
+  assert.ok(!/^Disallow:\s*\/404\.html\s*$/m.test(robots), 'Blocking the fallback would prevent crawlers reading its noindex');
+  assert.ok(!document.querySelector('link[rel="canonical"][href="https://rayanfm.net/"]'), 'Do not turn the error fallback into an indexable home-page copy');
 });

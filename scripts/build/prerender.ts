@@ -5,6 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { SITE_URL, SITE_LOGO, indexablePaths, localizedPath, pageSeo, activePrograms } from '../../src/seo/site';
+import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 const dist = path.resolve('dist');
@@ -35,25 +36,14 @@ try {
     for (const locale of ['ar', 'en'] as const) {
       const routePath = localizedPath(route, locale);
       const seo = pageSeo(route, locale);
-      const meta = (key: string, value: string, property = false) => `<meta ${property ? 'property' : 'name'}="${key}" content="${escape(value)}">`;
       const pageFile = pageFiles[route] || 'ProgramDetailsPage';
       const routeCss = allCss(`src/pages/${pageFile}.vue`).filter(file => !template.includes(file));
       const head = [
         ...routeCss.map(file => `<link rel="stylesheet" href="/${file}">`),
         `<title>${escape(seo.title)}</title>`,
-        meta('description', seo.description),
-        meta('robots', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'),
-        meta('og:title', seo.title, true), meta('og:description', seo.description, true),
-        meta('og:url', seo.url, true), meta('og:image', seo.image, true), meta('og:image:alt', seo.imageAlt, true),
-        ...(seo.imageWidth && seo.imageHeight ? [meta('og:image:width', String(seo.imageWidth), true), meta('og:image:height', String(seo.imageHeight), true)] : []),
-        meta('og:type', 'website', true), meta('og:site_name', 'Rayan FM', true),
-        meta('og:locale', locale === 'ar' ? 'ar_SY' : 'en_US', true),
-        meta('og:locale:alternate', locale === 'ar' ? 'en_US' : 'ar_SY', true),
-        meta('twitter:card', 'summary_large_image'), meta('twitter:title', seo.title),
-        meta('twitter:description', seo.description), meta('twitter:image', seo.image), meta('twitter:image:alt', seo.imageAlt),
-        `<link rel="canonical" href="${seo.url}">`,
-        ...seo.alternates.map(item => `<link rel="alternate" hreflang="${item.hreflang}" href="${item.href}">`),
-        `<script type="application/ld+json" data-seo-schema>${JSON.stringify({ '@context': 'https://schema.org', '@graph': seo.graph }).replace(/</g, '\\u003c')}</script>`,
+        ...seoMetaTags(seo, locale).map(tag => `<meta ${tag.property ? 'property' : 'name'}="${tag.property || tag.name}" content="${escape(tag.content)}">`),
+        ...seoLinks(seo).map(link => `<link ${Object.entries(link).map(([key, value]) => `${key}="${escape(value)}"`).join(' ')}>`),
+        `<script type="application/ld+json" data-seo-schema>${serializeSchema(seo.graph)}</script>`,
       ].join('\n').replace(/<(title|meta|script)(?=[ >])/g, '<$1 data-seo-prerender').replace(/<link rel="(canonical|alternate)"/g, '<link data-seo-prerender rel="$1"');
       let body = await render(routePath, locale);
       body = body.replace(/\/src\/assets\/logos\/logo\.png/g, new URL(SITE_LOGO).pathname);

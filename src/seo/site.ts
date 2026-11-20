@@ -6,6 +6,7 @@ export const SITE_URL = 'https://rayanfm.net';
 export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan-logo.png`;
 export const SITE_PREVIEW_IMAGE = `${SITE_URL}/assets/logos/rayan-preview.png`;
 export const SITE_FAVICON = '/assets/logos/rayan-icon-64.png';
+export const STATION_EMAIL = 'inquiries@rayanfm.net';
 export const WHATSAPP_CHANNEL = 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l';
 export const SOCIAL_LINKS = [
   'https://www.facebook.com/RayanFMRadio',
@@ -35,9 +36,12 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const clean = basePath(path);
   const program = activePrograms.find(item => clean === `/programs/${item.id}`);
   const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
-  const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string } : null;
+  const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string; ogTitle?: string; ogDescription?: string } : null;
   const title = program ? `${locale === 'en' ? program.titleEn : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`;
-  const description = program ? (locale === 'en' ? program.descriptionEn : program.description) : page?.metaDescription || messages['404'].description;
+  const fullDescription = program ? (locale === 'en' ? program.descriptionEn : program.description) : '';
+  const description = program ? (locale === 'en' ? program.seoDescriptionEn : program.seoDescription) || fullDescription : page?.metaDescription || messages['404'].description;
+  const ogTitle = page?.ogTitle || title;
+  const ogDescription = page?.ogDescription || description;
   const url = SITE_URL + localizedPath(clean, locale);
   const image = program ? `${SITE_URL}/${program.image}` : SITE_PREVIEW_IMAGE;
   const imageAlt = program ? (locale === 'en' ? program.titleEn : program.title) : locale === 'en' ? 'Rayan FM 90.2 logo' : 'شعار إذاعة الريّان 90.2';
@@ -46,9 +50,9 @@ export function pageSeo(path: string, locale: SiteLocale) {
     '@type': 'RadioStation', '@id': `${SITE_URL}/#station`,
     name: messages.seo.siteName, alternateName: ['Rayan FM', 'Rayan Radio', 'إذاعة الريان'],
     url: `${SITE_URL}/`, logo: { '@type': 'ImageObject', url: SITE_LOGO, width: 557, height: 776 },
-    foundingDate: '2009', description: messages.hero.aboutText,
+    foundingDate: '2009', description: messages.seo.baseDescription,
     address: { '@type': 'PostalAddress', addressLocality: 'As-Suwayda', addressCountry: 'SY' },
-    telephone: '+971555986871', email: 'info@rayanradio.com', sameAs: SOCIAL_LINKS,
+    telephone: '+971555986871', email: STATION_EMAIL, sameAs: SOCIAL_LINKS,
   };
   const webpage: Record<string, unknown> = {
     '@type': clean === '/about' ? 'AboutPage' : clean === '/contact' ? 'ContactPage' : clean === '/programs' ? 'CollectionPage' : 'WebPage',
@@ -58,11 +62,12 @@ export function pageSeo(path: string, locale: SiteLocale) {
   };
   const graph: Record<string, unknown>[] = [station, {
     '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: `${SITE_URL}/`,
-    name: messages.seo.siteName, inLanguage: ['ar', 'en'], publisher: { '@id': `${SITE_URL}/#station` },
+    name: messages.seo.siteName, alternateName: ['Rayan FM', 'Rayan Radio', 'إذاعة الريان'],
+    description: messages.seo.baseDescription, inLanguage: ['ar', 'en'], publisher: { '@id': `${SITE_URL}/#station` },
   }, webpage, {
     '@type': 'BroadcastService', '@id': `${SITE_URL}/#broadcast`,
     name: 'Rayan FM 90.2', broadcaster: { '@id': `${SITE_URL}/#station` }, inLanguage: 'ar',
-    broadcastFrequency: { '@type': 'BroadcastFrequencySpecification', broadcastFrequencyValue: '90.2', broadcastSignalModulation: 'FM' },
+    broadcastFrequency: { '@type': 'BroadcastFrequencySpecification', broadcastFrequencyValue: 90.2, broadcastSignalModulation: 'FM' },
     potentialAction: { '@type': 'ListenAction', target: SITE_URL + localizedPath('/', locale) },
   }];
   if (program) {
@@ -70,7 +75,9 @@ export function pageSeo(path: string, locale: SiteLocale) {
     webpage.mainEntity = { '@id': programId };
     graph.push({ '@type': 'RadioSeries', '@id': programId, url,
       name: locale === 'en' ? program.titleEn : program.title,
-      description, image, inLanguage: 'ar', genre: program.category,
+      description: fullDescription, image, inLanguage: 'ar', genre: program.category,
+      keywords: locale === 'en' ? program.tagsEn : program.tags,
+      mainEntityOfPage: { '@id': `${url}#webpage` },
       productionCompany: { '@id': `${SITE_URL}/#station` },
     });
   }
@@ -83,9 +90,11 @@ export function pageSeo(path: string, locale: SiteLocale) {
     graph.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: crumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, ...item })) });
     webpage.breadcrumb = { '@id': `${url}#breadcrumbs` };
   }
-  return { title, description, url, image, imageAlt, imageWidth: program ? undefined : 1200, imageHeight: program ? undefined : 630, noindex, graph, alternates: [
+  return { title, description, ogTitle, ogDescription, url, image, imageAlt, imageWidth: program ? undefined : 1200, imageHeight: program ? undefined : 630, noindex, graph, alternates: [
     { hreflang: 'ar', href: SITE_URL + localizedPath(clean, 'ar') },
     { hreflang: 'en', href: SITE_URL + localizedPath(clean, 'en') },
     { hreflang: 'x-default', href: SITE_URL + localizedPath(clean, 'ar') },
   ] };
 }
+
+export type PageSeo = ReturnType<typeof pageSeo>;

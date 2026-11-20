@@ -56,6 +56,35 @@ describe('reactive page metadata and language navigation', () => {
     wrapper.unmount();
   });
 
+  it('refreshes search and social summaries when the route and language change', async () => {
+    const { wrapper, router, head } = await setup();
+    const meta = async (attribute: 'name' | 'property', key: string) => {
+      const matches = (await head.resolveTags()).filter(tag => tag.tag === 'meta' && tag.props[attribute] === key);
+      expect(matches).toHaveLength(1);
+      return matches[0].props.content;
+    };
+    try {
+      await router.push('/en/about/');
+      await flushPromises();
+      expect(await meta('name', 'description')).toBe(en.pages.about.metaDescription);
+      expect(await meta('property', 'og:title')).toBe(en.pages.about.ogTitle);
+      expect(await meta('property', 'og:description')).toBe(en.pages.about.ogDescription);
+      expect(await meta('name', 'twitter:description')).toBe(en.pages.about.ogDescription);
+      expect(await meta('property', 'og:url')).toBe('https://rayanfm.net/en/about/');
+
+      await router.push('/contact/');
+      await flushPromises();
+      expect(await meta('name', 'description')).toBe(ar.pages.contact.metaDescription);
+      expect(await meta('property', 'og:title')).toBe(ar.pages.contact.ogTitle);
+      expect(await meta('property', 'og:description')).toBe(ar.pages.contact.ogDescription);
+      expect(await meta('name', 'twitter:description')).toBe(ar.pages.contact.ogDescription);
+      expect(await meta('property', 'og:url')).toBe('https://rayanfm.net/contact/');
+      expect(await meta('property', 'og:locale')).toBe('ar_SY');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('marks missing routes noindex without advertising language alternates', async () => {
     const { wrapper, router, head } = await setup();
     await router.push('/missing');

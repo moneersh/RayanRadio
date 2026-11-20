@@ -234,8 +234,8 @@
     "siteName": "Rayan Radio",
     "siteNameArabic": "إذاعة الریّان",
     "tagline": "A Melody on Every String - Heritage & Culture Radio",
-    "baseDescription": "The first private radio broadcasting from Basalt Mountain to the plains of Hauran, the Sham desert, Quneitra and the Golan, specializing in heritage revival, folk traditions and Nabati poetry from As-Suwayda",
-    "keywords": "Rayan Radio, Basalt Mountain Radio, Plain and Desert Radio, South Lebanon Radio, Druze Israel Radio, Jordan Radio, Basalt Mountain Heritage, Nabati Poetry, Folk Traditions, As-Suwayda, Hauran, Heritage Radio, Cultural Programs, FM 90.2",
+    "baseDescription": "Rayan FM 90.2 is an Arabic radio station based in As-Suwayda, sharing Nabati poetry, folk heritage, cultural programs, and community stories from Basalt Mountain.",
+    "keywords": "Rayan FM 90.2, Rayan Radio, live Arabic radio, As-Suwayda, Basalt Mountain, Nabati poetry, folk heritage, cultural programs",
     "author": "Rayan Radio",
     "twitterHandle": "@RayanRadio",
     "facebookPage": "RayanRadioFM",
@@ -244,25 +244,25 @@
   },
   "pages": {
     "home": {
-      "metaTitle": "Home - Rayan Radio | Basalt Mountain Radio FM 90.2",
-      "metaDescription": "Listen to Rayan Radio - The first private radio in Basalt Mountain specializing in heritage and Nabati poetry. Diverse cultural and social programs on FM 90.2",
-      "keywords": "Rayan Radio, Basalt Mountain radio, live streaming, FM 90.2, folk heritage, Nabati poetry, As-Suwayda",
-      "ogTitle": "Rayan Radio - A Melody on Every String",
-      "ogDescription": "The first private radio in Basalt Mountain specializing in heritage revival and folk traditions. Listen now on FM 90.2"
+      "metaTitle": "Rayan FM 90.2 | Listen Live from Basalt Mountain",
+      "metaDescription": "Listen live to Rayan FM 90.2 from As-Suwayda, Basalt Mountain. Explore Arabic radio programs on Nabati poetry, folk heritage, culture, and community life.",
+      "keywords": "Rayan FM 90.2, live Arabic radio, As-Suwayda, Basalt Mountain, Nabati poetry, folk heritage",
+      "ogTitle": "Listen Live to Rayan FM 90.2",
+      "ogDescription": "Arabic radio from As-Suwayda, Basalt Mountain: Nabati poetry, folk heritage, cultural programs, and community voices. Listen online."
     },
     "about": {
-      "metaTitle": "About Radio - Rayan Radio | Our Vision & Mission",
-      "metaDescription": "Discover Rayan Radio - Founded in 2009 as the first private radio in Basalt Mountain. Our vision, mission, and distinguished team",
-      "keywords": "About Rayan Radio, radio vision, radio mission, team members, radio history, As-Suwayda",
-      "ogTitle": "About Rayan Radio - Heritage & Culture Radio",
-      "ogDescription": "Since 2009, we've been reviving heritage and delivering distinguished media content to Basalt Mountain and the southern region"
+      "metaTitle": "About Rayan FM 90.2 | As-Suwayda Radio",
+      "metaDescription": "Meet the Rayan FM 90.2 team and discover the station’s story, mission, and approach to preserving Basalt Mountain heritage and sharing Arabic culture.",
+      "keywords": "about Rayan FM, Rayan Radio team, As-Suwayda radio, Basalt Mountain heritage",
+      "ogTitle": "Meet Rayan FM 90.2",
+      "ogDescription": "Rayan FM 90.2 has shared heritage, culture, and community programs from As-Suwayda since 2009. Learn about our mission and team."
     },
     "programs": {
-      "metaTitle": "Programs & YouTube Videos - Rayan FM 90.2",
-      "metaDescription": "Watch public videos from Rayan FM Radio on YouTube. Browse the station’s playlists, explore its video library, and keep listening live on FM 90.2.",
-      "keywords": "Rayan Radio programs, morning shows, cultural programs, heritage programs, interactive programs, Nabati poetry, folk heritage",
-      "ogTitle": "Programs & YouTube Videos - Rayan FM 90.2",
-      "ogDescription": "Watch public videos from Rayan FM Radio on YouTube. Browse the station’s playlists, explore its video library, and keep listening live on FM 90.2."
+      "metaTitle": "Radio Programs & YouTube Videos | Rayan FM 90.2",
+      "metaDescription": "Explore Rayan FM 90.2 programs, from Nabati poetry and local heritage to culture and community. Watch videos and playlists from the station’s YouTube channel.",
+      "keywords": "Rayan FM programs, Nabati poetry, heritage programs, cultural radio, Rayan FM YouTube",
+      "ogTitle": "Explore Rayan FM 90.2 Programs",
+      "ogDescription": "Nabati poetry, folk heritage, culture, and community voices. Discover Rayan FM programs and watch the station’s public YouTube videos and playlists."
     },
     "programDetails": {
       "metaTitleTemplate": "{programName} - Rayan Radio",
@@ -270,18 +270,18 @@
       "ogTitleTemplate": "{programName} - A Program on Rayan Radio"
     },
     "contact": {
-      "metaTitle": "Contact Us - Rayan Radio | Get in Touch",
-      "metaDescription": "Contact Rayan Radio team - contact information, address, email, and phone. We're here to answer your questions and suggestions",
-      "keywords": "contact us, reach Rayan Radio, radio address, radio phone, radio email, As-Suwayda",
-      "ogTitle": "Contact Rayan Radio",
-      "ogDescription": "We're here to answer your questions and suggestions. Contact us today"
+      "metaTitle": "Contact Rayan FM 90.2 | Inquiries & Support",
+      "metaDescription": "Contact the Rayan FM 90.2 team with listener inquiries, career applications, or technical support requests. Find the station’s email, phone, and inquiry form.",
+      "keywords": "contact Rayan FM, listener inquiries, radio careers, technical support, As-Suwayda radio",
+      "ogTitle": "Contact Rayan FM 90.2",
+      "ogDescription": "Send a listener inquiry, ask about career opportunities, or request technical support. Find the Rayan FM team’s contact details and inquiry form."
     },
     "privacyPolicy": {
-      "metaTitle": "Privacy Policy - Rayan Radio",
+      "metaTitle": "Privacy Policy | Rayan FM 90.2",
       "metaDescription": "How Rayan FM handles website analytics, cookies, streaming, YouTube, inquiry records, service providers, and your privacy choices.",
       "keywords": "privacy policy, data protection, listener privacy, Rayan Radio",
-      "ogTitle": "Privacy Policy - Rayan Radio",
-      "ogDescription": "Our commitment to protecting your privacy and personal information"
+      "ogTitle": "Privacy Policy | Rayan FM 90.2",
+      "ogDescription": "How Rayan FM handles website analytics, cookies, streaming, YouTube, inquiry records, service providers, and your privacy choices."
     },
     "editorialStandards": {
       "title": "Editorial Standards",
@@ -300,7 +300,7 @@
       "backHome": "Back to Home"
     },
     "termsOfService": {
-      "metaTitle": "Terms and Conditions - Rayan FM 90.2",
+      "metaTitle": "Terms and Conditions | Rayan FM 90.2",
       "metaDescription": "Terms for using Rayan FM 90.2, live radio, YouTube features, website measurement, affiliate links, and the inquiry form."
     }
   },

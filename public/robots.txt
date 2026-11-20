@@ -5,7 +5,6 @@ Allow: /
 Disallow: /api/
 Disallow: /.netlify/
 Disallow: /admin/
-Disallow: /404.html
 Disallow: /_headers
 
 Sitemap: https://rayanfm.net/sitemap.xml

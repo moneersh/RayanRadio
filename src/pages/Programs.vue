@@ -364,6 +364,7 @@
         </div>
       </div>
     </section>
+    <StationPrograms />
   </div>
 </template>
 
@@ -371,6 +372,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import YouTubePlayer from '../components/programs/YouTubePlayer.vue';
+import StationPrograms from '../components/programs/StationPrograms.vue';
 import { useYouTubeCatalog } from '../store/useYouTubeCatalog';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useSeo } from '../composables/useSeo';

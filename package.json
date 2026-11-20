@@ -27,7 +27,7 @@
     "lint": "eslint src tests/unit --ext .js,.ts,.vue --fix",
     "lint:check": "eslint src tests/unit --ext .js,.ts,.vue --max-warnings 0",
     "test:seo": "node --import tsx --test tests/seo/prerender.test.ts",
-    "test:seo:unit": "vitest run --config config/vitest.config.ts tests/unit/Seo.spec.ts tests/unit/ProgramDetailsPage.spec.ts tests/unit/ProgramCardStyles.spec.ts",
+    "test:seo:unit": "vitest run --config config/vitest.config.ts tests/unit/Seo.spec.ts tests/unit/SeoMetadata.spec.ts tests/unit/ProgramDetailsPage.spec.ts tests/unit/ProgramCardStyles.spec.ts",
     "contact:authorize": "node scripts/contact/authorize.mjs",
     "contact:check": "node scripts/contact/check-google.mjs",
     "contact:status": "node scripts/contact/ops.mjs status",
