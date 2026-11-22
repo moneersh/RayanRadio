@@ -144,4 +144,70 @@ describe('native radio player', () => {
     await store.togglePlay();
     expect(RadioAudio.instances).toHaveLength(1);
   });
+
+  it('shows a fresh zero listener count and Arabic labels while using public song data only as a fallback', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url.endsWith('/api/radio/status')
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: 0, currentSong: 'Public song', updatedAt: new Date().toISOString(), stale: false }) }
+      : { ok: true, text: async () => '{}' }));
+    const { player, store, i18n } = setup();
+    await flushPromises();
+    expect(player.get('.player-title').text()).toBe('Public song');
+    expect(player.get('.player-listener-count').text()).toBe('0');
+    expect(player.get('.player-connection').text()).toBe('On air');
+    expect(store.currentTrack?.title).toBe(en.player.liveStream);
+    await store.playLiveStream();
+    i18n.global.locale.value = 'ar';
+    await flushPromises();
+    expect(player.attributes('dir')).toBe('rtl');
+    expect(player.get('.player-connection').text()).toBe('مباشر');
+    expect(player.get('.player-listener-count').text()).toBe('٠');
+    expect(player.get('.player-live-stats').text()).toContain('مستمع');
+    expect(player.get('.player-title').text()).toBe('Public song');
+    expect(RadioAudio.instances).toHaveLength(1);
+    expect(store.isPlaying).toBe(true);
+  });
+
+  it('preserves actual playback metadata and playback when the public stats request later fails', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    let unavailable = false;
+    fetchMetadata.mockImplementation((url: string) => {
+      if (url.endsWith('/api/radio/status')) {
+        return unavailable ? Promise.reject(new Error('unavailable')) : Promise.resolve({ ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: 12, currentSong: 'Another reported song', updatedAt: new Date().toISOString(), stale: false }) });
+      }
+      return Promise.resolve({ ok: true, text: async () => JSON.stringify({ now_playing: { song: { artist: 'Live artist', title: 'Live song' } } }) });
+    });
+    const { store, player } = setup();
+    await flushPromises();
+    await store.playLiveStream();
+    expect(player.get('.player-title').text()).toBe('Live song');
+    expect(player.get('.player-listener-count').text()).toBe('12');
+    unavailable = true;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(player.get('.player-listener-count').text()).toBe('—');
+    expect(player.get('.player-connection').text()).toBe('Unavailable');
+    expect(player.get('.player-title').text()).toBe('Live song');
+    expect(player.get('.player-artist').text()).toBe('Live artist');
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances).toHaveLength(1);
+  });
+
+  it('does not present delayed listener totals as fresh or let an offline status stop local audio', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    let stale = true;
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url.endsWith('/api/radio/status')
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: false, currentListeners: 42, currentSong: 'Stale song', updatedAt: new Date().toISOString(), stale }) }
+      : { ok: true, text: async () => '{}' }));
+    const { player, store } = setup();
+    await flushPromises();
+    expect(player.get('.player-connection').text()).toBe('Delayed');
+    expect(player.get('.player-listener-count').text()).toBe('—');
+    expect(player.get('.player-title').text()).toBe(en.player.liveStream);
+    await store.playLiveStream();
+    stale = false;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(player.get('.player-connection').text()).toBe('Offline');
+    expect(store.isPlaying).toBe(true);
+    expect(player.get('.player-play').attributes('aria-pressed')).toBe('true');
+  });
 });

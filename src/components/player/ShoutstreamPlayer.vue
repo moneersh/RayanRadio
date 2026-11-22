@@ -9,25 +9,43 @@ import {
   IDLE_VISUALIZER_BARS,
   type ShoutstreamPlaybackState,
 } from "./shoutstream-player";
+import { installRadioStatusPolling, type PublicRadioStatus } from "./radio-status";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
 const siteStore = useSiteStore();
 const { t, locale } = useI18n();
 const playback = shallowRef<ShoutstreamPlaybackState | null>(null);
+const radioStatus = shallowRef<PublicRadioStatus | null>(null);
 const bars = shallowRef(IDLE_VISUALIZER_BARS);
 const stationName = computed(() => locale.value === "ar"
   ? siteStore.settings.siteName || "راديو الريان"
   : siteStore.settings.siteNameEn || "Rayan FM");
-const trackTitle = computed(() => playback.value?.currentTrack?.title || t("player.liveStream"));
+const trackTitle = computed(() => {
+  const title = playback.value?.currentTrack?.title;
+  if (title && title !== t("player.liveStream")) return title;
+  return !radioStatus.value?.stale && radioStatus.value?.currentSong || title || t("player.liveStream");
+});
 const artist = computed(() => playback.value?.artist || stationName.value);
 const statusLabel = computed(() => t(`player.${playback.value?.status || "ready"}`));
 const wantsPlayback = computed(() => Boolean(playback.value?.isPlaying || playback.value?.hasPlayIntent));
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
 const artwork = computed(() => playback.value?.artwork ?? siteStore.settings.logo);
 const isStationArtwork = computed(() => artwork.value === siteStore.settings.logo);
+const radioLabels = computed(() => locale.value === "ar"
+  ? { online: "مباشر", offline: "متوقف", stale: "بيانات متأخرة", unavailable: "غير متاح", listeners: "مستمع" }
+  : { online: "On air", offline: "Offline", stale: "Delayed", unavailable: "Unavailable", listeners: "listeners" });
+const connectionLabel = computed(() => !radioStatus.value ? radioLabels.value.unavailable
+  : radioStatus.value.stale ? radioLabels.value.stale
+    : radioStatus.value.online ? radioLabels.value.online : radioLabels.value.offline);
+const listenerCount = computed(() => {
+  const count = radioStatus.value?.stale ? null : radioStatus.value?.currentListeners;
+  return count === null || count === undefined ? "—" : new Intl.NumberFormat(locale.value === "ar" ? "ar-u-nu-arab" : "en").format(count);
+});
+const radioStatusText = computed(() => `${connectionLabel.value} · ${listenerCount.value} ${radioLabels.value.listeners}`);
 let controller: ReturnType<typeof createShoutstreamPlayer> | null = null;
 let resizeObserver: InstanceType<typeof window.ResizeObserver> | null = null;
+let stopRadioStatusPolling: (() => void) | undefined;
 
 const updateHeight = () => {
   const height = playerRef.value?.getBoundingClientRect().height;
@@ -59,6 +77,7 @@ onMounted(() => {
     onVisualization: values => { bars.value = values; },
   });
   playerStore.registerController(controller);
+  stopRadioStatusPolling = installRadioStatusPolling(status => { radioStatus.value = status; });
   if (typeof window.ResizeObserver !== "undefined") {
     resizeObserver = new window.ResizeObserver(updateHeight);
     if (playerRef.value) resizeObserver.observe(playerRef.value, { box: "border-box" });
@@ -70,6 +89,7 @@ onMounted(() => {
 watch(locale, () => controller?.setLabels({ liveRadio: t("player.liveStream") }));
 
 onUnmounted(() => {
+  stopRadioStatusPolling?.();
   resizeObserver?.disconnect();
   window.removeEventListener("resize", updateHeight);
   if (controller) playerStore.unregisterController(controller);
@@ -182,6 +202,16 @@ onUnmounted(() => {
           dir="auto"
         >
           {{ artist }}
+        </p>
+        <p
+          class="player-live-stats"
+          :class="{ 'stats-unavailable': !radioStatus || radioStatus.stale }"
+          :title="radioStatusText"
+        >
+          <span class="player-connection">{{ connectionLabel }}</span>
+          <span aria-hidden="true"> · </span>
+          <bdi class="player-listener-count">{{ listenerCount }}</bdi>
+          {{ radioLabels.listeners }}
         </p>
       </div>
 
@@ -307,6 +337,8 @@ onUnmounted(() => {
 .player-title, .player-artist { margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start; }
 .player-title { color: #fff; font-size: 15px; font-weight: 700; line-height: 1.5; }
 .player-artist { color: #dce5f7; font-size: 11px; font-weight: 400; line-height: 1.5; }
+.player-live-stats { min-width: 0; margin: 0; overflow: hidden; color: #e1e8f7; font-size: 0.875rem; font-weight: 400; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.player-live-stats.stats-unavailable { color: #c6d3eb; }
 .player-soundbar { display: flex; align-items: center; justify-content: center; gap: 4px; width: 96px; height: 38px; overflow: hidden; }
 .player-soundbar-line { flex: 0 0 3px; width: 3px; min-height: 4px; max-height: 32px; border-radius: 3px; background: linear-gradient(#ffb47b, var(--rayan-orange, #f57e20)); transition: height 60ms linear, opacity 100ms ease; }
 .player-volume { display: flex; align-items: center; gap: 12px; }

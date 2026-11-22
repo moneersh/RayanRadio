@@ -3,6 +3,7 @@ import { CmsError } from './errors.mjs';
 import { CmsStore } from './store.mjs';
 import { translateStaffText } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
+import { createRadioStatus } from './radio.mjs';
 
 const MAX_IMAGE = 768 * 1024;
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
@@ -99,7 +100,7 @@ function allowedOrigins(env) {
   return new Set(origins);
 }
 
-export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console, websiteAnalytics = createWebsiteAnalytics({ logger }) } = {}) {
+export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console, websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }) } = {}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -114,6 +115,26 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === '/api/radio/status') {
+          const origin = request.headers.get('Origin');
+          headers.set('Vary', 'Origin');
+          if (origin && origin !== url.origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
+          if (origin) headers.set('Access-Control-Allow-Origin', origin);
+          if (request.method === 'OPTIONS') {
+            if (!origin || request.headers.get('Access-Control-Request-Method') !== 'GET'
+              || (request.headers.get('Access-Control-Request-Headers') || '').split(',').some(value => value.trim() && value.trim().toLowerCase() !== 'accept')) throw new CmsError('preflight_not_allowed', 403);
+            headers.set('Access-Control-Allow-Methods', 'GET');
+            headers.set('Access-Control-Allow-Headers', 'Accept');
+            return respond(null, 204);
+          }
+          if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+          if (url.search) throw new CmsError('invalid_query', 400);
+          const status = await radioStatus();
+          return respond({
+            station: status.station, online: status.online, currentListeners: status.currentListeners,
+            currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
+          });
+        }
         if (path === '/api/staff') {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
@@ -145,13 +166,20 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           return new Response(request.method === 'HEAD' ? null : imageBytes, { status: 200, headers });
         }
         if (path.startsWith('/api/admin/')) {
-          if (path === '/api/admin/analytics/website') headers.set('Cache-Control', 'private, no-store');
+          if (path.startsWith('/api/admin/analytics/')) headers.set('Cache-Control', 'private, no-store');
           const identity = await authenticate(request, env);
           if (path === '/api/admin/login' && request.method === 'GET') {
             headers.set('Location', '/');
             return new Response(null, { status: 302, headers });
           }
           if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (path === '/api/admin/analytics/radio') {
+            if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (url.search) throw new CmsError('invalid_query', 400);
+            return respond(await radioStatus());
+          }
           if (path === '/api/admin/analytics/website') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
             const origin = request.headers.get('Origin');

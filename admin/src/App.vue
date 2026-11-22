@@ -2,12 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import EmployeeProfiles from './EmployeeProfiles.vue';
 import WebsiteAnalytics from './analytics/WebsiteAnalytics.vue';
+import LiveRadioAnalytics from './analytics/LiveRadioAnalytics.vue';
 
-type Section = 'employees' | 'website';
-const readSection = (): Section => window.location.hash === '#/analytics/website' ? 'website' : 'employees';
+type Section = 'employees' | 'website' | 'radio';
+const readSection = (): Section => window.location.hash === '#/analytics/radio' ? 'radio'
+  : window.location.hash === '#/analytics/website' ? 'website' : 'employees';
 const section = ref<Section>(readSection());
-const currentView = computed(() => section.value === 'website' ? WebsiteAnalytics : EmployeeProfiles);
-const scrollPositions: Record<Section, number> = { employees: 0, website: 0 };
+const views = { employees: EmployeeProfiles, website: WebsiteAnalytics, radio: LiveRadioAnalytics };
+const currentView = computed(() => views[section.value]);
+const scrollPositions: Record<Section, number> = { employees: 0, website: 0, radio: 0 };
 let navigationVersion = 0;
 
 function activateSection(next: Section) {
@@ -25,7 +28,7 @@ const syncSection = () => activateSection(readSection());
 function navigate(next: Section, event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
-  const hash = next === 'website' ? '#/analytics/website' : '#/employees';
+  const hash = next === 'employees' ? '#/employees' : `#/analytics/${next}`;
   if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   activateSection(next);
 }
@@ -69,12 +72,17 @@ onBeforeUnmount(() => {
             :aria-current="section === 'website' ? 'page' : undefined"
             @click="navigate('website', $event)"
           >Website</a>
+          <a
+            href="#/analytics/radio"
+            :aria-current="section === 'radio' ? 'page' : undefined"
+            @click="navigate('radio', $event)"
+          >Live radio</a>
         </div>
       </nav>
     </header>
     <div
       class="cms-section"
-      :class="{ 'analytics-section': section === 'website' }"
+      :class="{ 'analytics-section': section !== 'employees' }"
     >
       <KeepAlive>
         <component :is="currentView" />
@@ -90,7 +98,7 @@ onBeforeUnmount(() => {
 .cms-home strong { margin-left: 5px; font-size: .875rem; font-weight: 500; }
 .cms-home-mark { display: grid; place-items: center; width: 34px; height: 40px; border-radius: 9px; box-shadow: inset 0 -3px #f57e20; background: #25397c; color: #fff; font-size: 1.4rem; font-weight: 800; }
 .cms-navigation nav { display: flex; align-items: center; gap: 20px; }
-.cms-navigation nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border-radius: 8px; color: #53627b; font-size: .875rem; font-weight: 600; text-decoration: none; }
+.cms-navigation nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border-radius: 8px; color: #53627b; font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .cms-navigation nav a:hover { background: #f2f5fb; color: #25397c; }
 .cms-navigation nav a[aria-current="page"] { background: #eaf0fb; color: #25397c; box-shadow: inset 0 -2px #f57e20; }
 .cms-analytics-navigation { display: flex; align-items: center; gap: 10px; padding-left: 20px; border-left: 1px solid #e2e7f1; }
@@ -110,9 +118,12 @@ onBeforeUnmount(() => {
   .cms-section :deep(.directory-panel) { top: auto; height: auto; }
   .cms-section.analytics-section { padding: 24px 20px 40px; }
 }
+@media (max-width: 620px) {
+  .cms-analytics-navigation > span { display: none; }
+}
 @media (max-width: 420px) {
   .cms-navigation { padding-inline: 12px; }
   .cms-analytics-navigation > span { max-width: 65px; font-size: .75rem; line-height: 1.3; }
-  .cms-navigation nav a { font-size: .8125rem; }
+  .cms-navigation nav a { padding-inline: 8px; font-size: .8125rem; }
 }
 </style>

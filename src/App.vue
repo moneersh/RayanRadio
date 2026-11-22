@@ -65,7 +65,7 @@ onUnmounted(() => stopScrollTracking?.());
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  padding-bottom: var(--radio-player-height, calc(91px + env(safe-area-inset-bottom)));
+  padding-bottom: var(--radio-player-height, calc(108px + env(safe-area-inset-bottom)));
 }
 .app-content {
   flex: 1;
@@ -75,12 +75,12 @@ onUnmounted(() => stopScrollTracking?.());
 }
 @media (max-width: 900px) {
   .app-shell {
-    padding-bottom: var(--radio-player-height, calc(83px + env(safe-area-inset-bottom)));
+    padding-bottom: var(--radio-player-height, calc(103px + env(safe-area-inset-bottom)));
   }
 }
 @media (max-width: 400px) {
   .app-shell {
-    padding-bottom: var(--radio-player-height, calc(79px + env(safe-area-inset-bottom)));
+    padding-bottom: var(--radio-player-height, calc(97px + env(safe-area-inset-bottom)));
   }
 }
 

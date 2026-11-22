@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createCmsWorker } from '../../../server/cms/worker.mjs';
+import { CmsError } from '../../../server/cms/errors.mjs';
+
+const origin = 'https://admin.rayanfm.net';
+const publicPath = '/api/radio/status';
+const privatePath = '/api/admin/analytics/radio';
+const snapshot = {
+  station: 'Rayan FM', online: true, currentListeners: 0, currentSong: null,
+  reportedStation: 'Old station label', uniqueListeners: 0, peakListeners: 12,
+  maxListeners: 1000, directoryListed: true, bitrateKbps: 128, uptimeSeconds: 400,
+  updatedAt: '2026-11-22T12:00:00.000Z', stale: false,
+};
+
+function setup({ failure, signedIn = true } = {}) {
+  const calls = { authenticate: 0, radio: 0 };
+  const worker = createCmsWorker({
+    authenticate: async () => {
+      calls.authenticate++;
+      if (!signedIn) throw new CmsError('sign_in_required', 401);
+      return { email: 'rayanfm90.2@gmail.com', sub: 'test-manager' };
+    },
+    storeFactory: () => { throw new Error('Radio must not access the staff database'); },
+    radioStatus: async () => {
+      calls.radio++;
+      if (failure) throw failure;
+      return { ...snapshot };
+    },
+    logger: { error() {} },
+  });
+  const request = (path = publicPath, options = {}) => worker.fetch(new Request(origin + path, options), {});
+  return { request, calls };
+}
+
+test('public radio exposes only basic aggregate fields without authentication or D1', async () => {
+  const { request, calls } = setup({ signedIn: false });
+  const response = await request(publicPath, { headers: { Origin: 'https://rayanfm.net' } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://rayanfm.net');
+  assert.equal(response.headers.get('Access-Control-Allow-Credentials'), null);
+  assert.equal(response.headers.get('Vary'), 'Origin');
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await response.json(), {
+    station: 'Rayan FM', online: true, currentListeners: 0, currentSong: null,
+    updatedAt: snapshot.updatedAt, stale: false,
+  });
+  assert.equal(calls.authenticate, 0);
+  assert.equal(calls.radio, 1);
+});
+
+test('radio CORS, method and query boundaries prevent arbitrary upstream requests', async () => {
+  const { request, calls } = setup();
+  assert.equal((await request(publicPath, { headers: { Origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await request(publicPath + '?url=https://evil.example')).status, 400);
+  assert.equal((await request(publicPath, { method: 'POST' })).status, 405);
+  assert.equal((await request(publicPath, { method: 'OPTIONS', headers: {
+    Origin: 'https://www.rayanfm.net', 'Access-Control-Request-Method': 'GET',
+  } })).status, 204);
+  assert.equal((await request(publicPath, { method: 'OPTIONS', headers: {
+    Origin: 'https://rayanfm.net', 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'Authorization',
+  } })).status, 403);
+  assert.equal(calls.radio, 0);
+});
+
+test('detailed radio metrics require manager authentication and remain private', async () => {
+  const { request, calls } = setup();
+  const response = await request(privatePath);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+  assert.deepEqual(await response.json(), snapshot);
+  assert.equal(calls.authenticate, 1);
+  assert.equal(calls.radio, 1);
+
+  const anonymous = setup({ signedIn: false });
+  assert.equal((await anonymous.request(privatePath)).status, 401);
+  assert.equal(anonymous.calls.radio, 0);
+});
+
+test('private radio rejects cross-site requests and failures never become zero traffic', async () => {
+  const { request, calls } = setup();
+  for (const headers of [{ Origin: 'https://evil.example' }, { 'Sec-Fetch-Site': 'cross-site' }]) {
+    assert.equal((await request(privatePath, { headers })).status, 403);
+  }
+  assert.equal((await request(privatePath + '?refresh=1')).status, 400);
+  assert.equal((await request(privatePath, { method: 'POST' })).status, 405);
+  assert.equal(calls.radio, 0);
+
+  const unavailable = setup({ failure: new CmsError('radio_unavailable', 502) });
+  const response = await unavailable.request();
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'radio_unavailable' });
+});

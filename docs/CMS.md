@@ -2,7 +2,7 @@
 
 The staff CMS is a separate Vue application in `admin/`, hosted by `server/cms/worker.mjs` at **https://admin.rayanfm.net**. It does not include the public website's player or navigation. Only **rayanfm90.2@gmail.com** is authorized to edit.
 
-Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell keeps that editor mounted when switching to **Unified Analytics → Website**, preserving unsaved staff drafts. The [website analytics module](GA4_CMS.md) uses the same administrator authentication and a separate read-only Google reporting credential.
+Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell keeps that editor mounted when switching to **Unified Analytics → Website** or **Live radio**, preserving unsaved staff drafts. The [website analytics module](GA4_CMS.md) uses the same administrator authentication and a separate read-only Google reporting credential. The [live radio module](RADIO_API.md) reads current aggregate SHOUTcast statistics; it does not require Google reporting credentials.
 
 ## Content workflow
 
@@ -28,7 +28,7 @@ The self-hosted Cloudflare Access application protects **admin.rayanfm.net/api/a
 5. A stable random `CMS_CSRF_SECRET` is stored as a Cloudflare Worker secret. To replace it, use `wrangler secret put CMS_CSRF_SECRET --config deployment/cms/wrangler.jsonc`; do not commit it.
 6. Rebuild and deploy with `npm run cms:deploy` after any configuration or source update, then verify sign-in and the public feed.
 
-Keep **GET /api/staff** and **GET /media/** outside the Access application. These are the website's public read-only staff feed and photos. Protecting the whole hostname without path exceptions would prevent the public website from refreshing its staff content. `/api/admin/login` starts Access authentication and returns to the CMS after a successful sign-in. Logout uses `/cdn-cgi/access/logout`.
+Keep **GET /api/staff**, **GET /media/** and **GET /api/radio/status** outside the Access application. These provide the website's read-only staff, photos and basic radio status. Detailed radio statistics remain under **GET /api/admin/analytics/radio**. Protecting the whole hostname without path exceptions would prevent public website refreshes. `/api/admin/login` starts Access authentication and returns to the CMS after a successful sign-in. Logout uses `/cdn-cgi/access/logout`.
 
 The approved email is also checked in server code. Changing the frontend's displayed account does not grant access. Runtime secrets must never be placed in a `VITE_` variable or committed to Git.
 

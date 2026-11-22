@@ -342,7 +342,7 @@ const navItems = [
     display: grid;
     gap: 6px;
     padding: 12px 20px 20px;
-    max-height: calc(100dvh - 80px - var(--radio-player-height, 70px));
+    max-height: calc(100dvh - 80px - var(--radio-player-height, calc(108px + env(safe-area-inset-bottom))));
     overflow-y: auto;
     border-top: 1px solid rgb(255 255 255 / 12%);
     background: #25397C;
@@ -383,7 +383,7 @@ const navItems = [
   .brand-frequency { font-size: 10px; }
   .language-button { padding: 0 10px; }
   .language-button svg { display: none; }
-  .mobile-nav { padding-inline: 12px; max-height: calc(100dvh - 76px - var(--radio-player-height, 70px)); }
+  .mobile-nav { padding-inline: 12px; max-height: calc(100dvh - 76px - var(--radio-player-height, calc(108px + env(safe-area-inset-bottom)))); }
 }
 
 @media (prefers-reduced-motion: reduce) {

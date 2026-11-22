@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import App from '../src/App.vue';
 
 vi.mock('../src/analytics/WebsiteAnalytics.vue', () => ({
-  default: defineComponent({ name: 'WebsiteAnalytics', template: '<main><h1>Website Analytics</h1></main>' }),
+  default: { name: 'WebsiteAnalytics', template: '<main><h1>Website Analytics</h1></main>' },
+}));
+vi.mock('../src/analytics/LiveRadioAnalytics.vue', () => ({
+  default: { name: 'LiveRadioAnalytics', template: '<main><h1>Live Radio Analytics</h1></main>' },
 }));
 
 const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
@@ -41,11 +43,23 @@ describe('CMS section navigation', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Website Analytics');
     expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Website');
+    await wrapper.get('nav a[href="#/analytics/radio"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Live Radio Analytics');
     await wrapper.get('nav a[href="#/employees"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('#position-en').element).toHaveProperty('value', 'Unsaved Staff Title');
     expect(window.confirm).not.toHaveBeenCalled();
     expect(vi.mocked(fetch).mock.calls.filter(call => call[0] === '/api/admin/staff')).toHaveLength(1);
+  });
+
+  it('opens the live radio section directly without loading staff or website reports', async () => {
+    window.history.replaceState(null, '', '/#/analytics/radio');
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Live Radio Analytics');
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Live radio');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('opens the analytics deep link and responds to browser history navigation', async () => {
