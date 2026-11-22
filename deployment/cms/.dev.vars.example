@@ -11,3 +11,9 @@ GA4_PROPERTY_ID=565274094
 GA4_WEB_STREAM_ID=16381416016
 # Store real service-account JSON privately; never in VITE_ configuration.
 GA4_SERVICE_ACCOUNT_JSON=
+# Separate channel-owner OAuth client; these are unrelated to Access sign-in/GA4.
+CMS_YOUTUBE_CHANNEL_ID=UCjCoA6w1QXUVmUfTqhPt8Yw
+CMS_YOUTUBE_CLIENT_ID=
+CMS_YOUTUBE_CLIENT_SECRET=
+# Random base64url-encoded 32-byte AES key. Refresh tokens are encrypted in D1.
+CMS_OAUTH_ENCRYPTION_KEY=

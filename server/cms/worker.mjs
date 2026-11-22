@@ -4,12 +4,14 @@ import { CmsStore } from './store.mjs';
 import { translateStaffText } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
+import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
+import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 
 const MAX_IMAGE = 768 * 1024;
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
 const staffId = /^[A-Za-z0-9_-]{1,80}$/;
 const jsonType = 'application/json; charset=utf-8';
-const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://rayanfm.net data: blob:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://rayanfm.net https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com data: blob:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 
 async function limitedBody(request, limit) {
   if (request.headers.has('Content-Encoding')) throw new CmsError('content_encoding_not_supported', 415);
@@ -100,7 +102,10 @@ function allowedOrigins(env) {
   return new Set(origins);
 }
 
-export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console, websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }) } = {}) {
+export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
+  websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }),
+  youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
+} = {}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -173,6 +178,62 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return new Response(null, { status: 302, headers });
           }
           if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (path === '/api/admin/oauth/youtube/callback') {
+            if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+            headers.set('Referrer-Policy', 'no-referrer');
+            headers.set('Cache-Control', 'private, no-store');
+            headers.set('Set-Cookie', clearYouTubeCookie);
+            let result = 'connected';
+            let reason = '';
+            try { await youtubeOAuth.callback(env, identity, request); }
+            catch (error) {
+              result = 'error';
+              const reasons = new Map([
+                ['youtube_oauth_denied', 'denied'], ['youtube_oauth_state_invalid', 'state_invalid'],
+                ['youtube_analytics_channel_mismatch', 'channel_mismatch'], ['youtube_analytics_scope_required', 'scope_required'],
+                ['youtube_oauth_offline_access_required', 'offline_access_required'],
+              ]);
+              reason = reasons.get(error?.code) || 'connection_failed';
+            }
+            headers.set('Location', `/?youtube=${result}${reason ? `&reason=${reason}` : ''}#/analytics/youtube`);
+            return new Response(null, { status: 303, headers });
+          }
+          if (path.startsWith('/api/admin/oauth/youtube/') || path === '/api/admin/analytics/youtube' || path === '/api/admin/analytics/youtube/live') {
+            headers.set('Cache-Control', 'private, no-store');
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (path === '/api/admin/oauth/youtube/status') {
+              if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+              if (url.search) throw new CmsError('invalid_query', 400);
+              return respond(await youtubeOAuth.status(env));
+            }
+            if (path === '/api/admin/oauth/youtube/connect') {
+              if (request.method !== 'POST') throw new CmsError('method_not_allowed', 405);
+              if (url.search) throw new CmsError('invalid_query', 400);
+              await assertMutation(request, identity, env);
+              const body = await bodyJson(request);
+              if (!object(body) || Object.keys(body).some(key => key !== 'monetary') || typeof body.monetary !== 'boolean') throw new CmsError('invalid_query', 400);
+              if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+              await storeFactory(env).consumeWriteRate(identity.email);
+              const flow = await youtubeOAuth.start(env, identity, body);
+              headers.set('Set-Cookie', flow.cookie);
+              return respond({ authorizationUrl: flow.authorizationUrl });
+            }
+            if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+            if (path === '/api/admin/analytics/youtube/live') {
+              if (url.search) throw new CmsError('invalid_query', 400);
+              return respond(await youtubeLive(env, { connection: await youtubeOAuth.connection(env) }));
+            }
+            if (path === '/api/admin/analytics/youtube') {
+              const query = url.searchParams;
+              if ([...query.keys()].some(key => !['range', 'refresh'].includes(key)) || query.getAll('range').length > 1 || query.getAll('refresh').length > 1
+                || query.has('refresh') && query.get('refresh') !== '1') throw new CmsError('youtube_analytics_invalid_query', 400);
+              const range = query.get('range') ?? '28d';
+              if (!['7d', '28d', '90d'].includes(range)) throw new CmsError('youtube_analytics_invalid_range', 400);
+              return respond(await youtubeAnalytics(env, { range, refresh: query.get('refresh') === '1', connection: await youtubeOAuth.connection(env) }));
+            }
+            throw new CmsError('not_found', 404);
+          }
           if (path === '/api/admin/analytics/radio') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
             const origin = request.headers.get('Origin');

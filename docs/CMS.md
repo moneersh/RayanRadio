@@ -2,7 +2,7 @@
 
 The staff CMS is a separate Vue application in `admin/`, hosted by `server/cms/worker.mjs` at **https://admin.rayanfm.net**. It does not include the public website's player or navigation. Only **rayanfm90.2@gmail.com** is authorized to edit.
 
-Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell keeps that editor mounted when switching to **Unified Analytics → Website** or **Live radio**, preserving unsaved staff drafts. The [website analytics module](GA4_CMS.md) uses the same administrator authentication and a separate read-only Google reporting credential. The [live radio module](RADIO_API.md) reads current aggregate SHOUTcast statistics; it does not require Google reporting credentials.
+Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell keeps that editor mounted when switching to **Unified Analytics → Website**, **YouTube** or **Live radio**, preserving unsaved staff drafts. The [website analytics module](GA4_CMS.md) uses the same administrator authentication and a separate read-only Google reporting credential. The [YouTube analytics module](YOUTUBE_CMS.md) uses a dedicated channel-owner OAuth connection for private activity, optional revenue and live monitoring; its initial owner connection is still pending. The [live radio module](RADIO_API.md) reads current aggregate SHOUTcast statistics; it does not require Google reporting credentials.
 
 ## Content workflow
 

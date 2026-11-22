@@ -107,6 +107,8 @@ The separate [staff CMS](docs/CMS.md) uses `admin/`, its own Cloudflare Worker, 
 
 The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day GA4 reports. Its protected API filters the confirmed website stream and uses a dedicated Analytics Viewer service account stored in Worker secrets. See [GA4 CMS setup](docs/GA4_CMS.md) for the Google connection, reporting periods, and validation. Analytics credentials never belong in public frontend configuration.
 
+**Unified Analytics → YouTube** adds channel-owner activity reports, optional estimated revenue and current livestream monitoring for **@RayanFMRadio**. Its dedicated OAuth connection is separate from Access, GA4 and the public video catalog. The Google APIs are enabled; the new client, private secrets and owner consent are still pending. See [YouTube CMS setup](docs/YOUTUBE_CMS.md) for migration, authorization, caching and verification.
+
 **Unified Analytics → Live radio** reads the station's current SHOUTcast summary, while the public player receives only basic listener/status fields. See [Live radio API](docs/RADIO_API.md) for the confirmed provider links, metadata naming mismatch, caching and release checks.
 
 The frontend is configured for GitHub Pages. The [Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` and can also be started manually. It checks the configured contact and YouTube backends, builds the site, verifies generated metadata, and uploads `dist/`. Its manual inputs select public API origins; changing an origin requires rebuilding because Vite embeds it in the frontend.
