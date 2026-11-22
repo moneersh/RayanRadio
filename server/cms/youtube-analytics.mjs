@@ -26,7 +26,22 @@ const definitions = [
 ];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const error = (suffix, status) => new CmsError(`youtube_analytics_${suffix}`, status);
-const invalid = () => { throw error('invalid_response', 502); };
+const diagnosticFields = new Set(definitions.flatMap(definition => [...definition.dimensions, ...definition.metrics]));
+const diagnosticStages = new Set(['provider_response', 'report_shape', 'header_count', 'header_shape', 'header_name', 'header_column_type', 'header_data_type', 'row_count', 'row_shape', 'duplicate_dimension', 'metric_syntax', 'metric_type', 'metric_bounds', 'metric_negative', 'metric_integer', 'dimension_type', 'dimension_format', 'dimension_range']);
+const valueType = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'number' ? Number.isInteger(value) ? 'integer' : 'noninteger_number' : ['undefined', 'string', 'boolean', 'object'].includes(typeof value) ? typeof value : 'nonnumber';
+function invalid(diagnostic) {
+  const failure = error('invalid_response', 502);
+  if (diagnostic && definitions.some(definition => definition.key === diagnostic.report) && diagnosticStages.has(diagnostic.stage)) {
+    failure.diagnostic = { report: diagnostic.report, stage: diagnostic.stage };
+    if (diagnosticFields.has(diagnostic.field)) failure.diagnostic.field = diagnostic.field;
+    if (['null', 'array', 'integer', 'noninteger_number', 'undefined', 'string', 'boolean', 'object', 'nonnumber'].includes(diagnostic.type)) failure.diagnostic.type = diagnostic.type;
+    if (['INTEGER', 'FLOAT', 'STRING', 'unsupported'].includes(diagnostic.dataType)) failure.diagnostic.dataType = diagnostic.dataType;
+    for (const key of ['headerCount', 'rowCount', 'position', 'rowPosition']) {
+      if (Number.isSafeInteger(diagnostic[key]) && diagnostic[key] >= 0 && diagnostic[key] <= 10000) failure.diagnostic[key] = diagnostic[key];
+    }
+  }
+  throw failure;
+}
 const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 function limited(suffix, seconds) {
@@ -96,45 +111,55 @@ function reportUrl(definition, datePeriod) {
   return url.href;
 }
 
-function number(value, name, dataType) {
+function number(value, name, dataType, diagnostic = {}) {
+  const context = { ...diagnostic, field: name, type: valueType(value), dataType: ['INTEGER', 'FLOAT', 'STRING'].includes(dataType) ? dataType : 'unsupported' };
   if (typeof value === 'string') {
-    if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value)) return invalid();
+    if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value)) return invalid({ ...context, stage: 'metric_syntax' });
     value = Number(value);
   }
-  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER
-    || value < 0 && !['estimatedRevenue', 'estimatedAdRevenue'].includes(name)
-    || (COUNTS.has(name) || dataType === 'INTEGER') && !Number.isSafeInteger(value)) return invalid();
+  if (typeof value !== 'number') return invalid({ ...context, stage: 'metric_type' });
+  if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) return invalid({ ...context, stage: 'metric_bounds' });
+  if (value < 0 && !['estimatedRevenue', 'estimatedAdRevenue', 'likes'].includes(name)) return invalid({ ...context, stage: 'metric_negative' });
+  if ((COUNTS.has(name) || dataType === 'INTEGER') && !Number.isSafeInteger(value)) return invalid({ ...context, stage: 'metric_integer' });
   return value;
 }
 
-function dimension(value, name, datePeriod) {
-  if (typeof value !== 'string') return invalid();
-  if (name === 'country') return /^[A-Z]{2}$/.test(value) ? value : invalid();
-  if (name === 'video') return /^[A-Za-z0-9_-]{11}$/.test(value) ? value : invalid();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return invalid();
+function dimension(value, name, datePeriod, diagnostic = {}) {
+  const context = { ...diagnostic, field: name, type: valueType(value) };
+  if (typeof value !== 'string') return invalid({ ...context, stage: 'dimension_type' });
+  if (name === 'country') return /^[A-Z]{2}$/.test(value) ? value : invalid({ ...context, stage: 'dimension_format' });
+  if (name === 'video') return /^[A-Za-z0-9_-]{11}$/.test(value) ? value : invalid({ ...context, stage: 'dimension_format' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return invalid({ ...context, stage: 'dimension_format' });
   const parsed = new Date(`${value}T00:00:00Z`);
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value
-    || value < datePeriod.startDate || value > datePeriod.endDate) return invalid();
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return invalid({ ...context, stage: 'dimension_format' });
+  if (value < datePeriod.startDate || value > datePeriod.endDate) return invalid({ ...context, stage: 'dimension_range' });
   return value;
 }
 
 function parseReport(data, definition, datePeriod) {
   const names = [...definition.dimensions, ...definition.metrics];
-  if (!object(data) || !Array.isArray(data.columnHeaders) || data.columnHeaders.length !== names.length
-    || data.columnHeaders.some((header, index) => !object(header) || header.name !== names[index]
-      || header.columnType !== (index < definition.dimensions.length ? 'DIMENSION' : 'METRIC')
-      || (index < definition.dimensions.length ? header.dataType !== 'STRING' : !['INTEGER', 'FLOAT'].includes(header.dataType)))) return invalid();
+  const diagnostic = { report: definition.key, headerCount: Array.isArray(data?.columnHeaders) ? data.columnHeaders.length : undefined, rowCount: Array.isArray(data?.rows) ? data.rows.length : undefined };
+  if (!object(data)) return invalid({ ...diagnostic, stage: 'report_shape', type: valueType(data) });
+  if (!Array.isArray(data.columnHeaders) || data.columnHeaders.length !== names.length) return invalid({ ...diagnostic, stage: 'header_count', type: valueType(data.columnHeaders) });
+  for (const [index, header] of data.columnHeaders.entries()) {
+    const context = { ...diagnostic, position: index, field: names[index] };
+    if (!object(header)) return invalid({ ...context, stage: 'header_shape', type: valueType(header) });
+    if (header.name !== names[index]) return invalid({ ...context, stage: 'header_name' });
+    if (header.columnType !== (index < definition.dimensions.length ? 'DIMENSION' : 'METRIC')) return invalid({ ...context, stage: 'header_column_type' });
+    if (index < definition.dimensions.length ? header.dataType !== 'STRING' : !['INTEGER', 'FLOAT'].includes(header.dataType)) return invalid({ ...context, stage: 'header_data_type', dataType: ['INTEGER', 'FLOAT', 'STRING'].includes(header.dataType) ? header.dataType : 'unsupported' });
+  }
   const rows = data.rows ?? [];
-  if (!Array.isArray(rows) || rows.length > (definition.key === 'daily' ? datePeriod.days : definition.limit)) return invalid();
+  if (!Array.isArray(rows) || rows.length > (definition.key === 'daily' ? datePeriod.days : definition.limit)) return invalid({ ...diagnostic, stage: 'row_count', type: valueType(rows) });
   const seen = new Set();
-  return rows.map(row => {
-    if (!Array.isArray(row) || row.length !== names.length) return invalid();
+  return rows.map((row, rowPosition) => {
+    const context = { ...diagnostic, rowPosition };
+    if (!Array.isArray(row) || row.length !== names.length) return invalid({ ...context, stage: 'row_shape', type: valueType(row) });
     const parsed = {};
     for (const [index, name] of names.entries()) {
-      parsed[name] = index < definition.dimensions.length ? dimension(row[index], name, datePeriod) : number(row[index], name, data.columnHeaders[index].dataType);
+      parsed[name] = index < definition.dimensions.length ? dimension(row[index], name, datePeriod, { ...context, position: index }) : number(row[index], name, data.columnHeaders[index].dataType, { ...context, position: index });
     }
     const key = JSON.stringify(definition.dimensions.map(name => parsed[name]));
-    if (seen.has(key)) return invalid();
+    if (seen.has(key)) return invalid({ ...context, stage: 'duplicate_dimension' });
     seen.add(key);
     return parsed;
   });
@@ -261,6 +286,7 @@ export function createYouTubeAnalytics({ fetchImpl = globalThis.fetch, now = Dat
             const rows = parseReport(await requestJson(reportUrl(definition, datePeriod), config, context), definition, datePeriod);
             parsed.set(definition.key, rows);
           } catch (failure) {
+            if (failure.code === 'youtube_analytics_invalid_response' && !failure.diagnostic) failure.diagnostic = { report: definition.key, stage: 'provider_response' };
             if (definition.key !== 'revenue') throw failure;
             parsed.set('revenueError', failure);
           }
@@ -312,7 +338,7 @@ export function createYouTubeAnalytics({ fetchImpl = globalThis.fetch, now = Dat
       } catch (failure) {
         const safe = failure instanceof CmsError ? failure : error('unavailable', 502);
         if (safe.retryAfter) entry.refreshAfter = Math.max(entry.refreshAfter, now() + safe.retryAfter * 1000);
-        logger.error(JSON.stringify({ event: 'cms_youtube_analytics_failed', code: safe.code }));
+        logger.error(JSON.stringify({ event: 'cms_youtube_analytics_failed', code: safe.code, diagnostic: safe.diagnostic }));
         throw safe;
       }
     })();

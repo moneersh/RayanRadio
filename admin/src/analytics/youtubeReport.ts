@@ -63,6 +63,7 @@ export interface YouTubeReport {
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
 const measurement = (value: unknown): Measurement => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+const likeAdjustment = (value: unknown): Measurement => typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
 const monetaryValue = (value: unknown): Measurement => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const timestamp = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? value : null;
 const invalid = () => new ApiError(502, 'youtube_analytics_invalid_response');
@@ -112,14 +113,14 @@ export function parseYouTubeReport(value: unknown, range: AnalyticsRange): YouTu
     period: { days, startDate, endDate, timeZone: 'America/Los_Angeles', dataThrough: date(period.dataThrough) },
     summary: {
       views, estimatedMinutesWatched: measurement(summary.estimatedMinutesWatched), subscribersGained: measurement(summary.subscribersGained),
-      subscribersLost: measurement(summary.subscribersLost), averageViewDuration: measurement(summary.averageViewDuration), likes: measurement(summary.likes), comments: measurement(summary.comments),
+      subscribersLost: measurement(summary.subscribersLost), averageViewDuration: measurement(summary.averageViewDuration), likes: likeAdjustment(summary.likes), comments: measurement(summary.comments),
     },
     daily: rows(source.daily).map(row => {
       const day = date(row.date);
       if (!day || day < startDate || day > endDate) throw invalid();
       return { date: day, views: measurement(row.views), estimatedMinutesWatched: measurement(row.estimatedMinutesWatched), subscribersGained: measurement(row.subscribersGained), subscribersLost: measurement(row.subscribersLost) };
     }).sort((a, b) => a.date.localeCompare(b.date)),
-    videos: rows(source.videos).map(row => ({ videoId: text(row.videoId), title: text(row.title), thumbnailUrl: text(row.thumbnailUrl) || null, views: measurement(row.views), estimatedMinutesWatched: measurement(row.estimatedMinutesWatched), averageViewDuration: measurement(row.averageViewDuration), likes: measurement(row.likes), comments: measurement(row.comments) })),
+    videos: rows(source.videos).map(row => ({ videoId: text(row.videoId), title: text(row.title), thumbnailUrl: text(row.thumbnailUrl) || null, views: measurement(row.views), estimatedMinutesWatched: measurement(row.estimatedMinutesWatched), averageViewDuration: measurement(row.averageViewDuration), likes: likeAdjustment(row.likes), comments: measurement(row.comments) })),
     countries: rows(source.countries).map(row => ({ country: text(row.country), views: measurement(row.views), estimatedMinutesWatched: measurement(row.estimatedMinutesWatched) })),
     revenue: {
       status: revenue.status as YouTubeReport['revenue']['status'], reason: text(revenue.reason) || null, currency: 'USD', estimatedRevenue,
@@ -176,6 +177,7 @@ export function formatWatchHours(minutes: Measurement | undefined): string {
   return hours > 0 && hours < .01 ? '<0.01' : new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(hours);
 }
 export const formatMoney = (value: Measurement | undefined) => value === null || value === undefined ? '—' : new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(value);
+export const formatLikes = (value: Measurement | undefined) => value === null || value === undefined ? '—' : new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format(value);
 export function countryName(value: string): string {
   if (value === 'ZZ') return 'Unknown country';
   if (/^[A-Z]{2}$/.test(value) && typeof Intl.DisplayNames !== 'undefined') {

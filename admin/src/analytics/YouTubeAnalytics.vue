@@ -2,7 +2,7 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
 import { ApiError, request } from '../api';
 import { formatCount, formatDate, formatDuration, formatTimestamp } from './report';
-import { authorizationDestination, countryName, formatMoney, formatWatchHours, formatYouTubeMonth, groupYouTubeMonths, navigateToYouTube, parseYouTubeConnection, parseYouTubeLiveReport, parseYouTubeReport, videoHref, type YouTubeConnection, type YouTubeLiveReport, type YouTubeReport } from './youtubeReport';
+import { authorizationDestination, countryName, formatLikes, formatMoney, formatWatchHours, formatYouTubeMonth, groupYouTubeMonths, navigateToYouTube, parseYouTubeConnection, parseYouTubeLiveReport, parseYouTubeReport, videoHref, type YouTubeConnection, type YouTubeLiveReport, type YouTubeReport } from './youtubeReport';
 import type { AnalyticsRange } from './types';
 
 type Failure = { title: string; message: string; auth: boolean; reconnect: boolean; setup: boolean };
@@ -31,7 +31,7 @@ const summaryMetrics = [
   { key: 'subscribersGained', label: 'Subscribers gained', format: 'count' },
   { key: 'subscribersLost', label: 'Subscribers lost', format: 'count' },
   { key: 'averageViewDuration', label: 'Avg. view duration', format: 'duration' },
-  { key: 'likes', label: 'Likes', format: 'count' },
+  { key: 'likes', label: 'Likes', format: 'likes' },
   { key: 'comments', label: 'Comments', format: 'count' },
 ] as const;
 const revenueMetrics = [
@@ -53,6 +53,7 @@ const refreshWait = computed(() => {
 });
 const hasActivity = computed(() => report.value !== null && Object.values(report.value.summary).some(value => value !== null && value > 0));
 const knownZero = computed(() => report.value !== null && Object.values(report.value.summary).every(value => value === 0) && !hasActivity.value);
+const hasLikeAdjustments = computed(() => report.value !== null && ((report.value.summary.likes !== null && report.value.summary.likes < 0) || report.value.videos.some(video => video.likes !== null && video.likes < 0)));
 const revenueExplanation = computed(() => {
   const revenue = report.value?.revenue;
   if (!revenue) return 'Revenue figures appear only when YouTube returns an authorized monetary report.';
@@ -474,9 +475,16 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       >
         <h2 :id="`yt-${metric.key}`">
           {{ metric.label }}
-        </h2><p>{{ metric.format === 'hours' ? formatWatchHours(report?.summary[metric.key]) : metric.format === 'duration' ? formatDuration(report?.summary[metric.key]) : formatCount(report?.summary[metric.key]) }}</p>
+        </h2><p>{{ metric.format === 'hours' ? formatWatchHours(report?.summary[metric.key]) : metric.format === 'duration' ? formatDuration(report?.summary[metric.key]) : metric.format === 'likes' ? formatLikes(report?.summary[metric.key]) : formatCount(report?.summary[metric.key]) }}</p>
       </section>
     </div>
+
+    <p
+      v-if="hasLikeAdjustments"
+      class="yt-like-adjustment-note"
+    >
+      Signed like counts reflect adjustments reported by YouTube.
+    </p>
 
     <section
       class="yt-revenue"
@@ -724,7 +732,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
                     dir="auto"
                   >{{ video.title || video.videoId || 'Video title unavailable' }}</span>
                 </th><td>{{ formatCount(video.views) }}</td><td>{{ formatWatchHours(video.estimatedMinutesWatched) }}</td><td>{{ formatDuration(video.averageViewDuration) }}</td><td data-video-metric="likes">
-                  {{ formatCount(video.likes) }}
+                  {{ formatLikes(video.likes) }}
                 </td><td data-video-metric="comments">
                   {{ formatCount(video.comments) }}
                 </td>
@@ -853,6 +861,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
 .yt-cached { padding: 0 7px; border-radius: 4px; color: #637b9e; background: #eaf0f9; }
 .yt-lag-note { margin: 12px 0 21px; color: #7d8ba1; font-size: .8125rem; line-height: 1.8; }
 .yt-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 25px; }
+.yt-like-adjustment-note { margin: -10px 0 24px; color: #7d8ba1; font-size: .875rem; line-height: 1.8; }
 .yt-metric { min-width: 0; padding: 21px 20px 23px; border: 1px solid #dfe6f1; border-radius: 12px; background: #fff; }
 .yt-metric h2, .yt-metric h3 { margin: 0; color: #75839b; font-size: .875rem; font-weight: 550; line-height: 1.65; }
 .yt-metric > p { margin: 12px 0 0; color: #25397c; font-size: 1.9rem; font-weight: 750; line-height: 1.2; letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

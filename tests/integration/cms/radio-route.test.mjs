@@ -92,3 +92,19 @@ test('private radio rejects cross-site requests and failures never become zero t
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: 'radio_unavailable' });
 });
+
+test('radio runtime diagnostics exclude provider text and credentials, and absent snapshots fail closed', async () => {
+  const logs = [];
+  const failure = new TypeError('Cannot perform I/O on behalf of a different request: private-provider-detail');
+  failure.stack = 'TypeError: private-provider-detail\n    at Object.fetch (worker.js:123:45)';
+  const worker = createCmsWorker({ radioStatus: async () => { throw failure; }, logger: { error: value => logs.push(JSON.parse(value)) } });
+  const response = await worker.fetch(new Request(origin + publicPath), {});
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'cms_unavailable' });
+  assert.deepEqual(logs[0], { event: 'cms_radio_runtime_failed', name: 'TypeError', reason: 'request_context', line: 123, column: 45 });
+  assert.equal(JSON.stringify(logs).includes('private-provider-detail'), false);
+  const absent = createCmsWorker({ radioStatus: async () => undefined });
+  const missing = await absent.fetch(new Request(origin + publicPath), {});
+  assert.equal(missing.status, 502);
+  assert.deepEqual(await missing.json(), { error: 'radio_unavailable' });
+});

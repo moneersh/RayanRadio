@@ -134,7 +134,23 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           }
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
-          const status = await radioStatus();
+          let status;
+          try {
+            status = await radioStatus();
+          } catch (error) {
+            if (!(error instanceof CmsError)) {
+              const name = ['TypeError', 'ReferenceError', 'DataCloneError', 'Error'].includes(error?.name) ? error.name : 'Unknown';
+              const message = String(error?.message || '');
+              const reason = /different request|I\/O on behalf/i.test(message) ? 'request_context'
+                : /not defined/i.test(message) ? 'missing_runtime_api'
+                : /not a function|Illegal invocation/i.test(message) ? 'runtime_call'
+                : /clone/i.test(message) ? 'clone' : 'unexpected';
+              const frame = String(error?.stack || '').split('\n').slice(1).map(line => line.match(/\bworker\.js:(\d+):(\d+)\b/)).find(Boolean);
+              logger.error(JSON.stringify({ event: 'cms_radio_runtime_failed', name, reason, ...(frame ? { line: Number(frame[1]), column: Number(frame[2]) } : {}) }));
+            }
+            throw error;
+          }
+          if (!status || typeof status !== 'object') throw new CmsError('radio_unavailable', 502);
           return respond({
             station: status.station, online: status.online, currentListeners: status.currentListeners,
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,

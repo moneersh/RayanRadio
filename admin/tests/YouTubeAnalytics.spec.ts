@@ -118,6 +118,32 @@ describe('YouTube channel analytics', () => {
     expect(view.findAll('.yt-videos thead th').map(item => item.text())).toEqual(['Video', 'Views', 'Watch hours', 'Avg. duration', 'Likes', 'Comments']);
     expect(view.get('.yt-videos [data-video-metric="likes"]').text()).toBe('—');
     expect(view.get('.yt-videos [data-video-metric="comments"]').text()).toBe('0');
+    expect(view.find('.yt-like-adjustment-note').exists()).toBe(false);
+  });
+
+  it('preserves signed like adjustments in a 90-day report while unknown likes and negative other counts stay unavailable', async () => {
+    reportReply = async url => {
+      const source = report(new URL(url, 'https://admin.rayanfm.net').searchParams.get('range') as AnalyticsRange);
+      source.summary.likes = -12; source.summary.comments = -3; source.summary.views = -1;
+      source.videos[0].likes = -1200; source.videos[0].comments = -2;
+      source.videos.push({ ...source.videos[0], videoId: 'bCdEfGh2345', title: 'Second program', likes: null, comments: 1 });
+      return json(source);
+    };
+    const view = await open();
+    await periodButton('90 days').trigger('click'); await flushPromises();
+    expect(view.get('.yt-report-context').text()).toContain('90 completed days');
+    expect(metric('likes')).toBe('-12');
+    expect(metric('views')).toBe('—');
+    expect(metric('comments')).toBe('—');
+    expect(view.findAll('.yt-videos [data-video-metric="likes"]').map(item => item.text())).toEqual(['-1,200', '—']);
+    expect(view.findAll('.yt-videos [data-video-metric="comments"]').map(item => item.text())).toEqual(['—', '1']);
+    expect(view.get('.yt-like-adjustment-note').text()).toBe('Signed like counts reflect adjustments reported by YouTube.');
+    expect(view.find('.yt-error').exists()).toBe(false);
+    for (const invalid of [-1.5, Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1]) {
+      const source = report(); source.summary.likes = invalid; source.videos[0].likes = invalid;
+      const parsed = helpers.parseYouTubeReport(source, '28d');
+      expect(parsed.summary.likes).toBeNull(); expect(parsed.videos[0].likes).toBeNull();
+    }
   });
 
   it('groups only reported days at month boundaries and does not turn partial or unknown totals into zeros', async () => {

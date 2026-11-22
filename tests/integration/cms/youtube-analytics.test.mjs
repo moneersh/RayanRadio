@@ -297,6 +297,60 @@ test('invalid Google table headers, row shapes, numeric values and dimensions ca
   }
 });
 
+test('parser diagnostics expose only known report/field names and structural metadata, never raw provider values', async () => {
+  for (const [dimensionName, alter, expected] of [
+    ['country', data => { data.rows[0][0] = 'private-country-text-and-token'; }, { report: 'countries', stage: 'dimension_format', field: 'country', type: 'string', headerCount: 3, rowCount: 1, position: 0, rowPosition: 0 }],
+    [null, data => { data.rows[0][0] = 'private-metric-value-and-token'; }, { report: 'summary', stage: 'metric_syntax', field: 'views', type: 'string', dataType: 'INTEGER', headerCount: 7, rowCount: 1, position: 0, rowPosition: 0 }],
+    [null, data => { data.columnHeaders[0].name = 'private-provider-header'; }, { report: 'summary', stage: 'header_name', field: 'views', headerCount: 7, rowCount: 1, position: 0 }],
+  ]) {
+    const context = fixture({ transform(url, data) {
+      if (url.hostname === 'youtubeanalytics.googleapis.com' && url.searchParams.get('dimensions') === dimensionName) alter(data);
+    } });
+    let thrown;
+    try { await context.report(env, { connection }); } catch (error) { thrown = error; }
+    assert.equal(thrown.code, 'youtube_analytics_invalid_response');
+    assert.deepEqual(thrown.diagnostic, expected);
+    assert.deepEqual(JSON.parse(context.logs[0]).diagnostic, expected);
+    const logged = JSON.stringify({ error: thrown, logs: context.logs });
+    assert.equal(logged.includes('private-'), false);
+    assert.equal(logged.includes('1200'), false, 'Observed metric counts are not diagnostic fields');
+    assert.equal(logged.includes('youtubeanalytics.googleapis.com'), false);
+  }
+});
+
+test('signed integer likes returned by YouTube remain unchanged in daily, summary and ranked-video reports', async () => {
+  const context = fixture({ transform(url, data) {
+    if (url.hostname !== 'youtubeanalytics.googleapis.com') return;
+    const column = data.columnHeaders.findIndex(header => header.name === 'likes');
+    if (column >= 0) data.rows[0][column] = url.searchParams.get('dimensions') === 'day' ? '-3' : -2;
+  } });
+  const report = await context.report(env, { connection, range: '90d' });
+  assert.equal(report.summary.likes, -2);
+  assert.equal(report.daily[0].likes, -3);
+  assert.equal(report.videos[0].likes, -2);
+  assert.equal(report.summary.views, 1200);
+  assert.equal(context.logs.length, 0);
+});
+
+test('signed likes still require safe integers and other activity metrics still reject negative values', async () => {
+  for (const [name, value] of [
+    ['likes', -1.5], ['likes', '-1.5'], ['likes', -9007199254740992], ['likes', '-9007199254740992'],
+    ['views', -1], ['estimatedMinutesWatched', -1], ['subscribersGained', -1], ['subscribersLost', -1],
+    ['averageViewDuration', -1], ['comments', -1],
+  ]) {
+    const context = fixture({ transform(url, data) {
+      if (url.hostname !== 'youtubeanalytics.googleapis.com' || url.searchParams.get('dimensions') !== 'day') return;
+      const column = data.columnHeaders.findIndex(header => header.name === name);
+      data.rows[0][column] = value;
+    } });
+    await assert.rejects(() => context.report(env, { connection, range: '90d' }), failure('invalid_response', 502));
+    const diagnostic = JSON.parse(context.logs[0]).diagnostic;
+    assert.equal(diagnostic.report, 'daily');
+    assert.equal(diagnostic.field, name);
+    assert.equal(diagnostic.stage, name === 'likes' ? Math.abs(Number(value)) > Number.MAX_SAFE_INTEGER ? 'metric_bounds' : 'metric_integer' : 'metric_negative');
+  }
+});
+
 test('oversized, redirect and non-JSON provider responses never become successful reports', async () => {
   for (const response of [
     () => json({ ignored: 'x'.repeat(524289) }),
