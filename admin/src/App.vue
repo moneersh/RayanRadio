@@ -11,6 +11,7 @@ const members = ref<StaffMember[]>([]);
 const selectedId = ref<string | null>(null);
 const search = ref('');
 const saving = ref(false);
+const deleting = ref(false);
 const uploading = ref(false);
 const reloading = ref(false);
 const expired = ref(false);
@@ -23,7 +24,7 @@ const fields = ref<Record<string, string>>({});
 const draft = reactive<StaffDraft>({ nameEn: '', nameAr: '', positionEn: '', bioEn: '', image: '', sortOrder: 0 });
 const baseline = ref('');
 const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== baseline.value);
-const busy = computed(() => saving.value || uploading.value || reloading.value);
+const busy = computed(() => saving.value || deleting.value || uploading.value || reloading.value);
 const selected = computed(() => members.value.find(member => member.id === selectedId.value));
 const filtered = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();
@@ -97,8 +98,8 @@ function validate() {
   if (!draft.nameEn.trim() || draft.nameEn.trim().length > 120) next.nameEn = 'Enter the English name, up to 120 characters.';
   if (!draft.nameAr.trim() || draft.nameAr.trim().length > 120) next.nameAr = 'Enter the Arabic name, up to 120 characters.';
   if (!draft.positionEn.trim() || draft.positionEn.trim().length > 160) next.positionEn = 'Enter the English title, up to 160 characters.';
-  if (!draft.bioEn.trim() || draft.bioEn.trim().length > 600) next.bioEn = 'Enter a short English description, up to 600 characters.';
-  if (!imageUrl(draft.image)) next.image = 'Upload a profile photo before saving.';
+  if (draft.bioEn.trim().length > 600) next.bioEn = 'Keep the optional description within 600 characters.';
+  if (draft.image && !imageUrl(draft.image)) next.image = 'Choose a valid photo, or remove it to save without a photo.';
   if (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1000) next.sortOrder = 'Choose a display order from 0 to 1000.';
   fields.value = next;
   if (Object.keys(next).length) message.value = '';
@@ -118,12 +119,47 @@ async function save() {
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
       body: JSON.stringify({ ...draft, ...(member ? { revision: member.revision } : {}) }),
     });
-    if (!result.member?.id || !result.member.positionAr || !result.member.bio?.ar) throw new ApiError(503, 'unexpected_response');
+    if (!result.member?.id || !result.member.positionAr || typeof result.member.bio?.ar !== 'string') throw new ApiError(503, 'unexpected_response');
     members.value = [...members.value.filter(item => item.id !== result.member.id), result.member].sort((a, b) => a.sortOrder - b.sortOrder || a.nameEn.localeCompare(b.nameEn));
     setDraft(result.member);
-    message.value = 'Profile saved with Arabic translation. The website will use the updated staff feed.';
+    message.value = 'Profile saved. The title and any description have Arabic translations for the website.';
   } catch (failure) { handleFailure(failure); }
   finally { saving.value = false; }
+}
+
+function removePhoto() {
+  if (busy.value || expired.value) return;
+  draft.image = '';
+  delete fields.value.image;
+  photoError.value = '';
+  message.value = 'Photo removed from this draft. Save the profile to update the website.';
+}
+
+async function deleteProfile() {
+  const member = selected.value;
+  if (!member || busy.value || expired.value || conflict.value || !session.value) return;
+  const warning = `Delete ${member.nameEn}'s profile? This removes it from the website${dirty.value ? ' and discards your unsaved changes' : ''}.`;
+  if (!window.confirm(warning)) return;
+  deleting.value = true;
+  error.value = '';
+  photoError.value = '';
+  message.value = '';
+  try {
+    const result = await request<{ success: boolean }>(`/api/admin/staff/${encodeURIComponent(member.id)}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
+      body: JSON.stringify({ revision: member.revision }),
+    });
+    if (result.success !== true) throw new ApiError(503, 'unexpected_response');
+    const index = members.value.findIndex(item => item.id === member.id);
+    members.value = members.value.filter(item => item.id !== member.id);
+    search.value = '';
+    setDraft(members.value[Math.min(index, members.value.length - 1)]);
+    message.value = `${member.nameEn}'s profile was removed from the website's staff directory.`;
+  } catch (failure) {
+    handleFailure(failure, 'delete');
+    if (failure instanceof ApiError && (failure.code === 'staff_not_found' || failure.status === 0 || failure.status >= 500)) conflict.value = true;
+  } finally { deleting.value = false; }
 }
 
 async function uploadPhoto(event: Event) {
@@ -443,8 +479,8 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 >{{ initials(draft.nameEn) }}</span>
               </div><div class="photo-controls">
                 <h3 id="photo-title">
-                  Profile photo
-                </h3><p>JPG, PNG, or WebP up to 5 MB. Photos are resized and optimized before upload.</p><label
+                  Profile photo <span class="optional-label">(optional)</span>
+                </h3><p>Choose a JPG, PNG, or WebP up to 5 MB, or leave the profile without a photo. Photos are resized before upload.</p><label
                   class="file-label"
                   for="profile-photo"
                 >{{ uploading ? 'Preparing and uploading photo…' : 'Choose a photo' }}</label><input
@@ -463,6 +499,15 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 >
                   {{ photoError || fields.image }}
                 </p>
+                <button
+                  v-if="draft.image"
+                  type="button"
+                  class="text-link remove-photo"
+                  :disabled="busy || expired"
+                  @click="removePhoto"
+                >
+                  Remove photo
+                </button>
               </div>
             </section>
             <section
@@ -536,22 +581,21 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 </p>
               </div><div class="field">
                 <div class="field-label-row">
-                  <label for="bio-en">Short description in English <span aria-hidden="true">*</span></label><span id="bio-count">{{ draft.bioEn.length }} / 600</span>
+                  <label for="bio-en">Short description in English <span class="optional-label">(optional)</span></label><span id="bio-count">{{ draft.bioEn.length }} / 600</span>
                 </div><textarea
                   id="bio-en"
                   v-model="draft.bioEn"
                   rows="5"
                   maxlength="600"
-                  required
                   :disabled="busy || expired"
                   :aria-invalid="!!fields.bioEn"
                   :aria-describedby="fields.bioEn ? 'bio-count bio-help bio-en-error' : 'bio-count bio-help'"
-                  placeholder="A short introduction to this team member and their work."
+                  placeholder="Optional: a short introduction to this team member and their work."
                 /><p
                   id="bio-help"
                   class="field-help"
                 >
-                  Keep it brief and relevant to their role at the station.
+                  Add up to 600 characters, or leave this blank. Any description is translated into Arabic when saved.
                 </p><p
                   v-if="fields.bioEn"
                   id="bio-en-error"
@@ -597,6 +641,26 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 />{{ saving ? 'Translating and saving…' : 'Save profile' }}
               </button>
             </div>
+            <section
+              v-if="selected"
+              class="delete-panel"
+              aria-labelledby="delete-profile-title"
+            >
+              <div>
+                <h3 id="delete-profile-title">
+                  Delete this profile
+                </h3>
+                <p>Remove {{ selected.nameEn }} from the website's staff directory.</p>
+              </div>
+              <button
+                type="button"
+                class="button button-danger"
+                :disabled="busy || expired || conflict"
+                @click="deleteProfile"
+              >
+                {{ deleting ? 'Deleting profile…' : 'Delete profile' }}
+              </button>
+            </section>
           </div>
           <aside
             class="translation-preview"
@@ -614,7 +678,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 </h3>
               </div>
             </div><p class="preview-note">
-              {{ translationChanged ? 'English content has changed. Save the profile to generate the updated Arabic version.' : selected ? 'This is the last saved Arabic version. Names come from your Arabic name field.' : 'Add the English title and description, then save to generate Arabic.' }}
+              {{ translationChanged ? 'English content has changed. Save to translate the title and any description into Arabic.' : selected ? 'This is the last saved Arabic version. Names come from your Arabic name field.' : 'Add an English title, then save to generate Arabic. A description is optional.' }}
             </p><div
               class="arabic-profile"
               lang="ar"
@@ -629,10 +693,10 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 class="arabic-bio"
                 :class="{ placeholder: !selected?.bio.ar }"
               >
-                {{ selected?.bio.ar || 'سيظهر الوصف المترجم هنا بعد حفظ الملف.' }}
+                {{ selected?.bio.ar || (draft.bioEn.trim() ? 'سيظهر الوصف المترجم هنا بعد حفظ الملف.' : 'الوصف الإضافي اختياري.') }}
               </p>
             </div><p class="preview-footnote">
-              Titles and descriptions are translated automatically from English. Arabic names stay exactly as you enter them.
+              Titles and any descriptions are translated automatically from English. Arabic names stay exactly as you enter them.
             </p><button
               v-if="selected"
               type="button"

@@ -49,18 +49,23 @@ function text(value, maximum, label, { multiline = false } = {}) {
   return value.trim();
 }
 
+function optionalText(value, maximum, label, options) {
+  if (value === undefined || typeof value === 'string' && !value.trim()) return '';
+  return text(value, maximum, label, options);
+}
+
 function staffInput(value, updating) {
   const fields = new Set(['nameEn', 'nameAr', 'positionEn', 'bioEn', 'image', 'sortOrder', ...(updating ? ['revision'] : [])]);
   if (!object(value) || Object.keys(value).some(key => !fields.has(key))) throw new CmsError('unexpected_staff_fields', 400);
   const input = {
     nameEn: text(value.nameEn, 120, 'english_name'), nameAr: text(value.nameAr, 120, 'arabic_name'),
-    positionEn: text(value.positionEn, 160, 'english_title'), bioEn: text(value.bioEn, 600, 'english_description', { multiline: true }),
-    image: text(value.image, 300, 'image'), sortOrder: value.sortOrder ?? 0,
+    positionEn: text(value.positionEn, 160, 'english_title'), bioEn: optionalText(value.bioEn, 600, 'english_description', { multiline: true }),
+    image: optionalText(value.image, 300, 'image'), sortOrder: value.sortOrder ?? 0,
     ...(updating ? { revision: revision(value.revision) } : {}),
   };
   if (!/[A-Za-z]/.test(input.nameEn) || /\p{Script=Arabic}/u.test(input.nameEn)
     || !/\p{Script=Arabic}/u.test(input.nameAr)
-    || [input.positionEn, input.bioEn].some(value => !/[A-Za-z]/.test(value) || /\p{Script=Arabic}/u.test(value))) {
+    || [input.positionEn, input.bioEn].some(value => value && (!/[A-Za-z]/.test(value) || /\p{Script=Arabic}/u.test(value)))) {
     throw new CmsError('field_language_invalid', 400);
   }
   if (!Number.isSafeInteger(input.sortOrder) || input.sortOrder < 0 || input.sortOrder > 1000) throw new CmsError('sort_order_invalid', 400);
@@ -70,7 +75,7 @@ function staffInput(value, updating) {
 async function translatedInput(input, current, ai) {
   const [positionAr, bioAr] = await Promise.all([
     current?.positionEn === input.positionEn ? current.positionAr : translateStaffText(ai, input.positionEn, 640),
-    current?.bio.en === input.bioEn ? current.bio.ar : translateStaffText(ai, input.bioEn, 2400),
+    !input.bioEn ? '' : current?.bio.en === input.bioEn ? current.bio.ar : translateStaffText(ai, input.bioEn, 2400),
   ]);
   return { ...input, positionAr, bioAr };
 }
@@ -187,7 +192,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (input.image.startsWith('/media/')) {
             const key = input.image.slice('/media/'.length);
             if (!imageKey.test(key) || !await store.mediaExists(key)) throw new CmsError('image_not_found', 400);
-          } else if (!current || input.image !== current.image) throw new CmsError('uploaded_image_required', 400);
+          } else if (input.image && (!current || input.image !== current.image)) throw new CmsError('uploaded_image_required', 400);
           await store.consumeWriteRate(identity.email);
           const translated = await translatedInput(input, current, env.AI);
           const saved = current ? await store.update(id, translated, identity.email) : await store.create(translated, identity.email);

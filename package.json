@@ -24,8 +24,8 @@
     "deploy": "npm run build:static && npm run prepare-deploy && gh-pages -d dist",
     "generate": "npm run build:static",
     "analyze": "npx vite-bundle-analyzer dist",
-    "lint": "eslint src admin/src tests/unit --ext .js,.ts,.vue --fix",
-    "lint:check": "eslint src admin/src tests/unit --ext .js,.ts,.vue --max-warnings 0",
+    "lint": "eslint src admin/src admin/tests tests/unit --ext .js,.ts,.vue --fix",
+    "lint:check": "eslint src admin/src admin/tests tests/unit --ext .js,.ts,.vue --max-warnings 0",
     "test:seo": "node --import tsx --test tests/seo/prerender.test.ts",
     "test:seo:unit": "vitest run --config config/vitest.config.ts tests/unit/Seo.spec.ts tests/unit/SeoMetadata.spec.ts tests/unit/ProgramDetailsPage.spec.ts tests/unit/ProgramCardStyles.spec.ts",
     "contact:authorize": "node scripts/contact/authorize.mjs",
@@ -48,7 +48,7 @@
     "youtube:worker:deploy": "wrangler deploy --config deployment/youtube/wrangler.jsonc",
     "youtube:worker:check": "node scripts/youtube/check-deployment.mjs",
     "youtube:d1:migrate": "wrangler d1 migrations apply YOUTUBE_DB --config deployment/youtube/wrangler.jsonc",
-    "test": "npm run test:unit -- --run && npm run test:contact && npm run test:youtube && npm run test:cloudflare && npm run test:cms",
+    "test": "npm run test:unit -- --run && npm run test:contact && npm run test:youtube && npm run test:cloudflare && npm run test:cms && npm run test:cms:ui",
     "dev:cloudflare": "npm run cms:build && VITE_CONTACT_API_BASE_URL= VITE_YOUTUBE_API_BASE_URL= VITE_STAFF_API_BASE_URL= concurrently --kill-others-on-fail \"npm run contact:worker:dev\" \"npm run youtube:worker:dev\" \"npm run cms:worker:dev\" \"npm run dev\"",
     "cloudflare:plan": "node --import tsx scripts/cloudflare/manage.mjs plan",
     "cloudflare:status": "node --import tsx scripts/cloudflare/manage.mjs status",
@@ -74,7 +74,8 @@
     "cms:d1:migrate:remote": "wrangler d1 migrations apply CMS_DB --remote --config deployment/cms/wrangler.jsonc",
     "cms:seed:local": "node scripts/cms/seed.mjs --local",
     "cms:seed:remote": "node scripts/cms/seed.mjs --remote",
-    "test:cms": "node --test tests/integration/cms/*.test.mjs"
+    "test:cms": "node --test tests/integration/cms/*.test.mjs",
+    "test:cms:ui": "vitest run --config admin/vitest.config.ts"
   },
   "dependencies": {
     "@unhead/vue": "^1.1.29",

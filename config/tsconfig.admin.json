@@ -1,6 +1,6 @@
 {
   "extends": "@vue/tsconfig/tsconfig.dom.json",
-  "include": ["../env.d.ts", "../admin/src/**/*.ts", "../admin/src/**/*.vue"],
+  "include": ["../env.d.ts", "../admin/src/**/*.ts", "../admin/src/**/*.vue", "../admin/tests/**/*.ts"],
   "compilerOptions": {
     "composite": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"]

@@ -127,6 +127,68 @@ describe('public CMS staff content', () => {
     expect(wrapper.text()).toContain('Nadia Qadi');
   });
 
+  it('publishes bilingual names and titles without requiring a photo or description', async () => {
+    const profile = updated();
+    profile.members[0].image = '';
+    profile.members[0].bio = { en: '', ar: '' };
+    expect(parseStaffData(profile).members[0]).toMatchObject({ image: '', bio: { en: '', ar: '' } });
+    vi.stubGlobal('fetch', vi.fn(async () => response(profile)));
+    const { wrapper, store, i18n } = setup();
+    await flushPromises();
+    expect(store.error).toBeNull();
+    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.find('.staff-bio').exists()).toBe(false);
+    expect(wrapper.get('.staff-photo-fallback').text()).toBe('NQ');
+    expect(wrapper.text()).toContain('Nadia Qadi');
+    expect(wrapper.text()).toContain('Editor');
+    i18n.global.locale.value = 'ar';
+    await nextTick();
+    expect(wrapper.text()).toContain('نادية القاضي');
+    expect(wrapper.text()).toContain('محررة');
+    expect(wrapper.get('.staff-photo-fallback').text()).toBe('نا');
+    expect(wrapper.find('.staff-bio').exists()).toBe(false);
+  });
+
+  it('accepts an empty published roster and renders its empty state in both languages', async () => {
+    const empty = { ...updated(), members: [], metadata: { ...updated().metadata, totalMembers: 0 } };
+    expect(parseStaffData(empty).members).toEqual([]);
+    vi.stubGlobal('fetch', vi.fn(async () => response(empty)));
+    const { wrapper, store, i18n } = setup();
+    await flushPromises();
+    expect(store.error).toBeNull();
+    expect(store.teamMembers).toEqual([]);
+    expect(wrapper.findAll('.card')).toHaveLength(0);
+    expect(wrapper.get('.staff-empty').text()).toBe('No staff profiles are currently published.');
+    for (const member of seed.members) expect(wrapper.text()).not.toContain(member.nameEn);
+    i18n.global.locale.value = 'ar';
+    await nextTick();
+    expect(wrapper.get('.staff-empty').text()).toBe('لا توجد معلومات منشورة عن أعضاء الفريق حالياً.');
+    for (const member of seed.members) expect(wrapper.text()).not.toContain(member.nameAr);
+  });
+
+  it('replaces deleted profiles on refresh and keeps the empty roster if a later request fails', async () => {
+    const empty = { ...updated(), members: [], metadata: { ...updated().metadata, totalMembers: 0 } };
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response(updated()))
+      .mockResolvedValueOnce(response(empty))
+      .mockRejectedValueOnce(new Error('offline')));
+    const { wrapper, store } = setup();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Nadia Qadi');
+    await store.fetchStaffData();
+    expect(store.getMemberById('cms-staff-1')).toBeUndefined();
+    expect(store.teamMembers).toEqual([]);
+    await nextTick();
+    expect(wrapper.text()).not.toContain('Nadia Qadi');
+    await store.fetchStaffData();
+    await nextTick();
+    expect(store.error).toBe('staff_unavailable');
+    expect(store.teamMembers).toEqual([]);
+    expect(wrapper.findAll('.card')).toHaveLength(0);
+    expect(wrapper.find('.staff-empty').exists()).toBe(true);
+    for (const member of seed.members) expect(wrapper.text()).not.toContain(member.nameEn);
+  });
+
   it('validates public origins and leaves production credentials off the browser path', () => {
     expect(resolveStaffApiOrigin(undefined, false)).toBe(STAFF_CMS_ORIGIN);
     expect(resolveStaffApiOrigin('', true)).toBe('');

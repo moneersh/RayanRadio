@@ -33,11 +33,13 @@ export function errorMessage(error: unknown, action = 'save'): string {
   if (error.status === 401) return 'Your sign-in has expired. Sign in with the approved Google account to continue.';
   if (error.status === 403) return 'This action is not allowed for your current session. Sign in again with the approved Google account.';
   if (error.status === 409) return 'This profile was updated in another session. Load the latest saved profile before making more changes.';
+  if (error.code === 'staff_not_found') return 'This profile is no longer available. Load the latest saved directory to continue.';
   if (error.status === 429) return 'Too many requests. Wait a moment before trying again.';
   if (error.status === 413) return 'The photo is too large after optimization. Please choose a smaller image.';
   if (error.status === 415) return 'Choose a valid JPG, PNG, or WebP photo.';
   if (error.code.includes('translat')) return 'Arabic translation is unavailable. The profile has not been saved; please try again.';
-  if (error.status === 400 || error.status === 422) return 'Check the profile fields and photo, then try again.';
+  if ((error.status === 400 || error.status === 422) && action !== 'delete') return 'Check the profile fields and photo, then try again.';
   if (error.status === 0) return 'The CMS could not be reached. Check your connection and try again.';
+  if (action === 'delete') return 'The deletion could not be confirmed. Reload the saved profile to check its current status before trying again.';
   return action === 'upload' ? 'The photo could not be uploaded. Please try again.' : action === 'load' ? 'The staff directory could not be loaded. Please try again.' : 'The profile could not be saved. Your changes are still here; please try again.';
 }

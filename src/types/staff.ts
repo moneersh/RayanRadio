@@ -4,10 +4,12 @@ export interface StaffMember {
   nameEn: string;
   positionAr: string;
   positionEn: string;
+  /** Empty when the manager has not published a profile photo. */
   image: string;
   speciality?: string;
   experience?: string;
   programs?: string[];
+  /** Both language values are empty when the optional description is omitted. */
   bio: { ar: string; en: string };
   sortOrder?: number;
   revision?: number;

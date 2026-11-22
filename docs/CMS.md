@@ -5,10 +5,11 @@ The staff CMS is a separate Vue application in `admin/`, hosted by `server/cms/w
 ## Content workflow
 
 - Enter each staff member's English and Arabic name manually. Names are never sent for translation.
-- Enter the title and short biography in English. On save, Workers AI translates changed English fields into Arabic using `@cf/qwen/qwen3.8-27b`, with instructions for radio terminology. Existing Arabic translations are kept when the corresponding English text has not changed. Incomplete or invalid model responses are rejected.
+- Enter the required job title in English. The short English biography is optional. On save, Workers AI translates changed nonempty English fields into Arabic using `@cf/qwen/qwen3.8-27b`, with instructions for radio terminology. Leaving or clearing the biography keeps both language versions empty. Existing Arabic translations are kept when the corresponding English text has not changed. Incomplete or invalid model responses are rejected.
 - The dashboard shows the saved Arabic text for review. If translation fails, the saved profile is preserved and the draft remains available to retry.
-- Upload a JPEG, PNG, or WebP portrait. The dashboard resizes it to a maximum 512-pixel edge; the server validates the file signature and enforces a 768 KiB storage limit.
+- A portrait is optional. Upload a JPEG, PNG, or WebP portrait, or use **Remove photo** to clear an existing portrait. The dashboard resizes uploads to a maximum 512-pixel edge; the server validates the file signature and enforces a 768 KiB storage limit. Profiles without photos use initials.
 - Save publishes the profile to the public staff feed. Concurrent edits are protected by a revision check; stale drafts receive HTTP 409 rather than overwriting a newer edit.
+- **Delete profile** asks for confirmation, then removes that saved profile from the active CMS directory and live website feed. The database archives the record and keeps its edit history and existing media. Deletion uses the saved revision and the same Google session and CSRF protection as editing.
 
 The current five staff profiles, existing translations, and exact WebP portraits are imported into the dedicated `rayan-fm-cms` D1 database (`c557e6d2-021b-4e74-8e2b-5a3b87411e3c`). Photos are stored as bounded D1 BLOBs because R2 is not enabled in this account. The original staff JSON remains a build-time and outage fallback for the public website. Re-running the import does not overwrite manager edits.
 
@@ -34,6 +35,7 @@ The approved email is also checked in server code. Changing the frontend's displ
 ```sh
 npm run cms:build
 npm run test:cms
+npm run test:cms:ui
 npm run type-check
 npm run cms:worker:build
 # Explicitly initialize the intended database:
@@ -54,7 +56,7 @@ The seed helper chunks binary data below D1's SQL statement limit. Existing IDs,
 
 `VITE_STAFF_API_BASE_URL` is an optional public HTTPS origin. Production defaults to `https://admin.rayanfm.net`; local development uses the Vite proxy. Staff refreshes are read-only, omit credentials, have a bounded timeout, and preserve the last readable roster if the CMS is unavailable. Names, titles, biographies, and pictures switch with the website language.
 
-The staff feed reflects saves without a frontend redeployment when visitors load the page. The bundled no-JavaScript fallback is refreshed on a frontend build; it is not a live database snapshot. CMS pages and APIs carry `noindex` and are separate from the public website's analytics tags.
+The staff feed reflects saves and deletions without a frontend redeployment when visitors load the page. A successful empty feed clears the roster; a later failed request does not restore deleted profiles. The bundled no-JavaScript fallback is refreshed on a frontend build; it is not a live database snapshot and can show older profiles on a fresh offline load. CMS pages and APIs carry `noindex` and are separate from the public website's analytics tags.
 
 References: [Cloudflare Access token validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/), [translation model](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/).
 
@@ -63,3 +65,9 @@ References: [Cloudflare Access token validation](https://developers.cloudflare.c
 The CMS Worker and assets are deployed at `https://admin.rayanfm.net`. The public feed returned all five original profiles, and all five served portraits matched the imported source files byte for byte. Production CORS accepted the station origin and rejected an unrelated origin. The dashboard served `noindex` headers. A real Workers AI request through the final translation helper returned readable Arabic for a radio job title and a short biography.
 
 The Google provider connection test succeeded after the owner corrected the client secret. Google-only Access protection and the exact-email policy are configured, and the Worker secret is stored. The approved account signed into the deployed dashboard and loaded all five profiles. Anonymous editing requests redirect to Access while the public feed and portraits remain readable. The public website integration refreshes staff cards from that feed when visitors open the About page.
+
+## Optional details and deletion release — November 21, 2026
+
+Migration `0002_optional_staff_details.sql` was applied locally and to the dedicated production CMS database. It preserves existing profiles, audit history, settings, and media while allowing empty biographies and portraits. All six current profiles remained active after the migration; manager edits made during the update were retained.
+
+The deployed dashboard includes **Delete profile**, **Remove photo**, and optional-description controls. An isolated HTTP check created a profile with names and a job title only, then deleted it and verified its absence from the feed. No real staff profile was deleted for testing. Eleven CMS integration tests, eight dashboard tests, 151 public frontend tests, type checking, lint, both builds, and 38 generated-page checks passed. Live checks confirmed the updated dashboard assets and continued Google Access protection.

@@ -24,6 +24,13 @@
       >
         {{ locale === 'ar' ? 'جارٍ تحديث معلومات الفريق' : 'Updating team information' }}
       </p>
+      <p
+        v-if="!staffStore.loading && teamMembers.length === 0"
+        class="staff-empty py-12 text-center opacity-70"
+        role="status"
+      >
+        {{ locale === 'ar' ? 'لا توجد معلومات منشورة عن أعضاء الفريق حالياً.' : 'No staff profiles are currently published.' }}
+      </p>
 
       <!-- Team Members Grid -->
       <div

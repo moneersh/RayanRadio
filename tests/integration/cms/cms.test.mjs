@@ -11,6 +11,7 @@ import { translateStaffText, TRANSLATION_MODEL } from '../../../server/cms/trans
 const origin = 'https://admin.rayanfm.net';
 const seed = JSON.parse(readFileSync(new URL('../../../src/data/staff.json', import.meta.url), 'utf8'));
 const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms.sql', import.meta.url), 'utf8');
+const optionalDetailsMigration = readFileSync(new URL('../../../deployment/cms/migrations/0002_optional_staff_details.sql', import.meta.url), 'utf8');
 const identity = { email: ADMIN_EMAIL, sub: 'manager-google-subject', token: 'test-only-session-token' };
 const csrfSecret = 'cms-test-secret-with-more-than-32-characters';
 const authEnv = { CMS_ACCESS_TEAM_DOMAIN: 'https://rayan-test.cloudflareaccess.com', CMS_ACCESS_AUD: 'cms-application-audience', CMS_ADMIN_EMAIL: ADMIN_EMAIL, CMS_CSRF_SECRET: csrfSecret };
@@ -37,6 +38,7 @@ function d1(sqlite) {
 async function setup({ translationFails = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(schema);
+  sqlite.exec(optionalDetailsMigration);
   sqlite.exec(staffSeedSql());
   const translated = [];
   const env = { ...authEnv, CMS_DB: d1(sqlite), AI: { async run(model, input) {
@@ -77,6 +79,39 @@ test('migration imports all five current profiles and exact portraits without ov
     database.exec(sql);
     assert.equal(database.prepare('SELECT name_en FROM cms_staff WHERE id=?').get(seed.members[0].id).name_en, 'Edited by manager');
     assert.equal(database.prepare('SELECT COUNT(*) AS count FROM cms_media').get().count, 5);
+  } finally { database.close(); }
+});
+
+test('the optional-details migration preserves existing profiles, metadata, media and audit without recording duplicate edits', () => {
+  const database = new DatabaseSync(':memory:');
+  try {
+    database.exec(schema);
+    database.exec(staffSeedSql());
+    database.prepare("UPDATE cms_staff SET name_en='Edited by manager',revision=revision+1,updated_by=? WHERE id=?").run(ADMIN_EMAIL, seed.members[0].id);
+    database.prepare('UPDATE cms_staff SET active=0,revision=revision+1,updated_by=? WHERE id=?').run(ADMIN_EMAIL, seed.members[1].id);
+    database.prepare('INSERT INTO cms_rate_limits(actor,bucket,window_start,count) VALUES(?,?,?,?)').run(ADMIN_EMAIL, 'minute', 60000, 7);
+    const rows = table => database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
+    const tables = ['cms_staff', 'cms_settings', 'cms_media', 'cms_audit', 'cms_rate_limits'];
+    const previous = Object.fromEntries(tables.map(table => [table, rows(table)]));
+
+    database.exec('BEGIN');
+    database.exec(optionalDetailsMigration);
+    database.exec('COMMIT');
+    for (const table of tables) assert.deepEqual(rows(table), previous[table], `${table} rows must survive unchanged`);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name='cms_staff_required_details'").get().count, 0);
+    assert.ok(database.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='cms_staff_public_order'").get());
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type='trigger' AND name IN ('cms_staff_capacity','cms_staff_created','cms_staff_changed')").get().count, 3);
+
+    database.prepare('INSERT INTO cms_staff(id,name_en,name_ar,position_en,position_ar,updated_by) VALUES(?,?,?,?,?,?)')
+      .run('title-only', 'New Presenter', 'مقدم جديد', 'Presenter', 'مقدم برامج', ADMIN_EMAIL);
+    const added = database.prepare("SELECT * FROM cms_staff WHERE id='title-only'").get();
+    assert.equal(added.bio_en, '');
+    assert.equal(added.bio_ar, '');
+    assert.equal(added.image, '');
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM cms_audit').get().count, previous.cms_audit.length + 1);
+    database.prepare("UPDATE cms_staff SET active=0,revision=revision+1 WHERE id='title-only'").run();
+    assert.equal(database.prepare("SELECT action FROM cms_audit WHERE staff_id='title-only' ORDER BY rowid DESC LIMIT 1").get().action, 'archive');
+    assert.throws(() => database.prepare("UPDATE cms_staff SET bio_en=? WHERE id='title-only'").run('x'.repeat(601)), /CHECK constraint/);
   } finally { database.close(); }
 });
 
@@ -153,6 +188,85 @@ test('translation failure preserves the saved profile and CSRF or arbitrary Arab
     assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data, headers: { 'X-CSRF-Token': 'wrong' } })).status, 403);
     assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data: { ...data, positionAr: 'تجاوز' } })).status, 400);
     assert.equal(context.translated.length, calls);
+  } finally { context.sqlite.close(); }
+});
+
+test('a new profile needs names and a job title but can omit biography and portrait', async () => {
+  const context = await setup();
+  try {
+    const input = { nameEn: 'New Presenter', nameAr: 'مقدم جديد', positionEn: 'Presenter' };
+    const response = await context.call('/api/admin/staff', { method: 'POST', data: input });
+    assert.equal(response.status, 201);
+    const { member } = await response.json();
+    assert.equal(member.nameEn, input.nameEn);
+    assert.equal(member.nameAr, input.nameAr);
+    assert.equal(member.positionEn, input.positionEn);
+    assert.match(member.positionAr, /ترجمة عربية/);
+    assert.deepEqual(member.bio, { en: '', ar: '' });
+    assert.equal(member.image, '');
+    assert.equal(context.translated.length, 1);
+    assert.equal(JSON.parse(context.translated[0].messages[1].content).text, 'Presenter');
+    const publicMember = (await (await context.call('/api/staff')).json()).members.find(item => item.id === member.id);
+    assert.deepEqual(publicMember.bio, { en: '', ar: '' });
+    assert.equal(publicMember.image, '');
+
+    for (const field of ['nameEn', 'nameAr', 'positionEn']) {
+      const data = { ...input, [field]: '' };
+      assert.equal((await context.call('/api/admin/staff', { method: 'POST', data })).status, 400, `${field} stays required`);
+    }
+    assert.equal(context.translated.length, 1, 'Invalid required fields must not invoke translation');
+  } finally { context.sqlite.close(); }
+});
+
+test('optional details can be cleared without translation or invented biography and portrait', async () => {
+  const context = await setup({ translationFails: true });
+  try {
+    const initial = context.current();
+    const data = { ...context.input(), bioEn: '  \n ', image: '  ' };
+    const cleared = await context.call(`/api/admin/staff/${initial.id}`, { method: 'PUT', data });
+    assert.equal(cleared.status, 200);
+    const { member } = await cleared.json();
+    assert.deepEqual(member.bio, { en: '', ar: '' });
+    assert.equal(member.image, '');
+    assert.equal(member.positionAr, initial.position_ar);
+    assert.equal(context.translated.length, 0, 'Clearing optional fields must not call the model');
+
+    const renamed = await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data: {
+      nameEn: 'Updated Presenter', nameAr: 'مقدم محدّث', positionEn: member.positionEn, revision: member.revision,
+    } });
+    assert.equal(renamed.status, 200);
+    const updated = (await renamed.json()).member;
+    assert.deepEqual(updated.bio, { en: '', ar: '' });
+    assert.equal(updated.image, '');
+    assert.equal(context.translated.length, 0);
+    assert.equal((await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data })).status, 409);
+  } finally { context.sqlite.close(); }
+});
+
+test('deleting a profile requires authentication, same-origin CSRF and its current revision, and removes it from public staff', async () => {
+  const context = await setup();
+  try {
+    const row = context.current();
+    const path = `/api/admin/staff/${row.id}`;
+    const body = { revision: row.revision };
+    const unauthenticated = createCmsWorker({ logger: { error() {} } });
+    const anonymous = await unauthenticated.fetch(new Request(origin + path, { method: 'DELETE', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify(body) }), context.env);
+    assert.equal(anonymous.status, 401);
+    assert.equal((await context.call(path, { method: 'DELETE', data: body, headers: { Origin: 'https://evil.example' } })).status, 403);
+    assert.equal((await context.call(path, { method: 'DELETE', data: body, headers: { 'X-CSRF-Token': 'wrong' } })).status, 403);
+    assert.equal((await context.call(path, { method: 'DELETE', data: { revision: row.revision + 1 } })).status, 409);
+    assert.equal(context.current().active, 1);
+    assert.equal((await context.call(path, { method: 'DELETE', data: body })).status, 200);
+    assert.equal(context.current().active, 0);
+    assert.equal(context.current().revision, row.revision + 1);
+    const published = await (await context.call('/api/staff')).json();
+    assert.equal(published.members.some(item => item.id === row.id), false);
+    assert.equal(published.metadata.totalMembers, seed.members.length - 1);
+    assert.ok(published.departments.every(department => !department.memberIds.includes(row.id)));
+    assert.equal((await (await context.call('/api/admin/staff')).json()).members.some(item => item.id === row.id), false);
+    assert.equal(context.sqlite.prepare('SELECT action,actor FROM cms_audit WHERE staff_id=? ORDER BY rowid DESC LIMIT 1').get(row.id).action, 'archive');
+    assert.equal(context.sqlite.prepare('SELECT action,actor FROM cms_audit WHERE staff_id=? ORDER BY rowid DESC LIMIT 1').get(row.id).actor, ADMIN_EMAIL);
+    assert.equal(context.translated.length, 0);
   } finally { context.sqlite.close(); }
 });
 
