@@ -300,7 +300,7 @@ test('a stale English review flag cannot skip translation after an Arabic edit, 
   } finally { context.sqlite.close(); }
 });
 
-test('chunked translation accepts a full 50,000-character statement, preserves order and uses at most two provider calls at once', async () => {
+test('chunked translation accepts a full 50,000-character statement, preserves order and uses at most four provider calls at once', async () => {
   const source = Array.from({ length: 20 }, (_, index) => `قسم ${index + 1}: ` + 'رسالة إذاعية للمجتمع. '.repeat(120)).join('\n\n').slice(0, CHAIRMAN_MESSAGE_LIMIT);
   const chunks = chairmanTranslationChunks(source);
   assert.equal(source.length, 50000);
@@ -322,10 +322,35 @@ test('chunked translation accepts a full 50,000-character statement, preserves o
     return { choices: [{ finish_reason: 'stop', message: { content: `English section ${supplied.part}.` } }] };
   } };
   const result = await translateChairmanText(ai, source);
-  assert.equal(maximum, 2);
+  assert.equal(maximum, 4);
   assert.equal(calls.length, chunks.length);
-  assert.ok(calls.every(call => call.supplied.text.length <= 4000 && call.input.max_completion_tokens === 8192 && call.input.reasoning_effort === 'low'));
+  assert.ok(calls.every(call => call.supplied.text.length <= 2500 && call.input.max_completion_tokens === 8192 && call.input.reasoning_effort === 'low'));
   assert.equal(result, chunks.map((chunk, index) => `English section ${index + 1}.` + chunk.separator).join('').trim());
+});
+
+test('unspaced Arabic hard splits keep the source intact while separating translated English sections', async () => {
+  const source = 'ن'.repeat(5001);
+  const chunks = chairmanTranslationChunks(source);
+  assert.equal(chunks.map(chunk => chunk.text + chunk.separator).join(''), source);
+  assert.equal(chunks.length, 3);
+  const ai = { async run(_model, input) {
+    const { part } = JSON.parse(input.messages[1].content);
+    return { choices: [{ finish_reason: 'stop', message: { content: `English section ${part}.` } }] };
+  } };
+  assert.equal(await translateChairmanText(ai, source), 'English section 1. English section 2. English section 3.');
+});
+
+test('a frequency or punctuation-only tail is preserved without an unnecessary translation call', async () => {
+  for (const tail of ['90.2', '... — 90.2']) {
+    const source = 'رسالة '.repeat(416) + 'هنا.\n\n' + tail;
+    let calls = 0;
+    const ai = { async run() {
+      calls++;
+      return { choices: [{ finish_reason: 'stop', message: { content: 'A complete English statement.' } }] };
+    } };
+    assert.equal(await translateChairmanText(ai, source), 'A complete English statement.\n\n' + tail);
+    assert.equal(calls, 1);
+  }
 });
 
 test('one incomplete chunk preserves the entire previous English and unpublished Arabic draft without partial publication', async () => {
@@ -377,36 +402,67 @@ function fakeClock() {
 }
 async function microtasks() { for (let index = 0; index < 20; index++) await Promise.resolve(); }
 
-test('an unresponsive provider reaches its 45-second per-chunk deadline and releases every deadline timer', async () => {
+test('an unresponsive provider reaches its 60-second per-chunk deadline and releases every deadline timer', async () => {
   const clock = fakeClock();
   let calls = 0;
-  const outcome = assert.rejects(translateChairmanText({ run() { calls++; return new Promise(() => {}); } }, 'رسالة إلى المجتمع.', clock), { code: 'translation_unavailable' });
+  const events = [];
+  const outcome = assert.rejects(translateChairmanText({ run() { calls++; return new Promise(() => {}); } }, 'رسالة إلى المجتمع.', { ...clock, logger: { error: value => events.push(JSON.parse(value)) } }), { code: 'translation_unavailable' });
   await microtasks();
-  clock.advance(44999);
+  clock.advance(59999);
   await microtasks();
   assert.equal(calls, 1);
   assert.equal(clock.pending, 2);
   clock.advance(1);
   await outcome;
   assert.equal(clock.pending, 0);
+  assert.equal(events[0].reason, 'deadline_section');
 });
 
-test('the 120-second overall deadline stops a long translation even while individual chunks finish within 45 seconds', async () => {
+test('the 180-second overall deadline stops a long translation even while individual chunks finish within 60 seconds', async () => {
   const clock = fakeClock();
   let calls = 0;
+  const events = [];
   const ai = { run() {
     calls++;
-    return new Promise(resolve => clock.setTimer(() => resolve({ choices: [{ finish_reason: 'stop', message: { content: 'A complete translated section.' } }] }), 30000));
+    return new Promise(resolve => clock.setTimer(() => resolve({ choices: [{ finish_reason: 'stop', message: { content: 'A complete translated section.' } }] }), 50000));
   } };
-  const outcome = assert.rejects(translateChairmanText(ai, 'رسالة طويلة. '.repeat(3800), clock), { code: 'translation_unavailable' });
+  const outcome = assert.rejects(translateChairmanText(ai, 'رسالة طويلة. '.repeat(3800), { ...clock, logger: { error: value => events.push(JSON.parse(value)) } }), { code: 'translation_unavailable' });
   await microtasks();
-  for (let elapsed = 0; elapsed < CHAIRMAN_TRANSLATION_TIMEOUT; elapsed += 30000) {
-    clock.advance(30000);
+  for (const duration of [50000, 50000, 50000, CHAIRMAN_TRANSLATION_TIMEOUT - 150000]) {
+    clock.advance(duration);
     await microtasks();
   }
   await outcome;
-  assert.equal(calls, 8, 'No further sections start after the overall deadline');
+  assert.equal(calls, 16, 'No further sections start after the overall deadline');
+  // Already-started AI bindings cannot be cancelled, but their late results are
+  // discarded and cannot start more work or become a partial translation.
+  clock.advance(20000);
+  await microtasks();
+  assert.equal(calls, 16);
   assert.equal(clock.pending, 0);
+  assert.equal(events[0].reason, 'deadline_total');
+});
+
+test('optional translation diagnostics identify failures without exposing source text, model output or provider errors', async () => {
+  const secret = 'private-provider-token-DO-NOT-LOG';
+  for (const [run, reason] of [
+    [async () => { throw new Error(secret); }, 'provider_failure'],
+    [async () => ({ choices: [{ finish_reason: 'length', message: { content: secret } }] }), 'incomplete_output'],
+    [async () => ({ choices: [{ finish_reason: 'stop', message: { content: 'English نص عربي' } }] }), 'arabic_in_english_output'],
+    [async () => ({ choices: [{ finish_reason: 'stop', message: { content: 42 } }] }), 'empty_output'],
+  ]) {
+    const messages = [];
+    await assert.rejects(() => translateChairmanText({ run }, 'رسالة خاصة لا تسجل.', { logger: { error: value => messages.push(value) } }), { code: 'translation_unavailable' });
+    assert.equal(messages.length, 1);
+    const event = JSON.parse(messages[0]);
+    assert.equal(event.event, 'cms_chairman_translation_failed');
+    assert.equal(event.reason, reason);
+    assert.equal(event.section, 1);
+    assert.equal(event.sections, 1);
+    assert.equal(messages[0].includes(secret), false);
+    assert.equal(messages[0].includes('رسالة خاصة'), false);
+    assert.equal(messages[0].includes('نص عربي'), false);
+  }
 });
 
 test('the chairman API rejects a body over 1 MiB before invoking translation', async () => {

@@ -480,7 +480,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             class="chairman-help"
             role="status"
           >
-            Generating the English translation. Longer statements may take up to two minutes; keep this page open.
+            Generating the English translation. Longer statements may take up to three minutes; keep this page open.
           </p>
           <div class="chairman-buttons">
             <button

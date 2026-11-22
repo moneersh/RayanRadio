@@ -4,6 +4,7 @@ import { CmsStore } from './store.mjs';
 import { translateStaffText } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
+import { createRadioListeners } from './radio-listeners.mjs';
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
@@ -106,7 +107,7 @@ function allowedOrigins(env) {
 }
 
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
-  websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }),
+  websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioListeners = createRadioListeners({ logger }),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
@@ -288,12 +289,13 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             if (!['7d', '28d', '90d'].includes(range)) throw new CmsError('instagram_analytics_invalid_range', 400);
             return respond(await instagramAnalytics(env, { range, refresh: query.get('refresh') === '1' }));
           }
-          if (path === '/api/admin/analytics/radio') {
+          if (path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/')) {
+            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners'].includes(path)) throw new CmsError('not_found', 404);
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
             if (url.search) throw new CmsError('invalid_query', 400);
-            return respond(await radioStatus());
+            return respond(path.endsWith('/listeners') ? await radioListeners(env) : await radioStatus());
           }
           if (path === '/api/admin/analytics/website') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
@@ -337,7 +339,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             }
             await store.consumeWriteRate(identity.email);
             const draft = saving ? input : { ...current, message_ar: input.message_ar };
-            const translated = await translatedChairmanInput(draft, current, env.AI, { force: translating });
+            const translated = await translatedChairmanInput(draft, current, env.AI, { force: translating, logger });
             return respond({ message: await store.saveChairman(translated, identity.email) });
           }
           if (path === '/api/admin/staff' && request.method === 'GET') return respond({ members: await store.list() });

@@ -3,6 +3,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { ApiError, request } from '../api';
 import { formatCount, formatTimestamp } from './report';
 import { formatUptime, hasStationMismatch, parseRadioReport, type RadioAnalyticsReport } from './radioReport';
+import RadioListenerAnalytics from './RadioListenerAnalytics.vue';
 
 const emit = defineEmits<{ (event: 'auth-required'): void; (event: 'loaded'): void }>();
 const report = shallowRef<RadioAnalyticsReport | null>(null);
@@ -310,6 +311,7 @@ onBeforeUnmount(() => {
     <p class="lr-source">
       Source: radio stream server. Listener counts are separate from website visits in Google Analytics. A dash (—) means the server did not provide that measurement.
     </p>
+    <RadioListenerAnalytics />
   </main>
 </template>
 

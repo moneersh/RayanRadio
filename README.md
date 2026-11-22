@@ -115,7 +115,7 @@ The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day 
 
 **Unified Analytics → Instagram** adds a separate read-only Professional account report, with direct account totals, current followers, daily reach, sampled media, current Stories and supported audience breakdowns. Business Suite confirms **@rayanfm.90.2** is linked to the Rayan FM Page; its separate Instagram User credential is still pending. See [Instagram CMS setup](docs/INSTAGRAM_CMS.md) for verified IDs, permissions, metric periods and connection status.
 
-**Unified Analytics → Live radio** reads the station's current SHOUTcast summary, while the public player receives only basic listener/status fields. See [Live radio API](docs/RADIO_API.md) for the confirmed provider links, metadata naming mismatch, caching and release checks.
+**Unified Analytics → Live radio** reads the station's current SHOUTcast summary, while the public player receives only basic listener/status fields. An optional MediaCP customer API connection adds a country world map, identified listening apps/players and device types, with explicit unknown counts. See [Live radio API](docs/RADIO_API.md) for provider access, private aggregate reporting, caching and release checks.
 
 The frontend is configured for GitHub Pages. The [Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` and can also be started manually. It checks the configured contact and YouTube backends, builds the site, verifies generated metadata, and uploads `dist/`. Its manual inputs select public API origins; changing an origin requires rebuilding because Vite embeds it in the frontend.
 

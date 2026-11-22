@@ -4,6 +4,8 @@ import { defineComponent, nextTick, ref } from 'vue';
 import LiveRadioAnalytics from '../src/analytics/LiveRadioAnalytics.vue';
 import type { RadioAnalyticsReport } from '../src/analytics/radioReport';
 
+vi.mock('../src/analytics/RadioListenerAnalytics.vue', () => ({ default: { template: '<section>Private listener breakdown</section>' } }));
+
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const snapshot = (changes: Partial<RadioAnalyticsReport> = {}): RadioAnalyticsReport => ({
   station: 'Rayan FM', online: true, directoryListed: true,
