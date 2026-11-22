@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("privacy.lastUpdated") }}:
-              <time datetime="2026-11-20">{{
+              <time datetime="2026-11-22">{{
                 t("privacy.updateDate")
               }}</time></span>
           </p>
@@ -279,6 +279,14 @@
                 >{{ t("privacy.sharing.githubPolicy")
                 }}<span aria-hidden="true">↗</span></a>
               </li>
+              <li>
+                <a
+                  href="https://www.facebook.com/privacy/policy/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >{{ t("privacy.sharing.metaPolicy")
+                }}<span aria-hidden="true">↗</span></a>
+              </li>
             </ul>
           </template>
 
@@ -325,6 +333,25 @@
               </li>
             </ul>
             <p>{{ t("privacy.rights.note") }}</p>
+            <div class="meta-deletion-instructions">
+              <h3>{{ t("privacy.rights.meta.title") }}</h3>
+              <p>{{ t("privacy.rights.meta.scope") }}</p>
+              <p>
+                {{ t("privacy.rights.meta.request") }}
+                <a :href="metaDeletionEmail"><bdi dir="ltr">rayanfm90.2@gmail.com</bdi></a>.
+              </p>
+              <p>
+                {{ t("privacy.rights.meta.subject") }}
+                <bdi dir="ltr">Rayan FM Analytics Data Deletion</bdi>
+              </p>
+              <ul class="policy-list">
+                <li>{{ t("privacy.rights.meta.identify") }}</li>
+                <li>{{ t("privacy.rights.meta.secrets") }}</li>
+              </ul>
+              <p>{{ t("privacy.rights.meta.review") }}</p>
+              <p>{{ t("privacy.rights.meta.revoke") }}</p>
+              <p>{{ t("privacy.rights.meta.limits") }}</p>
+            </div>
           </template>
 
           <template v-else-if="section.key === 'contact'">
@@ -394,6 +421,7 @@ import { useRandomBackground } from "../composables/useRandomBackground";
 
 const { t, locale } = useI18n();
 const { currentBackground } = useRandomBackground();
+const metaDeletionEmail = "mailto:rayanfm90.2@gmail.com?subject=" + encodeURIComponent("Rayan FM Analytics Data Deletion");
 useSeo();
 
 const sections = [
@@ -441,6 +469,7 @@ const providers = [
   { key: "github", name: "GitHub Pages" },
   { key: "cloudflare", name: "Cloudflare" },
   { key: "google", name: "Google" },
+  { key: "meta", name: "Meta" },
   { key: "shoutstream", name: "ShoutStream" },
   { key: "mailbox", name: "Titan" },
 ];
@@ -489,6 +518,14 @@ const sectionNumber = (index: number) => numbers.value.format(index + 1);
   line-height: 1.7;
 }
 .privacy-contact-details bdi {
+  overflow-wrap: anywhere;
+}
+.meta-deletion-instructions {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #e6ebf5;
+}
+.meta-deletion-instructions bdi {
   overflow-wrap: anywhere;
 }
 .policy-card .sharing-guarantee {

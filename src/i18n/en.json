@@ -322,7 +322,7 @@
     "subtitle": "How we handle your information",
     "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, and the information you send to our team.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 20, 2026",
+    "updateDate": "November 22, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Browsing, listening, and contacting us",
     "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
@@ -398,12 +398,14 @@
       "github": "GitHub Pages hosts the website you browse.",
       "cloudflare": "Cloudflare helps deliver and protect the website. Cloudflare Workers handles inquiry, video-catalog, and staff-profile requests. Cloudflare D1 stores inquiry details, processing records, cached catalog metadata, and published staff names, portraits, titles, biographies, and edit records. Workers AI translates staff titles and biographies from English into Arabic; names are entered separately and are not sent for translation. Cloudflare Access verifies the approved manager through Google sign-in. Operational logs help us investigate service failures.",
       "google": "Google Gmail sends station notifications and confirmations. Google Contacts stores submitted contact details, optional birthday information, and inquiry references. Google also provides Analytics, Tag Manager, fonts, and YouTube services, as described in the relevant sections of this policy.",
+      "meta": "Meta supports authorized Facebook Page reporting in the private manager dashboard. Rayan FM Analytics uses a server-side connection authorized by an account with Page access to read Page identity, content metadata, and aggregate insights.",
       "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
       "legal": "We may also disclose information when required by applicable law or a valid legal request.",
       "providerPolicies": "You can read more about how these providers handle information:",
       "googlePolicy": "Google Privacy Policy",
       "cloudflarePolicy": "Cloudflare Privacy Policy",
       "githubPolicy": "GitHub Privacy Statement",
+      "metaPolicy": "Meta Privacy Policy",
       "titanPolicy": "Titan Privacy Policy",
       "shoutstream": "ShoutStream provides the live audio stream and station or track metadata. Your browser contacts its services for player information and, when you start listening, the audio stream.",
       "international": "Providers may process information in countries other than your own under their service terms and privacy arrangements."
@@ -439,7 +441,18 @@
       "access": "Provide access to information we can identify as connected to you.",
       "correction": "Correct your details or review a request to delete inquiry, email, contact, or identifiable measurement records.",
       "withdraw": "Stop further nonessential contact and explain available choices for future collection.",
-      "note": "An inquiry reference helps us find form records. For a website measurement request, describe the pages and approximate visit dates; we may need more information to locate a record and verify your request. We may not be able to link every browser identifier or aggregate report to a person. Removing a record in one system does not automatically remove copies held elsewhere."
+      "note": "An inquiry reference helps us find form records. For a website measurement request, describe the pages and approximate visit dates; we may need more information to locate a record and verify your request. We may not be able to link every browser identifier or aggregate report to a person. Removing a record in one system does not automatically remove copies held elsewhere.",
+      "meta": {
+        "title": "Meta app data deletion",
+        "scope": "Rayan FM Analytics is a private, read-only Facebook Page reporting app for the approved station manager.",
+        "request": "To request deletion of Meta-sourced data held by this app, or removal of its Page connection, email",
+        "subject": "Email subject:",
+        "identify": "Include the relevant Page URL, or the Facebook name or ID needed to identify the connection, and describe what you want removed. Provide only the minimum details needed.",
+        "secrets": "Do not send your password, access token, or app secret.",
+        "review": "The app owner will review your request, verify your authority where needed, and confirm the action taken or explain any limitation.",
+        "revoke": "You can also revoke the app’s future authorized access by removing it from Facebook’s Apps and Websites or Business Integrations settings, as applicable.",
+        "limits": "Removing the app or deleting data held by it does not automatically delete original Facebook content, your Facebook account, or all information retained by Meta. Use Meta’s own privacy controls for those records."
+      }
     },
     "children": {
       "title": "Children’s information",

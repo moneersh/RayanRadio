@@ -126,4 +126,4 @@ No staff directory redesign, hiring or payroll, accounting, production tracking,
 
 ---
 
-**Decision:** This is a **separate future-work proposal**, not a request to implement anything today. The broader technical architecture is described in `Rayan_FM_Unified_Analytics_Architecture.md`; broadcasting and copyrights are documented separately in the PDF guide.
+__Decision:__ This is a __separate future-work proposal__, not a request to implement anything today. The broader technical architecture is described in `Rayan_FM_Unified_Analytics_Architecture.md`; broadcasting and copyrights are documented separately in the PDF guide.
