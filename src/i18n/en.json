@@ -167,6 +167,11 @@
     "english": "English"
   },
   "about": {
+    "chairman": {
+      "title": "Message from the Chairman of the Board",
+      "position": "Chairman of the Board",
+      "published": "Published:"
+    },
     "title": "About Us",
     "heroTitle": "About Rayan Radio",
     "heroDescription1": "Rayan Radio serves as an exemplary model in establishing and promoting popular and cultural heritage, enhancing awareness of its values and importance in a world witnessing rapid changes. The radio contributes significantly to documenting and transferring traditional and popular knowledge to new generations, thereby enhancing belonging and deep understanding of cultural heritage.",

@@ -30,25 +30,7 @@
       </div>
     </section>
 
-    <section class="about-intro">
-      <div class="about-container container mx-auto intro-layout">
-        <div class="founding-year">
-          <span
-            class="year-number"
-            dir="ltr"
-          >2009</span>
-          <span>{{ t('about.story.milestone') }}</span>
-        </div>
-        <p>{{ t('about.heroDescription2') }}</p>
-      </div>
-    </section>
-
-    <div
-      id="statistics"
-      class="about-statistics"
-    >
-      <StatisticsSection />
-    </div>
+    <ChairmanMessage />
 
     <section
       id="mechanisms"
@@ -172,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import StatisticsSection from "../components/about/StatisticsSection.vue";
+import ChairmanMessage from "../components/about/ChairmanMessage.vue";
 import StaffTeam from "../components/about/StaffTeam.vue";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
@@ -201,11 +183,6 @@ useSeo();
 .section-nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .section-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 1px solid rgb(255 255 255 / 25%); border-radius: 10px; color: #fff; font-size: 13px; text-decoration: none; background: rgb(255 255 255 / 5%); transition: background 180ms ease, border-color 180ms ease; }
 .section-nav a:hover { background: rgb(255 255 255 / 12%); border-color: #F57E20; }
-.about-intro { padding-block: 40px; background: #fff; border-bottom: 1px solid #DEE5F3; }
-.intro-layout { display: grid; grid-template-columns: minmax(0, 0.65fr) minmax(0, 2fr); gap: 40px; align-items: center; }
-.founding-year { display: flex; flex-direction: column; padding-inline-end: 32px; border-inline-end: 1px solid #DEE5F3; gap: 4px; font-size: 13px; color: #4a5d82; }
-.year-number { font: 750 56px/1.2 "Inter", "Segoe UI", sans-serif; color: #25397C; letter-spacing: -0.04em; }
-.intro-layout p { font-size: 16px; line-height: 1.95; color: #4a5d82; margin: 0; }
 .about-section { padding-block: 64px; }
 .section-heading { max-width: 76ch; margin-bottom: 28px; }
 .section-mark { display: block; width: 32px; height: 4px; border-radius: 3px; background: #F57E20; margin-bottom: 14px; }
@@ -227,19 +204,6 @@ useSeo();
 .standards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .standards-grid li { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 12px; background: rgb(255 255 255 / 5%); font-size: 14px; font-weight: 600; }
 .standards-grid svg { flex-shrink: 0; color: #ffb47b; }
-/* Keep the existing statistics and staff data while unifying their presentation. */
-.about-statistics :deep(section) { padding-block: 48px; background: #fff; }
-.about-statistics :deep(section > .absolute) { display: none; }
-.about-statistics :deep(h2) { background: none; color: #25397C; font-size: clamp(24px, 3vw, 32px); line-height: 1.5; margin-bottom: 12px; }
-.about-statistics :deep(.mb-16) { margin-bottom: 28px; }
-.about-statistics :deep(.text-xl) { font-size: 15px; line-height: 1.8; }
-.about-statistics :deep(.stat) { padding: 28px; background: #F5F7FC; border: 1px solid #DEE5F3; border-radius: 18px; box-shadow: none; transform: none; }
-.about-statistics :deep(.stat:hover) { box-shadow: none; transform: none; }
-.about-statistics :deep(.stat > .flex) { display: none; }
-.about-statistics :deep(.stat-value span) { background: none; color: #25397C; font-size: 40px; }
-.about-statistics :deep(.stat-value span + span) { color: #a8480d; font-size: 24px; }
-.about-statistics :deep(.mt-16) { margin-top: 24px; }
-.about-statistics :deep(.grid > .text-center) { border-color: #DEE5F3; background: #F5F7FC; }
 .about-team :deep(> div) { background: #F5F7FC; padding-block: 64px; }
 .about-team :deep(h2) { font-size: clamp(24px, 3vw, 32px); line-height: 1.5; color: #25397C; margin-bottom: 16px; }
 .about-team :deep(.text-center > p) { color: #4a5d82; font-size: 15px; line-height: 1.95; }
@@ -257,11 +221,7 @@ useSeo();
   .about-container { padding-inline: 20px; }
   .about-hero { padding-block: 44px 40px; }
   .about-hero p { font-size: 15px; }
-  .about-intro, .about-section { padding-block: 40px; }
-  .intro-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .founding-year { padding-inline-end: 0; border-inline-end: none; padding-bottom: 20px; border-bottom: 1px solid #DEE5F3; }
-  .year-number { font-size: 44px; }
-  .intro-layout p { font-size: 15px; }
+  .about-section { padding-block: 40px; }
   .goals-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .about-team :deep(> div) { padding-block: 40px; }
 }

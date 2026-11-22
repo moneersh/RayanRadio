@@ -24,3 +24,19 @@ export interface StaffDraft {
   image: string;
   sortOrder: number;
 }
+
+export interface ChairmanMessage {
+  name_ar: string;
+  name_en: string;
+  message_ar: string;
+  message_en: string;
+  photo_url: string;
+  status: 'draft' | 'published';
+  published_at: string | null;
+  updated_at: string;
+  revision: number;
+  published_revision: number | null;
+  translation_status: 'current' | 'needed' | 'unavailable';
+}
+
+export type ChairmanDraft = Pick<ChairmanMessage, 'name_ar' | 'name_en' | 'message_ar' | 'message_en' | 'photo_url'>;

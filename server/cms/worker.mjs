@@ -8,6 +8,7 @@ import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
 import { createInstagramAnalytics, instagramConfigurationStatus } from './instagram-analytics.mjs';
+import { chairmanInput, chairmanCommand, translatedChairmanInput } from './chairman.mjs';
 
 const MAX_IMAGE = 768 * 1024;
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
@@ -38,9 +39,9 @@ async function limitedBody(request, limit) {
   return bytes;
 }
 
-async function bodyJson(request) {
+async function bodyJson(request, limit = 16384) {
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new CmsError('json_required', 415);
-  const bytes = await limitedBody(request, 16384);
+  const bytes = await limitedBody(request, limit);
   try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
   catch { throw new CmsError('invalid_json', 400); }
 }
@@ -160,10 +161,10 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
           });
         }
-        if (path === '/api/staff') {
+        if (path === '/api/staff' || path === '/api/public/chairman-message') {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
-          if (origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
+          if (origin && origin !== url.origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
           if (origin) headers.set('Access-Control-Allow-Origin', origin);
           if (request.method === 'OPTIONS') {
             if (!origin || request.headers.get('Access-Control-Request-Method') !== 'GET'
@@ -176,7 +177,8 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (url.search) throw new CmsError('invalid_query', 400);
           if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
           headers.set('Cache-Control', 'no-cache');
-          return respond(await storeFactory(env).publicData(url.origin));
+          const store = storeFactory(env);
+          return respond(path === '/api/staff' ? await store.publicData(url.origin) : { message: await store.publicChairman(url.origin) });
         }
         if (path.startsWith('/media/')) {
           const key = path.slice('/media/'.length);
@@ -307,6 +309,37 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           }
           if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
           const store = storeFactory(env);
+          if (path === '/api/admin/chairman-message' || path.startsWith('/api/admin/chairman-message/')) {
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (url.search) throw new CmsError('invalid_query', 400);
+            if (path === '/api/admin/chairman-message' && request.method === 'GET') return respond({ message: await store.chairmanDraft() });
+            const saving = path === '/api/admin/chairman-message' && request.method === 'PUT';
+            const translating = path === '/api/admin/chairman-message/translate' && request.method === 'POST';
+            const publishing = path === '/api/admin/chairman-message/publish' && request.method === 'POST';
+            if (!saving && !translating && !publishing) {
+              if (['/api/admin/chairman-message', '/api/admin/chairman-message/translate', '/api/admin/chairman-message/publish'].includes(path)) throw new CmsError('method_not_allowed', 405);
+              throw new CmsError('not_found', 404);
+            }
+            await assertMutation(request, identity, env);
+            const body = await bodyJson(request, 131072);
+            const input = saving ? chairmanInput(body) : chairmanCommand(body, translating);
+            const current = await store.chairmanDraft();
+            if (input.revision !== current.revision) throw new CmsError('revision_conflict', 409);
+            const photo = saving ? input.photo_url : current.photo_url;
+            if (photo && !await store.mediaExists(photo.slice('/media/'.length))) throw new CmsError('image_not_found', 400);
+            if (publishing) {
+              if (!current.message_ar || !current.message_en) throw new CmsError('chairman_message_required', 400);
+              if (!current.photo_url) throw new CmsError('chairman_photo_required', 400);
+              if (current.translation_status !== 'current') throw new CmsError('translation_review_required', 400);
+              await store.consumeWriteRate(identity.email);
+              return respond({ message: await store.publishChairman(input.revision, identity.email) });
+            }
+            await store.consumeWriteRate(identity.email);
+            const draft = saving ? input : { ...current, message_ar: input.message_ar };
+            const translated = await translatedChairmanInput(draft, current, env.AI, { force: translating });
+            return respond({ message: await store.saveChairman(translated, identity.email) });
+          }
           if (path === '/api/admin/staff' && request.method === 'GET') return respond({ members: await store.list() });
           if (!['POST', 'PUT', 'DELETE'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
           await assertMutation(request, identity, env);

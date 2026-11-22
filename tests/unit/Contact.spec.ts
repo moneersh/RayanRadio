@@ -53,6 +53,16 @@ function sent(post: ReturnType<typeof vi.fn>, index = 0) {
 }
 
 describe('saved contact inquiries', () => {
+  it.each(['en', 'ar'])('preserves contact channels and the inquiry form without the chairman accordion in %s', async locale => {
+    const { wrapper } = await setup(undefined, locale);
+    expect(wrapper.find('details').exists()).toBe(false);
+    expect(wrapper.find('.chairman-section').exists()).toBe(false);
+    expect(wrapper.find('form').exists()).toBe(true);
+    expect(wrapper.find('a[href="mailto:inquiries@rayanfm.net"]').exists()).toBe(true);
+    expect(wrapper.find('a[href^="tel:"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain(locale === 'ar' ? ar.contact.presidentMessage : en.contact.presidentMessage);
+  });
+
   it('uses same-origin API paths when no hosted API origin is configured', async () => {
     const { wrapper, fetchMock, post } = await setup();
     expect(fetchMock.mock.calls[0][0]).toBe('/api/contact/challenge');

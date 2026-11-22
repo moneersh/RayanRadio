@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import ChairmanMessage from '../src/ChairmanMessage.vue';
+import { optimizePhoto } from '../src/photo';
+import type { ChairmanMessage as Message } from '../src/types';
+
+vi.mock('../src/photo', () => ({ optimizePhoto: vi.fn(async file => file) }));
+const endpoint = '/api/admin/chairman-message';
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
+const makeMessage = (): Message => ({ name_ar: 'طارق أبو صالح', name_en: 'Tarek Abu Saleh', message_ar: 'رسالة رئيس مجلس الإدارة إلى مستمعي ريان إف إم.', message_en: 'The chairman’s message to Rayan FM listeners.', photo_url: '/media/chairman.webp', status: 'draft', published_at: null, updated_at: '2026-11-22T18:00:00.000Z', revision: 2, published_revision: null, translation_status: 'current' });
+
+describe('chairman message editing', () => {
+  let wrapper: VueWrapper | undefined;
+  let message: Message;
+  let sessionStatus: number;
+  let mutationStatus: number;
+  let translationFails: boolean;
+  let mutations: { path: string; options: RequestInit; body: Record<string, unknown> }[];
+
+  beforeEach(() => {
+    message = makeMessage(); sessionStatus = 200; mutationStatus = 200; translationFails = false; mutations = [];
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.stubGlobal('fetch', vi.fn(async (path: string, options: RequestInit = {}) => {
+      if (path === '/api/admin/session') return sessionStatus === 200 ? json({ email: 'rayanfm90.2@gmail.com', csrfToken: 'test-csrf' }) : json({ error: 'unauthorized' }, sessionStatus);
+      if (!options.method) return json({ message });
+      if (path === '/api/admin/media') return json({ image: '/media/uploaded-chairman.webp' }, 201);
+      const body = JSON.parse(String(options.body || '{}')) as Record<string, unknown>;
+      mutations.push({ path, options, body });
+      if (mutationStatus !== 200) return json({ error: mutationStatus === 409 ? 'revision_conflict' : 'unauthorized' }, mutationStatus);
+      if (path.endsWith('/publish')) message = { ...message, status: 'published', revision: message.revision + 1, published_revision: message.revision + 1, published_at: message.published_at || '2026-11-22T18:30:00.000Z' };
+      else {
+        const arabicChanged = body.message_ar !== message.message_ar;
+        message = { ...message, ...(path.endsWith('/translate') ? {} : body), message_ar: String(body.message_ar), message_en: arabicChanged || path.endsWith('/translate') ? 'Automatically translated English statement.' : String(body.message_en), revision: message.revision + 1, status: 'draft', translation_status: translationFails && !body.english_reviewed ? 'unavailable' : 'current' } as Message;
+      }
+      return json({ message });
+    }));
+  });
+  afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  async function open() { wrapper = mount(ChairmanMessage); await flushPromises(); return wrapper; }
+  const publishButton = () => wrapper!.findAll('button').find(button => button.text() === 'Publish')!;
+
+  it.each([401, 403])('keeps editors inaccessible when the session returns %s', async status => {
+    sessionStatus = status;
+    const view = await open();
+    expect(view.find('#chairman-message-ar').exists()).toBe(false);
+    expect(view.get('a[href="/api/admin/login"]').text()).toBe('Continue with Google');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires the missing portrait before publishing while keeping the seeded draft editable', async () => {
+    message.photo_url = '';
+    const view = await open();
+    expect(view.text()).toContain('Photo required to publish');
+    await view.get('input[type="checkbox"]').setValue(true);
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    expect(view.get('#chairman-name-en').element).toHaveProperty('value', 'Tarek Abu Saleh');
+  });
+
+  it('saves Arabic edits, displays the generated English and requires review before publication', async () => {
+    const view = await open();
+    await view.get('#chairman-message-ar').setValue('نص عربي جديد لرسالة رئيس مجلس الإدارة.');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(mutations).toHaveLength(1);
+    expect(mutations[0].path).toBe(endpoint);
+    expect(mutations[0].options.method).toBe('PUT');
+    expect(mutations[0].options.headers).toMatchObject({ 'X-CSRF-Token': 'test-csrf' });
+    expect(view.get('#chairman-message-en').element).toHaveProperty('value', 'Automatically translated English statement.');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    await view.get('input[type="checkbox"]').setValue(true);
+    expect(publishButton().attributes('disabled')).toBeUndefined();
+    await publishButton().trigger('click'); await flushPromises();
+    expect(mutations[1]).toMatchObject({ path: `${endpoint}/publish`, body: { revision: 3 } });
+    expect(view.text()).toContain('Message published.');
+  });
+
+  it('previews both languages without persisting or publishing unsaved content', async () => {
+    const view = await open();
+    await view.get('#chairman-message-en').setValue('<script>Unsaved official draft</script>');
+    await view.get('button[aria-controls="chairman-preview"]').trigger('click');
+    expect(view.get('#chairman-preview article[lang="en"]').text()).toContain('<script>Unsaved official draft</script>');
+    expect(view.get('#chairman-preview article[lang="ar"]').text()).toContain(message.message_ar);
+    expect(view.find('#chairman-preview script').exists()).toBe(false);
+    expect(mutations).toHaveLength(0);
+  });
+
+  it('preserves an unavailable-translation draft and accepts an explicit manual review save', async () => {
+    translationFails = true;
+    const view = await open();
+    await view.get('#chairman-message-ar').setValue('نص عربي جديد يحفظ حتى عندما تتعذر الترجمة.');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(view.text()).toContain('Draft saved. Automatic translation is unavailable.');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    await view.get('input[type="checkbox"]').setValue(true);
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(mutations[1].body.english_reviewed).toBe(true);
+    await view.get('input[type="checkbox"]').setValue(true);
+    expect(publishButton().attributes('disabled')).toBeUndefined();
+  });
+
+  it('locks conflicting drafts and never publishes changes that have not been saved', async () => {
+    mutationStatus = 409;
+    const view = await open();
+    await view.get('#chairman-message-en').setValue('An unsaved reviewed statement.');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(view.text()).toContain('updated in another session');
+    expect(view.get('fieldset').attributes('disabled')).toBeDefined();
+    expect(view.get('#chairman-message-en').element).toHaveProperty('value', 'An unsaved reviewed statement.');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+  });
+
+  it('optimizes and uploads the chosen portrait through the authenticated media API', async () => {
+    message.photo_url = '';
+    const view = await open();
+    const file = new File(['photo'], 'tarek.webp', { type: 'image/webp' });
+    Object.defineProperty(view.get('#chairman-photo').element, 'files', { value: [file], configurable: true });
+    await view.get('#chairman-photo').trigger('change'); await flushPromises();
+    expect(optimizePhoto).toHaveBeenCalledWith(file);
+    expect(fetch).toHaveBeenCalledWith('/api/admin/media', expect.objectContaining({ method: 'POST', headers: { 'X-CSRF-Token': 'test-csrf' }, body: expect.any(FormData) }));
+    expect(view.get('.chairman-portrait img').attributes('src')).toBe('/media/uploaded-chairman.webp');
+    expect(view.text()).toContain('Unsaved draft');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+  });
+});

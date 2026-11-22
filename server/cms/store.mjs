@@ -8,6 +8,13 @@ const member = row => ({
   ...Object.fromEntries(Object.entries(JSON.parse(row.extras_json)).filter(([key]) => ['speciality', 'experience', 'programs'].includes(key))),
 });
 
+const chairman = row => ({
+  name_ar: row.name_ar, name_en: row.name_en, message_ar: row.message_ar, message_en: row.message_en,
+  photo_url: row.photo_url, status: row.status, translation_status: row.translation_status, revision: row.revision,
+  published_revision: row.published_revision, published_at: row.published_at === null ? null : new Date(row.published_at).toISOString(),
+  updated_at: new Date(row.updated_at).toISOString(),
+});
+
 export class CmsStore {
   constructor(db, { now = Date.now } = {}) { this.db = db; this.now = now; }
   statement(sql, ...values) { return this.db.prepare(sql).bind(...values); }
@@ -24,6 +31,43 @@ export class CmsStore {
   media(key) { return this.safe(() => this.statement('SELECT content_type, bytes FROM cms_media WHERE key = ?', key).first()); }
   mediaExists(key) { return this.safe(async () => Boolean(await this.statement('SELECT key FROM cms_media WHERE key = ?', key).first())); }
   saveMedia(key, contentType, bytes, actor) { return this.safe(() => this.statement('INSERT INTO cms_media(key, content_type, bytes, created_at, created_by) VALUES(?, ?, ?, ?, ?)', key, contentType, bytes, this.now(), actor).run()); }
+  chairmanDraft() {
+    return this.safe(async () => {
+      const row = await this.statement('SELECT * FROM cms_chairman_message WHERE id = 1').first();
+      if (!row) throw new CmsError('chairman_seed_required');
+      return chairman(row);
+    });
+  }
+  publicChairman(origin) {
+    return this.safe(async () => {
+      const row = await this.statement('SELECT published_json FROM cms_chairman_message WHERE id = 1').first();
+      if (!row?.published_json) return null;
+      const published = JSON.parse(row.published_json);
+      return { ...published, photo_url: `${origin}${published.photo_url}` };
+    });
+  }
+  saveChairman(input, actor) {
+    return this.safe(async () => {
+      const row = await this.statement(`UPDATE cms_chairman_message SET name_ar=?, name_en=?, message_ar=?, message_en=?, photo_url=?,
+        translation_status=?, status='draft', revision=revision+1, updated_at=?, updated_by=? WHERE id=1 AND revision=? RETURNING *`,
+      input.name_ar, input.name_en, input.message_ar, input.message_en, input.photo_url, input.translation_status, this.now(), actor, input.revision).first();
+      if (!row) throw new CmsError('revision_conflict', 409);
+      return chairman(row);
+    });
+  }
+  publishChairman(revision, actor) {
+    return this.safe(async () => {
+      const now = this.now();
+      const iso = new Date(now).toISOString();
+      const row = await this.statement(`UPDATE cms_chairman_message SET status='published', revision=revision+1, published_revision=revision+1,
+        published_at=COALESCE(published_at, ?), updated_at=?, updated_by=?,
+        published_json=json_object('name_ar',name_ar,'name_en',name_en,'message_ar',message_ar,'message_en',message_en,
+          'photo_url',photo_url,'status','published','published_at',COALESCE(json_extract(published_json,'$.published_at'),?), 'updated_at',?)
+        WHERE id=1 AND revision=? RETURNING *`, now, now, actor, iso, iso, revision).first();
+      if (!row) throw new CmsError('revision_conflict', 409);
+      return chairman(row);
+    });
+  }
   async publicData(origin) {
     return this.safe(async () => {
       const [settings, members, state] = await Promise.all([

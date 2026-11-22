@@ -1,8 +1,8 @@
-# Staff CMS
+# Rayan FM CMS
 
-The staff CMS is a separate Vue application in `admin/`, hosted by `server/cms/worker.mjs` at **https://admin.rayanfm.net**. It does not include the public website's player or navigation. Only **rayanfm90.2@gmail.com** is authorized to edit.
+The CMS is a separate Vue application in `admin/`, hosted by `server/cms/worker.mjs` at **https://admin.rayanfm.net**. It does not include the public website's player or navigation. Only **rayanfm90.2@gmail.com** is authorized to edit.
 
-Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell keeps that editor mounted when switching to **Unified Analytics → Website**, **YouTube**, **Facebook**, **Instagram** or **Live radio**, preserving unsaved staff drafts. The [website analytics module](GA4_CMS.md) uses the same administrator authentication and a separate read-only Google reporting credential. The [YouTube analytics module](YOUTUBE_CMS.md) uses a dedicated channel-owner OAuth connection for private activity, optional revenue and live monitoring. The [Facebook analytics module](FACEBOOK_CMS.md) uses its verified read-only Page token. The [Instagram module](INSTAGRAM_CMS.md) uses a separate User credential; the Business Suite Page link is verified, while API authorization remains pending. The [live radio module](RADIO_API.md) reads current aggregate SHOUTcast statistics; it does not require Google reporting credentials.
+Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell keeps that editor mounted when switching to **Chairman Message**, **Unified Analytics → Website**, **YouTube**, **Facebook**, **Instagram** or **Live radio**, preserving unsaved staff drafts. The [website analytics module](GA4_CMS.md) uses the same administrator authentication and a separate read-only Google reporting credential. The [YouTube analytics module](YOUTUBE_CMS.md) uses a dedicated channel-owner OAuth connection for private activity, optional revenue and live monitoring. The [Facebook analytics module](FACEBOOK_CMS.md) uses its verified read-only Page token. The [Instagram module](INSTAGRAM_CMS.md) uses a separate User credential; the Business Suite Page link is verified, while API authorization remains pending. The [live radio module](RADIO_API.md) reads current aggregate SHOUTcast statistics; it does not require Google reporting credentials.
 
 ## Content workflow
 
@@ -14,6 +14,47 @@ Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell kee
 - **Delete profile** asks for confirmation, then removes that saved profile from the active CMS directory and live website feed. The database archives the record and keeps its edit history and existing media. Deletion uses the saved revision and the same Google session and CSRF protection as editing.
 
 The current five staff profiles, existing translations, and exact WebP portraits are imported into the dedicated `rayan-fm-cms` D1 database (`c557e6d2-021b-4e74-8e2b-5a3b87411e3c`). Photos are stored as bounded D1 BLOBs because R2 is not enabled in this account. The original staff JSON remains a build-time and outage fallback for the public website. Re-running the import does not overwrite manager edits.
+
+## Chairman message
+
+**Chairman Message** is a separate CMS section at `/#/chairman-message`. It keeps one statement for **Tarek Abu Saleh / طارق أبو صالح**, with the fixed website title **Chairman of the Board / رئيس مجلس الإدارة**. Its record and publication snapshot are independent of employee profiles and analytics. Switching CMS sections preserves unsaved editor fields.
+
+1. Upload the chairman's JPEG, PNG or WebP portrait. The existing photo optimization, signature validation, bounded D1 media storage and CSRF protection also apply here. Until a real portrait is supplied, the editor shows a placeholder and publication stays disabled.
+2. Enter the names and Arabic message, then choose **Save Draft**. Changed Arabic text generates an English translation using the existing Workers AI binding. Names are supplied manually. Review the saved English text and correct it as needed. English text entered or explicitly marked as reviewed can be saved without another automatic translation.
+3. If translation is unavailable, the Arabic draft is still saved. Retry translation or supply and review the English version; the draft cannot be published with an unresolved translation. The previous public statement remains available.
+4. Use **Preview** to inspect both languages. Save any edits before publication. **Publish** copies the saved, reviewed text and photo into the public snapshot, assigns the first publication timestamp, and retains it on future publications. Last-updated time changes separately.
+
+Saving or translating a draft never updates the public snapshot. A revision check rejects concurrent writes with HTTP 409. Publishing requires both names, both messages, a stored portrait and a current or explicitly reviewed English version. Only the approved published snapshot is returned publicly; before the first publication the public API returns `{"message":null}` and the About page omits the section. There is no public draft fallback.
+
+Migration `0004_chairman_message.sql` creates the singleton draft/publication storage and imports the original Arabic and English Contact-page paragraphs as a draft, with no photo or publication date. It does not modify employee tables or existing content. The Contact accordion and the About page's establishment highlight and statistics cards are removed by the frontend update; staff profiles, contact form, phone, email and other frequency references remain available.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/public/chairman-message` | Published snapshot only, or `message: null` |
+| `GET /api/admin/chairman-message` | Current editor draft and publication metadata |
+| `PUT /api/admin/chairman-message` | Save draft; automatically translate changed Arabic |
+| `POST /api/admin/chairman-message/translate` | Retry Arabic-to-English translation and save the draft |
+| `POST /api/admin/chairman-message/publish` | Publish the saved reviewed revision |
+
+The draft fields are `name_ar`, `name_en`, `message_ar`, `message_en`, `photo_url`, `status`, `published_at`, `updated_at`, `revision`, `published_revision` and `translation_status`. PUT accepts the editable fields and `revision`, with optional `english_reviewed`. Translate accepts `message_ar` and `revision`; publish accepts `revision`. All write endpoints use the existing write-rate limit, Access identity, same-origin requirement and session-bound CSRF token. The public response excludes editor revisions and translation state, and resolves the portrait to its absolute CMS URL.
+
+The About component reads this endpoint through `VITE_STAFF_API_BASE_URL`, formats the publication date in the visitor's language and preserves plain-text paragraph breaks. It never renders stored message text as HTML. Local development proxies the endpoint to the CMS Worker; production uses the existing CMS origin. No new translation secret or public credential is required: Workers AI remains server-side.
+
+Release this feature after checks pass:
+
+```sh
+npm run cms:d1:migrate:local
+npm run test:cms
+npm run test:cms:ui
+npm run type-check
+npm run cms:worker:build
+# Apply the additive migration before deploying its routes/editor:
+npm run cms:d1:migrate:remote
+npm run cms:deploy
+# Deploy the public frontend through its existing Pages workflow.
+```
+
+Check that the anonymous public response is `message: null` until approved publication, admin endpoints still require Access, and both public languages load without the removed blocks. Uploading a portrait and publishing the official statement are separate editorial actions in the CMS.
 
 ## Google administrator access
 
@@ -28,7 +69,7 @@ The self-hosted Cloudflare Access application protects **admin.rayanfm.net/api/a
 5. A stable random `CMS_CSRF_SECRET` is stored as a Cloudflare Worker secret. To replace it, use `wrangler secret put CMS_CSRF_SECRET --config deployment/cms/wrangler.jsonc`; do not commit it.
 6. Rebuild and deploy with `npm run cms:deploy` after any configuration or source update, then verify sign-in and the public feed.
 
-Keep **GET /api/staff**, **GET /media/** and **GET /api/radio/status** outside the Access application. These provide the website's read-only staff, photos and basic radio status. Detailed radio statistics remain under **GET /api/admin/analytics/radio**. Protecting the whole hostname without path exceptions would prevent public website refreshes. `/api/admin/login` starts Access authentication and returns to the CMS after a successful sign-in. Logout uses `/cdn-cgi/access/logout`.
+Keep **GET /api/staff**, **GET /api/public/chairman-message**, **GET /media/** and **GET /api/radio/status** outside the Access application. These provide the website's read-only staff, photos and basic radio status. Detailed radio statistics remain under **GET /api/admin/analytics/radio**. Protecting the whole hostname without path exceptions would prevent public website refreshes. `/api/admin/login` starts Access authentication and returns to the CMS after a successful sign-in. Logout uses `/cdn-cgi/access/logout`.
 
 The approved email is also checked in server code. Changing the frontend's displayed account does not grant access. Runtime secrets must never be placed in a `VITE_` variable or committed to Git.
 
@@ -52,7 +93,7 @@ npm run cms:deploy
 
 The seed helper chunks binary data below D1's SQL statement limit. Existing IDs, manager edits, and current images are preserved on repeated imports. No contact or YouTube tables are changed.
 
-`npm run cms:dev` builds the admin assets and starts the local Worker on 8789 and dashboard dev server on 5174. Copy `deployment/cms/.dev.vars.example` to the ignored `.dev.vars` when providing private local settings. Local protected editing still requires a valid signed Access identity; tests use isolated, in-memory fixtures rather than a runtime login bypass. `npm run dev:cloudflare` includes the staff Worker for the public website's `/api/staff` and `/media` proxies.
+`npm run cms:dev` builds the admin assets and starts the local Worker on 8789 and dashboard dev server on 5174. Copy `deployment/cms/.dev.vars.example` to the ignored `.dev.vars` when providing private local settings. Local protected editing still requires a valid signed Access identity; tests use isolated, in-memory fixtures rather than a runtime login bypass. `npm run dev:cloudflare` includes the staff Worker for the public website's `/api/staff`, `/api/public/chairman-message` and `/media` proxies.
 
 ## Public website
 
@@ -73,3 +114,9 @@ The Google provider connection test succeeded after the owner corrected the clie
 Migration `0002_optional_staff_details.sql` was applied locally and to the dedicated production CMS database. It preserves existing profiles, audit history, settings, and media while allowing empty biographies and portraits. All six current profiles remained active after the migration; manager edits made during the update were retained.
 
 The deployed dashboard includes **Delete profile**, **Remove photo**, and optional-description controls. An isolated HTTP check created a profile with names and a job title only, then deleted it and verified its absence from the feed. No real staff profile was deleted for testing. Eleven CMS integration tests, eight dashboard tests, 151 public frontend tests, type checking, lint, both builds, and 38 generated-page checks passed. Live checks confirmed the updated dashboard assets and continued Google Access protection.
+
+## Chairman CMS release — November 22, 2026
+
+Migration `0004_chairman_message.sql` was applied to the dedicated production CMS database, then Worker version `51c813cf-0c4e-4038-873d-ccbe2fc936b5` was deployed. Read-only production checks confirmed the new dashboard asset, `noindex`, the existing public staff feed, and Access redirects for anonymous chairman editing requests. The public chairman endpoint returns `message: null`; station-origin CORS is accepted and an unrelated origin is denied. The imported statement remains an unpublished draft with no portrait.
+
+Validation passed: 150 CMS integration tests, 142 CMS UI tests, 174 public frontend tests, 18 Cloudflare tests, Contact and YouTube runtime suites, all TypeScript checks, lint, both application builds, the Worker dry run, and 38 generated-page checks. Browser preview access failed, so visual mobile/desktop inspection and a real signed-in translation/upload/publish session remain unverified. No official chairman statement was published during testing.

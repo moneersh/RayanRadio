@@ -49,11 +49,11 @@ src/
 ├── utils/              # API helpers, assets, scrolling, analytics
 ├── entry-prerender.ts  # Vue rendering entry used by the static build
 └── main.ts             # Browser entry
-admin/                  # Separate staff CMS application
+admin/                  # Separate content CMS application
 public/                 # Static assets, hosting files, manifest, 404 page
 server/
 ├── contact/            # Inquiry processing, Google APIs, SQLite/D1, Worker
-├── cms/                # Staff editing, Google Access validation, translation, D1
+├── cms/                # Staff and chairman editing, Access validation, translation, D1
 └── youtube/            # Catalog synchronization, storage, Worker
 scripts/
 ├── build/              # Static page rendering and server-build helpers
@@ -104,6 +104,8 @@ Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. E
 ## APIs and deployment
 
 The separate [staff CMS](docs/CMS.md) uses `admin/`, its own Cloudflare Worker, and a dedicated D1 database at `admin.rayanfm.net`. Google-only manager access is limited to `rayanfm90.2@gmail.com`. The manager supplies names in Arabic and English; English titles and biographies are translated into Arabic on save. Public staff cards read its separate read-only feed. Use `npm run cms:build`, `npm run test:cms`, and `npm run cms:deploy` for its release.
+
+**Chairman Message** manages a separate bilingual statement for the About page. Arabic changes generate an English draft for review; publishing requires both versions and an uploaded chairman portrait. The original Contact-page statement is preserved as an unpublished draft by migration `0004_chairman_message.sql`. Public visitors receive only the published snapshot; later draft edits remain private until published. See [the chairman workflow](docs/CMS.md#chairman-message) for migration, review and release details.
 
 The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day GA4 reports. Its protected API filters the confirmed website stream and uses a dedicated Analytics Viewer service account stored in Worker secrets. See [GA4 CMS setup](docs/GA4_CMS.md) for the Google connection, reporting periods, and validation. Analytics credentials never belong in public frontend configuration.
 

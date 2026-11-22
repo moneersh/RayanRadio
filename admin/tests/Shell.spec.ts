@@ -24,6 +24,7 @@ const profile = {
   positionEn: 'Program Host', positionAr: 'مقدمة برامج', image: '',
   bio: { en: '', ar: '' }, sortOrder: 1, revision: 3,
 };
+const chairmanMessage = { name_ar: 'طارق أبو صالح', name_en: 'Tarek Abu Saleh', message_ar: 'رسالة رئيس مجلس الإدارة', message_en: 'The chairman message.', photo_url: '', status: 'draft', published_at: null, updated_at: '2026-11-22T18:00:00.000Z', revision: 1, published_revision: null, translation_status: 'current' };
 
 describe('CMS section navigation', () => {
   let wrapper: VueWrapper | undefined;
@@ -33,7 +34,7 @@ describe('CMS section navigation', () => {
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/admin/session'
       ? json({ email: 'rayanfm90.2@gmail.com', csrfToken: 'test-only-csrf' })
-      : json({ members: [profile] })));
+      : path === '/api/admin/chairman-message' ? json({ message: chairmanMessage }) : json({ members: [profile] })));
   });
   afterEach(() => {
     wrapper?.unmount();
@@ -78,6 +79,23 @@ describe('CMS section navigation', () => {
     expect(wrapper.text()).toContain('Live Radio Analytics');
     expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Live radio');
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('opens chairman messages independently and preserves their draft when visiting staff profiles', async () => {
+    window.history.replaceState(null, '', '/#/chairman-message');
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Chairman Message');
+    expect(vi.mocked(fetch).mock.calls.some(call => call[0] === '/api/admin/staff')).toBe(false);
+    await wrapper.get('#chairman-message-en').setValue('A private unsaved chairman draft.');
+    await wrapper.get('nav a[href="#/employees"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('#name-en').element).toHaveProperty('value', profile.nameEn);
+    await wrapper.get('nav a[href="#/chairman-message"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('#chairman-message-en').element).toHaveProperty('value', 'A private unsaved chairman draft.');
+    expect(vi.mocked(fetch).mock.calls.filter(call => call[0] === '/api/admin/chairman-message')).toHaveLength(1);
+    expect(window.confirm).not.toHaveBeenCalled();
   });
 
   it('opens the YouTube analytics deep link independently of staff loading', async () => {

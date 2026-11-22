@@ -401,27 +401,6 @@
         </div>
       </div>
     </section>
-
-    <section class="chairman-section">
-      <div class="contact-container container mx-auto">
-        <details class="chairman-message">
-          <summary>
-            {{ t('contact.presidentTitle') }}<span
-              class="summary-icon"
-              aria-hidden="true"
-            >+</span>
-          </summary>
-          <div class="chairman-copy">
-            <p>{{ t('contact.presidentMessage') }}</p>
-            <p>{{ t('contact.presidentMessage2') }}</p>
-            <p>{{ t('contact.presidentMessage3') }}</p>
-            <p class="chairman-closing">
-              {{ t('contact.presidentClosing') }}
-            </p>
-          </div>
-        </details>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -657,16 +636,7 @@ useSeo();
 .form-feedback { padding: 16px; margin-top: 20px; border: 1px solid; border-radius: 12px; font-size: 14px; line-height: 1.8; }
 .feedback-success { background: #edf8f1; color: #176344; border-color: #b4d6c6; }
 .feedback-error { background: #fff1f1; color: #a42626; border-color: #ecc3c3; }
-.chairman-section { padding-bottom: 64px; }
-.chairman-message { border: 1px solid #DEE5F3; border-radius: 16px; background: #fff; }
-.chairman-message summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 28px; cursor: pointer; list-style: none; font-size: 17px; font-weight: 700; }
-.chairman-message summary::-webkit-details-marker { display: none; }
-.summary-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; background: #edf1fa; font-size: 22px; font-weight: 400; }
-.chairman-message[open] .summary-icon { transform: rotate(45deg); }
-.chairman-copy { border-top: 1px solid #edf1fa; padding: 24px 28px; }
-.chairman-copy p { max-width: 90ch; margin: 0 0 16px; font-size: 15px; line-height: 2; color: #4a5d82; }
-.chairman-copy .chairman-closing { color: #25397C; font-weight: 600; margin-bottom: 0; }
-.contact-page :is(a, button, summary):focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 10px; }
+.contact-page :is(a, button):focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 10px; }
 @media (max-width: 1023px) { .contact-layout { gap: 28px; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr); } .form-panel { padding: 28px; } .form-row { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) {
   .contact-container { padding-inline: 20px; }
@@ -676,9 +646,6 @@ useSeo();
   .contact-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .form-panel { padding: 24px; border-radius: 16px; }
   .form-actions { flex-direction: column; }
-  .chairman-section { padding-bottom: 40px; }
-  .chairman-message summary { padding: 20px; font-size: 15px; }
-  .chairman-copy { padding: 20px; }
 }
 @media (max-width: 380px) { .birthday-row { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .contact-page * { transition: none !important; } }
