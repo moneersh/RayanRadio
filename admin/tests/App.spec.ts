@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import App from '../src/App.vue';
+import App from '../src/EmployeeProfiles.vue';
 import type { StaffMember } from '../src/types';
 
 const makeMember = (id: string, nameEn: string): StaffMember => ({

@@ -147,7 +147,7 @@ test('public staff and binary images are readable, while every admin request fai
     const photo = await worker.fetch(new Request(profiles.members[0].image), context.env);
     assert.equal(photo.status, 200);
     assert.deepEqual(Buffer.from(await photo.arrayBuffer()), readFileSync(new URL(`../../../public/${seed.members[0].image}`, import.meta.url)));
-    for (const route of ['/api/admin/session', '/api/admin/staff', '/api/admin/login']) {
+    for (const route of ['/api/admin/session', '/api/admin/staff', '/api/admin/login', '/api/admin/analytics/website']) {
       assert.equal((await worker.fetch(new Request(origin + route), context.env)).status, 401);
     }
     assert.equal((await worker.fetch(new Request(origin + '/api/staff', { method: 'POST' }), context.env)).status, 405);

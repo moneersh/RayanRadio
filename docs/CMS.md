@@ -2,6 +2,8 @@
 
 The staff CMS is a separate Vue application in `admin/`, hosted by `server/cms/worker.mjs` at **https://admin.rayanfm.net**. It does not include the public website's player or navigation. Only **rayanfm90.2@gmail.com** is authorized to edit.
 
+Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell keeps that editor mounted when switching to **Unified Analytics → Website**, preserving unsaved staff drafts. The [website analytics module](GA4_CMS.md) uses the same administrator authentication and a separate read-only Google reporting credential.
+
 ## Content workflow
 
 - Enter each staff member's English and Arabic name manually. Names are never sent for translation.

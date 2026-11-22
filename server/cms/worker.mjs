@@ -2,6 +2,7 @@ import { authenticateAccess, assertMutation, csrfToken } from './auth.mjs';
 import { CmsError } from './errors.mjs';
 import { CmsStore } from './store.mjs';
 import { translateStaffText } from './translate.mjs';
+import { createWebsiteAnalytics } from './analytics.mjs';
 
 const MAX_IMAGE = 768 * 1024;
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
@@ -98,7 +99,7 @@ function allowedOrigins(env) {
   return new Set(origins);
 }
 
-export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console } = {}) {
+export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console, websiteAnalytics = createWebsiteAnalytics({ logger }) } = {}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -144,12 +145,25 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           return new Response(request.method === 'HEAD' ? null : imageBytes, { status: 200, headers });
         }
         if (path.startsWith('/api/admin/')) {
+          if (path === '/api/admin/analytics/website') headers.set('Cache-Control', 'private, no-store');
           const identity = await authenticate(request, env);
           if (path === '/api/admin/login' && request.method === 'GET') {
             headers.set('Location', '/');
             return new Response(null, { status: 302, headers });
           }
           if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (path === '/api/admin/analytics/website') {
+            if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            const query = url.searchParams;
+            if ([...query.keys()].some(key => !['range', 'refresh'].includes(key))
+              || query.getAll('range').length > 1 || query.getAll('refresh').length > 1
+              || query.has('refresh') && query.get('refresh') !== '1') throw new CmsError('analytics_invalid_query', 400);
+            const range = query.get('range') ?? '28d';
+            if (!['7d', '28d', '90d'].includes(range)) throw new CmsError('analytics_invalid_range', 400);
+            return respond(await websiteAnalytics(env, { range, refresh: query.get('refresh') === '1', identity: { email: identity.email, sub: identity.sub } }));
+          }
           if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
           const store = storeFactory(env);
           if (path === '/api/admin/staff' && request.method === 'GET') return respond({ members: await store.list() });
@@ -206,7 +220,10 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         for (const [key, value] of headers) assetHeaders.set(key, value);
         return new Response(response.body, { status: response.status, headers: assetHeaders });
       } catch (error) {
-        if (error instanceof CmsError) return respond({ error: error.code }, error.status);
+        if (error instanceof CmsError) {
+          if (Number.isSafeInteger(error.retryAfter) && error.retryAfter > 0 && error.retryAfter <= 3600) headers.set('Retry-After', String(error.retryAfter));
+          return respond({ error: error.code }, error.status);
+        }
         logger.error(JSON.stringify({ event: 'cms_request_failed' }));
         return respond({ error: 'cms_unavailable' }, 503);
       }

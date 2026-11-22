@@ -1,7 +1,14 @@
 export class ApiError extends Error {
-  constructor(public status: number, public code: string) {
+  constructor(public status: number, public code: string, public retryAfterSeconds?: number) {
     super(code);
   }
+}
+
+function retryAfter(response: Response): number | undefined {
+  const header = response.headers.get('Retry-After')?.trim();
+  if (!header) return;
+  const seconds = /^\d{1,4}$/.test(header) ? Number(header) : Math.ceil((Date.parse(header) - Date.now()) / 1000);
+  return Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 3600 ? seconds : undefined;
 }
 
 /** Access cookies stay in the browser; credentials never enter browser storage. */
@@ -15,14 +22,14 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   if (response.type === 'opaqueredirect' || response.status === 0) throw new ApiError(401, 'sign_in_required');
   const type = response.headers.get('content-type') || '';
   if (!type.includes('application/json')) {
-    throw new ApiError(response.status === 403 ? 403 : response.ok || response.status === 401 ? 401 : response.status, 'unexpected_response');
+    throw new ApiError(response.status === 403 ? 403 : response.ok || response.status === 401 ? 401 : response.status, 'unexpected_response', retryAfter(response));
   }
   let data: unknown;
   try { data = await response.json(); }
   catch { throw new ApiError(response.status, 'unexpected_response'); }
   if (!response.ok) {
     const code = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : 'request_failed';
-    throw new ApiError(response.status, code);
+    throw new ApiError(response.status, code, retryAfter(response));
   }
   return data as T;
 }

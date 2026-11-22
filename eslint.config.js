@@ -36,6 +36,7 @@ export default [
         IntersectionObserver: 'readonly',
         console: 'readonly',
         Event: 'readonly',
+        MouseEvent: 'readonly',
         HTMLElement: 'readonly',
         HTMLImageElement: 'readonly',
         HTMLInputElement: 'readonly',

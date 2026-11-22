@@ -27,7 +27,9 @@
     "CMS_ADMIN_EMAIL": "rayanfm90.2@gmail.com",
     "CMS_PUBLIC_ORIGINS": "https://rayanfm.net,https://www.rayanfm.net",
     "CMS_ACCESS_TEAM_DOMAIN": "https://wild-truth-d022.cloudflareaccess.com",
-    "CMS_ACCESS_AUD": "f52e70620eb57b5169ee084dd738da83389dff1d567d71d2764cac57e38b1828"
+    "CMS_ACCESS_AUD": "f52e70620eb57b5169ee084dd738da83389dff1d567d71d2764cac57e38b1828",
+    "GA4_PROPERTY_ID": "565274094",
+    "GA4_WEB_STREAM_ID": "16381416016"
   }
   // Google-only Cloudflare Access protects /api/admin. CMS_CSRF_SECRET is stored
   // with Wrangler secret put. Missing authentication settings fail closed.
