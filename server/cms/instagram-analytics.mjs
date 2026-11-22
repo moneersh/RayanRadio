@@ -137,7 +137,7 @@ function audienceRows(data, source) {
 function metaError(data, status) {
   const code = Number.isSafeInteger(data?.error?.code) ? data.error.code : null;
   if ([190, 102].includes(code) || status === 401) return failure('reconnect_required', 401);
-  if ([4, 17, 32, 341, 613, 80001].includes(code) || status === 429) return failure('rate_limited', 429);
+  if ([4, 17, 32, 341, 613, 80001, 80002].includes(code) || status === 429) return failure('rate_limited', 429);
   if (code === 10 || code >= 200 && code <= 299 || status === 403) return failure('permission_denied', 403);
   if ([100, 3001, 2500].includes(code)) return failure('metric_unavailable');
   const error = failure('unavailable');

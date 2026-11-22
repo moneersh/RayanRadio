@@ -303,7 +303,7 @@ test('empty, suppressed or denied demographics do not become zero audience figur
 });
 
 test('Graph auth/permission/quota codes remain safe and take precedence over generic HTTP statuses', async () => {
-  for (const [code, suffix, status] of [[190, 'reconnect_required', 401], [102, 'reconnect_required', 401], [10, 'permission_denied', 403], [200, 'permission_denied', 403], [4, 'rate_limited', 429], [80001, 'rate_limited', 429]]) {
+  for (const [code, suffix, status] of [[190, 'reconnect_required', 401], [102, 'reconnect_required', 401], [10, 'permission_denied', 403], [200, 'permission_denied', 403], [4, 'rate_limited', 429], [80001, 'rate_limited', 429], [80002, 'rate_limited', 429]]) {
     const context = fixture({ intercept() { return json({ error: { code, message: `private-message ${env.INSTAGRAM_ACCESS_TOKEN}` } }, 400, { 'Retry-After': '90' }); } });
     let error;
     try { await context.report(env); } catch (caught) { error = caught; }
