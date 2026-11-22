@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ApiError, errorMessage, request } from './api';
 import { optimizePhoto } from './photo';
 import type { AdminSession, ChairmanDraft, ChairmanMessage } from './types';
 
 const APPROVED_EMAIL = 'rayanfm90.2@gmail.com';
+const MESSAGE_LIMIT = 50000;
 const endpoint = '/api/admin/chairman-message';
 const phase = ref<'loading' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('loading');
 const session = ref<AdminSession | null>(null);
@@ -25,7 +26,9 @@ const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== 
 const busy = computed(() => Boolean(operation.value));
 const disabled = computed(() => busy.value || locked.value || conflict.value);
 const arabicChanged = computed(() => draft.message_ar.trim() !== saved.value?.message_ar);
+const englishChanged = computed(() => draft.message_en.trim() !== saved.value?.message_en);
 const translationReady = computed(() => saved.value?.translation_status === 'current');
+const canReview = computed(() => !arabicChanged.value && Boolean(draft.message_en.trim()) && (translationReady.value || englishChanged.value));
 const photoUrl = computed(() => /^\/media\/[a-zA-Z0-9._-]+$/.test(draft.photo_url) ? draft.photo_url : '');
 const canPublish = computed(() => !disabled.value && !dirty.value && reviewed.value && translationReady.value && Boolean(photoUrl.value && draft.message_ar.trim() && draft.message_en.trim()) && saved.value?.status !== 'published');
 const date = (value?: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : 'Not published';
@@ -43,9 +46,10 @@ function setDraft(value: ChairmanMessage) {
 function failureMessage(failure: unknown, action: string) {
   if (failure instanceof ApiError) {
     if (failure.status === 409) return 'This message was updated in another session. Load the latest saved message before making more changes.';
+    if (failure.status === 413) return 'This message is too large. Keep each language within 50,000 characters.';
     if (failure.code.includes('translat')) return 'English translation is unavailable. Your text is still here; retry translation or review the English version manually.';
     if (failure.status === 400 || failure.status === 422) return 'Check the names, both messages and uploaded photo. Save and review the English version before publishing.';
-    if (failure.status === 401 || failure.status === 403 || failure.status === 0 || failure.status === 429 || failure.status === 413 || failure.status === 415 || failure.code === 'cms_auth_not_configured') return errorMessage(failure, action);
+    if (failure.status === 401 || failure.status === 403 || failure.status === 0 || failure.status === 429 || failure.status === 415 || failure.code === 'cms_auth_not_configured') return errorMessage(failure, action);
   }
   return action === 'load' ? 'The chairman message could not be loaded. Please try again.' : `The message could not be ${action === 'publish' ? 'published' : action === 'translate' ? 'translated' : 'saved'}. Your changes are still here; please try again.`;
 }
@@ -76,8 +80,8 @@ async function initialize() {
 function validate() {
   const next: Record<string, string> = {};
   for (const key of ['name_ar', 'name_en'] as const) if (!draft[key].trim() || draft[key].trim().length > 120) next[key] = 'Enter a name within 120 characters.';
-  if (draft.message_ar.trim().length > 12000) next.message_ar = 'Keep the Arabic message within 12,000 characters.';
-  if (draft.message_en.trim().length > 12000) next.message_en = 'Keep the English message within 12,000 characters.';
+  if (draft.message_ar.length > MESSAGE_LIMIT) next.message_ar = 'Keep the Arabic message within 50,000 characters.';
+  if (draft.message_en.length > MESSAGE_LIMIT) next.message_en = 'Keep the English message within 50,000 characters.';
   if (draft.photo_url && !photoUrl.value) next.photo_url = 'Upload a JPG, PNG or WebP portrait.';
   fields.value = next;
   return !Object.keys(next).length;
@@ -93,7 +97,7 @@ async function mutate(action: 'save' | 'translate' | 'publish') {
   try {
     const payload = action === 'publish' ? { revision: saved.value.revision }
       : action === 'translate' ? { revision: saved.value.revision, message_ar: draft.message_ar }
-      : { ...draft, revision: saved.value.revision, english_reviewed: reviewed.value };
+      : { ...draft, revision: saved.value.revision, english_reviewed: reviewed.value && canReview.value };
     const result = await request<{ message: ChairmanMessage }>(`${endpoint}${action === 'save' ? '' : `/${action}`}`, {
       method: action === 'save' ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
@@ -101,7 +105,7 @@ async function mutate(action: 'save' | 'translate' | 'publish') {
     });
     setDraft(result.message);
     notice.value = action === 'publish' ? 'Message published. The approved Arabic and English versions are now available on About Radio.'
-      : result.message.translation_status !== 'current' ? 'Draft saved. Automatic translation is unavailable. Retry translation or review the English version, then save your review before publishing.'
+      : result.message.translation_status !== 'current' ? 'Draft saved. Automatic translation is unavailable. Retry translation or update the English text to match the current Arabic before saving your review.'
       : action === 'translate' ? 'English translation generated. Review it against the Arabic message before publishing.' : 'Draft saved. Review both languages before publishing. The public message has not changed.';
   } catch (failure) { handleFailure(failure, action); }
   finally { operation.value = ''; }
@@ -142,6 +146,8 @@ async function reload() {
 }
 
 function edited() { reviewed.value = false; notice.value = ''; }
+// Tie review to the current text, including model changes made without a DOM input event.
+watch(() => [draft.message_ar, draft.message_en], edited, { flush: 'sync' });
 function beforeUnload(event: BeforeUnloadEvent) {
   if (!dirty.value) return;
   event.preventDefault();
@@ -385,14 +391,20 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                 lang="ar"
                 dir="rtl"
                 rows="12"
-                maxlength="12000"
-                aria-describedby="chairman-ar-help"
+                :maxlength="MESSAGE_LIMIT"
+                aria-describedby="chairman-ar-help chairman-ar-count"
                 :aria-invalid="Boolean(fields.message_ar)"
               /><p
                 v-if="fields.message_ar"
                 class="field-error"
               >
                 {{ fields.message_ar }}
+              </p>
+              <p
+                id="chairman-ar-count"
+                class="chairman-help character-count"
+              >
+                {{ draft.message_ar.length.toLocaleString('en') }} / {{ MESSAGE_LIMIT.toLocaleString('en') }} characters
               </p>
             </div>
           </section>
@@ -424,7 +436,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               class="translation-notice"
               role="status"
             >
-              Translation needs review. Retry translation, or correct the English text and save your reviewed version.
+              The English text may belong to an earlier Arabic draft. Retry translation, or replace it with a translation of the current Arabic message before saving your review.
             </p>
             <div class="chairman-field">
               <label
@@ -436,14 +448,20 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                 lang="en"
                 dir="ltr"
                 rows="12"
-                maxlength="12000"
-                aria-describedby="chairman-en-help"
+                :maxlength="MESSAGE_LIMIT"
+                aria-describedby="chairman-en-help chairman-en-count"
                 :aria-invalid="Boolean(fields.message_en)"
               /><p
                 v-if="fields.message_en"
                 class="field-error"
               >
                 {{ fields.message_en }}
+              </p>
+              <p
+                id="chairman-en-count"
+                class="chairman-help character-count"
+              >
+                {{ draft.message_en.length.toLocaleString('en') }} / {{ MESSAGE_LIMIT.toLocaleString('en') }} characters
               </p>
             </div>
           </section>
@@ -452,10 +470,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
           <label class="review-confirmation"><input
             v-model="reviewed"
             type="checkbox"
-            :disabled="disabled || arabicChanged || !draft.message_en.trim()"
-          ><span>I reviewed the English version against the Arabic message.<small v-if="!translationReady">Save this review before publishing.</small></span></label>
+            :disabled="disabled || !canReview"
+          ><span>I reviewed the English version against the Arabic message.<small v-if="!translationReady">Update the English text, then save your review before publishing.</small></span></label>
           <p class="chairman-help">
             {{ dirty ? 'Save the draft before publishing. Saving never changes the public message.' : !photoUrl ? 'Upload and save the chairman’s photo before publishing.' : 'Publish makes the saved, reviewed message visible in both languages.' }}
+          </p>
+          <p
+            v-if="operation === 'translate' || operation === 'save' && arabicChanged"
+            class="chairman-help"
+            role="status"
+          >
+            Generating the English translation. Longer statements may take up to two minutes; keep this page open.
           </p>
           <div class="chairman-buttons">
             <button
@@ -463,7 +488,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               type="submit"
               :disabled="disabled"
             >
-              {{ operation === 'save' ? 'Saving…' : 'Save Draft' }}
+              {{ operation === 'save' ? arabicChanged ? 'Saving and translating…' : 'Saving…' : 'Save Draft' }}
             </button>
             <button
               class="button button-secondary"
@@ -540,6 +565,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 .chairman-card { padding: 26px; margin-bottom: 22px; border: 1px solid #dfe5ef; border-radius: 14px; background: #fff; }
 .chairman-card h2 { color: #25397c; font-size: 1rem; line-height: 1.6; font-weight: 700; }
 .chairman-help { color: #64728a; font-size: .875rem; line-height: 1.8; margin-top: 8px; }
+.character-count { text-align: end; font-variant-numeric: tabular-nums; }
 .chairman-portrait { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 5; margin-bottom: 22px; border: 1px solid #dfe5ef; border-radius: 10px; overflow: hidden; background: #edf1f8; }
 .chairman-portrait img { width: 100%; height: 100%; object-fit: cover; }
 .portrait-placeholder { padding: 20px; color: #536583; font-size: 1rem; line-height: 1.8; text-align: center; }

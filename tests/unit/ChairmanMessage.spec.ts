@@ -118,6 +118,14 @@ describe('public chairman statement', () => {
     ]) expect(() => parseChairmanMessage({ message: { ...published(), ...change } })).toThrow('invalid_chairman_response');
   });
 
+  it('accepts published statements up to 50,000 characters per language and rejects oversized content', () => {
+    const message = { ...published(), message_ar: 'ن'.repeat(50000), message_en: 'a'.repeat(50000) };
+    expect(parseChairmanMessage({ message })?.message_en).toHaveLength(50000);
+    for (const field of ['message_ar', 'message_en'] as const) {
+      expect(() => parseChairmanMessage({ message: { ...message, [field]: message[field] + 'x' } })).toThrow('invalid_chairman_response');
+    }
+  });
+
   it('fails closed when the CMS origin is invalid', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

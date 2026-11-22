@@ -13,7 +13,7 @@ export function parseChairmanMessage(value: unknown): PublishedChairmanMessage |
   const message = value.message;
   if (message.status !== 'published'
     || !text(message.name_ar, 120) || !text(message.name_en, 120)
-    || !text(message.message_ar, 12000) || !text(message.message_en, 12000)
+    || !text(message.message_ar, 50000) || !text(message.message_en, 50000)
     || !text(message.photo_url, 2048) || !date(message.published_at) || !date(message.updated_at)) throw new Error('invalid_chairman_response');
   const photo = staffImageUrl(message.photo_url);
   if (!photo) throw new Error('invalid_chairman_response');

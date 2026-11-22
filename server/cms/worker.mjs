@@ -322,7 +322,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               throw new CmsError('not_found', 404);
             }
             await assertMutation(request, identity, env);
-            const body = await bodyJson(request, 131072);
+            const body = await bodyJson(request, 1024 * 1024);
             const input = saving ? chairmanInput(body) : chairmanCommand(body, translating);
             const current = await store.chairmanDraft();
             if (input.revision !== current.revision) throw new CmsError('revision_conflict', 409);

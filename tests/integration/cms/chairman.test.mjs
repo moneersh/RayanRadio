@@ -2,16 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { Buffer } from 'node:buffer';
+import { setImmediate } from 'node:timers';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
 import { CmsStore } from '../../../server/cms/store.mjs';
 import { csrfToken, ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
-import { translateChairmanText, CHAIRMAN_MESSAGE_LIMIT } from '../../../server/cms/chairman.mjs';
+import { translateChairmanText, chairmanTranslationChunks, CHAIRMAN_MESSAGE_LIMIT, CHAIRMAN_TRANSLATION_CHUNK_LIMIT, CHAIRMAN_TRANSLATION_TIMEOUT } from '../../../server/cms/chairman.mjs';
 
 const origin = 'https://admin.rayanfm.net';
+const { URL, Request, FormData, File } = globalThis;
 const path = '/api/admin/chairman-message';
 const publicPath = '/api/public/chairman-message';
 const identity = { email: ADMIN_EMAIL, sub: 'chairman-editor', token: 'test-session' };
 const migration = readFileSync(new URL('../../../deployment/cms/migrations/0004_chairman_message.sql', import.meta.url), 'utf8');
+const limitsMigration = readFileSync(new URL('../../../deployment/cms/migrations/0005_chairman_message_limits.sql', import.meta.url), 'utf8');
 const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms.sql', import.meta.url), 'utf8');
 
 function d1(sqlite) {
@@ -36,6 +40,7 @@ async function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(schema);
   sqlite.exec(migration);
+  sqlite.exec(limitsMigration);
   let now = Date.UTC(2026, 10, 22, 15);
   const calls = [];
   const env = {
@@ -112,6 +117,33 @@ test('applying the chairman migration leaves existing employee records, photos, 
   } finally { sqlite.close(); }
 });
 
+test('the capacity migration preserves a manager-edited published snapshot, newer draft and complete audit history', async () => {
+  for (const withNewerDraft of [false, true]) {
+    const sqlite = new DatabaseSync(':memory:');
+    try {
+      sqlite.exec(schema);
+      sqlite.exec(migration);
+      const store = new CmsStore(d1(sqlite), { now: () => Date.UTC(2026, 10, 22, 18) });
+      const original = await store.chairmanDraft();
+      const edited = await store.saveChairman({ ...original, message_ar: 'نص معتمد من المدير.', message_en: 'A manager-approved statement.', photo_url: '/media/approved.webp' }, ADMIN_EMAIL);
+      const published = await store.publishChairman(edited.revision, ADMIN_EMAIL);
+      if (withNewerDraft) await store.saveChairman({ ...published, message_ar: 'مسودة أحدث لا يجوز أن تظهر للعامة.', translation_status: 'unavailable' }, ADMIN_EMAIL);
+      const before = sqlite.prepare('SELECT * FROM cms_chairman_message').all();
+      const audit = sqlite.prepare('SELECT * FROM cms_chairman_audit ORDER BY rowid').all();
+      const snapshot = await store.publicChairman(origin);
+      sqlite.exec(limitsMigration);
+      assert.deepEqual(sqlite.prepare('SELECT * FROM cms_chairman_message').all(), before);
+      assert.deepEqual(sqlite.prepare('SELECT * FROM cms_chairman_audit ORDER BY rowid').all(), audit);
+      assert.deepEqual(await store.publicChairman(origin), snapshot);
+      assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name='cms_chairman_message_previous_limit'").get().count, 0);
+      sqlite.prepare('UPDATE cms_chairman_message SET message_ar=?,message_en=? WHERE id=1').run('ن'.repeat(50000), 'e'.repeat(50000));
+      assert.throws(() => sqlite.prepare('UPDATE cms_chairman_message SET message_ar=? WHERE id=1').run('ن'.repeat(50001)), /CHECK constraint/);
+      assert.throws(() => sqlite.prepare('UPDATE cms_chairman_message SET message_en=? WHERE id=1').run('e'.repeat(50001)), /CHECK constraint/);
+      assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM cms_chairman_audit').get().count, audit.length + 1, 'The restored trigger still audits later real edits');
+    } finally { sqlite.close(); }
+  }
+});
+
 test('first publication requires an uploaded photo and records a public approved snapshot with an automatic publication date', async () => {
   const context = await setup();
   try {
@@ -185,8 +217,12 @@ test('provider failures preserve Arabic drafts and require translation retry or 
     assert.equal(blocked.status, 400);
     assert.equal((await blocked.json()).error, 'translation_review_required');
     assert.deepEqual((await (await context.call(publicPath)).json()).message, initial);
-    // A manager can confirm that an unchanged English text still expresses the Arabic.
+    // A stale checkbox cannot approve the old English after translation fails.
     assert.equal((await context.save({ english_reviewed: true })).status, 200);
+    assert.equal((await context.draft()).translation_status, 'unavailable');
+    assert.equal((await context.publish()).status, 400);
+    // An actual manual English correction can recover without the provider.
+    assert.equal((await context.save({ message_en: 'A new approved statement for our listeners.', english_reviewed: true })).status, 200);
     assert.equal((await context.draft()).translation_status, 'current');
     assert.equal((await context.publish()).status, 200);
     context.env.AI = workingAI;
@@ -235,12 +271,151 @@ test('large valid Arabic drafts fit the bounded JSON reader and concurrent edits
   const context = await setup();
   try {
     const input = await context.input({ message_ar: 'ن'.repeat(CHAIRMAN_MESSAGE_LIMIT), message_en: 'e'.repeat(CHAIRMAN_MESSAGE_LIMIT), english_reviewed: true });
-    assert.ok(Buffer.byteLength(JSON.stringify(input)) > 16384);
+    assert.ok(Buffer.byteLength(JSON.stringify(input)) > 131072, 'Both full-length languages exceed the old request limit');
     assert.equal((await context.call(path, { method: 'PUT', data: input })).status, 200);
     const saved = await context.draft();
     await context.save({ name_en: 'Tarek A. Saleh' });
     await assert.rejects(() => context.store.publishChairman(saved.revision, ADMIN_EMAIL), { code: 'revision_conflict' });
     assert.equal(await context.store.publicChairman(origin), null);
+  } finally { context.sqlite.close(); }
+});
+
+test('a stale English review flag cannot skip translation after an Arabic edit, and failed retries never become current', async () => {
+  const context = await setup();
+  try {
+    const oldEnglish = (await context.draft()).message_en;
+    const saved = await context.save({ message_ar: 'رسالة عربية جديدة تحتاج إلى ترجمة جديدة.', english_reviewed: true });
+    assert.equal(saved.status, 200);
+    assert.equal(context.calls.length, 1);
+    assert.notEqual((await saved.json()).message.message_en, oldEnglish);
+    const english = (await context.draft()).message_en;
+    let attempts = 0;
+    context.env.AI = { async run() { attempts++; throw new Error('provider unavailable'); } };
+    await context.save({ message_ar: 'تعديل جديد لا توافق عليه الترجمة السابقة.', english_reviewed: true });
+    assert.equal((await context.draft()).translation_status, 'unavailable');
+    await context.save({ english_reviewed: true });
+    assert.equal(attempts, 2, 'Saving an unavailable translation retries instead of approving unchanged stale English');
+    assert.equal((await context.draft()).translation_status, 'unavailable');
+    assert.equal((await context.draft()).message_en, english);
+  } finally { context.sqlite.close(); }
+});
+
+test('chunked translation accepts a full 50,000-character statement, preserves order and uses at most two provider calls at once', async () => {
+  const source = Array.from({ length: 20 }, (_, index) => `قسم ${index + 1}: ` + 'رسالة إذاعية للمجتمع. '.repeat(120)).join('\n\n').slice(0, CHAIRMAN_MESSAGE_LIMIT);
+  const chunks = chairmanTranslationChunks(source);
+  assert.equal(source.length, 50000);
+  assert.ok(chunks.length > 10);
+  assert.ok(chunks.every(chunk => chunk.text.length <= CHAIRMAN_TRANSLATION_CHUNK_LIMIT));
+  assert.equal(chunks.map(chunk => chunk.text + chunk.separator).join(''), source.trim());
+  let active = 0;
+  let maximum = 0;
+  const calls = [];
+  const ai = { async run(model, input) {
+    const supplied = JSON.parse(input.messages[1].content);
+    calls.push({ model, input, supplied });
+    active++;
+    maximum = Math.max(active, maximum);
+    // Different event-loop turns resolve sections out of order without sleeps.
+    await new Promise(resolve => setImmediate(resolve));
+    if (supplied.part % 2) await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return { choices: [{ finish_reason: 'stop', message: { content: `English section ${supplied.part}.` } }] };
+  } };
+  const result = await translateChairmanText(ai, source);
+  assert.equal(maximum, 2);
+  assert.equal(calls.length, chunks.length);
+  assert.ok(calls.every(call => call.supplied.text.length <= 4000 && call.input.max_completion_tokens === 8192 && call.input.reasoning_effort === 'low'));
+  assert.equal(result, chunks.map((chunk, index) => `English section ${index + 1}.` + chunk.separator).join('').trim());
+});
+
+test('one incomplete chunk preserves the entire previous English and unpublished Arabic draft without partial publication', async () => {
+  const context = await setup();
+  try {
+    const previous = await context.draft();
+    context.env.AI = { async run(_model, input) {
+      const { part } = JSON.parse(input.messages[1].content);
+      return { choices: [{ finish_reason: part === 2 ? 'length' : 'stop', message: { content: `Translated section ${part}.` } }] };
+    } };
+    const arabic = 'رسالة طويلة للمجتمع. '.repeat(1000);
+    const response = await context.save({ message_ar: arabic });
+    assert.equal(response.status, 200);
+    const message = (await response.json()).message;
+    assert.equal(message.message_ar, arabic.trim());
+    assert.equal(message.message_en, previous.message_en);
+    assert.equal(message.translation_status, 'unavailable');
+    assert.deepEqual(await (await context.call(publicPath)).json(), { message: null });
+  } finally { context.sqlite.close(); }
+});
+
+test('translation cannot silently trim a combined English result that exceeds the language limit', async () => {
+  const source = 'رسالة طويلة للمجتمع. '.repeat(500);
+  const ai = { async run() { return { choices: [{ finish_reason: 'stop', message: { content: 'English '.repeat(3000) } }] }; } };
+  await assert.rejects(() => translateChairmanText(ai, source), { code: 'translation_unavailable' });
+});
+
+function fakeClock() {
+  let current = 0;
+  let id = 0;
+  const timers = new Map();
+  return {
+    now: () => current,
+    setTimer(callback, duration) { const key = ++id; timers.set(key, { callback, at: current + duration }); return key; },
+    clearTimer(key) { timers.delete(key); },
+    get pending() { return timers.size; },
+    advance(duration) {
+      const target = current + duration;
+      while (true) {
+        const next = [...timers.entries()].filter(([, timer]) => timer.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next) break;
+        current = next[1].at;
+        timers.delete(next[0]);
+        next[1].callback();
+      }
+      current = target;
+    },
+  };
+}
+async function microtasks() { for (let index = 0; index < 20; index++) await Promise.resolve(); }
+
+test('an unresponsive provider reaches its 45-second per-chunk deadline and releases every deadline timer', async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const outcome = assert.rejects(translateChairmanText({ run() { calls++; return new Promise(() => {}); } }, 'رسالة إلى المجتمع.', clock), { code: 'translation_unavailable' });
+  await microtasks();
+  clock.advance(44999);
+  await microtasks();
+  assert.equal(calls, 1);
+  assert.equal(clock.pending, 2);
+  clock.advance(1);
+  await outcome;
+  assert.equal(clock.pending, 0);
+});
+
+test('the 120-second overall deadline stops a long translation even while individual chunks finish within 45 seconds', async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  const ai = { run() {
+    calls++;
+    return new Promise(resolve => clock.setTimer(() => resolve({ choices: [{ finish_reason: 'stop', message: { content: 'A complete translated section.' } }] }), 30000));
+  } };
+  const outcome = assert.rejects(translateChairmanText(ai, 'رسالة طويلة. '.repeat(3800), clock), { code: 'translation_unavailable' });
+  await microtasks();
+  for (let elapsed = 0; elapsed < CHAIRMAN_TRANSLATION_TIMEOUT; elapsed += 30000) {
+    clock.advance(30000);
+    await microtasks();
+  }
+  await outcome;
+  assert.equal(calls, 8, 'No further sections start after the overall deadline');
+  assert.equal(clock.pending, 0);
+});
+
+test('the chairman API rejects a body over 1 MiB before invoking translation', async () => {
+  const context = await setup();
+  try {
+    const input = await context.input({ message_ar: 'ن'.repeat(600000) });
+    const response = await context.call(path, { method: 'PUT', data: input });
+    assert.equal(response.status, 413);
+    assert.equal(context.calls.length, 0);
   } finally { context.sqlite.close(); }
 });
 

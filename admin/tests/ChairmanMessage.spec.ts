@@ -75,6 +75,39 @@ describe('chairman message editing', () => {
     expect(view.text()).toContain('Message published.');
   });
 
+  it('invalidates the previous English review when Arabic changes before saving', async () => {
+    const view = await open();
+    await view.get('input[type="checkbox"]').setValue(true);
+    expect(publishButton().attributes('disabled')).toBeUndefined();
+    await view.get('#chairman-message-ar').setValue('إذاعة الريان منذ انطلاقتها عام 2011، صوت جبل البازلت إلى العالم.');
+    expect(view.get('input[type="checkbox"]').element).toHaveProperty('checked', false);
+    expect(view.get('input[type="checkbox"]').attributes('disabled')).toBeDefined();
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(mutations[0].body.english_reviewed).toBe(false);
+    expect(view.get('#chairman-message-en').element).toHaveProperty('value', 'Automatically translated English statement.');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+  });
+
+  it('accepts a 50,000-character Arabic draft and shows the expanded per-language capacity', async () => {
+    const view = await open();
+    expect(view.get('#chairman-message-ar').attributes('maxlength')).toBe('50000');
+    expect(view.get('#chairman-message-en').attributes('maxlength')).toBe('50000');
+    const longArabic = 'ر'.repeat(50000);
+    await view.get('#chairman-message-ar').setValue(longArabic);
+    expect(view.get('#chairman-ar-count').text()).toBe('50,000 / 50,000 characters');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(mutations[0].body.message_ar).toBe(longArabic);
+    expect(view.get('#chairman-en-count').text()).toContain('/ 50,000 characters');
+  });
+
+  it.each(['ar', 'en'])('preserves and flags an oversized %s message without sending a request', async language => {
+    const view = await open();
+    await view.get(`#chairman-message-${language}`).setValue((language === 'ar' ? 'ر' : 'a').repeat(50001));
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(view.text()).toContain(`Keep the ${language === 'ar' ? 'Arabic' : 'English'} message within 50,000 characters.`);
+    expect(mutations).toHaveLength(0);
+  });
+
   it('previews both languages without persisting or publishing unsaved content', async () => {
     const view = await open();
     await view.get('#chairman-message-en').setValue('<script>Unsaved official draft</script>');
@@ -92,6 +125,9 @@ describe('chairman message editing', () => {
     await view.get('form').trigger('submit'); await flushPromises();
     expect(view.text()).toContain('Draft saved. Automatic translation is unavailable.');
     expect(publishButton().attributes('disabled')).toBeDefined();
+    expect(view.get('input[type="checkbox"]').attributes('disabled')).toBeDefined();
+    expect(view.text()).toContain('The English text may belong to an earlier Arabic draft.');
+    await view.get('#chairman-message-en').setValue('A manually updated English translation of the new Arabic message.');
     await view.get('input[type="checkbox"]').setValue(true);
     expect(publishButton().attributes('disabled')).toBeDefined();
     await view.get('form').trigger('submit'); await flushPromises();
