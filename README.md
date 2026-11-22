@@ -107,7 +107,9 @@ The separate [staff CMS](docs/CMS.md) uses `admin/`, its own Cloudflare Worker, 
 
 The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day GA4 reports. Its protected API filters the confirmed website stream and uses a dedicated Analytics Viewer service account stored in Worker secrets. See [GA4 CMS setup](docs/GA4_CMS.md) for the Google connection, reporting periods, and validation. Analytics credentials never belong in public frontend configuration.
 
-**Unified Analytics → YouTube** adds channel-owner activity reports, optional estimated revenue and current livestream monitoring for **@RayanFMRadio**. Its dedicated OAuth connection is separate from Access, GA4 and the public video catalog. The Google APIs are enabled; the new client, private secrets and owner consent are still pending. See [YouTube CMS setup](docs/YOUTUBE_CMS.md) for migration, authorization, caching and verification.
+**Unified Analytics → YouTube** adds channel-owner activity reports, optional estimated revenue and current livestream monitoring for **@RayanFMRadio**. Its dedicated OAuth connection is separate from Access, GA4 and the public video catalog. See [YouTube CMS setup](docs/YOUTUBE_CMS.md) for migration, authorization, caching and production verification.
+
+**Unified Analytics → Facebook** adds read-only Page views, engagement, current followers and a bounded published-post sample. Its new Meta app is created; the Page token and real report connection are still pending. Unique viewers, coverage limits and unavailable earnings/video/Reels data remain explicit. See [Facebook CMS setup](docs/FACEBOOK_CMS.md) for Page identity, permissions, token handling and verification.
 
 **Unified Analytics → Live radio** reads the station's current SHOUTcast summary, while the public player receives only basic listener/status fields. See [Live radio API](docs/RADIO_API.md) for the confirmed provider links, metadata naming mismatch, caching and release checks.
 

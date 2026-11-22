@@ -1,0 +1,136 @@
+# Facebook analytics in the CMS
+
+**Unified Analytics → Facebook** is a protected, read-only Page reporting module at `https://admin.rayanfm.net`. Its implementation is `server/cms/facebook-analytics.mjs`, with routes in `server/cms/worker.mjs`. Employee Profiles, GA4, YouTube, the public Programs catalog, and live radio retain their own credentials and behavior.
+
+## Connection checkpoint — November 22, 2026
+
+The owner's Rayan FM browser profile opened Meta Business Suite and verified these existing assets:
+
+| Asset | Verified dashboard value |
+| --- | --- |
+| Facebook Page | **Rayan FM 90.2**, expected public URL `https://www.facebook.com/RayanFMRadio` |
+| Page / asset ID | **`160133870515753`** |
+| Business portfolio | **`rayanfm.90.2`**, ID **`1990638468124733`** |
+| New developer app | **Rayan FM Analytics**, ID **`4512653662283659`**, associated with that portfolio |
+
+The owner created the new app, which remains unpublished. Its selected Page use-case category is **Manage everything on your Page**; that category is not the permission grant used by this integration. All three reporting permissions are ready for testing. The owner generated a User token; `GET /me/permissions` confirmed `pages_read_engagement`, `pages_show_list`, `read_insights` and Meta's default `public_profile`, with no business-management grant. However, `GET /me/accounts?fields=id,name,tasks` returned an empty Page list. Page selection/token setup remains in progress. No Page token has been installed, `/me` has not yet verified a Page-token identity, and no real Insights report has been retrieved. The numeric Page ID is pinned from the dashboard evidence and must still pass that check.
+
+The app dashboard lists some default capabilities as ready for testing, including `business_management`, `public_profile`, and `pages_show_list`. Availability in that dashboard does not mean an access token has those grants. The intended authorization remains the three read permissions below; `business_management` is not part of it. Record an updated checkpoint after actual token/report verification rather than describing this setup as connected.
+
+## Permissions and private token setup
+
+Use an account with the required Page access and **ANALYZE** task. Request only:
+
+```text
+pages_show_list
+pages_read_engagement
+read_insights
+```
+
+`pages_show_list` supports selecting the owner's Page; the Insights reference requires a Page token, `read_insights`, `pages_read_engagement`, and the ANALYZE task. The reporting module does not publish posts, manage messages, change ads or payments, or request manage/posting permissions. [Page Insights requirements](https://developers.facebook.com/docs/graph-api/reference/insights/), [permission reference](https://developers.facebook.com/docs/permissions/).
+
+Use the new app's actual Meta dashboard and Graph API Explorer to authorize the owner and obtain a **Page access token** for the verified Page. A User token may list accessible Pages with `GET /v27.0/me/accounts?fields=id,name,tasks`; selecting the Page is a separate step from generating a User token. Before installation, verify the selected Page token privately with `GET /v27.0/me?fields=id,name`: it must return `160133870515753`. Do not copy token-bearing results or request URLs into issues, screenshots, terminal arguments or chat. [Pages API setup](https://developers.facebook.com/docs/pages-api/getting-started/), [access-token guidance](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/).
+
+Follow the access level shown by the actual app/use-case dashboard. In Meta's App Type access model, **Standard Access** is limited to users with roles on the app; accessing data for other users requires the appropriate **Advanced Access**, Business Verification and any required App Review. Use-case-based apps can present these requirements differently. Owner testing does not prove approval for other users or other Pages. [Meta access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels/).
+
+The CMS currently has no Facebook browser OAuth callback or automatic token-renewal flow. Maintain the token through Meta's supported lifecycle, inspect its granted permissions and actual expiration/data-access metadata privately, and replace it when expired, revoked or invalidated by account/Page access changes. Do not assume a generated token lasts indefinitely. Reauthorization and token replacement do not change the manager's Google Access sign-in. [Token lifecycle](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/).
+
+## Worker configuration and release
+
+| Setting | Storage | Value |
+| --- | --- | --- |
+| `META_PAGE_ID` | CMS Worker variable | `160133870515753`, verified against the Page token's `/me` response |
+| `META_GRAPH_VERSION` | CMS Worker variable | **`v27.0`**; this is the only version currently accepted by the helper |
+| `META_PAGE_ACCESS_TOKEN` | CMS Worker secret | Owner-authorized Page access token, never a frontend variable |
+
+Meta currently documents Graph API **v27.0**. Changing this configuration to an unverified version fails closed; supporting a later version requires checking its metrics and updating the implementation/tests. [Platform versioning](https://developers.facebook.com/docs/graph-api/guides/versioning).
+
+The app and business IDs above identify the setup; the reporting helper does not require a Worker app secret, app ID, or `business_management` scope. Existing Cloudflare Access settings still restrict the CMS to `rayanfm90.2@gmail.com`. The Page token is separate from Google Access, the GA4 service account, and YouTube OAuth.
+
+Set the non-secret variables in `deployment/cms/wrangler.jsonc`. Install the Page token through a private prompt:
+
+```sh
+npx wrangler secret put META_PAGE_ACCESS_TOKEN --config deployment/cms/wrangler.jsonc
+```
+
+Do not put the token in Git, `VITE_` configuration, public assets, command arguments or diagnostic logs. Local placeholders are in `deployment/cms/.dev.vars.example`; real `.dev.vars` files remain ignored. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+
+This Facebook integration adds **no D1 tables or migration**. The token stays in Worker secrets, and reports are cached only in memory. Existing D1 staff records and encrypted YouTube credentials are separate; Facebook report history, earnings snapshots and token copies are not written there.
+
+```sh
+node --test tests/integration/cms/facebook-analytics.test.mjs tests/integration/cms/facebook-route.test.mjs
+npm run test:cms:ui
+npm run type-check
+npm run cms:worker:build
+# After private token setup and configuration review:
+npm run cms:deploy
+```
+
+These tests exercise fixtures and routing; they do not establish live Meta access. Deployment must preserve the existing CMS secrets and Access application. No public-website rebuild is required to update private Facebook reporting.
+
+## Protected API and identity checks
+
+| Route | Behavior |
+| --- | --- |
+| `GET /api/admin/analytics/facebook/status` | Configuration only: `{ configured, pageId, graphVersion }`; no provider request or D1 access; no query parameters |
+| `GET /api/admin/analytics/facebook?range=28d` | Read the verified Page's report; ranges `7d`, `28d`, `90d`, default `28d`; optional `refresh=1` |
+
+Both routes require the existing verified Google Access identity, reject cross-site reporting requests, and return `private, no-store` without public CORS. Other query parameters, duplicate parameters and non-GET methods are rejected before a provider call.
+
+`configured: true` means the strict server settings are present, **not** that Meta access works. Missing/invalid settings return `{ configured: false, pageId: null, graphVersion: null }`. Each uncached report starts with `GET https://graph.facebook.com/v27.0/me?fields=id,name` using the Page token; a different identity fails before other Page data can be returned. The client cannot select another Page, version, endpoint, or token.
+
+All upstream operations use fixed `graph.facebook.com` URLs, GET, a server-side `Authorization: Bearer` header, bounded JSON and deadlines, and manual redirect rejection. Pagination URLs are never followed: they can contain access tokens. Only normalized, approved fields enter the CMS response/cache.
+
+## Periods, coverage and metric meaning
+
+The requested 7/28/90-day window uses **completed UTC request dates**, ending yesterday, with explicit `since`/`until` timestamps. The helper does **not** claim to know Meta's reporting timezone: `period.providerTimeZone` is `null`. It preserves returned `end_time` values, including their offsets, as `endTime`; chart dates label the **provider bucket end**, not an assumed local day. Metric `asOf` describes the actual returned bucket or current-stock observation.
+
+Views and engagement totals are additive sums of daily buckets only when all expected consecutive buckets exist. Their `coverage` contains `expectedDays`, `observedDays`, and `complete`. Missing data remains visible in daily rows where available, while an incomplete total is `null` with `incomplete_coverage`. Coverage does not establish an undocumented provider timezone or final calendar completeness. Meta documents a maximum 90-day `since`/`until` query and notes that many metrics update daily. [Insights limitations and periods](https://developers.facebook.com/docs/graph-api/reference/insights/).
+
+| Card | Source and interpretation |
+| --- | --- |
+| Content views | `page_media_view`: returned content play/display counts; available complete daily sum |
+| Unique viewers | `page_total_media_view_unique`: provider **week** for 7d or **days_28** for 28d, with the aggregate end matching the last returned daily-unique bucket |
+| Followers | Page field **`followers_count`**: current stock with its observation time, not gains during the range |
+| Engagement | `page_post_engagements`: available complete daily sum; unsupported access/metric remains unavailable |
+
+Daily unique viewers are **never summed** into a range or monthly unique count. There is no documented 90-day period for this unique metric, so the 90d unique card is `null` / `unsupported_period`. A missing matching aggregate yields `aggregation_end_mismatch`; a different rolling end is not silently substituted. Follower snapshots and the lifetime-stock `page_follows` metric are not summed or relabeled as new followers. [Insights metric periods](https://developers.facebook.com/docs/graph-api/reference/insights/), [Page `followers_count`](https://developers.facebook.com/docs/graph-api/reference/page/).
+
+Each summary metric includes `status`, `value`, `source`, `reason`, `period`, and `asOf`, plus coverage when applicable. Valid numeric zero is retained; absent, unsupported, withheld, partial or failed data is `null` with a reason. The daily rows contain primitive numeric/null values. Page identity can be verified while an individual metric is unavailable; this is not zero activity.
+
+## Published content, videos and Reels
+
+The content section examines **at most five returned Page-owned published posts created within the request window**. It sorts those candidates by available **lifetime** `post_media_view` counts. This is a bounded sample, not the global top five among all posts or a ranking of views earned only during the selected window. `scope`, `metricPeriod`, `limit`, and `hasMore` keep that distinction explicit. Post reactions, comments and shares are separate native counts; they are not added into a fabricated Page/post engagement metric. Unsupported post measures remain independently unavailable. [Published posts](https://developers.facebook.com/docs/graph-api/reference/page/published_posts/), [post insight metrics](https://developers.facebook.com/docs/graph-api/reference/insights/).
+
+Separate **Videos** and **Reels** sections currently remain unavailable. The current video-insights reference requires `pages_manage_engagement`, which is outside the approved read scope; the current Page Video Reels reference does not document a readable listing operation. The connector does not expand permissions or invoke publishing endpoints to fill these sections. [Video Insights requirements](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/), [Page Video Reels](https://developers.facebook.com/docs/graph-api/reference/page/video_reels/).
+
+## Monetization
+
+The helper probes `content_monetization_earnings` and `monetization_approximate_earnings` **independently**. A denied or unsupported monetary metric does not remove valid activity reports. Meta describes these as estimates, not settled payouts, and marks content monetization earnings as in development. [Meta earnings metric reference](https://developers.facebook.com/docs/graph-api/reference/insights).
+
+Their currency and units have not been established for this integration. Even a successful numeric response therefore remains `unavailable` / `unknown_currency_unit`, with **`value: null`, `currency: null`, and `unit: null`**. No USD/cents assumption, conversion, earnings total or earnings-per-thousand calculation is made. An empty monetary response is `no_data`; provider failures retain their safe reason. Adding monetary display requires verified source metadata/documentation or owner-confirmed unit evidence and an explicit implementation update.
+
+## Caching, quotas and safe diagnostics
+
+Reports cache for **15 minutes per Worker isolate**. The cache separates Page ID, pinned version, a hashed token identity, range and current UTC request day; token rotation or midnight cannot reuse the previous identity/window. Concurrent loads coalesce, and a manual `refresh=1` has a **60-second cooldown**.
+
+Outbound concurrency is limited to **three**. Transient failures have at most one bounded retry, each request includes a body-read timeout, and the entire load has a deadline. Meta throttle codes and `Retry-After` establish a per-credential cooldown shared across ranges and queued requests within the isolate. There is no claim of a globally coordinated quota counter across Cloudflare locations. [Meta rate limiting](https://developers.facebook.com/docs/graph-api/overview/rate-limiting/).
+
+Errors are classified by Graph error code as well as HTTP status: expired/invalid-token codes become `facebook_analytics_reconnect_required`, permission errors remain distinct, and unsupported metrics can fail independently. Logs contain only a fixed event and safe error code. Do not log raw provider messages/bodies, tokens, headers, paging URLs, post content, or complete requests. Existing CMS invocation logging and tracing remain disabled; no new logging of Meta credentials is introduced. [Graph error handling](https://developers.facebook.com/docs/graph-api/guides/error-handling/).
+
+## Verify the real connection
+
+After installing the Page token, confirm status says server settings are ready, then load a report and verify the returned Page ID/name. Compare available metrics with Meta Business Suite using their actual bucket ends, coverage and supported rolling periods. Inspect each of 7d/28d/90d once, confirm the 90d unique card stays unavailable, and check current followers separately. Verify no-data nulls and actual zeros render distinctly; incomplete daily coverage must not produce a fabricated total. Confirm unavailable videos/Reels and unverified money units are explained without a display of sample earnings.
+
+| Result | Action |
+| --- | --- |
+| `facebook_analytics_not_configured` | Check the Page ID, exact `v27.0` setting and privately installed Page token |
+| `facebook_analytics_page_mismatch` | Obtain a Page token whose `/me` identity matches the configured Page; a User token is not interchangeable |
+| `facebook_analytics_reconnect_required` | Reauthorize or replace the expired/revoked Page credential through Meta; keep the CMS Google session |
+| `facebook_analytics_permission_denied` | Check actual read grants, app access level and Page ANALYZE access without expanding to posting/manage permissions |
+| `facebook_analytics_metric_unavailable` | Check current metric availability; other supported sections can remain usable |
+| `facebook_analytics_refresh_limited` / `facebook_analytics_rate_limited` | Respect cooldown/`Retry-After`, rather than repeatedly refreshing |
+| `no_data` / `incomplete_coverage` / `aggregation_end_mismatch` | Treat the affected value as unavailable and inspect available bucket coverage/end times |
+| `unknown_currency_unit` | Establish actual monetary units before implementing earnings display |
+
+Until `/me` and real reports succeed, preserve the setup checkpoint above as **app created; Page credential/report connection pending**. A locally passing fixture suite or visible Business Suite Page is not proof that the new app can retrieve Insights.

@@ -11,6 +11,9 @@ vi.mock('../src/analytics/LiveRadioAnalytics.vue', () => ({
 vi.mock('../src/analytics/YouTubeAnalytics.vue', () => ({
   default: { name: 'YouTubeAnalytics', template: '<main><h1>YouTube Analytics</h1></main>' },
 }));
+vi.mock('../src/analytics/FacebookAnalytics.vue', () => ({
+  default: { name: 'FacebookAnalytics', template: '<main><h1>Facebook Analytics</h1></main>' },
+}));
 
 const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
 const profile = {
@@ -52,6 +55,9 @@ describe('CMS section navigation', () => {
     await wrapper.get('nav a[href="#/analytics/youtube"]').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('YouTube Analytics');
+    await wrapper.get('nav a[href="#/analytics/facebook"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Facebook Analytics');
     await wrapper.get('nav a[href="#/employees"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('#position-en').element).toHaveProperty('value', 'Unsaved Staff Title');
@@ -74,6 +80,15 @@ describe('CMS section navigation', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('YouTube Analytics');
     expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('YouTube');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('opens the Facebook analytics deep link independently of other platform reports', async () => {
+    window.history.replaceState(null, '', '/#/analytics/facebook');
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Facebook Analytics');
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Facebook');
     expect(fetch).not.toHaveBeenCalled();
   });
 

@@ -6,6 +6,7 @@ import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
+import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
 
 const MAX_IMAGE = 768 * 1024;
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
@@ -105,6 +106,7 @@ function allowedOrigins(env) {
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
+  facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
 } = {}) {
   return {
     async fetch(request, env) {
@@ -249,6 +251,22 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               return respond(await youtubeAnalytics(env, { range, refresh: query.get('refresh') === '1', connection: await youtubeOAuth.connection(env) }));
             }
             throw new CmsError('not_found', 404);
+          }
+          if (path === '/api/admin/analytics/facebook' || path.startsWith('/api/admin/analytics/facebook/')) {
+            if (!['/api/admin/analytics/facebook', '/api/admin/analytics/facebook/status'].includes(path)) throw new CmsError('not_found', 404);
+            if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (path.endsWith('/status')) {
+              if (url.search) throw new CmsError('facebook_analytics_invalid_query', 400);
+              return respond(await facebookStatus(env));
+            }
+            const query = url.searchParams;
+            if ([...query.keys()].some(key => !['range', 'refresh'].includes(key)) || query.getAll('range').length > 1 || query.getAll('refresh').length > 1
+              || query.has('refresh') && query.get('refresh') !== '1') throw new CmsError('facebook_analytics_invalid_query', 400);
+            const range = query.get('range') ?? '28d';
+            if (!['7d', '28d', '90d'].includes(range)) throw new CmsError('facebook_analytics_invalid_range', 400);
+            return respond(await facebookAnalytics(env, { range, refresh: query.get('refresh') === '1' }));
           }
           if (path === '/api/admin/analytics/radio') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);

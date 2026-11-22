@@ -105,4 +105,17 @@ export default [
       ].map(name => [name, 'readonly'])),
     },
   },
+  // Facebook reporting runs in Workers; its Node 24 fixtures use the same Web APIs.
+  {
+    files: ['server/cms/facebook-analytics.mjs', 'tests/integration/cms/facebook*.test.mjs'],
+    languageOptions: {
+      globals: Object.fromEntries([
+        'AbortController', 'AbortSignal', 'Buffer', 'Headers', 'Request', 'Response',
+        'ReadableStream', 'TextDecoder', 'TextEncoder', 'URL', 'URLSearchParams', 'crypto',
+        'clearTimeout', 'console', 'process', 'setImmediate', 'setTimeout', 'structuredClone',
+      ].map(name => [name, 'readonly'])),
+    },
+    // These boundary validators intentionally match forbidden control characters.
+    rules: { 'no-control-regex': 'off' },
+  },
 ]
