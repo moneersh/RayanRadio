@@ -98,8 +98,10 @@ function insightValues(data, source, period) {
   return item.values;
 }
 
-function series(data, source, period, window, monetary = false) {
+function series(data, source, period, monetary = false) {
   const seen = new Set();
+  // Meta selects the reporting buckets using since/until. A selected bucket can
+  // end after the UTC request boundary, so clipping end_time would lose its data.
   const points = insightValues(data, source, period).map(item => {
     if (!object(item) || !Object.hasOwn(item, 'value')) return invalid();
     const endTime = timestamp(item.end_time);
@@ -111,7 +113,7 @@ function series(data, source, period, window, monetary = false) {
     else if (!(object(item.value) || typeof item.value === 'number' && Number.isFinite(item.value)
       || typeof item.value === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(item.value) && Number.isFinite(Number(item.value)))) return invalid();
     return { endTime, instant, value };
-  }).filter(item => item.instant > window.sinceMs && item.instant <= window.untilMs).sort((left, right) => left.instant - right.instant);
+  }).sort((left, right) => left.instant - right.instant);
   return points;
 }
 
@@ -285,15 +287,15 @@ export function createFacebookAnalytics({ fetchImpl = globalThis.fetch, now = Da
       const page = { id: config.pageId, name: text(identity.name) };
       const aggregation = range === '7d' ? 'week' : range === '28d' ? 'days_28' : null;
       const [views, uniqueDaily, engagement, followers, uniquePeriod, postResult, money, approximate] = await Promise.all([
-        ...Object.values(SERIES).map(source => capture(async () => series(await insight(source), source, 'day', window))),
+        ...Object.values(SERIES).map(source => capture(async () => series(await insight(source), source, 'day'))),
         capture(async () => {
           const data = await request(config.pageId, { fields: 'id,followers_count' });
           if (!object(data) || data.id !== config.pageId) return invalid();
           return data.followers_count === undefined ? unavailable('followers_count', 'current', 'no_data') : metric('followers_count', 'current', count(data.followers_count), null, new Date(now()).toISOString());
         }),
-        aggregation ? capture(async () => series(await insight(SERIES.uniqueViewers, aggregation), SERIES.uniqueViewers, aggregation, window)) : Promise.resolve(null),
+        aggregation ? capture(async () => series(await insight(SERIES.uniqueViewers, aggregation), SERIES.uniqueViewers, aggregation)) : Promise.resolve(null),
         capture(posts),
-        ...['content_monetization_earnings', 'monetization_approximate_earnings'].map(source => capture(async () => series(await insight(source), source, 'day', window, true))),
+        ...['content_monetization_earnings', 'monetization_approximate_earnings'].map(source => capture(async () => series(await insight(source), source, 'day', true))),
       ]);
       const lastUnique = uniqueDaily.value?.at(-1);
       const aggregate = uniquePeriod?.value?.find(point => point.instant === lastUnique?.instant);

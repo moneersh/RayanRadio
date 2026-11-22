@@ -116,6 +116,67 @@ test('7/28/90-day UTC request bounds preserve provider bucket-end offsets and do
   }
 });
 
+test('complete provider-selected daily buckets remain available when the final end is after the UTC request boundary', async () => {
+  for (const [range, days] of [['7d', 7], ['28d', 28], ['90d', 90]]) {
+    const context = fixture({ transform(url, data) {
+      if (url.pathname === `/v27.0/${pageId}/insights`) {
+        for (const value of data.data[0].values) value.end_time = new Date(Date.parse(value.end_time) + 86400000).toISOString().replace('.000Z', '+0000');
+      }
+    } });
+    const result = await context.report(env, { range });
+    assert.equal(result.daily.items.length, days);
+    assert.equal(result.daily.items.at(-1).endTime, '2026-11-22T08:00:00+0000');
+    assert.deepEqual(result.summary.views.coverage, { expectedDays: days, observedDays: days, complete: true });
+    assert.equal(result.summary.views.value, days * 10);
+    assert.equal(result.summary.engagement.value, days * 2);
+    if (range !== '90d') {
+      assert.equal(result.summary.uniqueViewers.value, 120);
+      assert.equal(result.summary.uniqueViewers.asOf, result.daily.items.at(-1).endTime);
+    }
+  }
+});
+
+test('a missing middle or final provider-selected bucket remains incomplete after retaining end times beyond UTC until', async () => {
+  for (const missingIndex of [2, 6]) {
+    const context = fixture({ transform(url, data) {
+      if (url.pathname !== `/v27.0/${pageId}/insights`) return;
+      for (const value of data.data[0].values) value.end_time = new Date(Date.parse(value.end_time) + 86400000).toISOString().replace('.000Z', '+0000');
+      if (url.searchParams.get('period') === 'day') data.data[0].values.splice(missingIndex, 1);
+    } });
+    const result = await context.report(env, { range: '7d' });
+    assert.equal(result.daily.items.length, 6);
+    for (const name of ['views', 'engagement']) {
+      assert.equal(result.summary[name].value, null);
+      assert.equal(result.summary[name].reason, 'incomplete_coverage');
+      assert.deepEqual(result.summary[name].coverage, { expectedDays: 7, observedDays: 6, complete: false });
+    }
+    assert.equal(result.daily.items.at(-1).endTime, missingIndex === 6 ? '2026-11-21T08:00:00+0000' : '2026-11-22T08:00:00+0000');
+  }
+});
+
+test('provider bucket offsets survive a daylight-saving change without requiring twenty-four-hour intervals', async () => {
+  const endTimes = [
+    '2026-10-29T00:00:00-0700', '2026-10-30T00:00:00-0700', '2026-10-31T00:00:00-0700',
+    '2026-11-01T00:00:00-0700', '2026-11-02T00:00:00-0800', '2026-11-03T00:00:00-0800', '2026-11-04T00:00:00-0800',
+  ];
+  const context = fixture({ transform(url, data) {
+    if (url.pathname !== `/v27.0/${pageId}/insights`) return;
+    const values = data.data[0].values;
+    if (url.searchParams.get('period') === 'day') {
+      values.forEach((value, index) => { value.end_time = endTimes[index]; });
+      values.reverse();
+    } else values[0].end_time = endTimes.at(-1);
+  } });
+  context.clock.value = Date.parse('2026-11-04T12:00:00Z');
+  const result = await context.report(env, { range: '7d' });
+  assert.deepEqual(result.daily.items.map(item => item.endTime), endTimes);
+  assert.equal(Date.parse(endTimes[4]) - Date.parse(endTimes[3]), 25 * 3600000);
+  assert.deepEqual(result.summary.views.coverage, { expectedDays: 7, observedDays: 7, complete: true });
+  assert.equal(result.summary.views.value, 70);
+  assert.equal(result.summary.uniqueViewers.asOf, endTimes.at(-1));
+  assert.equal(result.period.providerTimeZone, null);
+});
+
 test('unique viewers use matching provider rolling aggregates and never sum daily uniques into selected-period reach', async () => {
   for (const [range, period] of [['7d', 'week'], ['28d', 'days_28']]) {
     const context = fixture();
@@ -325,6 +386,8 @@ test('malformed individual metric values cannot masquerade as valid counters or 
     data => { data.data[0].values[0].value = 'private-counter'; },
     data => { data.data[0].values[0].value = Number.MAX_SAFE_INTEGER + 1; },
     data => { data.data[0].values.push({ ...data.data[0].values[0] }); },
+    data => { data.data[0].values[1].end_time = '2026-11-15T16:00:00+0800'; },
+    data => { data.data[0].values = Array.from({ length: 101 }, (_, index) => ({ value: 10, end_time: new Date(startTime + index * 86400000).toISOString() })); },
     data => { data.data[0].name = 'private-metric-name'; },
     data => { data.data[0].period = 'lifetime'; },
     data => { data.data[0].values[0].end_time = '2026-02-30T00:00:00Z'; },
