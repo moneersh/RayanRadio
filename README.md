@@ -109,7 +109,9 @@ The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day 
 
 **Unified Analytics → YouTube** adds channel-owner activity reports, optional estimated revenue and current livestream monitoring for **@RayanFMRadio**. Its dedicated OAuth connection is separate from Access, GA4 and the public video catalog. See [YouTube CMS setup](docs/YOUTUBE_CMS.md) for migration, authorization, caching and production verification.
 
-**Unified Analytics → Facebook** adds read-only Page views, engagement, current followers and a bounded published-post sample. Its new Meta app is created; the Page token and real report connection are still pending. Unique viewers, coverage limits and unavailable earnings/video/Reels data remain explicit. See [Facebook CMS setup](docs/FACEBOOK_CMS.md) for Page identity, permissions, token handling and verification.
+**Unified Analytics → Facebook** adds read-only Page views, engagement, current followers and a bounded published-post sample. Its Page credential is installed, and real 7/28/90-day reports have been verified. Unique viewers, coverage limits and unavailable earnings/video/Reels data remain explicit. See [Facebook CMS setup](docs/FACEBOOK_CMS.md) for Page identity, permissions, token handling and verification.
+
+**Unified Analytics → Instagram** adds a separate read-only Professional account report, with direct account totals, current followers, daily reach, sampled media, current Stories and supported audience breakdowns. Business Suite confirms **@rayanfm.90.2** is linked to the Rayan FM Page; its separate Instagram User credential is still pending. See [Instagram CMS setup](docs/INSTAGRAM_CMS.md) for verified IDs, permissions, metric periods and connection status.
 
 **Unified Analytics → Live radio** reads the station's current SHOUTcast summary, while the public player receives only basic listener/status fields. See [Live radio API](docs/RADIO_API.md) for the confirmed provider links, metadata naming mismatch, caching and release checks.
 

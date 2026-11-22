@@ -5,14 +5,16 @@ import WebsiteAnalytics from './analytics/WebsiteAnalytics.vue';
 import LiveRadioAnalytics from './analytics/LiveRadioAnalytics.vue';
 import YouTubeAnalytics from './analytics/YouTubeAnalytics.vue';
 import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
+import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 
-type Section = 'employees' | 'website' | 'radio' | 'youtube' | 'facebook';
-const readSection = (): Section => window.location.hash === '#/analytics/facebook' ? 'facebook'
+type Section = 'employees' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
+const readSection = (): Section => window.location.hash === '#/analytics/instagram' ? 'instagram'
+  : window.location.hash === '#/analytics/facebook' ? 'facebook'
   : window.location.hash === '#/analytics/youtube' ? 'youtube'
   : window.location.hash === '#/analytics/radio' ? 'radio'
   : window.location.hash === '#/analytics/website' ? 'website' : 'employees';
 const section = ref<Section>(readSection());
-const views = { employees: EmployeeProfiles, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics };
+const views = { employees: EmployeeProfiles, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
 const currentView = computed(() => views[section.value]);
 const oauthNotice = ref<string | null>(null);
 const oauthFailureMessages: Record<string, string> = {
@@ -39,7 +41,7 @@ function readOAuthOutcome() {
   url.searchParams.delete('reason');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
-const scrollPositions: Record<Section, number> = { employees: 0, website: 0, radio: 0, youtube: 0, facebook: 0 };
+const scrollPositions: Record<Section, number> = { employees: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
 const shell = ref<HTMLElement | null>(null);
 const navigation = ref<HTMLElement | null>(null);
 let navigationObserver: InstanceType<typeof window.ResizeObserver> | undefined;
@@ -138,6 +140,11 @@ onBeforeUnmount(() => {
             :aria-current="section === 'facebook' ? 'page' : undefined"
             @click="navigate('facebook', $event)"
           >Facebook</a>
+          <a
+            href="#/analytics/instagram"
+            :aria-current="section === 'instagram' ? 'page' : undefined"
+            @click="navigate('instagram', $event)"
+          >Instagram</a>
         </div>
       </nav>
     </header>
@@ -194,7 +201,7 @@ onBeforeUnmount(() => {
 .cms-section :deep(.workspace), .cms-section :deep(.entry-page) { min-height: calc(100vh - var(--cms-navigation-height)); min-height: calc(100dvh - var(--cms-navigation-height)); }
 .cms-section :deep(.directory-panel) { top: var(--cms-navigation-height); height: calc(100vh - var(--cms-navigation-height)); height: calc(100dvh - var(--cms-navigation-height)); }
 .cms-section :deep(.translation-preview) { top: calc(var(--cms-navigation-height) + 24px); }
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
   .cms-shell { --cms-navigation-height: 124px; }
   .cms-navigation { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 20px; }
   .cms-home { align-self: flex-start; }
@@ -206,11 +213,11 @@ onBeforeUnmount(() => {
 @media (max-width: 850px) {
   .cms-section :deep(.directory-panel) { top: auto; height: auto; }
 }
-@media (max-width: 800px) {
+@media (max-width: 1000px) {
   .cms-analytics-navigation > span { display: none; }
 }
-@media (max-width: 620px) {
-  .cms-shell { --cms-navigation-height: 216px; }
+@media (max-width: 760px) {
+  .cms-shell { --cms-navigation-height: 264px; }
   .cms-navigation nav { flex-direction: column; align-items: stretch; gap: 4px; }
   .cms-navigation nav > a { align-self: flex-start; }
   .cms-analytics-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 0; border-left: 0; }

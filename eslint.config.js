@@ -105,9 +105,9 @@ export default [
       ].map(name => [name, 'readonly'])),
     },
   },
-  // Facebook reporting runs in Workers; its Node 24 fixtures use the same Web APIs.
+  // Meta reporting runs in Workers; its Node 24 fixtures use the same Web APIs.
   {
-    files: ['server/cms/facebook-analytics.mjs', 'tests/integration/cms/facebook*.test.mjs'],
+    files: ['server/cms/facebook-analytics.mjs', 'server/cms/instagram-analytics.mjs', 'tests/integration/cms/facebook*.test.mjs', 'tests/integration/cms/instagram*.test.mjs'],
     languageOptions: {
       globals: Object.fromEntries([
         'AbortController', 'AbortSignal', 'Buffer', 'Headers', 'Request', 'Response',

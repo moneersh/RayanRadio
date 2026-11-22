@@ -14,6 +14,9 @@ vi.mock('../src/analytics/YouTubeAnalytics.vue', () => ({
 vi.mock('../src/analytics/FacebookAnalytics.vue', () => ({
   default: { name: 'FacebookAnalytics', template: '<main><h1>Facebook Analytics</h1></main>' },
 }));
+vi.mock('../src/analytics/InstagramAnalytics.vue', () => ({
+  default: { name: 'InstagramAnalytics', template: '<main><h1>Instagram Analytics</h1></main>' },
+}));
 
 const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
 const profile = {
@@ -58,6 +61,9 @@ describe('CMS section navigation', () => {
     await wrapper.get('nav a[href="#/analytics/facebook"]').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Facebook Analytics');
+    await wrapper.get('nav a[href="#/analytics/instagram"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Instagram Analytics');
     await wrapper.get('nav a[href="#/employees"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('#position-en').element).toHaveProperty('value', 'Unsaved Staff Title');
@@ -102,6 +108,15 @@ describe('CMS section navigation', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await flushPromises();
     expect(wrapper.get('#name-en').element).toHaveProperty('value', profile.nameEn);
+  });
+
+  it('opens the Instagram analytics deep link independently of other platform reports', async () => {
+    window.history.replaceState(null, '', '/#/analytics/instagram');
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Instagram Analytics');
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Instagram');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('restores each section scroll position rather than opening analytics midway down the page', async () => {
