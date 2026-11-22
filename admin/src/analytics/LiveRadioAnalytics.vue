@@ -207,17 +207,6 @@ onBeforeUnmount(() => {
         <p>These figures are not a current live reading. Last successful stream update: <time :datetime="report.updatedAt">{{ formatTimestamp(report.updatedAt) }}</time>.</p>
       </div>
     </div>
-    <div
-      v-if="stationMismatch && report"
-      class="lr-notice lr-mismatch"
-      role="status"
-    >
-      <div>
-        <h2>The stream reports a different station name</h2>
-        <p>The connected provider service is configured for Rayan FM, but its broadcast metadata reports “{{ report.reportedStation }}”. Review the station name in your provider’s broadcast settings.</p>
-      </div>
-    </div>
-
     <div class="lr-context">
       <div
         class="lr-status"
@@ -297,11 +286,25 @@ onBeforeUnmount(() => {
           </div>
           <div
             class="lr-station-name"
-            data-metric="reportedStation"
+            data-metric="station"
           >
-            <dt>Reported station</dt><dd>{{ report?.reportedStation || '—' }}</dd>
+            <dt>Station</dt><dd>{{ report?.station || '—' }}</dd>
           </div>
         </dl>
+        <details class="lr-diagnostics">
+          <summary>Provider metadata diagnostics</summary>
+          <dl>
+            <div data-metric="reportedStation">
+              <dt>Reported station</dt><dd>{{ report?.reportedStation || '—' }}</dd>
+            </div>
+          </dl>
+          <p
+            v-if="stationMismatch"
+            class="lr-metadata-notice"
+          >
+            The provider name is set to Rayan FM. The broadcast source still reports a different name; its metadata update is pending.
+          </p>
+        </details>
       </section>
     </div>
     <p class="lr-source">
@@ -330,7 +333,6 @@ onBeforeUnmount(() => {
 .lr-notice .lr-action { flex-shrink: 0; }
 .lr-error { color: #945144; background: #fff8f3; border-color: #eed5c7; }
 .lr-stale { color: #8a662c; background: #fffaf0; border-color: #ecdec0; }
-.lr-mismatch { color: #7a5e2c; background: #fffaf0; border-color: #edddbd; }
 .lr-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin: 26px 0 20px; padding-bottom: 18px; border-bottom: 1px solid #e0e6f0; }
 .lr-status { display: flex; align-items: center; gap: 9px; color: #75839a; font-size: .875rem; line-height: 1.7; }
 .lr-status strong { margin-left: 8px; color: #536680; font-weight: 650; }
@@ -358,6 +360,11 @@ onBeforeUnmount(() => {
 .lr-server-details dl > div:last-child { padding-bottom: 0; border-bottom: 0; }
 .lr-server-details dt { color: #8792a6; }
 .lr-server-details dd { max-width: 65%; margin: 0; color: #465d81; font-weight: 600; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.lr-diagnostics { margin-top: 22px; border-top: 1px solid #edf0f6; }
+.lr-diagnostics summary { padding: 13px 0 0; color: #637795; font-size: .875rem; line-height: 1.7; cursor: pointer; }
+.lr-diagnostics summary:focus-visible { outline: 3px solid #f57e20; outline-offset: 3px; border-radius: 3px; }
+.lr-diagnostics dl { margin-top: 3px; }
+.lr-metadata-notice { margin: 12px 0 0; padding-left: 10px; border-left: 2px solid #d9e2f1; color: #75839a; font-size: .875rem; line-height: 1.8; }
 .lr-source { margin: 20px 0 0; max-width: 100ch; color: #8e9aad; font-size: .75rem; line-height: 1.8; }
 @keyframes lr-spin { to { transform: rotate(360deg); } }
 @media (max-width: 1000px) { .lr-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

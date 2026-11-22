@@ -10,7 +10,9 @@ On November 22, 2026, a signed-in Shoutstream review confirmed service `332`, pu
 - Provider JSON feed: `https://broadcast.shoutstream.co.uk:2020/json/stream/8078`
 - SHOUTcast service: `https://broadcast.shoutstream.co.uk:8078`
 
-The proposed `https://broadcast.shoutstream.co.uk:8078/stats?sid=1&json=1` returned HTTP 200 JSON with normal TLS verification. The existing audio URL, provider JSON feed and statistics endpoint all reported the station title **Dynamic Resonance Radio - Classic Rock**. The provider's embedded player is labeled **Rayan FM 90.2**, and the service URLs match the website configuration. The mismatch is visible in the private CMS so the manager can correct the broadcast/provider metadata. This release does not rename, restart or reconfigure the provider's live service.
+The proposed `https://broadcast.shoutstream.co.uk:8078/stats?sid=1&json=1` returned HTTP 200 JSON with normal TLS verification. The existing audio URL, provider JSON feed and statistics endpoint initially reported the station title **Dynamic Resonance Radio - Classic Rock**. The provider's embedded player is labeled **Rayan FM 90.2**, and the service URLs match the website configuration. The CMS uses the verified station name for its primary label and keeps raw upstream naming under collapsed provider diagnostics.
+
+On November 22 the existing `/stream` mount's AutoDJ **Stream Name** was changed from blank to **Rayan FM**, saved successfully and verified after reopening the form. MediaCP displayed **Restart service to apply changes**. The active source was a direct Live DJ connection; its encoder must also supply the correct name when reconnecting. No broadcast restart or source disconnect was performed. [MediaCP stream-name guidance](https://www.mediacp.net/portal/knowledgebase/94/), [mount-point settings](https://www.mediacp.net/doc/audio-broadcaster-guide/mount-points/).
 
 ## API boundaries
 

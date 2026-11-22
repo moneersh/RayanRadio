@@ -57,6 +57,7 @@ describe('live radio analytics', () => {
     expect(wrapper.get('h1').text()).toBe('Live radio analytics');
     expect(wrapper.findAll('.lr-metric > p').map(item => item.text())).toEqual(Array(4).fill('—'));
     expect(wrapper.get('[data-metric="status"]').text()).toContain('Unavailable');
+    expect(detail('station')).toBe('—');
     expect(wrapper.get('.lr-refresh').attributes('disabled')).toBeDefined();
     expect(fetcher.mock.calls[0][0]).toBe('/api/admin/analytics/radio');
     expect(fetcher.mock.calls[0][1]).toMatchObject({ credentials: 'same-origin', redirect: 'manual' });
@@ -69,6 +70,7 @@ describe('live radio analytics', () => {
     expect(detail('bitrateKbps')).toBe('128 kbps');
     expect(detail('uptimeSeconds')).toBe('1d 1h 2m');
     expect(detail('directoryListed')).toBe('Listed');
+    expect(detail('station')).toBe('Rayan FM');
     expect(wrapper.get('.lr-track').text()).toContain('Live broadcast');
     expect(wrapper.get('.lr-updated time').attributes('datetime')).toBe(snapshot().updatedAt);
     expect(wrapper.get('.lr-source').text()).toContain('separate from website visits');
@@ -83,7 +85,7 @@ describe('live radio analytics', () => {
     expect(detail('directoryListed')).toBe('—');
     expect(detail('reportedStation')).toBe('—');
     expect(view.get('.lr-track').text()).toBe('Waiting for a track title');
-    expect(view.find('.lr-mismatch').exists()).toBe(false);
+    expect(view.find('.lr-metadata-notice').exists()).toBe(false);
   });
 
   it('shows genuine zero values and an offline state without inventing other measurements', async () => {
@@ -220,15 +222,24 @@ describe('live radio analytics', () => {
     expect(metric('currentListeners')).toBe('12');
   });
 
-  it('warns about an upstream station mismatch while keeping the dashboard branded Rayan FM', async () => {
+  it('shows Rayan FM as the station while keeping different broadcast metadata in collapsed diagnostics', async () => {
     fetcher.mockResolvedValueOnce(json(snapshot({ reportedStation: 'Dynamic Resonance Radio - Classic Rock' })));
     const view = await open();
-    expect(view.get('.lr-mismatch').text()).toContain('Dynamic Resonance Radio - Classic Rock');
-    expect(view.get('.lr-mismatch').text()).toContain('provider service is configured for Rayan FM');
-    expect(view.get('.lr-mismatch').text()).toContain('broadcast metadata reports');
+    expect(detail('station')).toBe('Rayan FM');
+    expect(view.get('[data-metric="station"] dt').text()).toBe('Station');
+    expect(view.find('.lr-mismatch').exists()).toBe(false);
     expect(view.get('.lr-description').text()).toContain('Rayan FM');
     expect(view.get('h1').text()).toBe('Live radio analytics');
+    const diagnostics = view.get('details.lr-diagnostics');
+    expect((diagnostics.element as HTMLDetailsElement).open).toBe(false);
+    expect(diagnostics.get('summary').text()).toBe('Provider metadata diagnostics');
+    await diagnostics.get('summary').trigger('click');
+    expect((diagnostics.element as HTMLDetailsElement).open).toBe(true);
     expect(detail('reportedStation')).toBe('Dynamic Resonance Radio - Classic Rock');
+    expect(diagnostics.get('[data-metric="reportedStation"]').text()).toContain('Dynamic Resonance Radio - Classic Rock');
+    expect(diagnostics.get('.lr-metadata-notice').text()).toContain('provider name is set to Rayan FM');
+    expect(diagnostics.get('.lr-metadata-notice').text()).toContain('metadata update is pending');
+    expect(metric('currentListeners')).toBe('12');
   });
 
   it('offers approved Google sign-in and stops automatic retries after authentication expires', async () => {

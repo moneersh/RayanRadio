@@ -22,7 +22,7 @@ This property also contains web streams named `Youtube` and `Facebook`. Those ar
 
 [Existing measurement documentation](ANALYTICS.md) describes automatic page/history views, standard scrolling, outbound clicks, downloads, form interactions, and supported video activity configured through the Google tag. `src/utils/analytics.ts` also sends production-only `rayan_content_scroll` at 90% visible content depth once per page visit. Its payload contains percentage, page title, language, and a page URL without query strings or fragments. This custom event does not contain inquiry-form field values. New player/contact events are not required for this reporting connection.
 
-The numeric property and website-stream mapping are now confirmed. The remaining connection requirement is an approved service account with access to this property and its credential loaded into the CMS Worker. The UI review establishes that measurement exists; it does not establish that the new server-to-server reporting connection works. No credentials or private downloaded JSON files were inspected for this runbook.
+The reporting connection was completed on November 22, 2026. The Analytics Data API is enabled in project `rayan-fm-contact`; `rayan-fm-analytics-reader@rayan-fm-contact.iam.gserviceaccount.com` has Viewer access to property `565274094` and no Google Cloud project roles. The owner generated its JSON key, which was loaded privately into the existing CMS Worker's encrypted `GA4_SERVICE_ACCOUNT_JSON` secret. Credential contents are not part of this repository or runbook.
 
 ## Owner setup in Google
 
@@ -95,8 +95,12 @@ Before claiming a live connection:
 - Confirm anonymous, invalid-token, expired-token, wrong-audience, and unapproved-account requests cannot obtain report data, including cached data.
 - Verify malformed ranges fail without a Google request and missing credentials produce an actionable setup state without exposing provider bodies or secrets.
 - Validate each selected 7-, 28-, and 90-day summary against the same period in the Google Analytics UI: property `565274094`, exact `HomePage` stream filter (`streamId = 16381416016`), property time zone, date boundaries, and metric definitions. Do not compare a completed-day historical report with Realtime or an unfiltered property overview.
-- The UI review observed a property-wide seven-day overview of **37 active users, 266 views, and 53 sessions**. Those values were unfiltered across streams and are not acceptance targets for this stream-filtered website dashboard. The date context and data may also change after that review.
+- The earlier UI review observed a property-wide seven-day overview. Those values were unfiltered across streams and are not acceptance targets for this stream-filtered website dashboard. The date context and data may also change after that review.
 - Test selected-period boundaries, missing report rows, empty datasets, timezone midnight, expired tokens, quota responses, and refresh races. Confirm no private reports, OAuth tokens, or keys enter browser bundles or D1.
 - Recheck staff listing, optional portraits/descriptions, profile editing/deletion, and public staff/media access. Phase 1 reporting must not change these existing CMS features.
 
-Until the owner supplies and verifies service-account access to the confirmed property and the Worker returns the stream-filtered reports successfully, a tested implementation is **ready for configuration**, not proof that live GA4 statistics are available.
+## Live connection verification — November 22, 2026
+
+The approved service account successfully returned all six stream-filtered reports for 7, 28 and 90 completed days. Google reported property time zone `Asia/Dubai`, with period end date November 21, 2026. The respective start dates were November 15, October 25 and August 24. All seven summary metrics and the daily/page/country/channel/event datasets returned valid responses.
+
+The signed-in production CMS loaded the 28-day report with matching figures and populated the daily/page/country/channel/event views. This verified the production Worker secret and approved-manager API path. Audience figures were verified privately and are not fixed acceptance targets; future traffic and Google's processing can change them. A separate same-date, same-stream comparison against the GA4 UI remains part of the reporting reconciliation procedure above.
