@@ -92,11 +92,11 @@ onBeforeUnmount(() => controller.abort());
 .chairman-heading { margin-bottom: 32px; }
 .section-mark { display: block; width: 32px; height: 4px; border-radius: 3px; background: #F57E20; margin-bottom: 14px; }
 .chairman-heading h2 { margin: 0; max-width: 30ch; font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; }
-.chairman-layout { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 2fr); gap: clamp(28px, 5vw, 64px); align-items: start; }
-.chairman-profile { min-width: 0; max-width: 320px; }
+.chairman-layout { display: grid; grid-template-columns: clamp(280px, 32vw, 400px) minmax(0, 1fr); gap: clamp(28px, 5vw, 64px); align-items: start; }
+.chairman-profile { min-width: 0; max-width: 400px; }
 .chairman-portrait { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: center top; border: 1px solid #DEE5F3; border-radius: 16px; background: #edf1fa; }
 .chairman-portrait-fallback { display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 700; }
-.chairman-profile h3 { margin: 20px 0 4px; font-size: 22px; line-height: 1.6; font-weight: 800; overflow-wrap: anywhere; }
+.chairman-profile h3 { margin: 24px 0 8px; font-size: clamp(2rem, 3.2vw, 2.625rem); line-height: 1.35; font-weight: 800; overflow-wrap: anywhere; }
 .chairman-profile p { margin: 0; font-size: 16px; line-height: 1.8; color: #4a5d82; }
 .chairman-statement { min-width: 0; }
 .chairman-copy p { margin: 0 0 22px; font-size: 17px; line-height: 2; color: #4a5d82; white-space: pre-line; overflow-wrap: anywhere; }
@@ -106,14 +106,10 @@ onBeforeUnmount(() => controller.abort());
   .chairman-section { padding-block: 40px; }
   .chairman-container { padding-inline: 20px; }
   .chairman-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .chairman-profile { display: grid; grid-template-columns: 100px minmax(0, 1fr); column-gap: 20px; max-width: none; align-items: center; }
-  .chairman-portrait { grid-row: span 2; border-radius: 12px; }
-  .chairman-portrait-fallback { font-size: 32px; }
-  .chairman-profile h3 { margin: 0; font-size: 20px; align-self: end; }
-  .chairman-profile p { align-self: start; }
+  .chairman-profile { width: 100%; max-width: 360px; margin-inline: auto; text-align: center; }
+  .chairman-portrait { width: min(100%, 260px); margin-inline: auto; border-radius: 12px; }
+  .chairman-portrait-fallback { font-size: 48px; }
+  .chairman-profile h3 { margin: 20px 0 8px; font-size: clamp(1.875rem, 6vw, 2.25rem); }
   .chairman-copy p { font-size: 16px; }
-}
-@media (max-width: 359px) {
-  .chairman-profile { grid-template-columns: 80px minmax(0, 1fr); column-gap: 14px; }
 }
 </style>
