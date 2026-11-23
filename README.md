@@ -7,6 +7,8 @@ The Arabic and English website for Rayan FM 90.2, serving Basalt Mountain and th
 
 The site includes a persistent ShoutStream player, station and program information, a YouTube program catalog, and an inquiry form. Arabic uses right-to-left layouts; English has its own `/en/` URLs. Production builds render readable HTML and metadata for both languages before JavaScript loads.
 
+The radio uses persistent native audio for mobile background listening and supplies Media Session titles, artwork and controls for supported phone lock screens and Bluetooth receivers. See [mobile player behavior and verification](docs/PLAYER.md) for browser limits and the real-device checklist.
+
 ## Development
 
 Use Node.js 24 or later and npm.

@@ -28,10 +28,5 @@
       "type": "image/png",
       "purpose": "any"
     }
-  ],
-  "serviceworker": {
-    "src": "/sw.js",
-    "scope": "/",
-    "update_via_cache": "none"
-  }
+  ]
 }

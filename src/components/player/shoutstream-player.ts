@@ -54,6 +54,7 @@ interface StreamMetadata {
 
 type MetadataPath = readonly string[];
 type PlaybackMode = ShoutstreamPlaybackState["mode"];
+type BrowserAudioSession = { type: string };
 
 // Audio and stream metadata only. Vue owns all markup, styling and UI state.
 export const DEFAULT_SHOUTSTREAM_CONFIG: Readonly<
@@ -99,16 +100,10 @@ export function createShoutstreamPlayer(
       : 0.8;
   let audio: HTMLAudioElement | null = null;
   let audioCleanup: (() => void) | null = null;
-  let audioContext: AudioContext | null = null;
-  let analyser: AnalyserNode | null = null;
-  let frequencyData: Uint8Array<ArrayBuffer> | null = null;
-  let animationFrame = 0,
-    zeroFrames = 0;
-  let triedPlain = false,
-    wantedPlaying = false,
+  let animationFrame = 0;
+  let wantedPlaying = false,
     generation = 0;
   let playPromise: Promise<void> | null = null;
-  let fallbackPromise: Promise<void> | null = null;
   let metadataInterval: ReturnType<typeof setInterval> | undefined;
   let metadataRequest: AbortController | null = null;
   let metadataTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -116,6 +111,7 @@ export function createShoutstreamPlayer(
     stateKey = "ready";
   let mode: PlaybackMode = "idle";
   let metadata: StreamMetadata = {};
+  let ownedAudioSession: { session: BrowserAudioSession; previousType: string } | null = null;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const emit = () => {
     if (!destroyed)
@@ -149,6 +145,26 @@ export function createShoutstreamPlayer(
       audio.volume = volume;
       audio.muted = muted;
     }
+  };
+  const restoreAudioSession = () => {
+    const owned = ownedAudioSession;
+    ownedAudioSession = null;
+    if (!owned) return;
+    try {
+      const current = (navigator as Navigator & { audioSession?: BrowserAudioSession }).audioSession;
+      if (current === owned.session && current.type === "playback") current.type = owned.previousType;
+    } catch { /* Audio-session support must never affect native playback. */ }
+  };
+  const claimAudioSession = () => {
+    try {
+      const session = (navigator as Navigator & { audioSession?: BrowserAudioSession }).audioSession;
+      if (!session || session.type === "playback") return;
+      ownedAudioSession = null;
+      const previousType = session.type;
+      if (typeof previousType !== "string") return;
+      session.type = "playback";
+      if (session.type === "playback") ownedAudioSession = { session, previousType };
+    } catch { /* Browsers without writable audio sessions use native defaults. */ }
   };
   const setArtwork = (url: unknown) => {
     if (!destroyed) artworkCandidate = cleanUrl(url) || logo;
@@ -408,7 +424,7 @@ export function createShoutstreamPlayer(
     idleBars();
   };
   const fallbackViz = () => {
-    if (destroyed || !playing || reducedMotion?.matches) return;
+    if (destroyed || !playing || reducedMotion?.matches || document.visibilityState === "hidden") return;
     const now = performance.now() / 120;
     publishBars(
       IDLE_VISUALIZER_BARS.map((_, index) => {
@@ -423,54 +439,10 @@ export function createShoutstreamPlayer(
     );
     animationFrame = requestAnimationFrame(fallbackViz);
   };
-  const analyserViz = () => {
-    if (destroyed || !playing || reducedMotion?.matches) return;
-    if (!analyser || !frequencyData) return fallbackViz();
-    const frequencySnapshot = frequencyData;
-    analyser.getByteFrequencyData(frequencySnapshot);
-    let total = 0;
-    const usable = Math.min(frequencySnapshot.length, 96),
-      count = IDLE_VISUALIZER_BARS.length;
-    const bars = IDLE_VISUALIZER_BARS.map((_, index) => {
-      const start = Math.floor((index * usable) / count),
-        end = Math.max(start + 1, Math.floor(((index + 1) * usable) / count));
-      let sum = 0;
-      for (let i = start; i < end; i++) sum += frequencySnapshot[i];
-      let value = sum / (end - start) / 255;
-      total += value;
-      value = Math.min(1, value * 1.45);
-      return {
-        height: 5 + Math.pow(value, 0.82) * 27,
-        opacity: 0.48 + value * 0.5,
-      };
-    });
-    publishBars(bars);
-    zeroFrames = total / count < 0.004 ? zeroFrames + 1 : 0;
-    if (zeroFrames > 40) {
-      analyser = null;
-      frequencyData = null;
-      return fallbackViz();
-    }
-    animationFrame = requestAnimationFrame(analyserViz);
-  };
   const startViz = () => {
     stopViz();
-    zeroFrames = 0;
-    if (!reducedMotion?.matches)
-      animationFrame = requestAnimationFrame(
-        analyser && frequencyData ? analyserViz : fallbackViz,
-      );
-  };
-  const closeContext = () => {
-    const previous = audioContext;
-    audioContext = null;
-    analyser = null;
-    frequencyData = null;
-    try {
-      previous?.close()?.catch(() => {});
-    } catch {
-      /* Already closed. */
-    }
+    if (playing && !reducedMotion?.matches && document.visibilityState !== "hidden")
+      animationFrame = requestAnimationFrame(fallbackViz);
   };
   const releaseAudio = () => {
     const previous = audio;
@@ -483,10 +455,11 @@ export function createShoutstreamPlayer(
       previous.load();
     }
   };
-  const makeAudio = (useCors: boolean) => {
+  const makeAudio = () => {
+    // Keep native media output independent of JavaScript animation and Web Audio
+    // contexts, which browsers can suspend when the page enters the background.
     const element = new Audio();
     element.preload = "none";
-    if (useCors) element.crossOrigin = "anonymous";
     element.src = src;
     element.volume = volume;
     element.muted = muted;
@@ -504,6 +477,14 @@ export function createShoutstreamPlayer(
     bind("loadstart", () => {
       if (wantedPlaying) setMode("connecting", "loading");
     });
+    bind("play", () => {
+      // Native lock-screen controls can resume the element directly in browsers
+      // without custom Media Session actions. Ignore an obsolete queued event.
+      if (element.paused) return;
+      claimAudioSession();
+      wantedPlaying = true;
+      if (!playing) setMode("connecting", "loading");
+    });
     bind("waiting", () => {
       if (wantedPlaying) setMode("buffering", "loading");
     });
@@ -511,7 +492,7 @@ export function createShoutstreamPlayer(
       if (wantedPlaying) setMode("reconnecting", "loading");
     });
     bind("playing", () => {
-      if (!wantedPlaying) {
+      if (!wantedPlaying || element.paused) {
         element.pause();
         return;
       }
@@ -520,130 +501,95 @@ export function createShoutstreamPlayer(
       startViz();
     });
     bind("pause", () => {
+      // A queued pause from an earlier attempt must not cancel a later resume.
+      if (!element.paused) return;
+      wantedPlaying = false;
+      generation++;
+      playPromise = null;
       playing = false;
       stopViz();
-      if (!wantedPlaying) setMode("paused");
+      restoreAudioSession();
+      setMode("paused");
     });
     bind("error", () => {
       if (!wantedPlaying) return;
-      if (!triedPlain && element.crossOrigin) void switchToPlain();
-      else {
-        wantedPlaying = false;
-        playing = false;
-        stopViz();
-        setMode("streamError", "error");
-      }
+      wantedPlaying = false;
+      generation++;
+      playPromise = null;
+      playing = false;
+      stopViz();
+      restoreAudioSession();
+      setMode("streamError", "error");
+    });
+    bind("ended", () => {
+      wantedPlaying = false;
+      generation++;
+      playPromise = null;
+      playing = false;
+      stopViz();
+      restoreAudioSession();
+      setMode("streamError", "error");
     });
     audioCleanup = () => cleanups.forEach((cleanup) => cleanup());
     return element;
-  };
-  const setupAnalyser = () => {
-    try {
-      const AudioContext =
-        window.AudioContext ||
-        (window as Window & { webkitAudioContext?: typeof window.AudioContext })
-          .webkitAudioContext;
-      if (!AudioContext || !audio || reducedMotion?.matches) return;
-      audioContext = new AudioContext();
-      const source = audioContext.createMediaElementSource(audio);
-      analyser = audioContext.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.58;
-      frequencyData = new Uint8Array(analyser.frequencyBinCount);
-      source.connect(analyser);
-      analyser.connect(audioContext.destination);
-    } catch {
-      closeContext();
-    }
   };
   const playAudio = async (element: HTMLAudioElement, attempt: number) => {
     await element.play();
     if (
       destroyed ||
       !wantedPlaying ||
-      generation !== attempt ||
       audio !== element
     ) {
       element.pause();
       return;
     }
+    // The same persistent element can have a newer play promise after a pause.
+    // An obsolete completion must neither publish state nor pause that resume.
+    if (generation !== attempt) return;
     playing = true;
     setMode("onAir", "playing");
     startViz();
   };
-  const switchToPlain = (): Promise<void> => {
-    if (fallbackPromise) return fallbackPromise;
-    if (destroyed || !wantedPlaying || triedPlain) return Promise.resolve();
-    triedPlain = true;
-    playing = false;
-    stopViz();
-    releaseAudio();
-    closeContext();
-    const attempt = ++generation;
-    audio = makeAudio(false);
-    const element = audio;
-    setMode("connecting", "loading");
-    fallbackPromise = playAudio(element, attempt)
-      .catch(() => {
-        if (!destroyed && wantedPlaying && generation === attempt) {
-          wantedPlaying = false;
-          playing = false;
-          setMode("pressPlay", "error");
-        }
-      })
-      .finally(() => {
-        fallbackPromise = null;
-      });
-    return fallbackPromise;
-  };
   const play = (): Promise<void> => {
     if (destroyed) return Promise.resolve();
-    const pending = playPromise || fallbackPromise;
-    if (pending) return pending;
+    if (playPromise) return playPromise;
     if (playing) return Promise.resolve();
     if (!src) {
       setMode("addStreamUrl", "error");
       return Promise.resolve();
     }
     wantedPlaying = true;
-    if (!audio) {
-      audio = makeAudio(true);
-      setupAnalyser();
-    }
+    claimAudioSession();
+    if (!audio) audio = makeAudio();
     const element = audio,
       attempt = ++generation;
     setMode("connecting", "loading");
-    if (audioContext?.state === "suspended")
-      audioContext.resume().catch(() => {});
-    playPromise = playAudio(element, attempt)
-      .catch(async (error) => {
+    if (element.error) element.load();
+    const pending = playAudio(element, attempt)
+      .catch((error) => {
         if (destroyed || !wantedPlaying || generation !== attempt) return;
-        if (
-          error?.name !== "NotAllowedError" &&
-          !triedPlain &&
-          element.crossOrigin
-        )
-          await switchToPlain();
-        else {
-          wantedPlaying = false;
-          playing = false;
-          stopViz();
-          setMode(
-            error?.name === "NotAllowedError" ? "pressPlay" : "couldNotPlay",
-            "error",
-          );
-        }
+        wantedPlaying = false;
+        playing = false;
+        stopViz();
+        restoreAudioSession();
+        setMode(
+          error?.name === "NotAllowedError" ? "pressPlay" : "couldNotPlay",
+          "error",
+        );
       })
       .finally(() => {
-        playPromise = null;
+        if (playPromise === pending) playPromise = null;
       });
-    return playPromise;
+    playPromise = pending;
+    return pending;
   };
   const pause = () => {
     if (destroyed) return;
     wantedPlaying = false;
     generation++;
+    playPromise = null;
     playing = false;
+    restoreAudioSession();
     audio?.pause();
     stopViz();
     setMode("paused");
@@ -668,6 +614,10 @@ export function createShoutstreamPlayer(
     emit();
   };
   const onMotionChange = () => (playing ? startViz() : stopViz());
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") stopViz();
+    else if (playing) startViz();
+  };
   const controller: ShoutstreamPlayerController = {
     play,
     pause,
@@ -688,11 +638,13 @@ export function createShoutstreamPlayer(
       metadataRequest?.abort();
       stopViz();
       reducedMotion?.removeEventListener?.("change", onMotionChange);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      restoreAudioSession();
       releaseAudio();
-      closeContext();
     },
   };
   reducedMotion?.addEventListener?.("change", onMotionChange);
+  document.addEventListener("visibilitychange", onVisibilityChange);
   idleBars();
   refreshArtwork();
   if (metaUrl) {

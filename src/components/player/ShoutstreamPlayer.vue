@@ -10,6 +10,7 @@ import {
   type ShoutstreamPlaybackState,
 } from "./shoutstream-player";
 import { installRadioStatusPolling, type PublicRadioStatus } from "./radio-status";
+import { createRadioMediaSession } from "./media-session";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
@@ -44,8 +45,10 @@ const listenerCount = computed(() => {
 });
 const radioStatusText = computed(() => `${connectionLabel.value} · ${listenerCount.value} ${radioLabels.value.listeners}`);
 let controller: ReturnType<typeof createShoutstreamPlayer> | null = null;
+let mediaSession: ReturnType<typeof createRadioMediaSession> | null = null;
 let resizeObserver: InstanceType<typeof window.ResizeObserver> | null = null;
 let stopRadioStatusPolling: (() => void) | undefined;
+let lastFreshPublicSong: string | null = null;
 
 const updateHeight = () => {
   const height = playerRef.value?.getBoundingClientRect().height;
@@ -59,6 +62,22 @@ const toggleMute = () => {
   else controller.setMuted(!playerStore.isMuted);
 };
 const changeVolume = (event: Event) => controller?.setVolume(Number((event.target as HTMLInputElement).value));
+const syncMediaSession = () => {
+  if (!mediaSession) return;
+  const liveLabel = t("player.liveStream");
+  // Hiding the page suspends public listener polling, not the ongoing broadcast.
+  // Keep its last reported title on the lock screen until a new reading arrives.
+  const title = document.visibilityState === "hidden" && trackTitle.value === liveLabel
+    ? lastFreshPublicSong || trackTitle.value : trackTitle.value;
+  mediaSession.update({
+    title,
+    artist: artist.value,
+    stationName: `${stationName.value} 90.2`,
+    liveLabel,
+    artwork: isStationArtwork.value ? "/assets/logos/rayan-icon-512.png" : artwork.value,
+    playbackState: playback.value?.isPlaying ? "playing" : playback.value?.mode === "error" ? "none" : "paused",
+  });
+};
 
 onMounted(() => {
   controller = createShoutstreamPlayer({
@@ -76,8 +95,19 @@ onMounted(() => {
     },
     onVisualization: values => { bars.value = values; },
   });
+  mediaSession = createRadioMediaSession({
+    play: () => controller?.play(),
+    pause: () => controller?.pause(),
+    stop: () => controller?.pause(),
+  });
+  syncMediaSession();
   playerStore.registerController(controller);
-  stopRadioStatusPolling = installRadioStatusPolling(status => { radioStatus.value = status; });
+  stopRadioStatusPolling = installRadioStatusPolling(status => {
+    if (status && !status.stale) lastFreshPublicSong = status.currentSong;
+    else if (document.visibilityState !== "hidden") lastFreshPublicSong = null;
+    radioStatus.value = status;
+    syncMediaSession();
+  });
   if (typeof window.ResizeObserver !== "undefined") {
     resizeObserver = new window.ResizeObserver(updateHeight);
     if (playerRef.value) resizeObserver.observe(playerRef.value, { box: "border-box" });
@@ -87,6 +117,7 @@ onMounted(() => {
 });
 
 watch(locale, () => controller?.setLabels({ liveRadio: t("player.liveStream") }));
+watch([trackTitle, artist, stationName, artwork, () => playback.value?.isPlaying, () => playback.value?.mode], syncMediaSession, { flush: "sync" });
 
 onUnmounted(() => {
   stopRadioStatusPolling?.();
@@ -94,6 +125,8 @@ onUnmounted(() => {
   window.removeEventListener("resize", updateHeight);
   if (controller) playerStore.unregisterController(controller);
   controller?.destroy();
+  mediaSession?.destroy();
+  mediaSession = null;
   controller = null;
   document.documentElement.style.removeProperty("--radio-player-height");
 });

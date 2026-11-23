@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import App from '../../src/App.vue';
 import ShoutstreamPlayer from '../../src/components/player/ShoutstreamPlayer.vue';
 import { usePlayerStore } from '../../src/store/usePlayerStore';
 import ar from '../../src/i18n/ar.json';
@@ -15,14 +17,21 @@ class RadioAudio extends EventTarget {
   crossOrigin = '';
   volume = 1;
   muted = false;
-  play = vi.fn(() => RadioAudio.playResult());
-  pause = vi.fn(() => this.dispatchEvent(new Event('pause')));
-  load = vi.fn();
+  paused = true;
+  error: MediaError | null = null;
+  play = vi.fn(() => { this.paused = false; return RadioAudio.playResult(); });
+  pause = vi.fn(() => {
+    const changed = !this.paused;
+    this.paused = true;
+    if (changed) this.dispatchEvent(new Event('pause'));
+  });
+  load = vi.fn(() => { this.error = null; });
   removeAttribute = vi.fn((name: string) => { if (name === 'src') this.src = ''; });
   constructor() { super(); RadioAudio.instances.push(this); }
 }
 
 let wrapper: VueWrapper | undefined;
+let restoreAudioSession: (() => void) | undefined;
 const fetchMetadata = vi.fn();
 const removeMotionListener = vi.fn();
 
@@ -36,11 +45,22 @@ function setup(initialMuted = false) {
   return { store, i18n, player: wrapper };
 }
 
+function installAudioSession(session: { type: string }) {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'audioSession');
+  Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session });
+  restoreAudioSession = () => {
+    if (original) Object.defineProperty(navigator, 'audioSession', original);
+    else delete (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   RadioAudio.instances = [];
   RadioAudio.playResult = () => Promise.resolve();
   vi.stubGlobal('Audio', RadioAudio);
+  vi.stubGlobal('AudioContext', vi.fn());
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: removeMotionListener })));
@@ -50,12 +70,22 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  restoreAudioSession?.();
+  restoreAudioSession = undefined;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('native radio player', () => {
+  it('does not start audio or create a Web Audio context when the page or metadata loads', async () => {
+    setup();
+    await flushPromises();
+    expect(RadioAudio.instances).toHaveLength(0);
+    expect(window.AudioContext).not.toHaveBeenCalled();
+    expect(requestAnimationFrame).not.toHaveBeenCalled();
+  });
+
   it('renders Vue controls and metadata and updates Arabic labels without remounting audio', async () => {
     const { store, i18n, player } = setup();
     await flushPromises();
@@ -87,20 +117,21 @@ describe('native radio player', () => {
     expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
   });
 
-  it('falls back once to the plain stream and ignores events from the released audio', async () => {
+  it('uses native audio from the first attempt and retries an explicit user request on the same element after failure', async () => {
     let attempts = 0;
     RadioAudio.playResult = () => ++attempts === 1 ? Promise.reject(new Error('CORS unavailable')) : Promise.resolve();
     const { store } = setup();
     await store.playLiveStream();
-    expect(RadioAudio.instances).toHaveLength(2);
-    const [cors, plain] = RadioAudio.instances;
-    expect(cors.crossOrigin).toBe('anonymous');
-    expect(cors.src).toBe('');
-    expect(plain.crossOrigin).toBe('');
+    expect(RadioAudio.instances).toHaveLength(1);
+    const audio = RadioAudio.instances[0];
+    expect(audio.crossOrigin).toBe('');
+    expect(store.isPlaying).toBe(false);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(window.AudioContext).not.toHaveBeenCalled();
+    await store.playLiveStream();
     expect(store.isPlaying).toBe(true);
-    cors.dispatchEvent(new Event('error'));
-    expect(store.isPlaying).toBe(true);
-    expect(RadioAudio.instances).toHaveLength(2);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(RadioAudio.instances).toHaveLength(1);
   });
 
   it('shows blocked playback without retrying it as a CORS error', async () => {
@@ -111,6 +142,174 @@ describe('native radio player', () => {
     expect(RadioAudio.instances).toHaveLength(1);
     expect(store.isPlaying).toBe(false);
     expect(player.get('[role="status"]').text()).toBe(en.player.pressPlay);
+  });
+
+  it('suspends only decoration in the background and keeps the same native stream through visibility changes', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const { store } = setup();
+    await store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    const stream = audio.src;
+    const frames = vi.mocked(requestAnimationFrame).mock.calls.length;
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(cancelAnimationFrame).toHaveBeenCalled();
+    expect(vi.mocked(requestAnimationFrame).mock.calls.length).toBe(frames);
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(audio.src).toBe(stream);
+    expect(store.isPlaying).toBe(true);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(vi.mocked(requestAnimationFrame).mock.calls.length).toBeGreaterThan(frames);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(RadioAudio.instances).toHaveLength(1);
+  });
+
+  it('honors an OS pause and does not automatically restart when the page returns to the foreground', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const { store, player } = setup();
+    await store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    audio.pause();
+    await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
+    expect(player.get('.player-play').attributes('aria-label')).toBe(en.player.play);
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    audio.dispatchEvent(new Event('playing'));
+    await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    // Browsers can deliver native lock-screen resume without custom actions.
+    audio.paused = false;
+    audio.dispatchEvent(new Event('play'));
+    audio.dispatchEvent(new Event('playing'));
+    await flushPromises();
+    expect(store.isPlaying).toBe(true);
+  });
+
+  it('does not let an obsolete play completion pause a newer user-initiated resume', async () => {
+    const finish: (() => void)[] = [];
+    RadioAudio.playResult = () => new Promise<void>(resolve => finish.push(resolve));
+    const { store } = setup();
+    const first = store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    store.stop();
+    const second = store.playLiveStream();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    finish[0]();
+    await first;
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(store.isPlaying).toBe(false);
+    finish[1]();
+    await second;
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances).toHaveLength(1);
+  });
+
+  it('clears loading intent on an OS pause while play is pending and ignores obsolete queued pause events after resume', async () => {
+    let finish!: () => void;
+    RadioAudio.playResult = () => new Promise<void>(resolve => { finish = resolve; });
+    const { store, player } = setup();
+    const pending = store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    audio.pause();
+    finish();
+    await pending;
+    expect(store.isLoading).toBe(false);
+    expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
+    RadioAudio.playResult = () => Promise.resolve();
+    await store.playLiveStream();
+    audio.dispatchEvent(new Event('pause'));
+    expect(store.isPlaying).toBe(true);
+    expect(audio.paused).toBe(false);
+  });
+
+  it('keeps one native element through a stream error and reloads it only for an explicit retry', async () => {
+    const { store, player } = setup();
+    await store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    const stream = audio.src;
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    expect(player.get('[role="status"]').text()).toBe(en.player.streamError);
+    expect(audio.load).not.toHaveBeenCalled();
+    await store.playLiveStream();
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.src).toBe(stream);
+    expect(RadioAudio.instances).toHaveLength(1);
+    expect(store.isPlaying).toBe(true);
+  });
+
+  it('requests a supported playback audio session and restores only its own unchanged setting', async () => {
+    const session = { type: 'auto' };
+    installAudioSession(session);
+    const { store, player } = setup();
+    expect(session.type).toBe('auto');
+    await store.playLiveStream();
+    expect(session.type).toBe('playback');
+    store.stop();
+    expect(session.type).toBe('auto');
+    await store.playLiveStream();
+    session.type = 'ambient';
+    player.unmount();
+    wrapper = undefined;
+    expect(session.type).toBe('ambient');
+  });
+
+  it('continues native playback when the optional audio-session API rejects writes', async () => {
+    const session = Object.defineProperty({}, 'type', { get: () => 'auto', set: () => { throw new Error('Unsupported session type'); } }) as { type: string };
+    installAudioSession(session);
+    const { store } = setup();
+    await store.playLiveStream();
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances[0].play).toHaveBeenCalledOnce();
+    store.stop();
+    expect(store.isPlaying).toBe(false);
+  });
+
+  it('restores a claimed audio session on final destruction and leaves a pre-existing playback session alone', async () => {
+    const session = { type: 'auto' };
+    installAudioSession(session);
+    const first = setup();
+    await first.store.playLiveStream();
+    expect(session.type).toBe('playback');
+    first.player.unmount();
+    wrapper = undefined;
+    expect(session.type).toBe('auto');
+    session.type = 'playback';
+    const second = setup();
+    await second.store.playLiveStream();
+    second.store.stop();
+    expect(session.type).toBe('playback');
+  });
+
+  it('keeps playing through real application route changes because the player lives outside RouterView', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/', component: { template: '<p>Home route</p>' } },
+      { path: '/about', component: { template: '<p>About route</p>' } },
+    ] });
+    await router.push('/');
+    await router.isReady();
+    const pinia = createPinia();
+    const store = usePlayerStore(pinia);
+    const i18n = createI18n({ legacy: false, locale: 'en', messages: { ar, en } });
+    wrapper = mount(App, { global: { plugins: [pinia, i18n, router], stubs: { AppHeader: true, AppFooter: true } } });
+    await store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    await router.push('/about');
+    await flushPromises();
+    expect(wrapper.text()).toContain('About route');
+    expect(RadioAudio.instances).toHaveLength(1);
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(store.isPlaying).toBe(true);
   });
 
   it('preserves mute and volume through registration and native volume controls', async () => {
@@ -142,6 +341,23 @@ describe('native radio player', () => {
     audio.dispatchEvent(new Event('playing'));
     expect(store.isPlaying).toBe(false);
     await store.togglePlay();
+    expect(RadioAudio.instances).toHaveLength(1);
+  });
+
+  it('cannot revive destroyed audio when an outstanding native play promise later resolves', async () => {
+    let finish!: () => void;
+    RadioAudio.playResult = () => new Promise<void>(resolve => { finish = resolve; });
+    const { store, player } = setup();
+    const pending = store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    player.unmount();
+    wrapper = undefined;
+    finish();
+    await pending;
+    expect(store.isPlaying).toBe(false);
+    expect(audio.src).toBe('');
+    expect(audio.paused).toBe(true);
+    expect(audio.load).toHaveBeenCalledOnce();
     expect(RadioAudio.instances).toHaveLength(1);
   });
 
