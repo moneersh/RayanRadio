@@ -79,7 +79,7 @@ for (const locale of ['ar', 'en'] as const) {
   });
 
   for (const route of ['/', '/programs']) {
-    test(`${locale}: ${route} exposes all station programs as crawlable links without JavaScript or YouTube consent`, () => {
+    test(`${locale}: ${route} exposes all station programs as crawlable links without JavaScript`, () => {
       const document = new JSDOM(readFileSync(path.join('dist', localizedPath(route, locale), 'index.html'), 'utf8')).window.document;
       const links = [...document.querySelectorAll('main a[href]')];
       for (const program of activePrograms) {

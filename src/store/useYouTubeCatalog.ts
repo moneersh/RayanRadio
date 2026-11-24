@@ -3,7 +3,7 @@ import { defineStore } from 'pinia';
 import type { YouTubeCatalog, YouTubeVideo } from '../types/youtube';
 import { fetchYouTubeCatalog, fetchYouTubeVideos, YouTubeApiError } from '../utils/youtubeApi';
 
-/** Catalog requests begin only after the Programs page's explicit consent. */
+/** Public catalog requested automatically when the Programs page mounts. */
 export const useYouTubeCatalog = defineStore('youtubeCatalog', () => {
   const catalog = ref<YouTubeCatalog | null>(null);
   const videos = ref<YouTubeVideo[]>([]);

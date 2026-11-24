@@ -40,7 +40,7 @@ beforeEach(() => {
   destroyPlayer = vi.fn();
   playerConstructor = vi.fn(function (_element: HTMLIFrameElement, options: { events: { onError: () => void } }) {
     playerOptions.push(options);
-    return { destroy: destroyPlayer };
+    return { destroy: destroyPlayer, stopVideo: vi.fn(), getCurrentTime: () => 0 };
   });
   browser.YT = { Player: playerConstructor };
 });
@@ -67,30 +67,26 @@ async function setup(handler: Handler = url => reply(url.endsWith('/api/programs
   await flushPromises();
   return { wrapper, fetchMock };
 }
-async function accept(wrapper: VueWrapper) {
-  await wrapper.get('.accept-youtube').trigger('click');
-  await flushPromises();
-}
 const select = (wrapper: VueWrapper, id: string) => wrapper.get(`[data-category="${id}"]`).trigger('click');
 const chooseVideo = (wrapper: VueWrapper, index: number) => wrapper.get(`[data-video-id="${video(index).id}"]`).trigger('click');
 
 describe('YouTube program catalog', () => {
-  it.each(['en', 'ar'])('requires explicit localized consent before catalog, thumbnails, scripts, or player load (%s)', async locale => {
+  it.each(['en', 'ar'])('automatically loads the catalog and thumbnails with localized disclosure while deferring the player until selection (%s)', async locale => {
     const { wrapper, fetchMock } = await setup(undefined, locale);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(wrapper.findAll('img, iframe')).toHaveLength(0);
     expect(document.querySelector('script[src*="youtube"]')).toBeNull();
     expect(wrapper.attributes('dir')).toBe(locale === 'ar' ? 'rtl' : 'ltr');
-    expect(wrapper.get('.accept-youtube').text()).toBe((locale === 'ar' ? ar : en).youtube.accept);
-    expect(wrapper.get('.consent-links a').attributes('href')).toBe(locale === 'ar' ? '/privacy-policy/' : '/en/privacy-policy/');
+    expect(wrapper.find('.accept-youtube').exists()).toBe(false);
+    expect(wrapper.get('.youtube-disclosure').text()).toContain((locale === 'ar' ? ar : en).youtube.catalogNotice);
+    expect(wrapper.get('.disclosure-links a').attributes('href')).toBe(locale === 'ar' ? '/privacy-policy/' : '/en/privacy-policy/');
     expect(wrapper.find('a[href="https://www.youtube.com/t/terms"]').exists()).toBe(true);
     expect(wrapper.find('a[href="https://policies.google.com/privacy"]').exists()).toBe(true);
-    await accept(wrapper);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/programs');
     expect(fetchMock.mock.calls[1][0]).toBe('/api/videos?limit=18');
     expect(fetchMock.mock.calls.every(([, init]) => init?.credentials === 'omit')).toBe(true);
     expect(wrapper.findAll('.video-card')).toHaveLength(2);
+    expect(wrapper.findAll('.video-preview img')).toHaveLength(2);
+    expect(wrapper.findAll('.video-preview-label').every(label => label.text() === (locale === 'ar' ? ar : en).youtube.previewLabel)).toBe(true);
     expect(wrapper.findAll('iframe')).toHaveLength(0);
     expect(playerConstructor).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('Station video 1');
@@ -99,11 +95,13 @@ describe('YouTube program catalog', () => {
     expect(wrapper.text()).toContain('2:05');
   });
 
-  it('keeps the live radio usable without accepting YouTube', async () => {
+  it('loads the catalog without interrupting radio and keeps live radio controls usable', async () => {
     const { wrapper, fetchMock } = await setup();
+    expect(radio.stop).not.toHaveBeenCalled();
+    expect(radio.playLiveStream).not.toHaveBeenCalled();
     await wrapper.get('.button-glass').trigger('click');
     expect(radio.playLiveStream).toHaveBeenCalledOnce();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('loads eighteen initially and appends later pages without duplicate videos', async () => {
@@ -112,7 +110,6 @@ describe('YouTube program catalog', () => {
       if (url.includes('cursor=')) return reply(page([video(18), video(19), video(20)]));
       return reply(page(Array.from({ length: 18 }, (_, index) => video(index + 1)), 'opaque-page-two'));
     });
-    await accept(wrapper);
     expect(wrapper.findAll('.video-card')).toHaveLength(18);
     await wrapper.get('.load-more').trigger('click');
     await flushPromises();
@@ -132,7 +129,6 @@ describe('YouTube program catalog', () => {
       if (url.includes('category=PL-real-b')) return new Promise(resolve => { resolveB = resolve; });
       return reply(page());
     });
-    await accept(wrapper);
     await select(wrapper, 'PL-real-a');
     await select(wrapper, 'PL-real-b');
     expect(signalA?.aborted).toBe(true);
@@ -156,7 +152,6 @@ describe('YouTube program catalog', () => {
       if (url.includes('category=')) return reply(page([video(7, { title: 'Filtered video' })]));
       return reply(page([video(1)], 'next'));
     });
-    await accept(wrapper);
     await wrapper.get('.load-more').trigger('click');
     await select(wrapper, 'PL-real-a');
     await flushPromises();
@@ -169,7 +164,6 @@ describe('YouTube program catalog', () => {
 
   it('shows an empty catalog and accepts a channel that has not finished bootstrapping', async () => {
     const { wrapper, fetchMock } = await setup(() => reply(catalog({ channel: { id: null, title: null, handle: 'RayanFMRadio', url: 'https://www.youtube.com/@RayanFMRadio' }, categories: [], totalVideos: 0, status: 'syncing', syncedAt: null })));
-    await accept(wrapper);
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(wrapper.text()).toContain(en.youtube.initialSync);
     expect(wrapper.findAll('.video-card')).toHaveLength(0);
@@ -178,7 +172,6 @@ describe('YouTube program catalog', () => {
 
   it('shows a clear empty playlist without retaining the previous category videos', async () => {
     const { wrapper } = await setup(url => reply(url.endsWith('/api/programs') ? catalog() : url.includes('category=') ? page([]) : page()));
-    await accept(wrapper);
     await select(wrapper, 'PL-real-a');
     await flushPromises();
     expect(wrapper.text()).toContain(en.youtube.emptyCategory);
@@ -191,7 +184,6 @@ describe('YouTube program catalog', () => {
       if (failed) return reply({}, 503);
       return reply(url.endsWith('/api/programs') ? catalog() : page());
     });
-    await accept(wrapper);
     expect(wrapper.get('[role="alert"]').text()).toContain(en.youtube.loadError);
     failed = false;
     await wrapper.get('.retry-youtube').trigger('click');
@@ -206,7 +198,6 @@ describe('YouTube program catalog', () => {
       if (url.includes('cursor=')) return failed ? reply({}, 503) : reply(page([video(2)]));
       return reply(page([video(1)], 'retry-cursor'));
     });
-    await accept(wrapper);
     await wrapper.get('.load-more').trigger('click');
     await flushPromises();
     expect(wrapper.findAll('.video-card')).toHaveLength(1);
@@ -230,7 +221,6 @@ describe('YouTube program catalog', () => {
       // Simulate an old first-page HTTP cache entry until explicitly reloaded.
       return reply(changed && init?.cache === 'reload' ? page([video(9, { title: 'New catalog video' })], 'new-catalog-cursor') : page([video(1)], 'old-catalog-cursor'));
     });
-    await accept(wrapper);
     await select(wrapper, 'PL-real-a');
     await flushPromises();
     await wrapper.get('.load-more').trigger('click');
@@ -262,7 +252,6 @@ describe('YouTube program catalog', () => {
       if (url.includes('cursor=')) { changed = true; return reply({ error: 'catalog_changed' }, 409); }
       return reply(changed ? page([video(9)]) : page([video(1)], 'expired-cursor'));
     });
-    await accept(wrapper);
     await wrapper.get('.load-more').trigger('click');
     await flushPromises();
     expect(wrapper.findAll('.video-card')).toHaveLength(1);
@@ -290,7 +279,6 @@ describe('YouTube program catalog', () => {
       if (url.includes('category=PL-real-b')) return reply(page([video(4, { title: 'New category selection' })]));
       return reply(page([video(1)], 'old-version'));
     });
-    await accept(wrapper);
     await wrapper.get('.load-more').trigger('click');
     await flushPromises();
     await select(wrapper, 'PL-real-b');
@@ -305,7 +293,6 @@ describe('YouTube program catalog', () => {
 
   it('opens only one privacy-enhanced player, pauses radio audio, and returns focus on close', async () => {
     const { wrapper } = await setup();
-    await accept(wrapper);
     await chooseVideo(wrapper, 1);
     await flushPromises();
     const source = new URL(wrapper.get('iframe').attributes('src') || '');
@@ -314,6 +301,7 @@ describe('YouTube program catalog', () => {
     expect(source.searchParams.get('autoplay')).toBe('0');
     expect(source.searchParams.get('controls')).toBe('1');
     expect(source.searchParams.get('playsinline')).toBe('1');
+    expect(source.searchParams.get('end')).toBe('60');
     expect(wrapper.get('iframe').attributes('referrerpolicy')).toBe('strict-origin-when-cross-origin');
     expect(wrapper.get('iframe').attributes('allowfullscreen')).toBeDefined();
     expect(document.activeElement).toBe(wrapper.get('.close-player').element);
@@ -333,7 +321,6 @@ describe('YouTube program catalog', () => {
   it('loads the official player API only after a video click and preserves a direct fallback', async () => {
     delete browser.YT;
     const { wrapper } = await setup();
-    await accept(wrapper);
     expect(document.querySelector('[data-rayan-youtube]')).toBeNull();
     await chooseVideo(wrapper, 1);
     expect(document.querySelector('[data-rayan-youtube]')?.getAttribute('src')).toBe('https://www.youtube.com/iframe_api');
@@ -348,32 +335,90 @@ describe('YouTube program catalog', () => {
     expect(wrapper.get('.player-fallback a').attributes('href')).toBe(video(1).watchUrl);
   });
 
-  it('offers YouTube playback without an iframe for a video that cannot be embedded', async () => {
+  it('links nonembeddable videos directly to YouTube without creating an iframe or interrupting radio', async () => {
     const { wrapper } = await setup(url => reply(url.endsWith('/api/programs') ? catalog() : page([video(1, { embeddable: false })])));
-    await accept(wrapper);
-    await chooseVideo(wrapper, 1);
-    await flushPromises();
+    const thumbnail = wrapper.get(`[data-video-id="${video(1).id}"]`);
+    expect(thumbnail.element.tagName).toBe('A');
+    expect(thumbnail.attributes('href')).toBe(video(1).watchUrl);
+    expect(thumbnail.attributes('target')).toBe('_blank');
+    expect(thumbnail.attributes('aria-label')).toContain('YouTube');
     expect(wrapper.find('iframe').exists()).toBe(false);
     expect(playerConstructor).not.toHaveBeenCalled();
-    expect(wrapper.get('.player-error').text()).toBe(en.youtube.embedUnavailable);
-    expect(wrapper.get('.player-fallback a').attributes('href')).toBe(video(1).watchUrl);
+    expect(radio.stop).not.toHaveBeenCalled();
+    expect(wrapper.find('.video-preview-label').exists()).toBe(false);
   });
 
-  it('removes external images and players when the visitor hides YouTube', async () => {
+  it.each(['live', 'upcoming'])('links %s broadcasts directly to YouTube without a recorded preview label or radio interruption', async liveBroadcastContent => {
+    const { wrapper } = await setup(url => reply(url.endsWith('/api/programs') ? catalog() : page([video(1, { liveBroadcastContent })])));
+    const thumbnail = wrapper.get(`[data-video-id="${video(1).id}"]`);
+    expect(thumbnail.element.tagName).toBe('A');
+    expect(thumbnail.attributes('href')).toBe(video(1).watchUrl);
+    expect(thumbnail.attributes('aria-label')).toBe(en.youtube.openExternalVideo.replace('{title}', video(1).title));
+    expect(wrapper.find('.video-preview-label').exists()).toBe(false);
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect(playerConstructor).not.toHaveBeenCalled();
+    expect(radio.stop).not.toHaveBeenCalled();
+  });
+
+  it('can hide external images and the selected player, then show the catalog again without an acceptance gate', async () => {
     const { wrapper, fetchMock } = await setup();
-    await accept(wrapper);
     await chooseVideo(wrapper, 1);
     await wrapper.get('.hide-youtube').trigger('click');
     await flushPromises();
     expect(wrapper.findAll('img, iframe')).toHaveLength(0);
-    expect(wrapper.find('.accept-youtube').exists()).toBe(true);
+    expect(wrapper.get('.show-youtube').text()).toBe(en.youtube.showVideos);
+    expect(wrapper.get('.show-youtube').attributes('aria-expanded')).toBe('false');
+    expect(wrapper.find('.youtube-disclosure').exists()).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    await wrapper.get('.show-youtube').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('.video-card')).toHaveLength(2);
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect(wrapper.get('.hide-youtube').attributes('aria-expanded')).toBe('true');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(radio.playLiveStream).not.toHaveBeenCalled();
+  });
+
+  it('cancels an automatic catalog request when hidden and ignores its late response', async () => {
+    let resolveCatalog!: (value: Response) => void;
+    let initialSignal: AbortSignal | null | undefined;
+    let reads = 0;
+    const { wrapper, fetchMock } = await setup((url, init) => {
+      if (url.endsWith('/api/programs') && ++reads === 1) {
+        initialSignal = init?.signal;
+        return new Promise(resolve => { resolveCatalog = resolve; });
+      }
+      return reply(url.endsWith('/api/programs') ? catalog() : page());
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await wrapper.get('.hide-youtube').trigger('click');
+    expect(initialSignal?.aborted).toBe(true);
+    resolveCatalog(reply(catalog()));
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(wrapper.findAll('.video-card, img, iframe')).toHaveLength(0);
+    await wrapper.get('.show-youtube').trigger('click');
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(wrapper.findAll('.video-card')).toHaveLength(2);
+  });
+
+  it('closes the selected preview before starting live radio and never restarts radio just by closing it', async () => {
+    const { wrapper } = await setup();
+    await chooseVideo(wrapper, 1);
+    await flushPromises();
+    expect(wrapper.find('iframe').exists()).toBe(true);
+    expect(radio.stop).toHaveBeenCalledOnce();
+    await wrapper.get('.button-glass').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect(destroyPlayer).toHaveBeenCalledOnce();
+    expect(radio.playLiveStream).toHaveBeenCalledOnce();
   });
 
   it('uses a configured public API origin without placing credentials in browser requests', async () => {
     vi.stubEnv('VITE_YOUTUBE_API_BASE_URL', 'https://rayan-fm-youtube-api.example.com/');
-    const { wrapper, fetchMock } = await setup();
-    await accept(wrapper);
+    const { fetchMock } = await setup();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['https://rayan-fm-youtube-api.example.com/api/programs', 'https://rayan-fm-youtube-api.example.com/api/videos?limit=18']);
     expect(fetchMock.mock.calls.every(([, init]) => !('Authorization' in (init?.headers || {})))).toBe(true);
   });
@@ -381,14 +426,12 @@ describe('YouTube program catalog', () => {
   it.each(['https://user:secret@example.com', 'http://example.com', '//example.com', 'https://example.com/nested', 'https://example.com/?key=secret'])('rejects invalid public API configuration %s without a request', async base => {
     vi.stubEnv('VITE_YOUTUBE_API_BASE_URL', base);
     const { wrapper, fetchMock } = await setup();
-    await accept(wrapper);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(wrapper.get('[role="alert"]').text()).toContain(en.youtube.loadError);
   });
 
   it('rejects invalid video IDs before creating thumbnails, embeds, or unsafe links', async () => {
     const { wrapper } = await setup(url => reply(url.endsWith('/api/programs') ? catalog() : page([video(1, { id: '../../src/malicious' })])));
-    await accept(wrapper);
     expect(wrapper.findAll('img, iframe, .video-card')).toHaveLength(0);
     expect(wrapper.get('[role="alert"]').text()).toContain(en.youtube.loadError);
   });
@@ -398,7 +441,6 @@ describe('YouTube program catalog', () => {
       video(1, { thumbnailUrl: 'https://unrelated.example.com/image.jpg', durationSeconds: null, publishedAt: null, watchUrl: 'javascript:alert(1)' }),
       video(2, { thumbnailUrl: null, durationSeconds: null, liveBroadcastContent: 'live' }),
     ])));
-    await accept(wrapper);
     expect(wrapper.findAll('.video-preview img')).toHaveLength(0);
     expect(wrapper.findAll('.thumbnail-placeholder')).toHaveLength(2);
     expect(wrapper.findAll('.video-date')).toHaveLength(1);
@@ -409,7 +451,6 @@ describe('YouTube program catalog', () => {
 
   it('keeps fractional API durations and displays whole elapsed seconds', async () => {
     const { wrapper } = await setup(url => reply(url.endsWith('/api/programs') ? catalog() : page([video(1, { durationSeconds: 125.75 })])));
-    await accept(wrapper);
     expect(wrapper.get('.video-duration').text()).toBe('2:05');
   });
 

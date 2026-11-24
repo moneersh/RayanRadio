@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("terms.lastUpdated") }}:
-              <time datetime="2026-11-20">{{
+              <time datetime="2026-11-23">{{
                 t("terms.updateDate")
               }}</time></span>
           </p>

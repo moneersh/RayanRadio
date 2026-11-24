@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("privacy.lastUpdated") }}:
-              <time datetime="2026-11-22">{{
+              <time datetime="2026-11-23">{{
                 t("privacy.updateDate")
               }}</time></span>
           </p>

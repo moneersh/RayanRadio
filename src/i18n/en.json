@@ -327,7 +327,7 @@
     "subtitle": "How we handle your information",
     "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, and the information you send to our team.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 22, 2026",
+    "updateDate": "November 23, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Browsing, listening, and contacting us",
     "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
@@ -484,8 +484,8 @@
       "title": "YouTube program videos",
       "content1": "The Programs page uses YouTube API Services to display public videos and playlists from {'@'}RayanFMRadio. We cache video and playlist identifiers, titles, descriptions, thumbnail URLs, publication dates, durations, and playback availability. Video and audio files remain hosted by YouTube; we do not download or store them.",
       "content2": "The catalog checks for new uploads and playlist changes hourly and performs a complete reconciliation daily. Stored YouTube metadata is refreshed or deleted within 30 days. Temporary failures may leave the last successfully synchronized catalog available until that data expires.",
-      "content3": "Before loading the YouTube catalog, we ask you to agree to this Privacy Policy and the YouTube Terms of Service. After you accept, your browser may request thumbnail images from YouTube. A YouTube player loads only when you select a video. YouTube may receive your IP address, device and request information, use cookies or similar technologies, and serve advertisements under its own policies.",
-      "content4": "You can choose Hide YouTube videos to close the player, hide the catalog, and stop further catalog requests until you accept again. This does not erase data already received by YouTube. The catalog uses a server-held API key and does not request access to your Google or YouTube account. Contact the station with privacy questions or requests about metadata displayed here; removing data from our catalog does not delete the original content on YouTube.",
+      "content3": "The Programs page automatically loads the video catalog and YouTube thumbnail images. A YouTube player loads only when you select a video preview. YouTube may receive your IP address, device and request information, use cookies or similar technologies, and serve advertisements under its own policies.",
+      "content4": "You can choose Hide YouTube videos to close the player, hide the catalog, and stop further catalog requests until you choose Show YouTube videos again. This choice applies to the current page and does not erase data already received by YouTube. The catalog uses a server-held API key and does not request access to your Google or YouTube account. Contact the station with privacy questions or requests about metadata displayed here; removing data from our catalog does not delete the original content on YouTube.",
       "termsLink": "YouTube Terms of Service",
       "privacyLink": "Google Privacy Policy"
     }
@@ -495,7 +495,7 @@
     "subtitle": "Listening, browsing, and getting in touch",
     "description": "These terms explain using the Rayan FM 90.2 website, live radio, videos, measurement services, external links, and the inquiry form.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 20, 2026",
+    "updateDate": "November 23, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "A clear guide to using our website",
     "summaryText": "Enjoy the broadcast, respect other people and content rights, and send our team the information needed to answer your inquiry.",
@@ -567,7 +567,7 @@
     "measurement": {
       "title": "Website measurement and privacy choices",
       "content1": "The website uses Google Analytics and Tag Manager to measure visits and interactions, including navigation and content scrolling. The Privacy Policy explains the information involved and browser-based choices for limiting collection.",
-      "content2": "YouTube acceptance applies to its catalog and player and does not control Analytics. Using this website or sending an inquiry does not replace a separate consent choice where one is required. No Google account authorization is needed just to browse, listen, or send an inquiry."
+      "content2": "Hiding YouTube videos controls that page’s catalog and player; it does not control Analytics. Using this website or sending an inquiry does not replace a separate consent choice where one is required. No Google account authorization is needed just to browse, listen, or send an inquiry."
     },
     "externalServices": {
       "title": "External services and availability",
@@ -593,8 +593,8 @@
     "footer": "Questions about using the website? Our team can help.",
     "youtube": {
       "title": "YouTube video features",
-      "content1": "Our Programs page uses YouTube API Services for public videos and playlists from {'@'}RayanFMRadio. By using these YouTube features, you agree to be bound by the YouTube Terms of Service. You can read the linked policies before accepting the notice that enables the catalog and player.",
-      "content2": "Videos play through YouTube and remain subject to the uploader’s settings, availability, geographic or age restrictions, and YouTube’s terms. If embedded playback is unavailable, use Watch on YouTube. Access to our catalog does not grant permission to download or reuse protected content. No Google account authorization is requested for this public catalog.",
+      "content1": "Our Programs page uses YouTube API Services for public videos and playlists from {'@'}RayanFMRadio. The catalog and thumbnails load automatically. By using these YouTube features, you agree to be bound by the YouTube Terms of Service. Links to those terms and the relevant privacy policies appear alongside the catalog.",
+      "content2": "Recorded videos offer a preview of the first minute through YouTube’s embedded player, followed by a link to continue on YouTube. Live, upcoming, and non-embeddable videos link to YouTube. Videos remain subject to the uploader’s settings, availability, geographic or age restrictions, and YouTube’s terms. Access to our catalog does not grant permission to download or reuse protected content. No Google account authorization is requested for this public catalog.",
       "termsLink": "YouTube Terms of Service",
       "privacyLink": "Google Privacy Policy"
     }
@@ -603,14 +603,9 @@
     "libraryTitle": "From our YouTube channel",
     "browseVideos": "Browse videos",
     "channelAttribution": "Watch on YouTube",
-    "consentTitle": "Choose whether to load YouTube videos",
-    "consentDescription": "This section uses YouTube API Services. After you accept, we load the video catalog and YouTube thumbnails. Selecting a video loads a YouTube player. Google may receive browser request information when its content loads. No Google sign-in is required.",
-    "consentAgreement": "Select the button to accept our Privacy Policy and YouTube’s Terms of Service for this feature. Google’s Privacy Policy explains how Google handles your information.",
     "privacyPolicy": "Rayan FM Privacy Policy",
     "youtubeTerms": "YouTube Terms of Service",
     "googlePrivacy": "Google Privacy Policy",
-    "accept": "Accept and show YouTube videos",
-    "consentOptional": "You can keep browsing the website and listening to the radio without enabling YouTube.",
     "hideVideos": "Hide YouTube videos",
     "allVideos": "All videos",
     "filterCategories": "Filter videos by playlist",
@@ -626,7 +621,7 @@
     "emptyCategory": "No videos are currently available in this playlist.",
     "initialSync": "The video library is being prepared. Please refresh again shortly.",
     "videoResults": "YouTube video results",
-    "openVideo": "Watch {title}",
+    "openVideo": "Preview {title}",
     "live": "Live",
     "upcoming": "Upcoming",
     "externalOnly": "Available to watch on YouTube.",
@@ -639,6 +634,15 @@
     "loadMore": "Load more videos",
     "loadingMore": "Loading more videos…",
     "liveDescription": "Keep listening to Rayan FM 90.2 live, wherever you are.",
-    "appComingSoon": "Rayan App — Coming Soon"
+    "appComingSoon": "Rayan App — Coming Soon",
+    "catalogNotice": "The video catalog and YouTube thumbnails load automatically. Select a recorded video for a preview of its first minute, then continue on YouTube. Google may receive browser request information when its content loads.",
+    "usageAgreement": "This feature uses YouTube API Services. By using it, you agree to our Privacy Policy and YouTube’s Terms of Service. Google’s Privacy Policy explains how Google handles your information.",
+    "showVideos": "Show YouTube videos",
+    "previewLabel": "1-minute preview",
+    "previewNotice": "Preview the first minute here. Watch the full video on YouTube.",
+    "previewEnded": "The preview has ended. Continue watching on YouTube.",
+    "continueOnYouTube": "Continue watching on YouTube",
+    "loadingPreview": "Preparing the video preview…",
+    "openExternalVideo": "Watch {title} on YouTube"
   }
 }

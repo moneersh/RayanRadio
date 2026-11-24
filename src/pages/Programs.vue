@@ -65,21 +65,10 @@
           ><span>{{ t('youtube.channelAttribution') }}</span><bdi dir="ltr">@RayanFMRadio</bdi><span aria-hidden="true">↗</span></a>
         </div>
 
-        <div
-          v-if="!accepted"
-          class="youtube-consent"
-          aria-labelledby="youtube-consent-title"
-          aria-describedby="youtube-consent-description"
-        >
-          <span class="consent-eyebrow">YouTube</span>
-          <h3 id="youtube-consent-title">
-            {{ t('youtube.consentTitle') }}
-          </h3>
-          <p id="youtube-consent-description">
-            {{ t('youtube.consentDescription') }}
-          </p>
-          <p>{{ t('youtube.consentAgreement') }}</p>
-          <ul class="consent-links">
+        <div class="youtube-disclosure">
+          <p>{{ t('youtube.catalogNotice') }}</p>
+          <p>{{ t('youtube.usageAgreement') }}</p>
+          <ul class="disclosure-links">
             <li>
               <router-link :to="localizedPath('/privacy-policy', locale)">
                 {{ t('youtube.privacyPolicy') }}
@@ -102,17 +91,20 @@
           </ul>
           <button
             type="button"
-            class="programs-button button-orange accept-youtube"
-            @click="acceptYouTube"
+            class="text-button"
+            :class="catalogVisible ? 'hide-youtube' : 'show-youtube'"
+            :aria-expanded="catalogVisible"
+            aria-controls="youtube-catalog"
+            @click="toggleYouTube"
           >
-            {{ t('youtube.accept') }}
+            {{ t(catalogVisible ? 'youtube.hideVideos' : 'youtube.showVideos') }}
           </button>
-          <p class="consent-note">
-            {{ t('youtube.consentOptional') }}
-          </p>
         </div>
 
-        <template v-else>
+        <div
+          v-if="catalogVisible"
+          id="youtube-catalog"
+        >
           <div class="catalog-toolbar">
             <p
               v-if="catalogStore.catalog"
@@ -120,13 +112,6 @@
             >
               {{ t('youtube.showingCount', { shown: number(catalogStore.videos.length), total: number(selectedTotal) }) }}
             </p>
-            <button
-              type="button"
-              class="text-button hide-youtube"
-              @click="hideYouTube"
-            >
-              {{ t('youtube.hideVideos') }}
-            </button>
           </div>
           <nav
             v-if="catalogStore.catalog"
@@ -234,12 +219,16 @@
               :key="video.id"
               class="video-card"
             >
-              <button
-                type="button"
+              <component
+                :is="canPreview(video) ? 'button' : 'a'"
+                :type="canPreview(video) ? 'button' : undefined"
+                :href="canPreview(video) ? undefined : youtubeWatchUrl(video.id)"
+                :target="canPreview(video) ? undefined : '_blank'"
+                :rel="canPreview(video) ? undefined : 'noopener noreferrer'"
                 class="video-preview"
-                :aria-label="t('youtube.openVideo', { title: video.title })"
+                :aria-label="t(canPreview(video) ? 'youtube.openVideo' : 'youtube.openExternalVideo', { title: video.title })"
                 :data-video-id="video.id"
-                @click="openVideo(video, $event)"
+                @click="canPreview(video) && openVideo(video, $event)"
               >
                 <img
                   v-if="video.thumbnailUrl && !brokenThumbnails.has(video.id)"
@@ -278,8 +267,14 @@
                   class="video-duration"
                   dir="ltr"
                 >{{ formatDuration(video.durationSeconds) }}</span>
-              </button>
+              </component>
               <div class="video-copy">
+                <p
+                  v-if="canPreview(video)"
+                  class="video-preview-label"
+                >
+                  {{ t('youtube.previewLabel') }}
+                </p>
                 <h3 dir="auto">
                   {{ video.title }}
                 </h3>
@@ -330,7 +325,7 @@
               {{ t(catalogStore.loadingMore ? 'youtube.loadingMore' : catalogStore.refreshRequired ? 'youtube.refresh' : 'youtube.loadMore') }}
             </button>
           </div>
-        </template>
+        </div>
       </div>
     </section>
 
@@ -369,7 +364,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import YouTubePlayer from '../components/programs/YouTubePlayer.vue';
 import StationPrograms from '../components/programs/StationPrograms.vue';
@@ -385,7 +380,7 @@ const { locale, t } = useI18n({ useScope: 'global' });
 const catalogStore = useYouTubeCatalog();
 const playerStore = usePlayerStore();
 const { currentBackground } = useRandomBackground();
-const accepted = ref(false);
+const catalogVisible = ref(true);
 const selectedVideo = ref<YouTubeVideo | null>(null);
 const playerRegion = ref<HTMLElement | null>(null);
 const brokenThumbnails = ref(new Set<string>());
@@ -394,6 +389,7 @@ const selectedTotal = computed(() => catalogStore.selectedCategory
   ? catalogStore.catalog?.categories.find(category => category.id === catalogStore.selectedCategory)?.videoCount ?? 0
   : catalogStore.catalog?.totalVideos ?? 0);
 const number = (value: number) => new Intl.NumberFormat(locale.value === 'ar' ? 'ar' : 'en').format(value);
+const canPreview = (video: YouTubeVideo) => video.embeddable && video.liveBroadcastContent === 'none';
 const formatDate = (value: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar' : 'en', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value));
 const formatDuration = (seconds: number) => {
   const whole = Math.floor(seconds);
@@ -402,10 +398,6 @@ const formatDuration = (seconds: number) => {
   return `${hours ? `${hours}:` : ''}${hours ? String(minutes).padStart(2, '0') : minutes}:${String(whole % 60).padStart(2, '0')}`;
 };
 
-function acceptYouTube() {
-  accepted.value = true;
-  void catalogStore.initialize();
-}
 async function closePlayer(restoreFocus = true) {
   selectedVideo.value = null;
   if (restoreFocus) {
@@ -413,10 +405,13 @@ async function closePlayer(restoreFocus = true) {
     if (openingButton?.isConnected) openingButton.focus({ preventScroll: true });
   }
 }
-function hideYouTube() {
-  void closePlayer(false);
-  catalogStore.cancelRequests();
-  accepted.value = false;
+function toggleYouTube() {
+  catalogVisible.value = !catalogVisible.value;
+  if (catalogVisible.value) void catalogStore.initialize();
+  else {
+    void closePlayer(false);
+    catalogStore.cancelRequests();
+  }
 }
 async function chooseCategory(category: string) {
   void closePlayer(false);
@@ -427,6 +422,7 @@ function retryCatalog() {
   else void catalogStore.selectCategory(catalogStore.selectedCategory);
 }
 async function openVideo(video: YouTubeVideo, event: Event) {
+  if (!canPreview(video)) return;
   openingButton = event.currentTarget as HTMLElement;
   playerStore.stop();
   selectedVideo.value = video;
@@ -439,6 +435,7 @@ async function playLive() {
   try { await playerStore.playLiveStream(); } catch { /* The radio player presents playback feedback. */ }
 }
 watch(() => playerStore.isPlaying, playing => { if (playing && selectedVideo.value) void closePlayer(false); });
+onMounted(() => { void catalogStore.initialize(); });
 onBeforeUnmount(() => catalogStore.cancelRequests());
 useSeo();
 </script>
@@ -491,13 +488,10 @@ useSeo();
 .catalog-heading .section-heading { margin-bottom: 0; }
 .channel-link { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; color: #25397c; font-size: 13px; text-decoration: none; }
 .channel-link bdi { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
-.youtube-consent { padding: clamp(24px, 4vw, 40px); border: 1px solid #dee5f3; border-radius: 22px; background: #fff; }
-.consent-eyebrow { display: inline-block; margin-bottom: 12px; color: #a8480c; font-size: 13px; font-weight: 700; }
-.youtube-consent h3 { margin: 0 0 16px; color: #25397c; font-size: clamp(22px, 2.6vw, 28px); font-weight: 800; line-height: 1.6; }
-.youtube-consent p { max-width: 80ch; margin: 0 0 16px; color: #4a5d82; font-size: 15px; line-height: 1.9; }
-.consent-links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 12px 0 22px; padding: 0; list-style: none; }
-.consent-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #25397c; font-size: 14px; font-weight: 600; text-underline-offset: 4px; }
-.youtube-consent .consent-note { margin: 16px 0 0; font-size: 13px; }
+.youtube-disclosure { margin-bottom: 24px; padding: 20px 24px; border: 1px solid #dee5f3; border-radius: 14px; background: #fff; }
+.youtube-disclosure p { max-width: 100ch; margin: 0 0 8px; color: #4a5d82; font-size: 14px; line-height: 1.8; }
+.disclosure-links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 8px 0; padding: 0; list-style: none; }
+.disclosure-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #25397c; font-size: 14px; font-weight: 600; text-underline-offset: 4px; }
 .catalog-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-block: 12px 20px; }
 .catalog-summary { margin: 0; color: #4a5d82; font-size: 14px; line-height: 1.8; }
 .text-button { min-height: 44px; padding: 8px 0; border: 0; color: #25397c; background: none; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
@@ -512,7 +506,7 @@ useSeo();
 .sync-notice { margin: 0 0 24px; padding: 14px 18px; border-inline-start: 3px solid #f57e20; background: #fff0e4; color: #25397c; font-size: 14px; line-height: 1.8; }
 .selected-player { scroll-margin-top: 110px; }
 .video-card { min-width: 0; overflow: hidden; border: 1px solid #dee5f3; border-radius: 18px; background: #fff; }
-.video-preview { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; color: #fff; background: #25397c; cursor: pointer; }
+.video-preview { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; color: #fff; background: #25397c; text-decoration: none; cursor: pointer; }
 .video-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .thumbnail-placeholder { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding-bottom: 64px; background: linear-gradient(135deg, #25397c, #1a4d9f); font-size: 11px; letter-spacing: 0.1em; }
 .video-play { display: inline-flex; position: absolute; inset-block-start: 50%; inset-inline-start: 50%; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: rgb(15 29 71 / 86%); transform: translate(-50%, -50%); transition: background 180ms ease; }
@@ -521,6 +515,7 @@ useSeo();
 .video-duration { position: absolute; inset-block-end: 10px; inset-inline-end: 10px; padding: 4px 7px; border-radius: 5px; color: #fff; background: rgb(15 29 71 / 92%); font-size: 11px; font-weight: 700; line-height: 1.5; }
 .live-badge { background: #a02c23; }
 .video-copy { display: flex; align-items: flex-start; flex-direction: column; padding: 22px; }
+.video-preview-label { margin: 0 0 8px; color: #a8480c; font-size: 14px; line-height: 1.7; font-weight: 600; }
 .video-copy h3 { margin: 0 0 10px; color: #25397c; font-size: 17px; font-weight: 700; line-height: 1.7; overflow-wrap: anywhere; }
 .video-date { color: #68799a; font-size: 12px; line-height: 1.7; }
 .video-description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 12px 0 0; color: #4a5d82; font-size: 13px; line-height: 1.9; overflow-wrap: anywhere; white-space: pre-line; }
