@@ -126,6 +126,16 @@ test('screening flags contact information and blocks approval', async () => {
   assert.equal((await c.helper.list(c.env)).comments[0].screeningReason, 'contact_details');
   await assert.rejects(c.approve(), { code: 'facebook_comments_not_eligible' });
 });
+test('oversized source comments are flagged without blocking import or becoming truncated publishable quotes', async () => {
+  const c = setup(); c.comment.message = 'A'.repeat(10000);
+  await c.helper.synchronize(c.env);
+  const row = (await c.helper.list(c.env)).comments[0];
+  assert.equal(row.screeningReason, 'length');
+  assert.equal(row.text, '');
+  assert.equal((await c.helper.status(c.env)).status, 'ready');
+  await assert.rejects(c.approve(), { code: 'facebook_comments_not_eligible' });
+  assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+});
 test('revision conflicts cannot approve newer text, including edits detected during fresh source verification', async () => {
   const c = setup(); await c.helper.synchronize(c.env);
   await assert.rejects(c.helper.moderate(c.env, id, { action: 'approve', revision: 999 }, actor.email), { code: 'revision_conflict' });

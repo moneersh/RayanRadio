@@ -26,20 +26,23 @@ function database(env) {
 }
 function flag(reason) { return reason || null; }
 function screening(text) {
-  const digits = text.replace(/[٠-٩۰-۹]/g, value => String('٠١٢٣٤٥٦٧٨٩'.includes(value) ? '٠١٢٣٤٥٦٧٨٩'.indexOf(value) : '۰۱۲۳۴۵۶۷۸۹'.indexOf(value)));
   if (text.length < 3 || text.length > 1000) return 'length';
+  const digits = text.replace(/[٠-٩۰-۹]/g, value => String('٠١٢٣٤٥٦٧٨٩'.includes(value) ? '٠١٢٣٤٥٦٧٨٩'.indexOf(value) : '۰۱۲۳۴۵۶۷۸۹'.indexOf(value)));
   if (/(?:https?:\/\/|www\.)/i.test(text)) return 'link';
   if (/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(text) || /(?:\+?\d[\s().-]*){8,}/.test(digits)) return 'contact_details';
   if (/\b(?:fuck|shit|cunt)\b/i.test(text)) return 'language';
   return null;
 }
 function normalizeComment(value, now) {
-  if (!object(value) || !commentId(value.id) || typeof value.message !== 'string' || value.message.length > 5000
+  if (!object(value) || !commentId(value.id) || typeof value.message !== 'string'
     || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.message)
     || typeof value.is_hidden !== 'boolean' || typeof value.created_time !== 'string') throw error('invalid_response');
   const created = Date.parse(value.created_time);
   if (!Number.isFinite(created) || created > now + 60000) throw error('invalid_response');
-  return { id: value.id, text: value.message.trim(), created, hidden: value.is_hidden, reason: screening(value.message.trim()) };
+  const fullText = value.message.trim();
+  // Overlong source text is ineligible; retain only its source reference and flag.
+  // It must not block the rest of the page or be truncated into a publishable quote.
+  return { id: value.id, text: fullText.length > 5000 ? '' : fullText, created, hidden: value.is_hidden, reason: screening(fullText) };
 }
 function sourceUrl(value, id) {
   if (typeof value !== 'string') throw error('invalid_response');
