@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ApiError, onSessionInvalidated, request } from './api';
+import type { AdminSession } from './types';
 import EmployeeProfiles from './EmployeeProfiles.vue';
 import ChairmanMessage from './ChairmanMessage.vue';
 import FacebookComments from './FacebookComments.vue';
@@ -20,6 +22,62 @@ const readSection = (): Section => window.location.hash === '#/chairman-message'
 const section = ref<Section>(readSection());
 const views = { employees: EmployeeProfiles, chairman: ChairmanMessage, comments: FacebookComments, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
 const currentView = computed(() => views[section.value]);
+const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
+let authVersion = 0;
+let active = true;
+let sessionTask: Promise<void> | undefined;
+let sessionController: AbortController | undefined;
+let sessionTimer: number | undefined;
+let unsubscribeSession: (() => void) | undefined;
+
+function hideWorkspace(error?: ApiError) {
+  authVersion++;
+  sessionController?.abort();
+  authPhase.value = error?.status === 403 ? 'forbidden' : 'signed-out';
+}
+
+function verifySession(initial = false): Promise<void> {
+  if (sessionTask) return sessionTask;
+  const version = ++authVersion;
+  if (initial) authPhase.value = 'checking';
+  const controller = new AbortController();
+  sessionController = controller;
+  const timeout = window.setTimeout(() => controller.abort(), 10000);
+  const task: Promise<void> = (async () => {
+    try {
+      const session = await request<AdminSession>('/api/admin/session', { signal: controller.signal });
+      if (!active || version !== authVersion) return;
+      if (typeof session?.email !== 'string' || session.email.toLowerCase() !== 'rayanfm90.2@gmail.com'
+        || typeof session.csrfToken !== 'string' || !session.csrfToken.trim()) throw new ApiError(403, 'access_denied');
+      authPhase.value = 'ready';
+    } catch (error) {
+      if (!active || version !== authVersion) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        authPhase.value = error.status === 403 ? 'forbidden' : 'signed-out';
+      } else if (initial) authPhase.value = 'error';
+      // A temporary network failure during revalidation does not discard a draft.
+    } finally {
+      window.clearTimeout(timeout);
+      if (sessionController === controller) {
+        sessionController = undefined;
+        sessionTask = undefined;
+      }
+    }
+  })();
+  sessionTask = task;
+  return task;
+}
+
+function resumeSession() {
+  if (authPhase.value === 'ready' && document.visibilityState !== 'hidden') void verifySession();
+}
+function pageShown(event: Event) {
+  if ('persisted' in event && event.persisted) {
+    sessionController?.abort();
+    sessionTask = undefined;
+    void verifySession(true);
+  } else resumeSession();
+}
 const oauthNotice = ref<string | null>(null);
 const oauthFailureMessages: Record<string, string> = {
   denied: 'YouTube authorization was not completed. Connect YouTube again when you are ready.',
@@ -53,6 +111,14 @@ function updateNavigationHeight() {
   const height = navigation.value?.getBoundingClientRect().height;
   if (height && shell.value) shell.value.style.setProperty('--cms-navigation-height', `${Math.ceil(height)}px`);
 }
+watch(navigation, element => {
+  navigationObserver?.disconnect();
+  if (element && typeof window.ResizeObserver !== 'undefined') {
+    navigationObserver = new window.ResizeObserver(updateNavigationHeight);
+    navigationObserver.observe(element);
+  }
+  updateNavigationHeight();
+}, { flush: 'post' });
 let navigationVersion = 0;
 
 function activateSection(next: Section) {
@@ -76,27 +142,85 @@ function navigate(next: Section, event: MouseEvent) {
 }
 
 onMounted(() => {
+  unsubscribeSession = onSessionInvalidated(hideWorkspace);
   readOAuthOutcome();
   window.addEventListener('hashchange', syncSection);
   window.addEventListener('popstate', syncSection);
   window.addEventListener('resize', updateNavigationHeight);
-  if (typeof window.ResizeObserver !== 'undefined' && navigation.value) {
-    navigationObserver = new window.ResizeObserver(updateNavigationHeight);
-    navigationObserver.observe(navigation.value);
-  }
-  updateNavigationHeight();
+  window.addEventListener('focus', resumeSession);
+  window.addEventListener('pageshow', pageShown);
+  document.addEventListener('visibilitychange', resumeSession);
+  sessionTimer = window.setInterval(resumeSession, 60000);
+  void verifySession(true);
 });
 onBeforeUnmount(() => {
+  active = false;
+  authVersion++;
+  unsubscribeSession?.();
+  sessionController?.abort();
+  window.clearInterval(sessionTimer);
   navigationVersion++;
   window.removeEventListener('hashchange', syncSection);
   window.removeEventListener('popstate', syncSection);
   window.removeEventListener('resize', updateNavigationHeight);
+  window.removeEventListener('focus', resumeSession);
+  window.removeEventListener('pageshow', pageShown);
+  document.removeEventListener('visibilitychange', resumeSession);
   navigationObserver?.disconnect();
 });
 </script>
 
 <template>
+  <main
+    v-if="authPhase !== 'ready'"
+    class="cms-login"
+    aria-labelledby="cms-login-title"
+  >
+    <div class="cms-login-card">
+      <h1 id="cms-login-title">
+        Sign in to Rayan FM CMS
+      </h1>
+      <p
+        v-if="authPhase === 'checking'"
+        role="status"
+      >
+        Checking your sign-in…
+      </p>
+      <template v-else>
+        <p
+          v-if="authPhase === 'error'"
+          role="alert"
+        >
+          Your sign-in could not be checked. Please try again.
+        </p>
+        <p
+          v-if="authPhase === 'forbidden'"
+          role="alert"
+        >
+          Use an authorized Google account to continue.
+        </p>
+        <button
+          v-if="authPhase === 'error'"
+          type="button"
+          class="button button-secondary"
+          @click="verifySession(true)"
+        >
+          Try again
+        </button>
+        <a
+          href="/api/admin/login"
+          class="button button-primary"
+        >Continue with Google</a>
+        <a
+          v-if="authPhase === 'forbidden'"
+          href="/cdn-cgi/access/logout"
+          class="text-link"
+        >Use another account</a>
+      </template>
+    </div>
+  </main>
   <div
+    v-else
     ref="shell"
     class="cms-shell"
   >
@@ -104,18 +228,32 @@ onBeforeUnmount(() => {
       ref="navigation"
       class="cms-navigation"
     >
-      <a
-        class="cms-home"
-        href="#/employees"
-        aria-label="Rayan FM CMS home"
-        @click="navigate('employees', $event)"
-      >
-        <span
-          class="cms-home-mark"
-          aria-hidden="true"
-        >R</span>
-        <span>Rayan FM <strong>CMS</strong></span>
-      </a>
+      <div class="cms-navigation-heading">
+        <a
+          class="cms-home"
+          href="#/employees"
+          aria-label="Rayan FM CMS home"
+          @click="navigate('employees', $event)"
+        >
+          <span
+            class="cms-home-mark"
+            aria-hidden="true"
+          >R</span>
+          <span>Rayan FM <strong>CMS</strong></span>
+        </a>
+        <div class="cms-account-actions">
+          <a
+            href="https://rayanfm.net/about/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >View website</a>
+          <a
+            href="/cdn-cgi/access/logout"
+            class="cms-sign-out"
+            @click="hideWorkspace()"
+          >Sign out</a>
+        </div>
+      </div>
       <nav aria-label="CMS sections">
         <a
           href="#/employees"
@@ -194,16 +332,25 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cms-shell { --cms-navigation-height: 72px; min-height: 100vh; min-height: 100dvh; }
-.cms-navigation { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 72px; padding: 12px 30px; border-bottom: 1px solid #dce3ef; background: #fff; }
+.cms-login { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: 24px; background: #f4f6fa; }
+.cms-login-card { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 400px; padding: 32px; border: 1px solid #dce3ef; border-radius: 16px; background: #fff; }
+.cms-login h1 { margin: 0; color: #25397c; font-size: 1.5rem; line-height: 1.4; }
+.cms-login p { font-size: 1rem; line-height: 1.6; color: #53627b; }
+.cms-shell { --cms-navigation-height: 124px; min-height: 100vh; min-height: 100dvh; }
+.cms-navigation { position: sticky; top: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 72px; padding: 12px 30px; border-bottom: 1px solid #dce3ef; background: #fff; }
+.cms-navigation-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.cms-account-actions { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; }
+.cms-account-actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 14px; border-radius: 8px; color: #25397c; font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.cms-account-actions a:hover { background: #f2f5fb; }
+.cms-account-actions .cms-sign-out { border: 1px solid #d7ddea; }
 .cms-home { display: inline-flex; align-items: center; gap: 11px; flex-shrink: 0; color: #25397c; font-size: 1rem; font-weight: 700; text-decoration: none; }
 .cms-home strong { margin-left: 5px; font-size: .875rem; font-weight: 500; }
 .cms-home-mark { display: grid; place-items: center; width: 34px; height: 40px; border-radius: 9px; box-shadow: inset 0 -3px #f57e20; background: #25397c; color: #fff; font-size: 1.4rem; font-weight: 800; }
-.cms-navigation nav { display: flex; align-items: center; gap: 20px; }
+.cms-navigation nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .cms-navigation nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border-radius: 8px; color: #53627b; font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .cms-navigation nav a:hover { background: #f2f5fb; color: #25397c; }
 .cms-navigation nav a[aria-current="page"] { background: #eaf0fb; color: #25397c; box-shadow: inset 0 -2px #f57e20; }
-.cms-analytics-navigation { display: flex; align-items: center; gap: 10px; padding-left: 20px; border-left: 1px solid #e2e7f1; }
+.cms-analytics-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-left: 20px; border-left: 1px solid #e2e7f1; }
 .cms-analytics-navigation > span { color: #7b879b; font-size: .875rem; }
 .cms-section { min-width: 0; }
 .cms-section.analytics-section { width: 100%; max-width: 1600px; margin-inline: auto; padding: 36px clamp(18px, 4vw, 48px) 56px; }

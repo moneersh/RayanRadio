@@ -4,6 +4,25 @@ export class ApiError extends Error {
   }
 }
 
+type SessionListener = (error: ApiError) => void;
+const sessionListeners = new Set<SessionListener>();
+
+/** The shell clears every protected view when Cloudflare Access rejects a session. */
+export function onSessionInvalidated(listener: SessionListener): () => void {
+  sessionListeners.add(listener);
+  return () => sessionListeners.delete(listener);
+}
+
+function fail(error: ApiError): never {
+  if ((error.status === 401 || error.status === 403)
+    && ['sign_in_required', 'access_denied', 'unauthorized', 'unexpected_response'].includes(error.code)) {
+    for (const listener of sessionListeners) {
+      try { listener(error); } catch { /* A view must not prevent the request from failing. */ }
+    }
+  }
+  throw error;
+}
+
 function retryAfter(response: Response): number | undefined {
   const header = response.headers.get('Retry-After')?.trim();
   if (!header) return;
@@ -19,17 +38,17 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   } catch {
     throw new ApiError(0, 'connection_failed');
   }
-  if (response.type === 'opaqueredirect' || response.status === 0) throw new ApiError(401, 'sign_in_required');
+  if (response.type === 'opaqueredirect' || response.status === 0) fail(new ApiError(401, 'sign_in_required'));
   const type = response.headers.get('content-type') || '';
   if (!type.includes('application/json')) {
-    throw new ApiError(response.status === 403 ? 403 : response.ok || response.status === 401 ? 401 : response.status, 'unexpected_response', retryAfter(response));
+    fail(new ApiError(response.status === 403 ? 403 : response.ok || response.status === 401 ? 401 : response.status, 'unexpected_response', retryAfter(response)));
   }
   let data: unknown;
   try { data = await response.json(); }
-  catch { throw new ApiError(response.status, 'unexpected_response'); }
+  catch { fail(new ApiError(response.status, 'unexpected_response')); }
   if (!response.ok) {
     const code = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : 'request_failed';
-    throw new ApiError(response.status, code, retryAfter(response));
+    fail(new ApiError(response.status, code, retryAfter(response)));
   }
   return data as T;
 }

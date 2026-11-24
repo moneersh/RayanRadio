@@ -40,7 +40,7 @@ const connectionMessage = computed(() => {
 });
 function failure(cause: unknown) {
   if (cause instanceof ApiError) {
-    if (cause.status === 401 || cause.status === 403 && !cause.code.startsWith('facebook_comments_')) {
+    if ((cause.status === 401 || cause.status === 403) && !cause.code.startsWith('facebook_comments_')) {
       signedOut.value = true;
       session.value = null;
       return 'Sign in with the approved Google administrator account to continue.';

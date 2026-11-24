@@ -402,17 +402,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
 
     <div class="main-workspace">
       <header class="workspace-header">
-        <div><span class="eyebrow">CONTENT MANAGEMENT</span><h1>Staff profiles</h1></div><div class="header-actions">
-          <a
-            href="https://rayanfm.net/about/"
-            class="text-link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >View website</a><a
-            href="/cdn-cgi/access/logout"
-            class="button button-secondary sign-out"
-          >Sign out</a>
-        </div>
+        <div><span class="eyebrow">CONTENT MANAGEMENT</span><h1>Staff profiles</h1></div>
       </header>
       <main class="editor-workspace">
         <div

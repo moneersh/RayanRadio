@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import App from '../src/App.vue';
+import EmployeeProfiles from '../src/EmployeeProfiles.vue';
+import ChairmanMessage from '../src/ChairmanMessage.vue';
+import { request } from '../src/api';
+
+vi.mock('../src/FacebookComments.vue', () => ({
+  default: { name: 'FacebookComments', template: '<main><h1>Facebook Comments</h1></main>' },
+}));
 
 vi.mock('../src/analytics/WebsiteAnalytics.vue', () => ({
   default: { name: 'WebsiteAnalytics', template: '<main><h1>Website Analytics</h1></main>' },
@@ -18,7 +25,8 @@ vi.mock('../src/analytics/InstagramAnalytics.vue', () => ({
   default: { name: 'InstagramAnalytics', template: '<main><h1>Instagram Analytics</h1></main>' },
 }));
 
-const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+const approvedSession = () => json({ email: 'rayanfm90.2@gmail.com', csrfToken: 'test-only-csrf' });
 const profile = {
   id: 'manager-test', nameEn: 'Rama Abdul Kareem', nameAr: 'راما عبد الكريم',
   positionEn: 'Program Host', positionAr: 'مقدمة برامج', image: '',
@@ -28,12 +36,19 @@ const chairmanMessage = { name_ar: 'طارق أبو صالح', name_en: 'Tarek A
 
 describe('CMS section navigation', () => {
   let wrapper: VueWrapper | undefined;
+  let sessionReply: () => Promise<Response>;
+  let actionReply: () => Promise<Response>;
+  const onlySessionRequested = () => expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual(['/api/admin/session']);
   beforeEach(() => {
     window.history.replaceState(null, '', '/#/employees');
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    sessionReply = async () => approvedSession();
+    actionReply = async () => json({ success: true });
     vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/admin/session'
-      ? json({ email: 'rayanfm90.2@gmail.com', csrfToken: 'test-only-csrf' })
+      ? sessionReply()
+      : path === '/api/admin/test-action' ? actionReply()
       : path === '/api/admin/chairman-message' ? json({ message: chairmanMessage }) : json({ members: [profile] })));
   });
   afterEach(() => {
@@ -43,6 +58,154 @@ describe('CMS section navigation', () => {
     vi.restoreAllMocks();
     window.history.replaceState(null, '', '/');
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+  });
+
+  it.each(['#/employees', '#/chairman-message', '#/facebook-comments', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram'])('does not mount CMS navigation or content before the session check completes (%s)', async hash => {
+    let finish!: (response: Response) => void;
+    sessionReply = () => new Promise(resolve => { finish = resolve; });
+    window.history.replaceState(null, '', `/${hash}`);
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.find('.cms-login').exists()).toBe(true);
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+    expect(wrapper.find('nav').exists()).toBe(false);
+    onlySessionRequested();
+    finish(json({ error: 'sign_in_required' }, 401));
+    await flushPromises();
+    expect(wrapper.get('.cms-login h1').text()).toBe('Sign in to Rayan FM CMS');
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+  });
+
+  it.each([
+    { data: { error: 'sign_in_required' }, status: 401 },
+    { data: { error: 'access_denied' }, status: 403 },
+    { data: { email: 'unapproved@example.com', csrfToken: 'test-csrf' }, status: 200 },
+    { data: { email: 'rayanfm90.2@gmail.com' }, status: 200 },
+  ])('keeps rejected sessions outside every CMS view (%#)', async ({ data, status }) => {
+    sessionReply = async () => json(data, status);
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+    expect(wrapper.get('.cms-login a[href="/api/admin/login"]').text()).toBe('Continue with Google');
+    expect(wrapper.text()).not.toContain('rayanfm90.2@gmail.com');
+    expect(wrapper.text()).not.toContain('A home for your team');
+    onlySessionRequested();
+  });
+
+  it('offers a clean retry screen after a session-service failure and restores the requested section', async () => {
+    window.history.replaceState(null, '', '/#/analytics/radio');
+    sessionReply = async () => json({ error: 'cms_unavailable' }, 503);
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+    const retry = wrapper.get('.cms-login button');
+    expect(retry.text()).toMatch(/Retry|Try again/);
+    sessionReply = async () => approvedSession();
+    await retry.trigger('click');
+    await flushPromises();
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Live radio');
+    expect(wrapper.text()).toContain('Live Radio Analytics');
+  });
+
+  it('provides one global website and sign-out link in every authenticated section', async () => {
+    wrapper = mount(App);
+    await flushPromises();
+    for (const hash of ['#/employees', '#/chairman-message', '#/facebook-comments', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram']) {
+      await wrapper.get(`nav a[href="${hash}"]`).trigger('click');
+      await flushPromises();
+      const website = wrapper.get('.cms-account-actions a[href="https://rayanfm.net/about/"]');
+      expect(website.text()).toBe('View website');
+      expect(website.attributes('target')).toBe('_blank');
+      expect(website.attributes('rel')).toContain('noopener');
+      expect(website.attributes('rel')).toContain('noreferrer');
+      expect(wrapper.findAll('a[href="/cdn-cgi/access/logout"]')).toHaveLength(1);
+      expect(wrapper.get('.cms-account-actions a[href="/cdn-cgi/access/logout"]').text()).toBe('Sign out');
+    }
+  });
+
+  it('removes the entire authenticated shell as soon as sign out is selected', async () => {
+    wrapper = mount(App);
+    await flushPromises();
+    const link = wrapper.get('.cms-account-actions a[href="/cdn-cgi/access/logout"]');
+    link.element.addEventListener('click', event => event.preventDefault(), { once: true });
+    await link.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+    expect(wrapper.find('nav').exists()).toBe(false);
+    expect(wrapper.get('.cms-login h1').text()).toBe('Sign in to Rayan FM CMS');
+  });
+
+  it('unmounts cached private views on session expiry and ignores a late successful recheck', async () => {
+    wrapper = mount(App);
+    await flushPromises();
+    const staff = wrapper.getComponent(EmployeeProfiles);
+    await wrapper.get('nav a[href="#/chairman-message"]').trigger('click');
+    await flushPromises();
+    const chairman = wrapper.getComponent(ChairmanMessage);
+    let finish!: (response: Response) => void;
+    sessionReply = () => new Promise(resolve => { finish = resolve; });
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    actionReply = async () => json({ error: 'access_denied' }, 403);
+    await expect(request('/api/admin/test-action')).rejects.toMatchObject({ status: 403 });
+    await flushPromises();
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+    expect(staff.vm.$.isUnmounted).toBe(true);
+    expect(chairman.vm.$.isUnmounted).toBe(true);
+    finish(approvedSession());
+    await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+  });
+
+  it('coalesces simultaneous focus, visible-tab and normal pageshow session checks', async () => {
+    window.history.replaceState(null, '', '/#/analytics/website');
+    wrapper = mount(App);
+    await flushPromises();
+    let finish!: (response: Response) => void;
+    sessionReply = () => new Promise(resolve => { finish = resolve; });
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pageshow'));
+    await flushPromises();
+    expect(vi.mocked(fetch).mock.calls.filter(([path]) => path === '/api/admin/session')).toHaveLength(2);
+    finish(json({ error: 'sign_in_required' }, 401));
+    await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+  });
+
+  it('hides a restored cached page until a fresh session check succeeds', async () => {
+    window.history.replaceState(null, '', '/#/analytics/website');
+    wrapper = mount(App);
+    await flushPromises();
+    let finish!: (response: Response) => void;
+    sessionReply = () => new Promise(resolve => { finish = resolve; });
+    const restored = new Event('pageshow');
+    Object.defineProperty(restored, 'persisted', { value: true });
+    window.dispatchEvent(restored);
+    await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
+    finish(approvedSession());
+    await flushPromises();
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Website');
+  });
+
+  it.each(['analytics_permission_denied', 'youtube_analytics_scope_required', 'facebook_analytics_permission_required', 'instagram_analytics_permission_required', 'facebook_comments_permission_required'])('keeps provider authorization failure %s separate from CMS sign-in', async code => {
+    window.history.replaceState(null, '', '/#/analytics/website');
+    wrapper = mount(App);
+    await flushPromises();
+    actionReply = async () => json({ error: code }, 403);
+    await expect(request('/api/admin/test-action')).rejects.toMatchObject({ code });
+    await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(true);
+    expect(wrapper.find('.cms-login').exists()).toBe(false);
   });
 
   it('preserves an unsaved staff draft while switching to analytics and back', async () => {
@@ -78,7 +241,7 @@ describe('CMS section navigation', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Live Radio Analytics');
     expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Live radio');
-    expect(fetch).not.toHaveBeenCalled();
+    onlySessionRequested();
   });
 
   it('opens chairman messages independently and preserves their draft when visiting staff profiles', async () => {
@@ -104,7 +267,7 @@ describe('CMS section navigation', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('YouTube Analytics');
     expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('YouTube');
-    expect(fetch).not.toHaveBeenCalled();
+    onlySessionRequested();
   });
 
   it('opens the Facebook analytics deep link independently of other platform reports', async () => {
@@ -113,7 +276,7 @@ describe('CMS section navigation', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Facebook Analytics');
     expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Facebook');
-    expect(fetch).not.toHaveBeenCalled();
+    onlySessionRequested();
   });
 
   it('opens the analytics deep link and responds to browser history navigation', async () => {
@@ -121,7 +284,7 @@ describe('CMS section navigation', () => {
     wrapper = mount(App);
     await flushPromises();
     expect(wrapper.text()).toContain('Website Analytics');
-    expect(fetch).not.toHaveBeenCalled();
+    onlySessionRequested();
     window.history.replaceState(null, '', '/#/employees');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     await flushPromises();
@@ -134,7 +297,7 @@ describe('CMS section navigation', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Instagram Analytics');
     expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Instagram');
-    expect(fetch).not.toHaveBeenCalled();
+    onlySessionRequested();
   });
 
   it('restores each section scroll position rather than opening analytics midway down the page', async () => {
