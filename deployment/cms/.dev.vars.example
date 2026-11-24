@@ -21,6 +21,10 @@ CMS_OAUTH_ENCRYPTION_KEY=
 META_PAGE_ID=
 META_GRAPH_VERSION=v27.0
 META_PAGE_ACCESS_TOKEN=
+# Comments additionally need pages_read_user_content. Optional signed Page feed
+# webhooks need pages_manage_metadata, the app secret and a private verify token.
+META_APP_SECRET=
+META_WEBHOOK_VERIFY_TOKEN=
 # Instagram reporting uses a separate Facebook User token with Instagram read grants.
 # The existing Facebook Page token does not supply these grants or this token type.
 INSTAGRAM_ACCOUNT_ID=17841471030277687

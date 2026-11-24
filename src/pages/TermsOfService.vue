@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("terms.lastUpdated") }}:
-              <time datetime="2026-11-23">{{
+              <time datetime="2026-11-24">{{
                 t("terms.updateDate")
               }}</time></span>
           </p>
@@ -344,6 +344,7 @@ const sections = [
     paragraphs: ["content1", "content2"],
   },
   { id: "terms-youtube", key: "youtube", paragraphs: [] },
+  { id: "terms-facebook-comments", key: "facebookComments", paragraphs: ["content1"] },
   { id: "terms-changes", key: "changes", paragraphs: ["content"] },
   { id: "terms-contact", key: "contact", paragraphs: [] },
 ];

@@ -2,6 +2,8 @@
 
 **Unified Analytics → Facebook** is a protected, read-only Page reporting module at `https://admin.rayanfm.net`. Its implementation is `server/cms/facebook-analytics.mjs`, with routes in `server/cms/worker.mjs`. Employee Profiles, GA4, YouTube, the public Programs catalog, and live radio retain their own credentials and behavior.
 
+The separate [Facebook Comments and Listener Voices feature](FACEBOOK_COMMENTS.md) reuses the Page identity and token, with its own D1 tables, moderation and optional webhook permissions. Its comment access must be verified independently of the analytics connection.
+
 ## Connection checkpoint — November 22, 2026
 
 The owner's Rayan FM browser profile opened Meta Business Suite and verified these existing assets:

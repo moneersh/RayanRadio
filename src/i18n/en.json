@@ -327,7 +327,7 @@
     "subtitle": "How we handle your information",
     "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, and the information you send to our team.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 23, 2026",
+    "updateDate": "November 24, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Browsing, listening, and contacting us",
     "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
@@ -449,7 +449,7 @@
       "note": "An inquiry reference helps us find form records. For a website measurement request, describe the pages and approximate visit dates; we may need more information to locate a record and verify your request. We may not be able to link every browser identifier or aggregate report to a person. Removing a record in one system does not automatically remove copies held elsewhere.",
       "meta": {
         "title": "Meta app data deletion",
-        "scope": "Rayan FM Analytics is a private, read-only Facebook Page reporting app for the approved station manager.",
+        "scope": "Rayan FM Analytics provides private, read-only Facebook Page reporting and a moderated Listener Voices section from the station’s public Page comments.",
         "request": "To request deletion of Meta-sourced data held by this app, or removal of its Page connection, email",
         "subject": "Email subject:",
         "identify": "Include the relevant Page URL, or the Facebook name or ID needed to identify the connection, and describe what you want removed. Provide only the minimum details needed.",
@@ -488,6 +488,11 @@
       "content4": "You can choose Hide YouTube videos to close the player, hide the catalog, and stop further catalog requests until you choose Show YouTube videos again. This choice applies to the current page and does not erase data already received by YouTube. The catalog uses a server-held API key and does not request access to your Google or YouTube account. Contact the station with privacy questions or requests about metadata displayed here; removing data from our catalog does not delete the original content on YouTube.",
       "termsLink": "YouTube Terms of Service",
       "privacyLink": "Google Privacy Policy"
+    },
+    "facebookComments": {
+      "title": "Facebook listener comments",
+      "content1": "We collect comment text, comment and post identifiers, source links, and timestamps from Rayan FM’s own public Facebook posts through the Meta Graph API. Comments are screened and require a station administrator’s approval before being displayed. The website displays anonymous Facebook listener attribution, without names or profile photos. Comments remain in their original language and are not translated or rewritten.",
+      "content2": "Comments are eligible for 90 days and are removed from our records after that period during synchronization. Approved comments are rechecked every 15 minutes; expired verification stops display after 30 minutes. Detected edits require a new approval, and detected hidden, deleted, or inaccessible content is excluded. Signed Page webhooks can speed up removal when configured. The section does not load a Facebook SDK, tracking pixel, or embedded plugin. Opening a source link takes you to Facebook, whose privacy policy applies. Contact the station to request removal of an excerpt; removal here does not delete the original Facebook comment."
     }
   },
   "terms": {
@@ -495,7 +500,7 @@
     "subtitle": "Listening, browsing, and getting in touch",
     "description": "These terms explain using the Rayan FM 90.2 website, live radio, videos, measurement services, external links, and the inquiry form.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 23, 2026",
+    "updateDate": "November 24, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "A clear guide to using our website",
     "summaryText": "Enjoy the broadcast, respect other people and content rights, and send our team the information needed to answer your inquiry.",
@@ -597,6 +602,10 @@
       "content2": "Recorded videos offer a preview of the first minute through YouTube’s embedded player, followed by a link to continue on YouTube. Live, upcoming, and non-embeddable videos link to YouTube. Videos remain subject to the uploader’s settings, availability, geographic or age restrictions, and YouTube’s terms. Access to our catalog does not grant permission to download or reuse protected content. No Google account authorization is requested for this public catalog.",
       "termsLink": "YouTube Terms of Service",
       "privacyLink": "Google Privacy Policy"
+    },
+    "facebookComments": {
+      "title": "Listener Voices",
+      "content1": "Listener Voices presents selected excerpts from comments on Rayan FM’s Facebook posts. Selection is moderated and may rotate; it is not a representative survey of all listeners. Comments express their writers’ views and are displayed as original text with a source link. Approval here does not change or moderate the original content on Facebook."
     }
   },
   "youtube": {
@@ -644,5 +653,11 @@
     "continueOnYouTube": "Continue watching on YouTube",
     "loadingPreview": "Preparing the video preview…",
     "openExternalVideo": "Watch {title} on YouTube"
+  },
+  "listenerVoices": {
+    "title": "Listener Voices",
+    "subtitle": "Comments selected by our team from Rayan FM’s Facebook posts.",
+    "attribution": "Facebook listener",
+    "source": "View original Facebook post"
   }
 }

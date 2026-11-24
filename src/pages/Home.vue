@@ -197,6 +197,7 @@
       </div>
     </section>
     <StationPrograms />
+    <ListenerVoices />
   </div>
 </template>
 
@@ -207,6 +208,7 @@ import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.vue";
 import StationPrograms from "../components/programs/StationPrograms.vue";
+import ListenerVoices from "../components/home/ListenerVoices.vue";
 import { useI18n } from "vue-i18n";
 
 const playerStore = usePlayerStore();

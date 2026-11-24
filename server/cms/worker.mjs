@@ -8,6 +8,7 @@ import { createRadioListeners } from './radio-listeners.mjs';
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
+import { createFacebookComments } from './facebook-comments.mjs';
 import { createInstagramAnalytics, instagramConfigurationStatus } from './instagram-analytics.mjs';
 import { chairmanInput, chairmanCommand, translatedChairmanInput } from './chairman.mjs';
 
@@ -110,10 +111,11 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioListeners = createRadioListeners({ logger }),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
+  facebookComments = createFacebookComments({ logger }),
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
 } = {}) {
   return {
-    async fetch(request, env) {
+    async fetch(request, env, context) {
       const url = new URL(request.url);
       const path = url.pathname;
       const headers = new Headers({
@@ -126,6 +128,19 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === '/api/webhooks/facebook') {
+          if (request.method === 'GET') {
+            headers.set('Content-Type', 'text/plain; charset=utf-8');
+            return new Response(facebookComments.verifyWebhook(env, url), { headers });
+          }
+          if (request.method !== 'POST') throw new CmsError('method_not_allowed', 405);
+          if (url.search) throw new CmsError('invalid_query', 400);
+          if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new CmsError('json_required', 415);
+          const bytes = await limitedBody(request, 256 * 1024);
+          const result = await facebookComments.receiveWebhook(env, bytes, request.headers.get('X-Hub-Signature-256'));
+          context?.waitUntil(facebookComments.synchronize(env).catch(() => {}));
+          return respond(result);
+        }
         if (path === '/api/radio/status') {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
@@ -162,7 +177,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
           });
         }
-        if (path === '/api/staff' || path === '/api/public/chairman-message') {
+        if (path === '/api/staff' || path === '/api/public/chairman-message' || path === '/api/public/facebook-comments') {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
           if (origin && origin !== url.origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
@@ -177,6 +192,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
           if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+          if (path === '/api/public/facebook-comments') return respond(await facebookComments.publicData(env));
           headers.set('Cache-Control', 'no-cache');
           const store = storeFactory(env);
           return respond(path === '/api/staff' ? await store.publicData(url.origin) : { message: await store.publicChairman(url.origin) });
@@ -201,6 +217,32 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return new Response(null, { status: 302, headers });
           }
           if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (path === '/api/admin/facebook-comments' || path.startsWith('/api/admin/facebook-comments/')) {
+            headers.set('Cache-Control', 'private, no-store');
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            const base = '/api/admin/facebook-comments';
+            if (path === base && request.method === 'GET') {
+              if ([...url.searchParams.keys()].some(key => !['status', 'cursor'].includes(key) || url.searchParams.getAll(key).length !== 1)) throw new CmsError('invalid_query', 400);
+              return respond(await facebookComments.list(env, Object.fromEntries(url.searchParams)));
+            }
+            if (url.search) throw new CmsError('invalid_query', 400);
+            if (path === `${base}/status` && request.method === 'GET') return respond(await facebookComments.status(env));
+            const id = path.slice(base.length + 1);
+            const syncing = path === `${base}/sync` && request.method === 'POST';
+            const settings = path === `${base}/settings` && request.method === 'PUT';
+            const moderating = /^[1-9]\d{0,29}(?:_[1-9]\d{0,29})?$/.test(id) && request.method === 'PATCH';
+            if (!syncing && !settings && !moderating) throw new CmsError('not_found', 404);
+            await assertMutation(request, identity, env);
+            const input = await bodyJson(request);
+            if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+            await storeFactory(env).consumeWriteRate(identity.email);
+            if (syncing) {
+              if (!object(input) || Object.keys(input).some(key => key !== 'probe') || input.probe !== undefined && typeof input.probe !== 'boolean') throw new CmsError('invalid_query', 400);
+              return respond(await facebookComments.synchronize(env, { probe: input.probe === true }));
+            }
+            return respond(settings ? await facebookComments.updateSettings(env, input, identity.email) : await facebookComments.moderate(env, id, input, identity.email));
+          }
           if (path === '/api/admin/oauth/youtube/callback') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
             headers.set('Referrer-Policy', 'no-referrer');
@@ -403,6 +445,12 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         logger.error(JSON.stringify({ event: 'cms_request_failed' }));
         return respond({ error: 'cms_unavailable' }, 503);
       }
+    },
+    async scheduled(_controller, env, context) {
+      const task = facebookComments.synchronize(env).catch(error => {
+        if (error?.code !== 'facebook_comments_sync_busy') logger.error(JSON.stringify({ event: 'cms_facebook_comments_scheduled_failed' }));
+      });
+      context.waitUntil(task);
     },
   };
 }

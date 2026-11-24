@@ -119,6 +119,8 @@ The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day 
 
 **Unified Analytics → Live radio** reads the station's current SHOUTcast summary, while the public player receives only basic listener/status fields. An optional MediaCP customer API connection adds a country world map, identified listening apps/players and device types, with explicit unknown counts. See [Live radio API](docs/RADIO_API.md) for provider access, private aggregate reporting, caching and release checks.
 
+**Facebook Comments** collects the station's own Page comments for CMS approval. The homepage's **Listener Voices** section rotates six approved anonymous excerpts and hides expired or removed content. [Connection, moderation and webhook setup](docs/FACEBOOK_COMMENTS.md) explains the additional Meta permissions and initial ten-comment test.
+
 The frontend is configured for GitHub Pages. The [Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` and can also be started manually. It checks the configured contact and YouTube backends, builds the site, verifies generated metadata, and uploads `dist/`. Its manual inputs select public API origins; changing an origin requires rebuilding because Vite embeds it in the frontend.
 
 The separate [backend workflow](.github/workflows/deploy-backends.yml) releases the contact Worker, YouTube Worker, or both through a manual run. It tests and builds before checking existing resources and migration history. Pending migrations stop the release unless explicitly selected for application. It reuses the existing D1 databases, queues, and Worker secrets in the station's Cloudflare account. See the [Cloudflare runbook](docs/CLOUDFLARE.md) for the release order, token permissions, and rollback procedure.
