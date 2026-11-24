@@ -23,6 +23,7 @@ const busy = ref(false);
 const problem = ref('');
 const notice = ref('');
 const signedOut = ref(false);
+const connectionError = ref<string | null>(null);
 let generation = 0;
 let active = true;
 const date = (value: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : 'Not yet';
@@ -30,22 +31,37 @@ const sourceLink = (value: string) => /^https:\/\/www\.facebook\.com\/1601338705
 function eligible(comment: Comment) {
   return !comment.sourceHidden && !comment.sourceDeleted && !comment.screeningReason;
 }
+function connectionProblem(code: string | null | undefined) {
+  if (code === 'facebook_comments_reconnect_required') return 'Facebook Page authorization needs renewal. Your Google CMS sign-in remains active. Ask an authorized Page owner to reconnect the Page securely, then choose “Test up to 10 comments” again. If Meta requests account confirmation, complete that first. Never paste the token here.';
+  if (code === 'facebook_comments_permission_required') return 'Meta has not granted Facebook comment access. Your Google CMS sign-in remains active. An authorized Page owner must renew the Page connection with pages_read_user_content, then test again. Never paste the token here.';
+  return null;
+}
+const connectionIssue = computed(() => {
+  const code = connectionError.value || report.value?.sync.lastError;
+  return connectionProblem(code) ? code : null;
+});
+const collectionBlocked = computed(() => Boolean(connectionIssue.value));
+const showImportProgress = computed(() => Boolean(report.value?.sync.lastSuccessAt && report.value.sync.hasMore && !collectionBlocked.value));
+const emptyMessage = computed(() => collectionBlocked.value
+  ? 'Facebook comment collection is blocked until the Page connection is restored. An authorized Page owner needs to renew access, then run the connection test to import comments for review.'
+  : 'No comments in this view. Collect real comments using the connection test or synchronization. Nothing is published automatically.');
 const connectionMessage = computed(() => {
   const sync = report.value?.sync;
+  const problem = connectionProblem(connectionIssue.value);
+  if (problem) return problem;
   if (!sync?.configured) return 'The Facebook Page connection needs server-side setup.';
-  if (sync.lastError === 'facebook_comments_permission_required') return 'Meta has not granted comment access. Reauthorize the Page token with pages_read_user_content, then test again. Never paste the token here.';
-  if (sync.lastError === 'facebook_comments_reconnect_required') return 'The Facebook Page authorization expired or was revoked. Renew the Page token securely, then test again.';
   if (sync.lastError) return 'Facebook synchronization is unavailable. Existing comments disappear when their source verification expires. Try again shortly.';
   return sync.lastSuccessAt ? 'Facebook synchronization is connected. Newly collected comments wait for your approval.' : 'Test the connection to collect up to 10 comments from one recent Page post.';
 });
 function failure(cause: unknown) {
   if (cause instanceof ApiError) {
+    const problem = connectionProblem(cause.code);
+    if (problem) { connectionError.value = cause.code; return problem; }
     if ((cause.status === 401 || cause.status === 403) && !cause.code.startsWith('facebook_comments_')) {
       signedOut.value = true;
       session.value = null;
       return 'Sign in with the approved Google administrator account to continue.';
     }
-    if (cause.code === 'facebook_comments_permission_required') return 'Meta requires additional Page comment permissions. Renew the Page token with pages_read_user_content.';
     if (cause.code === 'facebook_comments_not_eligible') return 'This comment is unavailable at its source or has a screening flag. Sync Facebook and review the latest comment before approving.';
     if (cause.code === 'facebook_comments_pin_limit') return 'Up to six comments can be pinned. Unpin another comment first.';
     if (cause.code === 'facebook_comments_approval_limit') return 'Up to 100 comments can be approved. Hide older selections before approving more.';
@@ -67,7 +83,7 @@ async function load() {
       signedOut.value = false;
     }
     const value = await request<Report>(`${endpoint}?status=${filter.value}${cursor.value ? `&cursor=${cursor.value}` : ''}`);
-    if (active && current === generation) report.value = value;
+    if (active && current === generation) { report.value = value; connectionError.value = null; }
   } catch (cause) { if (active && current === generation) problem.value = failure(cause); }
   finally { if (active && current === generation) busy.value = false; }
 }
@@ -142,11 +158,18 @@ onBeforeUnmount(() => { active = false; generation++; });
         Facebook connection
       </h2>
       <p>{{ connectionMessage }}</p>
+      <a
+        v-if="collectionBlocked"
+        class="comments-connection-help"
+        href="https://developers.facebook.com/tools/explorer/"
+        target="_blank"
+        rel="noopener noreferrer"
+      >Open Meta connection tools</a>
       <p>Last successful sync: {{ date(report.sync.lastSuccessAt) }}. Initial sample collected: {{ report.sync.probeCount }} / 10.</p>
       <p v-if="!report.sync.webhookConfigured">
         Real-time webhooks need the Meta app secret, a private verification token, and the Page feed subscription. Scheduled reconciliation runs every 15 minutes.
       </p>
-      <p v-if="report.sync.hasMore">
+      <p v-if="showImportProgress">
         The post import has more pages to scan. Synchronization continues from its saved position.
       </p>
       <div class="comments-actions">
@@ -214,7 +237,7 @@ onBeforeUnmount(() => { active = false; generation++; });
       v-if="report && !report.comments.length && !busy"
       class="comments-empty"
     >
-      No comments in this view. Collect real comments using the connection test or synchronization. Nothing is published automatically.
+      {{ emptyMessage }}
     </p>
     <div
       v-if="report"

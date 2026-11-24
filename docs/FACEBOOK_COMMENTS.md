@@ -8,6 +8,14 @@ Reuse the existing Rayan FM Analytics app `4512653662283659`, Page `160133870515
 
 The CMS button **Test up to 10 comments** verifies `/me`, discovers recent Page-owned published posts, and requests at most ten top-level comments from one post. It stores them as pending, never approved. Fewer than ten available comments is a valid sample. Failed permission checks appear in the CMS without exposing provider responses or credentials. Do this before approving any excerpts. An installed token alone is not proof that access works.
 
+### When nothing is collected
+
+`facebook_comments_reconnect_required` means Meta rejected the Page credential; it does not mean the Google CMS session expired. When the last successful sync is empty and the collected count is zero, no comments have been imported. Reloading the list cannot repair the Page connection. The CMS shows the connection failure and suppresses import-progress messaging until a synchronization actually succeeds.
+
+The Page owner must complete fresh Facebook authorization, preserving the existing analytics grants and adding the comment read permission as needed. An expired token cannot be extended; the documented long-lived exchange requires a valid User token and the same app's secret. Install only the final verified Page credential in the Worker. [Meta token renewal](https://developers.facebook.com/documentation/facebook-login/guides/access-tokens/get-long-lived).
+
+If Meta's developer site shows **Account confirmation needed**, the owner must complete Meta's verification first. The website cannot bypass that account-security checkpoint or repair it using the expired Page token. Use the account with access to the existing app; do not create a replacement app simply because Graph API Explorer temporarily shows no apps. Never send passwords, verification codes or tokens through chat. After account access and the Page connection are restored, run the ten-comment test again, then review imported comments for approval.
+
 Replace a token only through the existing private setup process or an interactive Wrangler prompt:
 
 ```sh
