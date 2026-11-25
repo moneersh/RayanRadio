@@ -10,6 +10,7 @@ import LiveRadioAnalytics from './analytics/LiveRadioAnalytics.vue';
 import YouTubeAnalytics from './analytics/YouTubeAnalytics.vue';
 import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
+import stationLogo from '../../src/assets/logos/logo.png';
 
 type Section = 'employees' | 'chairman' | 'comments' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
@@ -175,18 +176,39 @@ onBeforeUnmount(() => {
     v-if="authPhase !== 'ready'"
     class="cms-login"
     aria-labelledby="cms-login-title"
+    aria-describedby="cms-login-description"
   >
     <div class="cms-login-card">
+      <img
+        :src="stationLogo"
+        class="cms-login-logo"
+        alt="Rayan FM"
+        width="86"
+        height="120"
+      >
+      <p class="cms-login-eyebrow">
+        Rayan FM 90.2 · Team workspace
+      </p>
       <h1 id="cms-login-title">
         Sign in to Rayan FM CMS
       </h1>
       <p
+        id="cms-login-description"
+        class="cms-login-description"
+      >
+        Manage the station’s content and analytics. Sign in with your authorized Google account to continue.
+      </p>
+      <p
         v-if="authPhase === 'checking'"
+        class="cms-login-status"
         role="status"
       >
         Checking your sign-in…
       </p>
-      <template v-else>
+      <div
+        v-else
+        class="cms-login-actions"
+      >
         <p
           v-if="authPhase === 'error'"
           role="alert"
@@ -216,7 +238,7 @@ onBeforeUnmount(() => {
           href="/cdn-cgi/access/logout"
           class="text-link"
         >Use another account</a>
-      </template>
+      </div>
     </div>
   </main>
   <div
@@ -332,10 +354,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cms-login { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: 24px; background: #f4f6fa; }
-.cms-login-card { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 400px; padding: 32px; border: 1px solid #dce3ef; border-radius: 16px; background: #fff; }
-.cms-login h1 { margin: 0; color: #25397c; font-size: 1.5rem; line-height: 1.4; }
-.cms-login p { font-size: 1rem; line-height: 1.6; color: #53627b; }
+.cms-login { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; padding: 40px 20px; border-top: 4px solid #f57e20; background: linear-gradient(120deg, #25397c 25%, #1a4d9f 100%); }
+.cms-login-card { width: 100%; max-width: 480px; padding: clamp(28px, 5vw, 44px); border: 1px solid #dee5f3; border-radius: 24px; background: #fff; box-shadow: 0 24px 64px rgb(11 25 65 / 20%); text-align: center; }
+.cms-login-logo { display: block; width: 86px; height: 120px; margin: 0 auto 24px; object-fit: contain; }
+.cms-login .cms-login-eyebrow { margin-bottom: 12px; color: #a8480c; font-size: .875rem; font-weight: 700; line-height: 1.6; }
+.cms-login h1 { margin: 0; color: #25397c; font-size: clamp(1.75rem, 5vw, 2rem); font-weight: 750; line-height: 1.3; letter-spacing: -.035em; }
+.cms-login p { font-size: 1rem; line-height: 1.75; color: #4a5d82; }
+.cms-login-description { margin-top: 16px; }
+.cms-login-actions { display: flex; flex-direction: column; gap: 16px; margin-top: 28px; }
+.cms-login-actions .button { min-height: 48px; font-size: 1rem; }
+.cms-login-actions .text-link { align-self: center; min-height: 44px; display: inline-flex; align-items: center; font-size: .875rem; }
+.cms-login-status { margin-top: 28px; }
 .cms-shell { --cms-navigation-height: 124px; min-height: 100vh; min-height: 100dvh; }
 .cms-navigation { position: sticky; top: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 72px; padding: 12px 30px; border-bottom: 1px solid #dce3ef; background: #fff; }
 .cms-navigation-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
