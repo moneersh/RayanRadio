@@ -31,7 +31,7 @@ function setup() {
   let time = Date.UTC(2026, 10, 24, 15);
   const env = { CMS_DB: d1(sqlite), META_PAGE_ID: page, META_GRAPH_VERSION: 'v27.0', META_PAGE_ACCESS_TOKEN: 'private-fixture-token',
     CMS_CSRF_SECRET: 'test-csrf-secret-longer-than-32-characters', META_APP_SECRET: 'test-app-secret-32-characters-long', META_WEBHOOK_VERIFY_TOKEN: 'test-verify-token-32-characters-long' };
-  const comment = { id, message: 'Thank you for your wonderful cultural programmes.', created_time: new Date(time - 3600000).toISOString(), is_hidden: false };
+  const comment = { id, message: 'Thank you for your wonderful cultural programmes.', created_time: new Date(time - 3600000).toISOString(), is_hidden: false, is_private: false };
   const sourcePost = { id: post, permalink_url: `https://www.facebook.com/${post}?tracking=discarded`, created_time: new Date(time - DAY).toISOString(), is_hidden: false, is_published: true };
   const calls = [];
   let mode = 'normal';
@@ -43,10 +43,18 @@ function setup() {
     assert.equal(options.redirect, 'manual');
     if (mode === 'permission') return new Response(JSON.stringify({ error: { code: 200, message: env.META_PAGE_ACCESS_TOKEN } }), { status: 403, headers: { 'Content-Type': 'application/json' } });
     if (url.pathname.endsWith('/me')) return json({ id: mode === 'wrong_page' ? '999' : page });
+    if (mode === 'invalid_post_field' && url.pathname.endsWith('/' + post)
+      || mode === 'invalid_comment_field' && url.pathname.endsWith('/comments')) {
+      return new Response(JSON.stringify({ error: { code: 100, message: 'Nonexistent field fixture' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (mode.startsWith('removed_node_') && url.pathname.endsWith('/' + post)) {
+      return new Response(JSON.stringify({ error: mode === 'removed_node_803' ? { code: 803 } : { code: 100, error_subcode: 33 } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+    }
     if (url.searchParams.has('ids')) {
       const data = {};
       for (const key of url.searchParams.get('ids').split(',')) {
-        if (key === post) data[key] = mode === 'private_post' ? { ...sourcePost, is_published: false } : sourcePost;
+        if (mode === 'invalid_batch_post_field' && key === post || mode === 'invalid_batch_comment_field' && key === id) data[key] = { error: { code: 100, message: 'Nonexistent batch field fixture' } };
+        else if (key === post) data[key] = mode === 'private_post' ? { ...sourcePost, is_published: false } : sourcePost;
         else if (mode !== 'deleted') data[key] = comment;
       }
       return json(data);
@@ -66,7 +74,7 @@ function setup() {
     const row = (await helper.list(env, { status: 'all' })).comments[0];
     return helper.moderate(env, row.id, { action: action || 'approve', revision: row.revision }, actor.email);
   };
-  return { env, sqlite, helper, comment, calls, logs, approve, setMode: value => { mode = value; }, advance: milliseconds => { time += milliseconds; }, time: () => time };
+  return { env, sqlite, helper, comment, sourcePost, calls, logs, approve, setMode: value => { mode = value; }, advance: milliseconds => { time += milliseconds; }, time: () => time };
 }
 const DAY = 86400000;
 
@@ -86,6 +94,169 @@ test('migration imports real provider text pending, anonymous and never public b
   assert.deepEqual(Object.keys(data.comments[0]).sort(), ['id', 'postUrl', 'text']);
   assert.equal(data.comments[0].text, c.comment.message);
   assert.equal(new Date(data.validUntil).getTime(), c.time() + 30 * 60000);
+  const reads = c.calls.filter(call => call.url.pathname.endsWith('/comments'));
+  assert.ok(reads.length > 0);
+  assert.ok(reads.every(call => call.url.searchParams.get('fields') === 'id,message,created_time,is_hidden,is_private'));
+});
+
+test('private comments retain no source text and can never be approved or selected publicly', async () => {
+  for (const text of ['Sensitive private source text that must never be stored.', undefined]) {
+    const c = setup();
+    c.comment.is_private = true;
+    c.comment.message = text;
+    await c.helper.synchronize(c.env, { probe: true });
+    const report = await c.helper.list(c.env);
+    const row = report.comments[0];
+    assert.equal(row.text, '');
+    assert.equal(row.screeningReason, 'private');
+    assert.equal(row.status, 'pending');
+    assert.equal(row.pinned, false);
+    assert.equal(c.sqlite.prepare('SELECT text FROM cms_facebook_comments').get().text, '');
+    if (text) assert.equal(JSON.stringify(report).includes(text), false);
+    await assert.rejects(c.approve(), { code: 'facebook_comments_not_eligible' });
+    assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+    c.sqlite.close();
+  }
+});
+
+test('an approved and pinned comment becoming private immediately loses its text, approval and public eligibility', async () => {
+  const c = setup();
+  await c.helper.synchronize(c.env);
+  await c.approve();
+  await c.approve('pin');
+  const before = (await c.helper.list(c.env)).comments[0];
+  c.comment.is_private = true;
+  c.comment.message = 'New private content must not be copied to the database.';
+  c.advance(61000);
+  await c.helper.synchronize(c.env);
+  const after = (await c.helper.list(c.env)).comments[0];
+  assert.equal(after.text, '');
+  assert.equal(after.status, 'pending');
+  assert.equal(after.pinned, false);
+  assert.equal(after.screeningReason, 'private');
+  assert.ok(after.revision > before.revision);
+  assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+  const reads = c.calls.filter(call => call.url.searchParams.get('fields')?.includes('message'));
+  assert.ok(reads.every(call => call.url.searchParams.get('fields').includes('is_private')));
+});
+
+test('approval refresh reads private visibility and cannot approve source text that became private', async () => {
+  const c = setup();
+  await c.helper.synchronize(c.env);
+  c.advance(31 * 60000);
+  c.comment.is_private = true;
+  await assert.rejects(c.approve(), { code: 'revision_conflict' });
+  const row = (await c.helper.list(c.env)).comments[0];
+  assert.equal(row.text, '');
+  assert.equal(row.screeningReason, 'private');
+  assert.equal(row.status, 'pending');
+  const direct = c.calls.find(call => call.url.pathname.endsWith('/' + id));
+  assert.equal(direct.url.searchParams.get('fields'), 'id,message,created_time,is_hidden,is_private');
+  assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+});
+
+test('missing comment visibility fields fail closed instead of being inferred public', async () => {
+  for (const field of ['is_hidden', 'is_private']) {
+    const c = setup();
+    delete c.comment[field];
+    await assert.rejects(c.helper.synchronize(c.env, { probe: true }), { code: 'facebook_comments_invalid_response' });
+    assert.equal((await c.helper.list(c.env)).comments.length, 0);
+    assert.equal((await c.helper.status(c.env)).lastSuccessAt, null);
+    assert.equal((await c.helper.status(c.env)).lastError, 'facebook_comments_invalid_response');
+    assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+    c.sqlite.close();
+  }
+});
+
+test('missing discovered post visibility fails synchronization rather than silently succeeding with an empty import', async () => {
+  for (const field of ['is_hidden', 'is_published']) {
+    const c = setup();
+    delete c.sourcePost[field];
+    await assert.rejects(c.helper.synchronize(c.env), { code: 'facebook_comments_invalid_response' });
+    assert.equal(c.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_facebook_comment_posts').get().n, 0);
+    assert.equal((await c.helper.status(c.env)).lastSuccessAt, null);
+    assert.equal((await c.helper.status(c.env)).lastError, 'facebook_comments_invalid_response');
+    c.sqlite.close();
+  }
+});
+
+test('missing post flags during approved-source validation preserve the prior checkpoint and never extend its validity', async () => {
+  for (const field of ['is_hidden', 'is_published']) {
+    const c = setup();
+    await c.helper.synchronize(c.env);
+    await c.approve();
+    const before = (await c.helper.list(c.env)).comments[0];
+    const posts = c.sqlite.prepare('SELECT * FROM cms_facebook_comment_posts').all();
+    c.advance(61000);
+    delete c.sourcePost[field];
+    await assert.rejects(c.helper.synchronize(c.env), { code: 'facebook_comments_invalid_response' });
+    const after = (await c.helper.list(c.env)).comments[0];
+    assert.equal(after.sourceDeleted, false);
+    assert.equal(after.validUntil, before.validUntil);
+    assert.equal(after.revision, before.revision);
+    assert.deepEqual(c.sqlite.prepare('SELECT * FROM cms_facebook_comment_posts').all(), posts);
+    c.advance(30 * 60000);
+    assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+    c.sqlite.close();
+  }
+});
+
+test('plain Meta code 100 field errors preserve partial-scan checkpoints and cannot masquerade as deletions', async () => {
+  for (const mode of ['invalid_post_field', 'invalid_comment_field']) {
+    const c = setup();
+    await c.helper.synchronize(c.env);
+    c.advance(61000);
+    c.setMode('partial');
+    await c.helper.synchronize(c.env);
+    const before = (await c.helper.list(c.env)).comments[0];
+    const posts = c.sqlite.prepare('SELECT * FROM cms_facebook_comment_posts').all();
+    const success = (await c.helper.status(c.env)).lastSuccessAt;
+    c.advance(61000);
+    c.setMode(mode);
+    await assert.rejects(c.helper.synchronize(c.env), { code: 'facebook_comments_invalid_response' });
+    assert.deepEqual((await c.helper.list(c.env)).comments[0], before);
+    assert.deepEqual(c.sqlite.prepare('SELECT * FROM cms_facebook_comment_posts').all(), posts);
+    assert.equal((await c.helper.status(c.env)).lastSuccessAt, success);
+    assert.equal((await c.helper.status(c.env)).lastError, 'facebook_comments_invalid_response');
+    c.sqlite.close();
+  }
+});
+
+test('per-object Meta code 100 errors in multi-ID validation do not delete approved records', async () => {
+  for (const mode of ['invalid_batch_post_field', 'invalid_batch_comment_field']) {
+    const c = setup();
+    await c.helper.synchronize(c.env);
+    await c.approve();
+    await c.approve('pin');
+    const before = (await c.helper.list(c.env)).comments[0];
+    const posts = c.sqlite.prepare('SELECT * FROM cms_facebook_comment_posts').all();
+    c.advance(61000);
+    c.setMode(mode);
+    await assert.rejects(c.helper.synchronize(c.env), { code: 'facebook_comments_invalid_response' });
+    assert.deepEqual((await c.helper.list(c.env)).comments[0], before);
+    assert.deepEqual(c.sqlite.prepare('SELECT * FROM cms_facebook_comment_posts').all(), posts);
+    assert.equal((await c.helper.status(c.env)).lastError, 'facebook_comments_invalid_response');
+    c.sqlite.close();
+  }
+});
+
+test('confirmed inaccessible-node errors still remove the source from public eligibility', async () => {
+  for (const mode of ['removed_node_803', 'removed_node_100_33']) {
+    const c = setup();
+    await c.helper.synchronize(c.env);
+    await c.approve();
+    await c.approve('pin');
+    c.advance(61000);
+    c.setMode(mode);
+    await c.helper.synchronize(c.env);
+    const row = (await c.helper.list(c.env)).comments[0];
+    assert.equal(row.sourceDeleted, true);
+    assert.equal(row.status, 'pending');
+    assert.equal(row.pinned, false);
+    assert.equal(c.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_facebook_comment_posts').get().n, 0);
+    assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+    c.sqlite.close();
+  }
 });
 test('edits reset exact-text approval and pins before republishing', async () => {
   const c = setup(); await c.helper.synchronize(c.env); await c.approve(); await c.approve('pin');
