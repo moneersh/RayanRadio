@@ -48,19 +48,39 @@
           </h2>
           <p>{{ t('about.mechanisms.description') }}</p>
         </div>
-        <ol class="mechanisms-grid">
+        <ul
+          class="mechanisms-grid"
+          role="list"
+        >
           <li
-            v-for="index in 5"
-            :key="index"
+            v-for="mechanism in mechanisms"
+            :key="mechanism.key"
             class="mechanism-card"
           >
             <span
-              class="item-number"
+              class="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rayan-blue/10 to-rayan-orange/10 text-rayan-blue ring-1 ring-inset ring-rayan-blue/10"
               aria-hidden="true"
-            >{{ String(index).padStart(2, '0') }}</span>
-            <p>{{ t(`about.mechanisms.item${index}`) }}</p>
+            >
+              <svg
+                class="h-7 w-7"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                focusable="false"
+              >
+                <path
+                  v-for="path in mechanism.paths"
+                  :key="path"
+                  :d="path"
+                />
+              </svg>
+            </span>
+            <p>{{ t(`about.mechanisms.${mechanism.key}`) }}</p>
           </li>
-        </ol>
+        </ul>
       </div>
     </section>
 
@@ -162,6 +182,48 @@ import { useRandomBackground } from "../composables/useRandomBackground";
 
 const { t, locale } = useI18n();
 
+const mechanisms = [
+  {
+    key: "item1", // Professional excellence: trophy.
+    paths: [
+      "M8 3h8v8a4 4 0 0 1-8 0V3Z",
+      "M8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4",
+      "M12 15v6m-4 0h8",
+    ],
+  },
+  {
+    key: "item2", // Love and belonging: home with a heart.
+    paths: [
+      "m3 10 9-7 9 7M5 9v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9",
+      "m12 17.5-3.2-3.1a2 2 0 0 1 2.8-2.8l.4.4.4-.4a2 2 0 0 1 2.8 2.8L12 17.5Z",
+    ],
+  },
+  {
+    key: "item3", // Enlightenment and reasoning: light bulb.
+    paths: [
+      "M9 18h6m-5 3h4",
+      "M8.5 14.5a6 6 0 1 1 7 0c-.9.65-1.5 1.7-1.5 3.5h-4c0-1.8-.6-2.85-1.5-3.5Z",
+    ],
+  },
+  {
+    key: "item4", // Modern broadcasting: antenna and radio waves.
+    paths: [
+      "M13.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z",
+      "m8 21 4-10.5L16 21m-6.5-4h5",
+      "M8.5 5.5a5 5 0 0 0 0 7m7-7a5 5 0 0 1 0 7",
+      "M5.6 2.6a9 9 0 0 0 0 12.8M18.4 2.6a9 9 0 0 1 0 12.8",
+    ],
+  },
+  {
+    key: "item5", // Respectful dialogue: overlapping speech bubbles.
+    paths: [
+      "M14 3H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1v4l4-4h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z",
+      "M19 8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-1v3l-4-3h-3a2 2 0 0 1-2-2",
+      "M7 7h5m-5 3h3",
+    ],
+  },
+];
+
 const standards = ["accuracy", "neutrality", "credibility", "objectivity", "privacy", "transparency", "integrity", "responsibility"];
 
 // Random background
@@ -191,7 +253,6 @@ useSeo();
 .mechanisms-grid, .goals-grid, .standards-grid { list-style: none; margin: 0; padding: 0; }
 .mechanisms-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .mechanism-card { padding: 28px; border: 1px solid #DEE5F3; border-radius: 18px; background: #fff; }
-.item-number { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: #edf1fa; color: #25397C; font: 700 14px/1 "Inter", sans-serif; margin-bottom: 18px; }
 .mechanism-card p, .goal-card p { margin: 0; font-size: 15px; line-height: 1.9; color: #4a5d82; }
 .goals-section { background: #fff; }
 .goals-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
