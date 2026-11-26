@@ -21,7 +21,12 @@
         stroke-dasharray="4 6"
       />
 
-      <circle cx="63" cy="66" r="30" fill="white" />
+      <circle
+        cx="63"
+        cy="66"
+        r="30"
+        fill="white"
+      />
       <path
         d="M43 88v-4a20 20 0 0 1 40 0v4"
         fill="#DCE5F7"
@@ -38,9 +43,18 @@
         stroke="#25397C"
         stroke-width="1.8"
       />
-      <path d="m58 72 5 6 5-6" stroke="#F57E20" stroke-width="2" />
+      <path
+        d="m58 72 5 6 5-6"
+        stroke="#F57E20"
+        stroke-width="2"
+      />
 
-      <circle cx="217" cy="66" r="30" fill="white" />
+      <circle
+        cx="217"
+        cy="66"
+        r="30"
+        fill="white"
+      />
       <path
         d="M197 88v-4a20 20 0 0 1 40 0v4"
         fill="#FFF0E4"
@@ -57,9 +71,18 @@
         stroke="#25397C"
         stroke-width="1.8"
       />
-      <path d="M214 75h6" stroke="#F57E20" stroke-width="2" />
+      <path
+        d="M214 75h6"
+        stroke="#F57E20"
+        stroke-width="2"
+      />
 
-      <circle cx="63" cy="143" r="30" fill="white" />
+      <circle
+        cx="63"
+        cy="143"
+        r="30"
+        fill="white"
+      />
       <path
         d="M43 165v-4a20 20 0 0 1 40 0v4"
         fill="#FFF0E4"
@@ -76,9 +99,18 @@
         stroke="#25397C"
         stroke-width="1.8"
       />
-      <path d="m58 151 5 6 5-6" stroke="#F57E20" stroke-width="2" />
+      <path
+        d="m58 151 5 6 5-6"
+        stroke="#F57E20"
+        stroke-width="2"
+      />
 
-      <circle cx="217" cy="143" r="30" fill="white" />
+      <circle
+        cx="217"
+        cy="143"
+        r="30"
+        fill="white"
+      />
       <path
         d="M197 165v-4a20 20 0 0 1 40 0v4"
         fill="#DCE5F7"
@@ -95,7 +127,11 @@
         stroke="#25397C"
         stroke-width="1.8"
       />
-      <path d="M214 153h6" stroke="#F57E20" stroke-width="2" />
+      <path
+        d="M214 153h6"
+        stroke="#F57E20"
+        stroke-width="2"
+      />
 
       <rect
         x="125"
