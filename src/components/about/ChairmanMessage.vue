@@ -46,28 +46,64 @@ onBeforeUnmount(() => controller.abort());
       </div>
       <div class="chairman-layout">
         <aside class="chairman-profile">
-          <img
-            v-if="!portraitFailed"
-            :src="message.photo_url"
-            :alt="name"
-            class="chairman-portrait"
-            width="480"
-            height="600"
-            loading="lazy"
-            decoding="async"
-            @error="portraitFailed = true"
-          >
-          <div
-            v-else
-            class="chairman-portrait chairman-portrait-fallback"
-            aria-hidden="true"
-          >
-            {{ initials }}
+          <div class="chairman-portrait-frame">
+            <div class="chairman-portrait-mat">
+              <img
+                v-if="!portraitFailed"
+                :src="message.photo_url"
+                :alt="name"
+                class="chairman-portrait"
+                width="480"
+                height="600"
+                loading="lazy"
+                decoding="async"
+                @error="portraitFailed = true"
+              >
+              <div
+                v-else
+                class="chairman-portrait chairman-portrait-fallback"
+                aria-hidden="true"
+              >
+                {{ initials }}
+              </div>
+            </div>
+            <span
+              class="chairman-portrait-seal"
+              aria-hidden="true"
+            >
+              <svg
+                width="26"
+                height="26"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                focusable="false"
+              >
+                <path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V5Z" />
+                <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8" />
+              </svg>
+            </span>
           </div>
           <h3>{{ name }}</h3>
-          <p>{{ t('about.chairman.position') }}</p>
+          <p class="chairman-position">
+            {{ t('about.chairman.position') }}
+          </p>
         </aside>
         <div class="chairman-statement">
+          <svg
+            class="chairman-quote"
+            width="44"
+            height="36"
+            viewBox="0 0 44 36"
+            fill="currentColor"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M18 4C8 6 3 13 3 23v9h15V17h-7c1-4 3-6 7-7V4Zm23 0C31 6 26 13 26 23v9h15V17h-7c1-4 3-6 7-7V4Z" />
+          </svg>
           <div class="chairman-copy">
             <p
               v-for="(paragraph, index) in paragraphs"
@@ -76,10 +112,30 @@ onBeforeUnmount(() => controller.abort());
               {{ paragraph }}
             </p>
           </div>
-          <p class="chairman-date">
-            {{ t('about.chairman.published') }}
-            <time :datetime="message.published_at">{{ publishedDate }}</time>
-          </p>
+          <div class="chairman-date">
+            <span
+              class="chairman-calendar"
+              aria-hidden="true"
+            >
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                focusable="false"
+              >
+                <path d="M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4m-9 7h3m4 0h3m-10 4h3" />
+              </svg>
+            </span>
+            <div>
+              <span class="chairman-date-label">{{ t('about.chairman.published') }}</span>
+              <time :datetime="message.published_at">{{ publishedDate }}</time>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -89,27 +145,42 @@ onBeforeUnmount(() => controller.abort());
 <style scoped>
 .chairman-section { padding-block: 64px; background: #fff; border-bottom: 1px solid #DEE5F3; color: #25397C; scroll-margin-top: 120px; }
 .chairman-container { padding-inline: 24px; }
-.chairman-heading { margin-bottom: 32px; }
+.chairman-heading { margin-bottom: 40px; }
 .section-mark { display: block; width: 32px; height: 4px; border-radius: 3px; background: #F57E20; margin-bottom: 14px; }
 .chairman-heading h2 { margin: 0; max-width: 30ch; font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; }
 .chairman-layout { display: grid; grid-template-columns: clamp(280px, 32vw, 400px) minmax(0, 1fr); gap: clamp(28px, 5vw, 64px); align-items: start; }
-.chairman-profile { min-width: 0; max-width: 400px; }
-.chairman-portrait { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: center top; border: 1px solid #DEE5F3; border-radius: 16px; background: #edf1fa; }
+.chairman-profile { min-width: 0; max-width: 400px; padding: 8px; }
+.chairman-portrait-frame { position: relative; padding: 12px; border: 1px solid #25397c; border-radius: 28px; background: linear-gradient(145deg, #25397c, #1a4d9f 65%, #25397c); box-shadow: 0 18px 40px rgb(37 57 124 / 14%); }
+.chairman-portrait-frame::before { content: ""; position: absolute; inset: -8px; border: 1px solid #dce4f2; border-radius: 35px; pointer-events: none; }
+.chairman-portrait-frame::after { content: ""; position: absolute; inset-block-start: -2px; inset-inline-start: -2px; width: 72px; height: 72px; border-block-start: 3px solid #f57e20; border-inline-start: 3px solid #f57e20; border-start-start-radius: 29px; pointer-events: none; }
+.chairman-portrait-mat { overflow: hidden; border: 1px solid rgb(255 255 255 / 55%); border-radius: 17px; background: #edf1fa; }
+.chairman-portrait { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: center top; background: #edf1fa; }
 .chairman-portrait-fallback { display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 700; }
-.chairman-profile h3 { margin: 24px 0 8px; font-size: clamp(2rem, 3.2vw, 2.625rem); line-height: 1.35; font-weight: 800; overflow-wrap: anywhere; }
-.chairman-profile p { margin: 0; font-size: 16px; line-height: 1.8; color: #4a5d82; }
-.chairman-statement { min-width: 0; }
-.chairman-copy p { margin: 0 0 22px; font-size: 17px; line-height: 2; color: #4a5d82; white-space: pre-line; overflow-wrap: anywhere; }
+.chairman-portrait-seal { position: absolute; inset-inline-end: 22px; bottom: -24px; display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border: 4px solid #fff; border-radius: 50%; color: #25397c; background: #fff0e4; box-shadow: 0 4px 14px rgb(37 57 124 / 12%); }
+.chairman-profile h3 { margin: 38px 0 12px; font-size: clamp(2.5rem, 4vw, 3.5rem); line-height: 1.2; font-weight: 800; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+.chairman-position { margin: 0; padding-inline-start: 16px; border-inline-start: 3px solid #f57e20; font-size: clamp(1.125rem, 1.8vw, 1.375rem); line-height: 1.6; font-weight: 600; color: #1a4d9f; }
+.chairman-statement { min-width: 0; padding: clamp(24px, 3vw, 40px); border: 1px solid #e0e7f3; border-radius: 24px; background: linear-gradient(145deg, #f5f8fe, #fff); }
+.chairman-quote { display: block; margin-bottom: 20px; color: #f57e20; }
+.chairman-copy p { margin: 0 0 22px; font-size: 17px; line-height: 2; color: #435678; white-space: pre-line; overflow-wrap: anywhere; }
 .chairman-copy p:last-child { margin-bottom: 0; }
-.chairman-date { display: flex; flex-wrap: wrap; gap: 6px; margin: 28px 0 0; padding-top: 20px; border-top: 1px solid #DEE5F3; font-size: 14px; line-height: 1.8; color: #4a5d82; }
+.chairman-date { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; margin-top: 32px; padding: 14px 18px; border: 1px solid #dee5f3; border-radius: 16px; background: #fff; }
+.chairman-calendar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px; color: #a8480d; background: #fff0e4; }
+.chairman-date-label { display: block; margin-bottom: 3px; color: #4a5d82; font-size: 14px; line-height: 1.5; }
+.chairman-date time { display: block; color: #25397c; font-size: 16px; line-height: 1.6; font-weight: 700; }
+[dir="rtl"] .chairman-profile h3 { letter-spacing: normal; }
 @media (max-width: 767px) {
   .chairman-section { padding-block: 40px; }
   .chairman-container { padding-inline: 20px; }
   .chairman-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .chairman-profile { width: 100%; max-width: 360px; margin-inline: auto; text-align: center; }
-  .chairman-portrait { width: min(100%, 260px); margin-inline: auto; border-radius: 12px; }
+  .chairman-portrait-frame { width: min(100%, 300px); margin-inline: auto; padding: 10px; border-radius: 24px; }
+  .chairman-portrait-frame::before { border-radius: 31px; }
+  .chairman-portrait-frame::after { border-start-start-radius: 25px; }
   .chairman-portrait-fallback { font-size: 48px; }
-  .chairman-profile h3 { margin: 20px 0 8px; font-size: clamp(1.875rem, 6vw, 2.25rem); }
+  .chairman-profile h3 { font-size: clamp(2.25rem, 8vw, 2.875rem); }
+  .chairman-position { display: inline-block; padding-inline: 0; padding-top: 12px; border-inline-start: 0; border-top: 3px solid #f57e20; font-size: 20px; }
+  .chairman-statement { padding: 24px 20px; border-radius: 20px; }
   .chairman-copy p { font-size: 16px; }
+  .chairman-date { gap: 10px; padding: 12px; }
 }
 </style>
