@@ -90,37 +90,51 @@
       aria-labelledby="goals-title"
     >
       <div class="about-container container mx-auto">
-        <div class="section-heading">
-          <span
-            class="section-mark"
-            aria-hidden="true"
-          />
-          <h2 id="goals-title">
-            {{ t('about.goals.title') }}
-          </h2>
+        <div class="goals-heading">
+          <div class="section-heading">
+            <span
+              class="section-mark"
+              aria-hidden="true"
+            />
+            <h2 id="goals-title">
+              {{ t('about.goals.title') }}
+            </h2>
+          </div>
+          <div class="w-28 shrink-0 sm:w-48">
+            <GoalsIllustration />
+          </div>
         </div>
-        <ul class="goals-grid">
+        <ul
+          class="goals-grid"
+          role="list"
+        >
           <li
-            v-for="index in 6"
-            :key="index"
+            v-for="goal in goals"
+            :key="goal.key"
             class="goal-card"
           >
             <span
-              class="goal-check"
+              class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rayan-blue/10 to-rayan-orange/10 text-rayan-blue ring-1 ring-inset ring-rayan-blue/10 sm:h-14 sm:w-14"
               aria-hidden="true"
             >
               <svg
-                width="20"
-                height="20"
+                class="h-6 w-6 sm:h-7 sm:w-7"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.8"
+                stroke-width="1.7"
                 stroke-linecap="round"
                 stroke-linejoin="round"
-              ><path d="m5 12 4 4L19 6" /></svg>
+                focusable="false"
+              >
+                <path
+                  v-for="path in goal.paths"
+                  :key="path"
+                  :d="path"
+                />
+              </svg>
             </span>
-            <p>{{ t(`about.goals.item${index}`) }}</p>
+            <p>{{ t(`about.goals.${goal.key}`) }}</p>
           </li>
         </ul>
       </div>
@@ -175,6 +189,7 @@
 
 <script setup lang="ts">
 import ChairmanMessage from "../components/about/ChairmanMessage.vue";
+import GoalsIllustration from "../components/about/GoalsIllustration.vue";
 import StaffTeam from "../components/about/StaffTeam.vue";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
@@ -224,6 +239,52 @@ const mechanisms = [
   },
 ];
 
+const goals = [
+  {
+    key: "item1", // Preserving Basalt Mountain heritage: mountains and sun.
+    paths: [
+      "m2 20 7-13 7 13H2Zm12-9 3-5 5 14h-6",
+      "m6.3 12 2.7 2 2.7-2",
+      "M6 4.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z",
+    ],
+  },
+  {
+    key: "item2", // Solving community service issues: wrench.
+    paths: [
+      "M14.5 6.5 18 10l3-3a6 6 0 0 1-7.6 7.6l-6 6a2.1 2.1 0 0 1-3-3l6-6A6 6 0 0 1 18 4l-3.5 2.5Z",
+    ],
+  },
+  {
+    key: "item3", // Dialogue and tolerance: speech bubble with a heart.
+    paths: [
+      "M19 3H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2v4l5-4h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z",
+      "m12 14-3.2-3.1a2 2 0 0 1 2.8-2.8l.4.4.4-.4a2 2 0 0 1 2.8 2.8L12 14Z",
+    ],
+  },
+  {
+    key: "item4", // Listening to concerns and aspirations: headphones.
+    paths: [
+      "M3 14v-2a9 9 0 0 1 18 0v2",
+      "M5 12H3v8h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2Zm14 0h2v8h-2a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z",
+    ],
+  },
+  {
+    key: "item5", // Positive social and cultural change: growing plant.
+    paths: [
+      "M12 21v-9M5 21h14",
+      "M12 15H9a6 6 0 0 1-6-6V7h3a6 6 0 0 1 6 6v2Z",
+      "M12 12h3a6 6 0 0 0 6-6V3h-3a6 6 0 0 0-6 6v3Z",
+    ],
+  },
+  {
+    key: "item6", // Objective local reporting: document and magnifier.
+    paths: [
+      "M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v4M7 7h7m-7 4h3m-3 4h1",
+      "M20 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-1 3 3 3",
+    ],
+  },
+];
+
 const standards = ["accuracy", "neutrality", "credibility", "objectivity", "privacy", "transparency", "integrity", "responsibility"];
 
 // Random background
@@ -255,9 +316,10 @@ useSeo();
 .mechanism-card { padding: 28px; border: 1px solid #DEE5F3; border-radius: 18px; background: #fff; }
 .mechanism-card p, .goal-card p { margin: 0; font-size: 15px; line-height: 1.9; color: #4a5d82; }
 .goals-section { background: #fff; }
+.goals-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
+.goals-heading .section-heading { margin-bottom: 0; }
 .goals-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .goal-card { display: flex; align-items: flex-start; gap: 16px; padding: 24px; border: 1px solid #DEE5F3; border-radius: 16px; background: #F5F7FC; }
-.goal-check { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; background: #fff0e4; color: #a8480d; }
 .editorial-section { background: #25397C; color: #fff; }
 .editorial-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 56px; align-items: center; }
 .editorial-layout .section-heading { margin-bottom: 0; }
