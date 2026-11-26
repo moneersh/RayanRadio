@@ -406,14 +406,6 @@ useSeo();
 .standards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .standards-grid li { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 12px; background: rgb(255 255 255 / 5%); font-size: 14px; font-weight: 600; }
 .standards-grid svg { flex-shrink: 0; color: #ffb47b; }
-.about-team :deep(> div) { background: #F5F7FC; padding-block: 64px; }
-.about-team :deep(h2) { font-size: clamp(24px, 3vw, 32px); line-height: 1.5; color: #25397C; margin-bottom: 16px; }
-.about-team :deep(.text-center > p) { color: #4a5d82; font-size: 15px; line-height: 1.95; }
-.about-team :deep(.card) { background: #fff; border: 1px solid #DEE5F3; border-radius: 18px; box-shadow: none; transform: none; }
-.about-team :deep(.card:hover) { box-shadow: 0 8px 24px rgb(37 57 124 / 8%); transform: none; }
-.about-team :deep(figure) { height: auto; aspect-ratio: 4 / 3; }
-.about-team :deep(figure img) { transform: none; }
-.about-team :deep(.card-body) { padding: 24px; }
 .about-page :deep(a:focus-visible) { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 10px; }
 @media (max-width: 1023px) {
   .mechanisms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -425,7 +417,6 @@ useSeo();
   .about-hero p { font-size: 15px; }
   .about-section { padding-block: 40px; }
   .goals-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .about-team :deep(> div) { padding-block: 40px; }
 }
 @media (max-width: 480px) {
   .mechanisms-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
