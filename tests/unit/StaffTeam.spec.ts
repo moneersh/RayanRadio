@@ -35,6 +35,51 @@ const setup = (locale = 'en') => {
   return { wrapper, store: useStaffStore(pinia), i18n };
 };
 
+const scrollEnvironment = (touch = true, reducedMotion = false) => {
+  const media = (initial: boolean) => {
+    const listeners = new Set<() => void>();
+    return {
+      matches: initial,
+      addEventListener: vi.fn((_type: string, listener: () => void) => { listeners.add(listener); }),
+      removeEventListener: vi.fn((_type: string, listener: () => void) => { listeners.delete(listener); }),
+      setMatches(matches: boolean) {
+        this.matches = matches;
+        listeners.forEach(listener => listener());
+      },
+    };
+  };
+  const touchMedia = media(touch);
+  const motionMedia = media(reducedMotion);
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => query.includes('prefers-reduced-motion') ? motionMedia : touchMedia));
+  const observers: MockIntersectionObserver[] = [];
+  class MockIntersectionObserver implements IntersectionObserver {
+    readonly root = null;
+    readonly rootMargin: string;
+    readonly thresholds: number[];
+    readonly observe = vi.fn((_target: Element) => undefined);
+    readonly unobserve = vi.fn((_target: Element) => undefined);
+    readonly disconnect = vi.fn();
+    readonly takeRecords = vi.fn(() => []);
+
+    constructor(private callback: IntersectionObserverCallback, options: IntersectionObserverInit = {}) {
+      this.rootMargin = options.rootMargin ?? '0px';
+      this.thresholds = Array.isArray(options.threshold) ? options.threshold : [options.threshold ?? 0];
+      observers.push(this);
+    }
+
+    emit(changes: [Element, boolean][]) {
+      this.callback(changes.map(([target, isIntersecting]) => ({
+        target, isIntersecting, time: 0, rootBounds: null,
+        intersectionRatio: isIntersecting ? 1 : 0,
+        boundingClientRect: target.getBoundingClientRect(),
+        intersectionRect: target.getBoundingClientRect(),
+      })), this);
+    }
+  }
+  vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+  return { observers, touchMedia, motionMedia };
+};
+
 afterEach(() => {
   wrappers.splice(0).forEach(wrapper => wrapper.unmount());
   vi.unstubAllGlobals();
@@ -211,5 +256,103 @@ describe('public CMS staff content', () => {
     unsafe.members[0].image = 'https://unexpected.example/track.png';
     expect(() => parseStaffData(unsafe)).toThrow('invalid_staff_response');
     expect(parseStaffData(seed).members).toHaveLength(5);
+  });
+});
+
+describe('team emphasis while scrolling on touch screens', () => {
+  it('moves emphasis between visible cards and keeps their full biographies readable', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const { observers } = scrollEnvironment();
+    const { wrapper } = setup();
+    await flushPromises();
+    const observer = observers.at(-1)!;
+    const slots = wrapper.findAll('.staff-card-slot[data-member-id]');
+    expect(observer.observe.mock.calls.map(([target]) => target)).toEqual(slots.map(slot => slot.element));
+
+    observer.emit([[slots[0].element, true]]);
+    await nextTick();
+    expect(slots[0].get('.staff-card').classes()).toContain('is-scroll-active');
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(1);
+
+    observer.emit([[slots[1].element, true], [slots[0].element, false]]);
+    await nextTick();
+    expect(slots[0].get('.staff-card').classes()).not.toContain('is-scroll-active');
+    expect(slots[1].get('.staff-card').classes()).toContain('is-scroll-active');
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(1);
+    expect(wrapper.findAll('.staff-bio').map(bio => bio.text())).toEqual(seed.members.map(member => member.bio.en));
+
+    observer.emit([[slots[1].element, false]]);
+    await nextTick();
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(0);
+  });
+
+  it.each([
+    { label: 'mouse input', touch: false, reducedMotion: false },
+    { label: 'reduced motion', touch: true, reducedMotion: true },
+  ])('leaves cards static for $label', async ({ touch, reducedMotion }) => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const { observers } = scrollEnvironment(touch, reducedMotion);
+    const { wrapper } = setup();
+    await flushPromises();
+    expect(observers).toHaveLength(0);
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(0);
+    expect(wrapper.findAll('.staff-card')).toHaveLength(seed.members.length);
+  });
+
+  it('clears emphasis when input or motion preferences change', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const { observers, touchMedia, motionMedia } = scrollEnvironment();
+    const { wrapper } = setup();
+    await flushPromises();
+    const firstObserver = observers.at(-1)!;
+    firstObserver.emit([[wrapper.get('.staff-card-slot').element, true]]);
+    await nextTick();
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(1);
+
+    touchMedia.setMatches(false);
+    await nextTick();
+    expect(firstObserver.disconnect).toHaveBeenCalled();
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(0);
+
+    touchMedia.setMatches(true);
+    await nextTick();
+    const nextObserver = observers.at(-1)!;
+    expect(nextObserver).not.toBe(firstObserver);
+    nextObserver.emit([[wrapper.get('.staff-card-slot').element, true]]);
+    await nextTick();
+    motionMedia.setMatches(true);
+    await nextTick();
+    expect(nextObserver.disconnect).toHaveBeenCalled();
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(0);
+  });
+
+  it('observes replacement CMS profiles and releases observers and listeners on unmount', async () => {
+    let deliver: ((value: Response) => void) | undefined;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { deliver = resolve; })));
+    const { observers, touchMedia, motionMedia } = scrollEnvironment();
+    const { wrapper } = setup();
+    await flushPromises();
+    const savedObserver = observers.at(-1)!;
+    savedObserver.emit([[wrapper.get('.staff-card-slot').element, true]]);
+    await nextTick();
+
+    deliver!(response(updated()));
+    await flushPromises();
+    const cmsObserver = observers.at(-1)!;
+    expect(savedObserver.disconnect).toHaveBeenCalled();
+    expect(cmsObserver).not.toBe(savedObserver);
+    expect(cmsObserver.observe.mock.calls.map(([target]) => target)).toEqual([
+      wrapper.get('.staff-card-slot[data-member-id="cms-staff-1"]').element,
+    ]);
+    expect(wrapper.findAll('.staff-card.is-scroll-active')).toHaveLength(0);
+    cmsObserver.emit([[wrapper.get('.staff-card-slot').element, true]]);
+    await nextTick();
+    expect(wrapper.get('.staff-card.is-scroll-active').text()).toContain('Nadia Qadi');
+
+    wrappers.splice(wrappers.indexOf(wrapper), 1);
+    wrapper.unmount();
+    expect(cmsObserver.disconnect).toHaveBeenCalled();
+    expect(touchMedia.removeEventListener).toHaveBeenCalledWith('change', touchMedia.addEventListener.mock.calls[0][1]);
+    expect(motionMedia.removeEventListener).toHaveBeenCalledWith('change', motionMedia.addEventListener.mock.calls[0][1]);
   });
 });

@@ -79,91 +79,100 @@
         {{ locale === 'ar' ? 'لا توجد معلومات منشورة عن أعضاء الفريق حالياً.' : 'No staff profiles are currently published.' }}
       </p>
 
-      <div class="staff-grid">
-        <article
+      <div
+        ref="staffGrid"
+        class="staff-grid"
+      >
+        <div
           v-for="member in teamMembers"
           :key="member.id"
-          class="staff-card card"
+          class="staff-card-slot"
+          :data-member-id="member.id"
         >
-          <figure class="staff-portrait">
-            <img
-              v-if="member.image && !brokenImages.has(member.image)"
-              :src="member.image"
-              :alt="member.name"
-              width="640"
-              height="720"
-              loading="lazy"
-              decoding="async"
-              @error="brokenImages.add(member.image)"
-            >
-            <span
-              v-else
-              class="staff-photo-fallback"
-              aria-hidden="true"
-            >{{ initials(member.name) }}</span>
-            <div
-              class="staff-portrait-shade"
-              aria-hidden="true"
-            />
-            <div
-              class="staff-portrait-signature"
-              aria-hidden="true"
-            >
-              <span class="staff-role-icon">
+          <article
+            class="staff-card card"
+            :class="{ 'is-scroll-active': activeMemberId === member.id }"
+          >
+            <figure class="staff-portrait">
+              <img
+                v-if="member.image && !brokenImages.has(member.image)"
+                :src="member.image"
+                :alt="member.name"
+                width="640"
+                height="720"
+                loading="lazy"
+                decoding="async"
+                @error="brokenImages.add(member.image)"
+              >
+              <span
+                v-else
+                class="staff-photo-fallback"
+                aria-hidden="true"
+              >{{ initials(member.name) }}</span>
+              <div
+                class="staff-portrait-shade"
+                aria-hidden="true"
+              />
+              <div
+                class="staff-portrait-signature"
+                aria-hidden="true"
+              >
+                <span class="staff-role-icon">
+                  <svg
+                    width="26"
+                    height="26"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    focusable="false"
+                  >
+                    <path
+                      v-for="path in member.iconPaths"
+                      :key="path"
+                      :d="path"
+                    />
+                  </svg>
+                </span>
                 <svg
-                  width="26"
-                  height="26"
-                  viewBox="0 0 24 24"
+                  class="staff-soundwave"
+                  width="91"
+                  height="32"
+                  viewBox="0 0 91 32"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="1.7"
+                  stroke-width="3"
                   stroke-linecap="round"
-                  stroke-linejoin="round"
                   focusable="false"
-                >
-                  <path
-                    v-for="path in member.iconPaths"
-                    :key="path"
-                    :d="path"
-                  />
-                </svg>
-              </span>
-              <svg
-                class="staff-soundwave"
-                width="91"
-                height="32"
-                viewBox="0 0 91 32"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                focusable="false"
-              ><path d="M3 13v6m8-10v14m8-18v22m8-15v8m8-18v28m8-22v16m8-13v10m8-16v22m8-17v12m8-9v6m8-12v18" /></svg>
-            </div>
-          </figure>
+                ><path d="M3 13v6m8-10v14m8-18v22m8-15v8m8-18v28m8-22v16m8-13v10m8-16v22m8-17v12m8-9v6m8-12v18" /></svg>
+              </div>
+            </figure>
 
-          <div class="staff-card-body card-body">
-            <h3 class="staff-name">
-              {{ member.name }}
-            </h3>
-            <p class="staff-position">
-              {{ member.position }}
-            </p>
-            <p
-              v-if="member.bio"
-              class="staff-bio"
-            >
-              {{ member.bio }}
-            </p>
-          </div>
-        </article>
+            <div class="staff-card-body card-body">
+              <h3 class="staff-name">
+                {{ member.name }}
+              </h3>
+              <p class="staff-position">
+                {{ member.position }}
+              </p>
+              <p
+                v-if="member.bio"
+                class="staff-bio"
+              >
+                {{ member.bio }}
+              </p>
+            </div>
+          </article>
+        </div>
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useStaffStore } from "../../store/useStaffStore";
 import { staffImageUrl } from "../../utils/staffApi";
@@ -174,6 +183,42 @@ const { locale } = useI18n();
 const staffStore = useStaffStore();
 const brokenImages = ref(new Set<string>());
 const controller = new AbortController();
+const staffGrid = ref<HTMLElement | null>(null);
+const activeMemberId = ref<string | null>(null);
+let scrollObserver: IntersectionObserver | null = null;
+let touchMedia: ReturnType<typeof window.matchMedia> | undefined;
+let motionMedia: ReturnType<typeof window.matchMedia> | undefined;
+
+const stopScrollEmphasis = () => {
+  scrollObserver?.disconnect();
+  scrollObserver = null;
+  activeMemberId.value = null;
+};
+
+const observeScrollCards = () => {
+  stopScrollEmphasis();
+  if (!touchMedia?.matches || motionMedia?.matches || !staffGrid.value
+    || typeof IntersectionObserver === "undefined") return;
+
+  const visibleCards = new Set<string>();
+  // A one-pixel band selects the card being read, including tall biographies.
+  const topMargin = Math.round(window.innerHeight * 0.45);
+  const bottomMargin = Math.max(0, window.innerHeight - topMargin - 1);
+  const observer = new IntersectionObserver(entries => {
+    if (scrollObserver !== observer) return;
+    for (const entry of entries) {
+      const id = entry.target.getAttribute("data-member-id");
+      if (!id) continue;
+      if (entry.isIntersecting) visibleCards.add(id);
+      else visibleCards.delete(id);
+    }
+    activeMemberId.value = visibleCards.values().next().value ?? null;
+  }, { rootMargin: `-${topMargin}px 0px -${bottomMargin}px 0px`, threshold: 0 });
+  scrollObserver = observer;
+  // Observe stable wrappers so scaling the card does not retrigger its observer.
+  staffGrid.value.querySelectorAll(".staff-card-slot").forEach(card => observer.observe(card));
+};
+
 const teamLabels = computed(() => locale.value === "ar"
   ? { eyebrow: "الأصوات التي تصنع ريان", member: "عضو في الفريق", members: "أعضاء الفريق" }
   : { eyebrow: "The people behind the broadcast", member: "Team member", members: "Team members" });
@@ -215,8 +260,24 @@ const teamMembers = computed(() => staffStore.teamMembers.map(member => ({
 })));
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join("");
 
-onMounted(() => { void staffStore.fetchStaffData(controller.signal); });
-onBeforeUnmount(() => controller.abort());
+watch(() => teamMembers.value.map(member => member.id), observeScrollCards, { flush: "post" });
+
+onMounted(() => {
+  touchMedia = window.matchMedia?.("(hover: none) and (pointer: coarse)");
+  motionMedia = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  touchMedia?.addEventListener?.("change", observeScrollCards);
+  motionMedia?.addEventListener?.("change", observeScrollCards);
+  window.addEventListener("resize", observeScrollCards, { passive: true });
+  observeScrollCards();
+  void staffStore.fetchStaffData(controller.signal);
+});
+onBeforeUnmount(() => {
+  controller.abort();
+  stopScrollEmphasis();
+  touchMedia?.removeEventListener?.("change", observeScrollCards);
+  motionMedia?.removeEventListener?.("change", observeScrollCards);
+  window.removeEventListener("resize", observeScrollCards);
+});
 </script>
 
 <style scoped>
@@ -234,7 +295,8 @@ onBeforeUnmount(() => controller.abort());
 .staff-station-label { display: inline-block; margin-top: 12px; color: #4a5d82; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; }
 .staff-status, .staff-empty { padding: 20px; margin: 0 0 24px; border: 1px solid #dee5f3; border-radius: 16px; color: #4a5d82; background: #fff; text-align: center; font-size: 14px; line-height: 1.8; }
 .staff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
-.staff-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid #dee5f3; border-radius: 22px; background: #fff; box-shadow: 0 4px 16px rgb(37 57 124 / 4%); transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease; }
+.staff-card-slot { display: flex; min-width: 0; }
+.staff-card { position: relative; z-index: 0; display: flex; flex-direction: column; width: 100%; min-width: 0; overflow: hidden; border: 1px solid #dee5f3; border-radius: 22px; background: #fff; box-shadow: 0 4px 16px rgb(37 57 124 / 4%); transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease; }
 .staff-portrait { position: relative; display: block; flex-shrink: 0; margin: 0; aspect-ratio: 8 / 9; overflow: hidden; background: linear-gradient(135deg, #e3ebfa, #f8eee7); }
 .staff-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; transition: transform 350ms ease; }
 .staff-photo-fallback { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #25397c; font-size: 4rem; font-weight: 700; }
@@ -247,8 +309,12 @@ onBeforeUnmount(() => controller.abort());
 .staff-position { margin: 8px 0 0; color: #1a4d9f; font-size: 15px; line-height: 1.7; font-weight: 600; overflow-wrap: anywhere; }
 .staff-bio { margin: 18px 0 0; padding-top: 18px; border-top: 1px solid #e6ebf5; color: #4a5d82; font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; }
 @media (hover: hover) {
-  .staff-card:hover { border-color: #b7c6e3; box-shadow: 0 16px 32px rgb(37 57 124 / 10%); transform: translateY(-4px); }
+  .staff-card:hover { z-index: 1; border-color: #b7c6e3; box-shadow: 0 16px 32px rgb(37 57 124 / 10%); transform: translateY(-4px) scale(1.02); }
   .staff-card:hover .staff-portrait img { transform: scale(1.035); }
+}
+@media (hover: none) and (pointer: coarse) {
+  .staff-card.is-scroll-active { z-index: 1; border-color: #b7c6e3; box-shadow: 0 16px 32px rgb(37 57 124 / 10%); transform: translateY(-4px) scale(1.02); }
+  .staff-card.is-scroll-active .staff-portrait img { transform: scale(1.035); }
 }
 @media (max-width: 1100px) {
   .staff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
@@ -268,6 +334,7 @@ onBeforeUnmount(() => controller.abort());
 }
 @media (prefers-reduced-motion: reduce) {
   .staff-card, .staff-portrait img { transition: none; }
-  .staff-card:hover, .staff-card:hover .staff-portrait img { transform: none; }
+  .staff-card:hover, .staff-card:hover .staff-portrait img,
+  .staff-card.is-scroll-active, .staff-card.is-scroll-active .staff-portrait img { transform: none; }
 }
 </style>
