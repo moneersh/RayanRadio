@@ -1,6 +1,7 @@
 import ar from '../i18n/ar.json';
 import en from '../i18n/en.json';
 import programs from '../data/programs.json';
+import broadcastingPlatforms from '../data/BroadcastingPlatforms.json';
 
 export const SITE_URL = 'https://rayanfm.net';
 export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan-logo.png`;
@@ -8,13 +9,16 @@ export const SITE_PREVIEW_IMAGE = `${SITE_URL}/assets/logos/rayan-preview.png`;
 export const SITE_FAVICON = '/assets/logos/rayan-icon-64.png';
 export const STATION_EMAIL = 'inquiries@rayanfm.net';
 export const WHATSAPP_CHANNEL = 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l';
-export const SOCIAL_LINKS = [
-  'https://www.facebook.com/RayanFMRadio',
-  'https://www.youtube.com/@RayanFMRadio',
-  'https://www.instagram.com/rayanfm.90.2/',
-  'https://t.me/RayanFMRadio',
-  WHATSAPP_CHANNEL,
+export const SOCIAL_CHANNELS = [
+  { id: 'facebook', name: 'Facebook', url: 'https://www.facebook.com/RayanFMRadio' },
+  { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/@RayanFMRadio' },
+  { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/rayanfm.90.2/' },
+  { id: 'telegram', name: 'Telegram', url: 'https://t.me/RayanFMRadio' },
+  { id: 'whatsapp', name: 'WhatsApp Channel', url: WHATSAPP_CHANNEL },
 ];
+export const SOCIAL_LINKS = SOCIAL_CHANNELS.map(channel => channel.url);
+export const LISTENING_PLATFORMS = broadcastingPlatforms.platforms.filter(platform => platform.status === 'active' && platform.external);
+export const LIVE_STREAM_URL = broadcastingPlatforms.platforms.find(platform => platform.id === 'local-shoutstream-player')!.url;
 export type SiteLocale = 'ar' | 'en';
 export const activePrograms = programs.filter(program => program.isActive);
 export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', ...activePrograms.map(program => `/programs/${program.id}`)];
@@ -52,13 +56,21 @@ export function pageSeo(path: string, locale: SiteLocale) {
     url: `${SITE_URL}/`, logo: { '@type': 'ImageObject', url: SITE_LOGO, width: 557, height: 776 },
     foundingDate: '2009', description: messages.seo.baseDescription,
     address: { '@type': 'PostalAddress', addressLocality: 'As-Suwayda', addressCountry: 'SY' },
-    telephone: '+971555986871', email: STATION_EMAIL, sameAs: SOCIAL_LINKS,
+    telephone: '+971555986871', email: STATION_EMAIL,
+    sameAs: [...SOCIAL_LINKS, ...LISTENING_PLATFORMS.map(platform => platform.url)],
+    publishingPrinciples: SITE_URL + localizedPath('/about#editorial', locale),
+    contactPoint: {
+      '@type': 'ContactPoint', contactType: 'listener inquiries',
+      email: STATION_EMAIL, telephone: '+971555986871', availableLanguage: ['ar', 'en'],
+      url: SITE_URL + localizedPath('/contact', locale),
+    },
   };
   const webpage: Record<string, unknown> = {
     '@type': clean === '/about' ? 'AboutPage' : clean === '/contact' ? 'ContactPage' : clean === '/programs' ? 'CollectionPage' : 'WebPage',
     '@id': `${url}#webpage`, url, name: title, description, inLanguage: locale,
     isPartOf: { '@id': `${SITE_URL}/#website` }, about: { '@id': `${SITE_URL}/#station` },
     primaryImageOfPage: { '@type': 'ImageObject', url: image },
+    publisher: { '@id': `${SITE_URL}/#station` }, isAccessibleForFree: true,
   };
   const graph: Record<string, unknown>[] = [station, {
     '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: `${SITE_URL}/`,
@@ -66,10 +78,34 @@ export function pageSeo(path: string, locale: SiteLocale) {
     description: messages.seo.baseDescription, inLanguage: ['ar', 'en'], publisher: { '@id': `${SITE_URL}/#station` },
   }, webpage, {
     '@type': 'BroadcastService', '@id': `${SITE_URL}/#broadcast`,
-    name: 'Rayan FM 90.2', broadcaster: { '@id': `${SITE_URL}/#station` }, inLanguage: 'ar',
+    name: 'Rayan FM 90.2', broadcastDisplayName: 'Rayan FM 90.2',
+    url: SITE_URL + localizedPath('/', locale),
+    broadcaster: { '@id': `${SITE_URL}/#station` }, inLanguage: 'ar',
     broadcastFrequency: { '@type': 'BroadcastFrequencySpecification', broadcastFrequencyValue: 90.2, broadcastSignalModulation: 'FM' },
-    potentialAction: { '@type': 'ListenAction', target: SITE_URL + localizedPath('/', locale) },
+    availableChannel: [
+      { '@type': 'ServiceChannel', name: 'Rayan FM website', serviceUrl: SITE_URL + localizedPath('/', locale), providesService: { '@id': `${SITE_URL}/#broadcast` } },
+      ...LISTENING_PLATFORMS.map(platform => ({
+        '@type': 'ServiceChannel', name: locale === 'en' ? platform.nameEn : platform.nameAr,
+        serviceUrl: platform.url, providesService: { '@id': `${SITE_URL}/#broadcast` },
+      })),
+    ],
+    potentialAction: { '@type': 'ListenAction', target: SITE_URL + localizedPath('/', locale), object: { '@id': `${SITE_URL}/#live-audio` } },
+  }, {
+    '@type': 'AudioObject', '@id': `${SITE_URL}/#live-audio`,
+    name: 'Rayan FM 90.2 — Live', contentUrl: LIVE_STREAM_URL,
+    inLanguage: 'ar', isAccessibleForFree: true,
+    publisher: { '@id': `${SITE_URL}/#station` },
   }];
+  if (clean === '/') webpage.mainEntity = { '@id': `${SITE_URL}/#broadcast` };
+  if (clean === '/about' || clean === '/contact') webpage.mainEntity = { '@id': `${SITE_URL}/#station` };
+  if (clean === '/contact') webpage.significantLink = [...SOCIAL_LINKS, ...LISTENING_PLATFORMS.map(platform => platform.url)];
+  if (clean === '/about') {
+    webpage.hasPart = [
+      { id: 'mechanisms', name: messages.about.mechanisms.title, text: [messages.about.mechanisms.description, ...Array.from({ length: 5 }, (_, index) => messages.about.mechanisms[`item${index + 1}` as 'item1'])].join(' ') },
+      { id: 'goals', name: messages.about.goals.title, text: Array.from({ length: 6 }, (_, index) => messages.about.goals[`item${index + 1}` as 'item1']).join(' ') },
+      { id: 'editorial', name: messages.about.editorialStandards.title, text: [messages.about.editorialStandards.description, ...['accuracy', 'neutrality', 'credibility', 'objectivity', 'privacy', 'transparency', 'integrity', 'responsibility'].map(key => messages.about.editorialStandards[key as 'accuracy'])].join(' ') },
+    ].map(section => ({ '@type': 'WebPageElement', '@id': `${url}#${section.id}`, name: section.name, text: section.text, isPartOf: { '@id': `${url}#webpage` } }));
+  }
   if (program) {
     const programId = `${url}#program`;
     webpage.mainEntity = { '@id': programId };
@@ -81,8 +117,19 @@ export function pageSeo(path: string, locale: SiteLocale) {
       productionCompany: { '@id': `${SITE_URL}/#station` },
     });
   }
-  // The YouTube catalog loads after the visitor accepts its privacy notice.
-  // Do not advertise the old static program list as this page's video catalog.
+  // These are the visible radio-program directory links, not a video catalog.
+  // The privacy-gated YouTube catalog must not invent VideoObjects at build time.
+  if (clean === '/' || clean === '/programs') {
+    const directoryId = `${url}#station-programs`;
+    graph.push({ '@type': 'ItemList', '@id': directoryId, name: messages.nav.programs,
+      itemListElement: activePrograms.map((item, index) => ({ '@type': 'ListItem', position: index + 1,
+        name: locale === 'en' ? item.titleEn : item.title,
+        url: SITE_URL + localizedPath(`/programs/${item.id}`, locale),
+      })),
+    });
+    if (clean === '/programs') webpage.mainEntity = { '@id': directoryId };
+    else webpage.hasPart = [{ '@id': directoryId }];
+  }
   if (clean !== '/' && !noindex) {
     const crumbs = [{ name: messages.nav.home, item: SITE_URL + localizedPath('/', locale) }];
     if (program) crumbs.push({ name: messages.nav.programs, item: SITE_URL + localizedPath('/programs', locale) });

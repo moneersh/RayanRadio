@@ -12,18 +12,22 @@ import { useSiteStore } from './store/useSiteStore';
 import programs from './data/programs.json';
 import ar from './i18n/ar.json';
 import en from './i18n/en.json';
+import { useStaffStore } from './store/useStaffStore';
+import type { PrerenderContent } from './seo/prerender-content';
 
 /** Render the same page components for all visitors, without running the audio player. */
-export async function render(path: string, locale: 'ar' | 'en') {
+export async function render(path: string, locale: 'ar' | 'en', content?: PrerenderContent) {
   const router = createRouter({ history: createMemoryHistory(), routes });
   await router.push(path);
   await router.isReady();
   const pinia = createPinia();
   useProgramsStore(pinia).programs = programs;
+  if (content?.staff) useStaffStore(pinia).staffData = content.staff;
   const site = useSiteStore(pinia);
   site.currentLocale = locale;
   site.isRTL = locale === 'ar';
   const app = createSSRApp({ render: () => h('div', { class: 'prerendered-site' }, [h(AppHeader), h('main', [h(RouterView)]), h(AppFooter)]) });
   app.use(pinia).use(router).use(createHead()).use(createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { ar, en }, globalInjection: true }));
+  app.provide('prerender-chairman-message', content?.chairman ?? null);
   return renderToString(app);
 }

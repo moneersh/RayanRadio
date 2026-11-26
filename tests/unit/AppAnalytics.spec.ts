@@ -14,6 +14,8 @@ describe('application analytics integration', () => {
   it('uses new view keys after navigation and Back without requiring a scroll between pages', async () => {
     const cleanup = vi.fn();
     const install = vi.spyOn(analytics, 'installContentScrollTracking').mockReturnValue(cleanup);
+    const channelCleanup = vi.fn();
+    const installChannels = vi.spyOn(analytics, 'installChannelClickTracking').mockReturnValue(channelCleanup);
     const Page = { template: '<p>Page content</p>' };
     const router = createRouter({ history: createMemoryHistory(), routes: [
       { path: '/', component: Page },
@@ -28,6 +30,8 @@ describe('application analytics integration', () => {
     try {
       expect(install).toHaveBeenCalledOnce();
       const [element, options] = install.mock.calls[0];
+      expect(installChannels).toHaveBeenCalledOnce();
+      expect(installChannels).toHaveBeenCalledWith(element, options);
       expect(element).toBe(wrapper.get('[data-page-scroll]').element);
       expect(options.enabled).toBe(import.meta.env.PROD);
       const initial = options.getPage();
@@ -52,5 +56,6 @@ describe('application analytics integration', () => {
       wrapper.unmount();
     }
     expect(cleanup).toHaveBeenCalledOnce();
+    expect(channelCleanup).toHaveBeenCalledOnce();
   });
 });

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PublishedChairmanMessage } from '../../types/chairman';
 import { fetchPublicChairmanMessage } from '../../utils/chairmanApi';
 
 const { t, locale } = useI18n();
-const message = ref<PublishedChairmanMessage | null>(null);
+const message = ref(inject<PublishedChairmanMessage | null>('prerender-chairman-message', null));
 const portraitFailed = ref(false);
 const controller = new AbortController();
 const name = computed(() => locale.value === 'ar' ? message.value?.name_ar : message.value?.name_en);

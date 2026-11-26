@@ -4,8 +4,11 @@ import process from 'node:process';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
-import { SITE_URL, SITE_LOGO, indexablePaths, localizedPath, pageSeo, activePrograms } from '../../src/seo/site';
+import { execFileSync } from 'node:child_process';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, activePrograms } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
+import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
+import { STAFF_CMS_ORIGIN } from '../../src/utils/staffApi';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 const dist = path.resolve('dist');
@@ -25,6 +28,24 @@ const server = await createServer({
 const urls: string[] = [];
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
 const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
+const committedUpdate = (route: string) => {
+  const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
+  const specific: Record<string, string[]> = {
+    '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/data/programs.json'],
+    '/about': ['src/pages/About.vue', 'src/components/about', 'src/data/staff.json'],
+    '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/data/programs.json'],
+    '/contact': ['src/pages/Contact.vue', 'src/components/contact'],
+    '/privacy-policy': ['src/pages/PrivacyPolicy.vue'],
+    '/terms-of-service': ['src/pages/TermsOfService.vue'],
+  };
+  const sources = [...shared, ...(specific[route] || ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/data/programs.json'])];
+  try {
+    // A shallow checkout cannot establish the last real source change reliably.
+    if (execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true') return undefined;
+    if (execFileSync('git', ['status', '--porcelain', '--untracked-files=all', '--', ...sources], { encoding: 'utf8' }).trim()) return undefined;
+    return latestContentDate([execFileSync('git', ['log', '-1', '--format=%cI', '--', ...sources], { encoding: 'utf8' }).trim()]);
+  } catch { return undefined; }
+};
 const allCss = (entry: string, visited = new Set<string>()): string[] => {
   if (visited.has(entry) || !assets[entry]) return [];
   visited.add(entry);
@@ -32,7 +53,19 @@ const allCss = (entry: string, visited = new Set<string>()): string[] => {
 };
 try {
   const { render } = await server.ssrLoadModule('/src/entry-prerender.ts');
+  const { fetchPrerenderContent } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
+  // Normal local builds remain deterministic and offline. Deploy builds refresh
+  // the public snapshot once so crawlers see the same published team as visitors.
+  const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || (process.env.VITE_DEPLOY_TARGET === 'github-pages' ? STAFF_CMS_ORIGIN : undefined);
+  const content: PrerenderContent | undefined = cmsOrigin ? await fetchPrerenderContent(cmsOrigin) : undefined;
+  for (const warning of content?.warnings || []) process.stderr.write(`SEO content: ${warning}\n`);
+  if (content?.staff) process.stdout.write(`SEO content: refreshed ${content.staff.members.length} published staff profiles.\n`);
   for (const route of indexablePaths) {
+    const sourceUpdate = committedUpdate(route);
+    const lastmod = sourceUpdate ? latestContentDate([
+      sourceUpdate,
+      ...(route === '/about' ? [content?.staff?.metadata.lastUpdated, content?.chairman?.updated_at] : []),
+    ]) : undefined;
     for (const locale of ['ar', 'en'] as const) {
       const routePath = localizedPath(route, locale);
       const seo = pageSeo(route, locale);
@@ -45,7 +78,7 @@ try {
         ...seoLinks(seo).map(link => `<link ${Object.entries(link).map(([key, value]) => `${key}="${escape(value)}"`).join(' ')}>`),
         `<script type="application/ld+json" data-seo-schema>${serializeSchema(seo.graph)}</script>`,
       ].join('\n').replace(/<(title|meta|script)(?=[ >])/g, '<$1 data-seo-prerender').replace(/<link rel="(canonical|alternate)"/g, '<link data-seo-prerender rel="$1"');
-      let body = await render(routePath, locale);
+      let body = await render(routePath, locale, content);
       body = body.replace(/\/src\/assets\/logos\/logo\.png/g, new URL(SITE_LOGO).pathname);
       const html = template
         .replace(/<html[^>]*>/, `<html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">`)
@@ -55,14 +88,14 @@ try {
       const directory = path.join(dist, routePath);
       await mkdir(directory, { recursive: true });
       await writeFile(path.join(directory, 'index.html'), html);
-      urls.push(`  <url><loc>${seo.url}</loc>${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${item.href}"/>`).join('')}</url>`);
+      urls.push(`  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}</url>`);
     }
   }
 } finally { await server.close(); }
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`;
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);
 await writeFile('public/sitemap.xml', sitemap);
-const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/programs\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => `- [${program.titleEn} — ${program.title}](${SITE_URL + localizedPath(`/programs/${program.id}`, 'en')}): ${program.descriptionEn}`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
+const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/programs\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Official channels\n${SOCIAL_CHANNELS.map(channel => `- [${channel.name}](${channel.url})`).join('\n')}\n\n## Listen live\n- [Direct station stream](${LIVE_STREAM_URL})\n${LISTENING_PLATFORMS.map(platform => `- [${platform.nameEn}](${platform.url})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => `- [${program.titleEn} — ${program.title}](${SITE_URL + localizedPath(`/programs/${program.id}`, 'en')}): ${program.descriptionEn}`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
 await writeFile('public/llms.txt', llms);
 await writeFile(path.join(dist, 'llms.txt'), llms);
 process.stdout.write(`Rendered ${urls.length} public pages; generated sitemap.xml and llms.txt.\n`);

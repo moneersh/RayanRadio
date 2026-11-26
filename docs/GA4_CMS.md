@@ -74,15 +74,17 @@ Show completed calendar days in the **GA4 property's reporting time zone**, rath
 
 For example, when the property's current date is November 21, a seven-day report covers November 14–20. Date labels must continue to use that same property calendar across midnight and daylight-saving changes. Today is excluded because it is incomplete; yesterday's data can still change as Google processes it. Phase 1 displays the selected period rather than previous-period growth comparisons.
 
-The summary uses `activeUsers`, `totalUsers`, `screenPageViews`, `sessions`, `newUsers`, `engagementRate`, and `averageSessionDuration`. Trends group by `date`; tables use `pagePath`, `country`, `sessionDefaultChannelGroup`, and `eventName` with their relevant metrics. GA4 user counts for a whole period are not the sum of daily distinct users. Engagement rate is a fraction presented as a percentage; average session duration is measured in seconds. [GA4 dimensions and metrics](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema).
+The summary uses `activeUsers`, `totalUsers`, `screenPageViews`, `sessions`, `newUsers`, `engagementRate`, and `averageSessionDuration`. Trends group by `date`; tables use `pagePath`, `country`, `sessionDefaultChannelGroup`, `sessionSourceMedium`, and `eventName` with their relevant metrics. Acquisition channel groups remain separate from the top 20 source/medium rows, so the dashboard can show individual search/social referrals when Google attributes them. Referring sessions measure visits to the website; they are not the social channel's own views, followers, or outbound clicks. GA4 user counts for a whole period are not the sum of daily distinct users. Engagement rate is a fraction presented as a percentage; average session duration is measured in seconds. [GA4 dimensions and metrics](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema).
 
-Batch related reports in groups of at most five. Batching reduces HTTP overhead, but each report still consumes quota; it does not make a batch free. [Batch reporting](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/batchRunReports).
+The seven reports use two parallel batches of five and two requests, preserving the Data API limit of at most five reports per batch. Batching reduces HTTP overhead, but each report still consumes quota; it does not make a batch free. [Batch reporting](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/batchRunReports).
 
 ## Private caching, quotas, and failures
 
 Keep OAuth tokens and short-lived report caches in Worker memory. Reuse a token only within Google's returned `expires_in` lifetime, refreshing before expiry and coalescing concurrent token requests. A credential fingerprint, property identity, web stream ID, reporting range, and the property's current reporting day must distinguish relevant cache entries so a credential/property/stream change or midnight cannot reuse the wrong result. No D1 reporting table, report export, cron collection, or persistent snapshot is required. [Token lifetime](https://developers.google.com/identity/protocols/oauth2/service-account).
 
 Authenticate before serving any cached response. Return `Cache-Control: private, no-store`; never place authenticated analytics responses in Cloudflare's shared/public cache. A short internal TTL and refresh cooldown limit repeated Google calls while a manual refresh requests updated data. Return capture/cache timestamps so the UI can identify the age of displayed results.
+
+The Website dashboard reloads its displayed report after the server's 15-minute cache expires while the tab is visible, and checks again when the tab becomes visible. Automatic loads use the normal cache-aware endpoint; only the manual Refresh button forces a refresh. Hidden tabs do not poll. Failed automatic attempts preserve the last successful report, retry no sooner than five minutes later, and respect any longer server cooldown; authentication failures require sign-in. Unmounting removes its timer and visibility listener. The dashboard identifies completed-day reporting and explains Google's processing delay, which can take 24–48 hours. Refreshing the CMS does not accelerate Google's processing. [GA4 data freshness](https://support.google.com/analytics/answer/11198161).
 
 Request `returnPropertyQuota` where useful, bound query sizes, coalesce identical in-flight reports, and limit concurrent upstream requests. Respect quota errors and use bounded retries/backoff for transient failures. Fixed numeric quotas are intentionally not repeated here because Google can revise them. [Data API quotas](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas).
 
@@ -100,6 +102,8 @@ Before claiming a live connection:
 - Recheck staff listing, optional portraits/descriptions, profile editing/deletion, and public staff/media access. Phase 1 reporting must not change these existing CMS features.
 
 ## Live connection verification — November 22, 2026
+
+This historical verification predates the source/medium report and automatic dashboard updating added November 26, 2026. Those additions have local automated coverage; they require a CMS deployment and a signed-in production check before being described as live-verified.
 
 The approved service account successfully returned all six stream-filtered reports for 7, 28 and 90 completed days. Google reported property time zone `Asia/Dubai`, with period end date November 21, 2026. The respective start dates were November 15, October 25 and August 24. All seven summary metrics and the daily/page/country/channel/event datasets returned valid responses.
 

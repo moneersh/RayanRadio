@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { pageSeo } from '../../src/seo/site';
+import { describe, expect, it, vi } from 'vitest';
+import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
+import { fetchPrerenderContent, latestContentDate } from '../../src/seo/prerender-content';
+import seed from '../../src/data/staff.json';
+import { render } from '../../src/entry-prerender';
 
 describe('shared search and social output', () => {
   it('keeps editorial sharing copy independent of the search snippet', () => {
@@ -31,5 +34,70 @@ describe('shared search and social output', () => {
     const parsed = JSON.parse(serialized);
     expect(parsed['@context']).toBe('https://schema.org');
     expect(parsed['@graph']).toEqual(graph);
+  });
+
+  it.each(['ar', 'en'] as const)('connects the station to its official profiles, listening channels, and editorial principles in %s', locale => {
+    const seo = pageSeo('/contact', locale);
+    const graph = JSON.parse(serializeSchema(seo.graph))['@graph'];
+    const station = graph.find((item: Record<string, unknown>) => item['@type'] === 'RadioStation');
+    const broadcast = graph.find((item: Record<string, unknown>) => item['@type'] === 'BroadcastService');
+    const audio = graph.find((item: Record<string, unknown>) => item['@type'] === 'AudioObject');
+    for (const channel of [...SOCIAL_CHANNELS, ...LISTENING_PLATFORMS]) expect(station.sameAs).toContain(channel.url);
+    expect(station.publishingPrinciples).toBe(`${SITE_URL}/${locale === 'en' ? 'en/' : ''}about/#editorial`);
+    expect(station.contactPoint).toMatchObject({ email: 'inquiries@rayanfm.net', availableLanguage: ['ar', 'en'] });
+    for (const platform of LISTENING_PLATFORMS) expect(broadcast.availableChannel).toContainEqual(expect.objectContaining({ serviceUrl: platform.url }));
+    expect(audio.contentUrl).toBe(LIVE_STREAM_URL);
+  });
+
+  it('describes visible About sections and the radio directory without inventing YouTube videos', () => {
+    const about = pageSeo('/about', 'en').graph.find(item => item['@type'] === 'AboutPage');
+    expect(about?.hasPart).toEqual(expect.arrayContaining([
+      expect.objectContaining({ '@id': `${SITE_URL}/en/about/#editorial`, text: expect.stringContaining('Accuracy') }),
+      expect.objectContaining({ '@id': `${SITE_URL}/en/about/#goals` }),
+    ]));
+    const catalog = pageSeo('/programs', 'en').graph;
+    const directory = catalog.find(item => item['@type'] === 'ItemList');
+    expect(directory?.itemListElement).toHaveLength(activePrograms.length);
+    expect(catalog.some(item => item['@type'] === 'VideoObject')).toBe(false);
+  });
+});
+
+describe('published content for search-engine HTML', () => {
+  const chairman = {
+    status: 'published', name_ar: 'رئيس الإذاعة', name_en: 'Station Chairman',
+    message_ar: 'رسالة منشورة للمستمعين.', message_en: 'Our published statement to listeners.',
+    photo_url: 'https://admin.rayanfm.net/media/chairman.webp',
+    published_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-21T10:00:00Z',
+  };
+  it('loads public staff and published statements without credentials and renders them into About HTML', async () => {
+    const staff = structuredClone(seed);
+    staff.members[0].nameEn = 'Freshly Published Presenter';
+    const request = vi.fn(async (url: RequestInfo | URL, _options?: RequestInit) => new Response(JSON.stringify(
+      String(url).endsWith('/api/staff') ? staff : { message: chairman },
+    ), { status: 200 }));
+    const content = await fetchPrerenderContent('https://admin.rayanfm.net', request);
+    expect(content.warnings).toEqual([]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls.every(([, options]) => options?.credentials === 'omit' && !('Authorization' in (options.headers || {})))).toBe(true);
+    const html = await render('/en/about/', 'en', content);
+    expect(html).toContain('Freshly Published Presenter');
+    expect(html).toContain(chairman.message_en);
+    expect(html).toContain('Station Chairman');
+  });
+
+  it('keeps unavailable staff and unpublished statements out of the public snapshot', async () => {
+    const request = vi.fn(async (url: RequestInfo | URL) => String(url).endsWith('/api/staff')
+      ? new Response('{}', { status: 503 })
+      : new Response(JSON.stringify({ message: { ...chairman, status: 'draft' } }), { status: 200 }));
+    const content = await fetchPrerenderContent('https://admin.rayanfm.net', request);
+    expect(content.staff).toBeUndefined();
+    expect(content.chairman).toBeUndefined();
+    expect(content.warnings).toHaveLength(2);
+  });
+
+  it('uses only valid, non-future content dates and never manufactures freshness', () => {
+    const now = Date.parse('2026-11-26T18:00:00Z');
+    expect(latestContentDate([undefined, 'not-a-date', '2028-01-01'], now)).toBeUndefined();
+    expect(latestContentDate(['2026-11-20', '2026-11-22T12:00:00-07:00'], now)).toBe('2026-11-22T19:00:00.000Z');
   });
 });

@@ -84,6 +84,8 @@ npm run build
 npm run test:seo
 ```
 
+After publishing, `npm run seo:deployment:check` makes read-only requests to all localized production pages, the sitemap, robots.txt, and fallback page. It checks canonical URLs, metadata, language links, readable HTML, official channel profiles, and the Google Tag Manager installation. Google Search Console indexing and private Analytics ingestion require separate account verification.
+
 `npm test` runs the Vue/unit, contact, YouTube, Cloudflare release, and CMS tests. Backend tests use temporary databases and simulated external services; runtime tests need permission to open local sockets. `test:seo` reads the generated `dist/` files, so build first.
 
 For focused work, use `npm run test:unit -- --run`, `npm run test:contact`, `npm run test:contact:ui`, `npm run test:youtube`, `npm run test:youtube:ui`, or `npm run test:seo:unit`. Running `npm run test:unit` without `--run` starts watch mode. `npm run lint` applies automatic lint fixes.

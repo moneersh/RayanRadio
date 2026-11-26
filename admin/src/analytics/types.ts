@@ -28,6 +28,7 @@ export interface WebsiteAnalyticsReport {
   pages: { pagePath: string; screenPageViews: MetricValue }[];
   countries: { country: string; activeUsers: MetricValue }[];
   channels: { channel: string; sessions: MetricValue }[];
+  sources: { sourceMedium: string; sessions: MetricValue }[];
   events: { eventName: string; eventCount: MetricValue }[];
   generatedAt: string;
   cache: { cached: boolean; expiresAt: string | null; refreshAvailableAt: string | null };

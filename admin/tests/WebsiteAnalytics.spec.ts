@@ -19,6 +19,7 @@ function report(range: AnalyticsRange = '28d', users = 20) {
     pages: [{ pagePath: '/en/about/', screenPageViews: 12 }],
     countries: [{ country: 'Syria', activeUsers: users }],
     channels: [{ channel: 'Organic Search', sessions: 8 }],
+    sources: [{ sourceMedium: 'youtube.com / referral', sessions: 8 }],
     events: [{ eventName: 'rayan_content_scroll', eventCount: 10 }],
     generatedAt: '2026-11-20T10:00:00.000Z',
     cache: { cached: true, expiresAt: '2026-11-20T10:05:00.000Z', refreshAvailableAt: '2020-01-01T00:00:00.000Z' },
@@ -46,6 +47,7 @@ describe('website analytics reporting', () => {
     wrapper = undefined;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
   async function open() { wrapper = mount(WebsiteAnalytics); await flushPromises(); return wrapper; }
   const periodButton = (label: string) => wrapper!.findAll('.wa-ranges button').find(button => button.text() === label)!;
@@ -68,6 +70,8 @@ describe('website analytics reporting', () => {
     expect(wrapper.get('.wa-report-meta').text()).toContain('Asia/Damascus');
     expect(wrapper.get('.wa-report-meta').text()).toContain('565274094');
     expect(wrapper.get('a[href="https://rayanfm.net/en/about/"]').text()).toBe('/en/about/');
+    expect(wrapper.get('.wa-sources').text()).toContain('youtube.com / referral');
+    expect(wrapper.get('.wa-freshness').text()).toContain('completed days');
   });
 
   it('requests each completed-day filter and replaces the displayed report with its returned range', async () => {
@@ -167,7 +171,7 @@ describe('website analytics reporting', () => {
   it('renders genuine returned zeros as zero, including rate and duration', async () => {
     const zero = report();
     zero.summary = { activeUsers: 0, totalUsers: 0, screenPageViews: 0, sessions: 0, newUsers: 0, engagementRate: 0, averageSessionDuration: 0 };
-    zero.daily = []; zero.pages = []; zero.countries = []; zero.channels = []; zero.events = [];
+    zero.daily = []; zero.pages = []; zero.countries = []; zero.channels = []; zero.events = []; zero.sources = [];
     fetcher.mockResolvedValueOnce(json(zero));
     const view = await open();
     expect(metric('activeUsers')).toBe('0');
@@ -216,5 +220,53 @@ describe('website analytics reporting', () => {
     }
     const leapDay = { ...report(), period: { days: 28, startDate: '2024-02-02', endDate: '2024-02-29', timeZone: 'UTC' }, daily: [{ date: '2024-02-29', activeUsers: 1, screenPageViews: 2, sessions: 1 }] };
     expect(parseReport(leapDay, '28d').daily[0].date).toBe('2024-02-29');
+  });
+
+  it('reloads expired reports only while visible and updates on returning to the dashboard', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 10, 20, 10, 4, 59));
+    let visibility = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility as DocumentVisibilityState);
+    const view = await open();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fetcher.mockResolvedValueOnce(json({ ...report('28d', 24), cache: { ...report().cache, expiresAt: '2026-11-20T10:20:00Z' } }));
+    await vi.advanceTimersByTimeAsync(60000);
+    await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe('/api/admin/analytics/website?range=28d');
+    expect(metric('activeUsers')).toBe('24');
+    visibility = 'hidden';
+    await vi.advanceTimersByTimeAsync(20 * 60000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fetcher.mockResolvedValueOnce(json({ ...report('28d', 28), cache: { ...report().cache, expiresAt: '2026-11-20T10:40:00Z' } }));
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(metric('activeUsers')).toBe('28');
+    view.unmount(); wrapper = undefined;
+    await vi.advanceTimersByTimeAsync(30 * 60000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('retains the last successful data and backs off after an automatic update fails', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 10, 20, 10, 4, 59));
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const view = await open();
+    fetcher.mockResolvedValueOnce(json({ error: 'analytics_rate_limited' }, 429, { 'Retry-After': '600' }));
+    await vi.advanceTimersByTimeAsync(60000);
+    await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(metric('activeUsers')).toBe('20');
+    expect(view.get('.wa-stale').text()).toContain('last successful report');
+    await vi.advanceTimersByTimeAsync(5 * 60000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fetcher.mockResolvedValueOnce(json({ ...report('28d', 30), cache: { ...report().cache, expiresAt: '2026-11-20T10:40:00Z' } }));
+    await vi.advanceTimersByTimeAsync(5 * 60000);
+    await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(metric('activeUsers')).toBe('30');
   });
 });

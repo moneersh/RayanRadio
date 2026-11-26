@@ -27,6 +27,7 @@ let controller: AbortController | undefined;
 let observer: InstanceType<typeof window.ResizeObserver> | undefined;
 let clock: number | undefined;
 let active = true;
+let nextAutomaticAttempt = 0;
 
 const rangeLabel = (value: AnalyticsRange) => `${Number(value.slice(0, -1))} completed days`;
 const hasDifferentRange = computed(() => report.value !== null && report.value.range !== range.value);
@@ -42,6 +43,7 @@ const knownEmpty = computed(() => {
     && !report.value.pages.some(row => row.screenPageViews !== null && row.screenPageViews > 0)
     && !report.value.countries.some(row => row.activeUsers !== null && row.activeUsers > 0)
     && !report.value.channels.some(row => row.sessions !== null && row.sessions > 0)
+    && !report.value.sources.some(row => row.sessions !== null && row.sessions > 0)
     && !report.value.events.some(row => row.eventCount !== null && row.eventCount > 0);
 });
 const daily = computed(() => report.value?.daily || []);
@@ -125,10 +127,12 @@ async function load(refresh = false) {
     report.value = parsed;
     retryAvailableAt.value = 0;
     now.value = Date.now();
+    nextAutomaticAttempt = now.value + 60000;
     emit('loaded', parsed.range);
   } catch (error) {
     if (!active || requestId !== sequence || currentController.signal.aborted) return;
     failure.value = failureInfo(error);
+    nextAutomaticAttempt = Date.now() + 5 * 60000;
     const retrySeconds = error instanceof ApiError ? error.retryAfterSeconds : undefined;
     if (typeof retrySeconds === 'number' && Number.isFinite(retrySeconds) && retrySeconds > 0 && retrySeconds <= 3600) {
       now.value = Date.now();
@@ -146,15 +150,24 @@ function pageHref(value: string) {
   catch { return null; }
 }
 
+function checkForUpdates() {
+  now.value = Date.now();
+  const expiresAt = report.value?.cache.expiresAt;
+  if (!active || loading.value || !expiresAt || hasDifferentRange.value || failure.value?.auth
+    || document.visibilityState !== 'visible' || refreshWait.value > 0 || now.value < nextAutomaticAttempt) return;
+  if (Date.parse(expiresAt) <= now.value) void load();
+}
+
 watch(range, () => { void load(); });
 onMounted(() => {
   const resize = () => { const width = chartElement.value?.clientWidth; if (width) chartWidth.value = Math.max(280, Math.min(1200, Math.round(width))); };
   resize();
   if (typeof window.ResizeObserver !== 'undefined' && chartElement.value) { observer = new window.ResizeObserver(resize); observer.observe(chartElement.value); }
-  clock = window.setInterval(() => { now.value = Date.now(); }, 1000);
+  clock = window.setInterval(checkForUpdates, 1000);
+  document.addEventListener('visibilitychange', checkForUpdates);
   void load();
 });
-onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observer?.disconnect(); if (clock) window.clearInterval(clock); });
+onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observer?.disconnect(); if (clock) window.clearInterval(clock); document.removeEventListener('visibilitychange', checkForUpdates); });
 </script>
 
 <template>
@@ -264,6 +277,12 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
           class="wa-cached"
         >Cached report</span>
       </div>
+      <p
+        v-if="report"
+        class="wa-freshness"
+      >
+        Checks for updates automatically while this tab is visible. These reports cover completed days, not live visitors; Google may take 24–48 hours to finish processing new activity.
+      </p>
       <p
         v-else
         class="wa-report-meta"
@@ -505,7 +524,7 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
       >
         <div class="wa-panel-heading">
           <h3 id="channels-title">
-            Channel sources
+            Acquisition channels
           </h3>
         </div><div
           v-if="report?.channels.length"
@@ -513,7 +532,7 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
         >
           <table>
             <caption class="wa-sr-only">
-              Channel sources by sessions
+              Acquisition channel groups by sessions
             </caption><thead>
               <tr>
                 <th scope="col">
@@ -581,6 +600,49 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
           {{ report ? 'No event rows were returned for this period.' : 'Event data is not yet available.' }}
         </p>
       </section>
+      <section
+        class="wa-panel wa-sources"
+        aria-labelledby="sources-title"
+      >
+        <div class="wa-panel-heading">
+          <div>
+            <h3 id="sources-title">
+              Referring channels and sources
+            </h3><p>Top 20 session sources and media reported by Google, including search and social referrals when available. These are website visits, not each channel's own views or followers.</p>
+          </div>
+        </div><div
+          v-if="report?.sources.length"
+          class="wa-table-scroll"
+        >
+          <table>
+            <caption class="wa-sr-only">
+              Referring sources and media by website sessions
+            </caption><thead>
+              <tr>
+                <th scope="col">
+                  Source / medium
+                </th><th scope="col">
+                  Sessions
+                </th>
+              </tr>
+            </thead><tbody>
+              <tr
+                v-for="(row, index) in report.sources"
+                :key="`${row.sourceMedium}-${index}`"
+              >
+                <th scope="row">
+                  {{ row.sourceMedium || 'Unavailable' }}
+                </th><td>{{ formatCount(row.sessions) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div><p
+          v-else
+          class="wa-table-empty"
+        >
+          {{ report ? 'No referring source rows were returned for this period.' : 'Referring source data is not yet available.' }}
+        </p>
+      </section>
     </div>
     <p class="wa-source">
       Source: Google Analytics 4. All figures above belong to the report period shown, including when a newer request is unavailable.
@@ -589,6 +651,7 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
 </template>
 
 <style scoped>
+.wa-freshness{margin-top:10px!important;color:#667c9e;font-size:.8125rem;line-height:1.8}.wa-sources{grid-column:1/-1}
 .website-analytics{color:#283852;min-width:0}.wa-heading{display:flex;align-items:start;justify-content:space-between;gap:24px;margin-bottom:17px}.wa-eyebrow{color:#7d8aa1;font-size:.75rem;font-weight:750;letter-spacing:.12em;line-height:1.6}.wa-heading h1{margin:5px 0 8px;font-size:1.65rem;font-weight:750;letter-spacing:-.035em;line-height:1.35}.wa-description{max-width:65ch;color:#76859d;font-size:.875rem;line-height:1.8}.wa-toolbar{display:flex;align-items:center;gap:10px;flex-shrink:0;margin-top:6px}.wa-ranges{display:flex;padding:3px;border:1px solid #dce3ef;border-radius:9px;background:#fff}.wa-ranges button{min-height:36px;min-width:64px;padding:8px 10px;border:0;border-radius:6px;color:#6d7c96;background:none;font-size:.875rem;font-weight:600;white-space:nowrap}.wa-ranges button[aria-pressed=true]{color:#25397c;background:#edf1fa}.wa-refresh,.wa-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid #d4deed;border-radius:8px;color:#344d80;background:#fff;font-size:.875rem;font-weight:650;text-decoration:none}.wa-refresh:hover:not(:disabled),.wa-action:hover:not(:disabled){border-color:#9badd0;background:#f8faff}.wa-refresh:disabled,.wa-action:disabled{opacity:.55;cursor:not-allowed}.wa-cooldown{margin-bottom:15px;color:#8792a6;font-size:.75rem;text-align:right}.wa-loading{margin:16px 0;color:#667c9e;font-size:.875rem;line-height:1.7}.wa-spinner{width:14px;height:14px;border:2px solid #25397c40;border-top-color:#25397c;border-radius:50%;animation:wa-spin .8s linear infinite}.wa-notice{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:18px 0;padding:17px 20px;border:1px solid;border-radius:9px;font-size:.875rem;line-height:1.75}.wa-notice h3{margin:0 0 5px;font-size:.9375rem;font-weight:700}.wa-notice p{margin:0}.wa-notice .wa-action{flex-shrink:0}.wa-error{color:#945144;background:#fff8f3;border-color:#eed5c7}.wa-stale{color:#8a662c;background:#fffaf0;border-color:#ecdec0}.wa-stale strong{font-weight:650}.wa-stale p{margin-top:3px;font-size:.8125rem}.wa-report-context{margin:23px 0 24px;padding-bottom:20px;border-bottom:1px solid #e0e6f0;font-size:.875rem;line-height:1.8;color:#546785}.wa-report-context>p{margin:0}.wa-report-context strong{font-weight:650;color:#344767}.wa-report-meta{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:7px;color:#8792a6;font-size:.75rem;line-height:1.8}.wa-report-meta.wa-report-meta{margin-bottom:0}.wa-cached{padding:0 7px;border-radius:4px;background:#eaf0f9;color:#637b9e}.wa-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:25px}.wa-metric{min-width:0;padding:21px 20px 23px;border:1px solid #dfe6f1;border-radius:12px;background:#fff}.wa-metric h3{margin:0;color:#75839b;font-size:.875rem;font-weight:550;line-height:1.65}.wa-metric>p{margin:12px 0 0;color:#25397c;font-size:1.9rem;font-weight:750;line-height:1.15;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.wa-empty-notice{margin-bottom:20px;padding:15px 18px;border:1px solid #d6e4dc;border-radius:8px;color:#597465;background:#f7fbf9;font-size:.875rem;line-height:1.7}.wa-panel{min-width:0;overflow:hidden;border:1px solid #dfe6f1;border-radius:12px;background:#fff}.wa-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:21px 23px;border-bottom:1px solid #edf0f6}.wa-panel-heading h3{margin:0;color:#34496d;font-size:.9375rem;font-weight:700;line-height:1.5}.wa-panel-heading p{margin:5px 0 0;color:#8b96a8;font-size:.75rem;line-height:1.7}.wa-chart-controls{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}.wa-chart-controls label{position:relative;display:block;font-size:.8125rem;color:#7b89a0}.wa-chart-controls input{position:absolute;opacity:0;width:1px;height:1px}.wa-chart-controls span{display:block;padding:7px 10px;border:1px solid transparent;border-radius:6px;line-height:1.5;cursor:pointer}.wa-chart-controls input:checked+span{color:#25397c;border-color:#dce4f1;background:#f2f5fb}.wa-chart-controls input:focus-visible+span{outline:3px solid #f57e20;outline-offset:2px}.wa-chart-controls input:disabled+span{cursor:default;opacity:.55}.wa-chart{min-height:215px;margin:16px 18px 0}.wa-chart svg{display:block;width:100%;height:auto;overflow:visible}.wa-chart-grid line{stroke:#edf0f6;stroke-width:1}.wa-chart-grid text,.wa-chart-date{fill:#8c98ad;font-size:12px;font-family:inherit}.wa-chart-line{fill:none;stroke:#365591;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.wa-chart-point{fill:#fff;stroke:#365591;stroke-width:1.8}.wa-chart-empty{display:flex;align-items:center;justify-content:center;min-height:210px;margin:0;padding:20px;color:#9aa5b6;font-size:.875rem;text-align:center;line-height:1.8}.wa-daily-details{margin:0 23px 20px;padding-top:5px}.wa-daily-details summary{padding:9px 0;color:#4a638c;font-size:.8125rem;font-weight:600;cursor:pointer}.wa-daily-details .wa-table-scroll{margin-top:9px;border:1px solid #e5eaf2;border-radius:8px}.wa-tables{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:24px}.wa-table-scroll{max-height:390px;overflow:auto}.wa-table-scroll table{width:100%;border-collapse:collapse;font-size:.8125rem;line-height:1.7}.wa-table-scroll th,.wa-table-scroll td{padding:12px 22px;text-align:left;vertical-align:top;border-bottom:1px solid #edf0f6}.wa-table-scroll thead th{position:sticky;top:0;color:#8b97ab;background:#fafbfd;font-size:.75rem;font-weight:650;white-space:nowrap}.wa-table-scroll tbody th{max-width:38ch;color:#53698a;font-weight:500;overflow-wrap:anywhere}.wa-table-scroll td{color:#344a6d;font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.wa-table-scroll thead th:not(:first-child){text-align:right}.wa-table-scroll a{color:#46628f;text-decoration:none}.wa-table-scroll a:hover{text-decoration:underline}.wa-table-scroll tr:last-child th,.wa-table-scroll tr:last-child td{border-bottom:0}.wa-table-empty{display:flex;align-items:center;justify-content:center;min-height:130px;margin:0;padding:25px;color:#97a3b6;font-size:.875rem;text-align:center;line-height:1.8}.wa-quality{margin-bottom:24px;padding:17px 20px;border:1px solid #e4decd;border-radius:9px;background:#fffcf5;color:#8d7852}.wa-quality h3{margin:0 0 6px;font-size:.875rem;font-weight:700;line-height:1.6}.wa-quality ul{margin:0;padding-left:20px;font-size:.8125rem;line-height:1.8}.wa-source{margin:20px 0 0;color:#8e9aad;font-size:.75rem;line-height:1.8}.wa-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @keyframes wa-spin{to{transform:rotate(360deg)}}
 @media(max-width:1200px){.wa-heading{flex-direction:column;gap:17px}.wa-toolbar{margin-top:0}.wa-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.wa-trend>.wa-panel-heading{align-items:start;flex-direction:column;gap:13px}}

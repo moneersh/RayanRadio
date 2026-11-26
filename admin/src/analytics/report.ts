@@ -51,6 +51,7 @@ export function parseReport(value: unknown, range: AnalyticsRange): WebsiteAnaly
     pages: rows(source.pages).map(row => ({ pagePath: text(row.pagePath), screenPageViews: measurement(row.screenPageViews) })),
     countries: rows(source.countries).map(row => ({ country: text(row.country), activeUsers: measurement(row.activeUsers) })),
     channels: rows(source.channels).map(row => ({ channel: text(row.channel), sessions: measurement(row.sessions) })),
+    sources: rows(source.sources).map(row => ({ sourceMedium: text(row.sourceMedium), sessions: measurement(row.sessions) })),
     events: rows(source.events).map(row => ({ eventName: text(row.eventName), eventCount: measurement(row.eventCount) })),
     generatedAt,
     cache: { cached: cache.cached === true, expiresAt: timestamp(cache.expiresAt), refreshAvailableAt: timestamp(cache.refreshAvailableAt) },

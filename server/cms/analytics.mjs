@@ -19,6 +19,7 @@ const definitions = [
   { key: 'countries', dimensions: ['country'], metrics: ['activeUsers'], limit: 10 },
   { key: 'channels', dimensions: ['sessionDefaultChannelGroup'], metrics: ['sessions'], limit: 20 },
   { key: 'events', dimensions: ['eventName'], metrics: ['eventCount'], limit: 20 },
+  { key: 'sources', dimensions: ['sessionSourceMedium'], metrics: ['sessions'], limit: 20 },
 ];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = () => { throw new CmsError('analytics_invalid_response', 502); };
@@ -248,12 +249,10 @@ export function createWebsiteAnalytics({ fetchImpl = globalThis.fetch, now = Dat
       const token = await accessToken(config, controller);
       const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' };
       const days = RANGES[range];
-      const [batch, eventReport] = await Promise.all([
-        googleJson(`${DATA_URL}/properties/${config.propertyId}:batchRunReports`, { method: 'POST', headers, body: JSON.stringify({ requests: definitions.slice(0, 5).map(definition => reportRequest(definition, days, config.streamId)) }) }, controller),
-        googleJson(`${DATA_URL}/properties/${config.propertyId}:runReport`, { method: 'POST', headers, body: JSON.stringify(reportRequest(definitions[5], days, config.streamId)) }, controller),
-      ]);
-      if (!object(batch) || !Array.isArray(batch.reports) || batch.reports.length !== 5) return fail();
-      const parsed = [...batch.reports, eventReport].map((report, index) => parseReport(report, definitions[index]));
+      const batches = await Promise.all([definitions.slice(0, 5), definitions.slice(5)].map(group =>
+        googleJson(`${DATA_URL}/properties/${config.propertyId}:batchRunReports`, { method: 'POST', headers, body: JSON.stringify({ requests: group.map(definition => reportRequest(definition, days, config.streamId)) }) }, controller)));
+      if (batches.some((batch, index) => !object(batch) || !Array.isArray(batch.reports) || batch.reports.length !== (index === 0 ? 5 : 2))) return fail();
+      const parsed = batches.flatMap(batch => batch.reports).map((report, index) => parseReport(report, definitions[index]));
       const zones = [...new Set(parsed.map(report => report.metadata.timeZone).filter(Boolean))];
       const currencies = [...new Set(parsed.map(report => report.metadata.currencyCode).filter(Boolean))];
       if (zones.length > 1 || currencies.length > 1) return fail();
@@ -267,6 +266,7 @@ export function createWebsiteAnalytics({ fetchImpl = globalThis.fetch, now = Dat
         daily, pages: parsed[2].rows, countries: parsed[3].rows,
         channels: parsed[4].rows.map(({ sessionDefaultChannelGroup, ...row }) => ({ channel: sessionDefaultChannelGroup, ...row })),
         events: parsed[5].rows,
+        sources: parsed[6].rows.map(({ sessionSourceMedium, ...row }) => ({ sourceMedium: sessionSourceMedium, ...row })),
         generatedAt: new Date(generated).toISOString(),
         dataQuality: {
           subjectToThresholding: parsed.some(report => report.metadata.subjectToThresholding === true),

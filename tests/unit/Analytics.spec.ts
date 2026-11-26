@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installContentScrollTracking } from '../../src/utils/analytics';
+import { installChannelClickTracking, installContentScrollTracking } from '../../src/utils/analytics';
 
 describe('content scroll analytics', () => {
   let element: HTMLElement;
@@ -145,6 +145,85 @@ describe('content scroll analytics', () => {
     scroll(1500);
     flushFrame();
     expect(added).not.toHaveBeenCalled();
+    expect(gtag).not.toHaveBeenCalled();
+  });
+});
+
+describe('official channel click analytics', () => {
+  let element: HTMLElement;
+  let cleanup: (() => void) | undefined;
+  const gtag = vi.fn();
+  let page = { key: 'view-1', location: 'https://rayanfm.net/about/', title: 'About Radio', language: 'en' };
+
+  beforeEach(() => {
+    element = document.createElement('div');
+    page = { key: 'view-1', location: 'https://rayanfm.net/about/', title: 'About Radio', language: 'en' };
+    gtag.mockReset();
+    vi.stubGlobal('gtag', gtag);
+  });
+  afterEach(() => {
+    cleanup?.();
+    cleanup = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  const click = (url: string) => {
+    element.innerHTML = `<a href="${url}"><span>Channel</span></a>`;
+    // Register after tracking so it sees an uncanceled click before jsdom's navigation is suppressed.
+    element.addEventListener('click', event => event.preventDefault(), { once: true });
+    element.querySelector('span')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  };
+
+  it.each([
+    ['facebook', 'https://www.facebook.com/RayanFMRadio'],
+    ['youtube', 'https://www.youtube.com/@RayanFMRadio'],
+    ['instagram', 'https://www.instagram.com/rayanfm.90.2/'],
+    ['telegram', 'https://t.me/RayanFMRadio'],
+    ['whatsapp', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'],
+  ])('measures an official %s profile visit using its canonical public URL', (channel, url) => {
+    page.location += '?email=private@example.com#phone=123';
+    cleanup = installChannelClickTracking(element, { getPage: () => page });
+    click(`${url}?email=another@example.com#private`);
+    expect(gtag).toHaveBeenCalledOnce();
+    expect(gtag).toHaveBeenCalledWith('event', 'rayan_channel_click', {
+      channel, link_url: url, page_location: 'https://rayanfm.net/about/', page_title: 'About Radio', language: 'en',
+    });
+    expect(JSON.stringify(gtag.mock.calls)).not.toContain('example.com');
+  });
+
+  it('uses the current page after client navigation and does not send manual page views', () => {
+    cleanup = installChannelClickTracking(element, { getPage: () => page });
+    page = { key: 'view-2', location: 'https://rayanfm.net/contact/', title: 'اتصل بنا', language: 'ar' };
+    click('https://www.youtube.com/@RayanFMRadio');
+    expect(gtag).toHaveBeenCalledWith('event', 'rayan_channel_click', expect.objectContaining({
+      page_location: page.location, page_title: page.title, language: 'ar',
+    }));
+    expect(gtag.mock.calls.every(command => command[1] !== 'page_view')).toBe(true);
+  });
+
+  it('ignores unrelated accounts, private messaging, internal links and canceled clicks', () => {
+    cleanup = installChannelClickTracking(element, { getPage: () => page });
+    for (const url of [
+      'https://www.youtube.com/@SomeoneElse', 'https://www.youtube.com/watch?v=abc',
+      'https://wa.me/971555986871?text=private', 'https://rayanfm.net/contact/',
+      'https://www.facebook.com.evil.test/RayanFMRadio', 'https://user:secret@www.facebook.com/RayanFMRadio',
+    ]) click(url);
+    element.innerHTML = '<a href="https://www.youtube.com/@RayanFMRadio">Channel</a>';
+    const anchor = element.querySelector('a')!;
+    const canceled = new MouseEvent('click', { bubbles: true, cancelable: true });
+    canceled.preventDefault();
+    anchor.dispatchEvent(canceled);
+    element.addEventListener('click', event => event.preventDefault(), { once: true });
+    anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 2 }));
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it('removes its delegated listener and stays disabled in development', () => {
+    cleanup = installChannelClickTracking(element, { getPage: () => page });
+    cleanup();
+    click('https://www.youtube.com/@RayanFMRadio');
+    cleanup = installChannelClickTracking(element, { getPage: () => page, enabled: false });
+    click('https://www.youtube.com/@RayanFMRadio');
     expect(gtag).not.toHaveBeenCalled();
   });
 });

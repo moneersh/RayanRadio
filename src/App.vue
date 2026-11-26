@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useSiteStore } from "./store/useSiteStore";
 import { useRtl } from "./composables/useRtl";
-import { installContentScrollTracking } from "./utils/analytics";
+import { installChannelClickTracking, installContentScrollTracking } from "./utils/analytics";
 import AppHeader from "./components/layout/AppHeader.vue";
 import AppFooter from "./components/layout/AppFooter.vue";
 import ShoutstreamPlayer from "./components/player/ShoutstreamPlayer.vue";
@@ -14,6 +14,7 @@ const route = useRoute();
 const contentRef = ref<HTMLElement | null>(null);
 let pageView = 0;
 let stopScrollTracking: (() => void) | undefined;
+let stopChannelTracking: (() => void) | undefined;
 
 // Returning through history starts a new view, even if the URL was seen before.
 watch(() => route.fullPath, () => { pageView++; }, { flush: "sync" });
@@ -23,7 +24,7 @@ onMounted(() => {
   siteStore.setTheme("light");
   document.documentElement.setAttribute("data-theme", "rayanfm");
   if (contentRef.value) {
-    stopScrollTracking = installContentScrollTracking(contentRef.value, {
+    const options = {
       enabled: import.meta.env.PROD,
       getPage: () => ({
         key: String(pageView),
@@ -31,11 +32,16 @@ onMounted(() => {
         title: document.title,
         language: document.documentElement.lang,
       }),
-    });
+    };
+    stopScrollTracking = installContentScrollTracking(contentRef.value, options);
+    stopChannelTracking = installChannelClickTracking(contentRef.value, options);
   }
 });
 
-onUnmounted(() => stopScrollTracking?.());
+onUnmounted(() => {
+  stopScrollTracking?.();
+  stopChannelTracking?.();
+});
 </script>
 
 <template>

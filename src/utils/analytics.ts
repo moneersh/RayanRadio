@@ -1,3 +1,5 @@
+import { SOCIAL_CHANNELS } from '../seo/site';
+
 interface AnalyticsPage {
   /** A new key for every page view, including a return through browser history. */
   key: string;
@@ -14,14 +16,67 @@ interface ContentScrollParameters {
 }
 
 type ScrollCommand = ['event', 'rayan_content_scroll', ContentScrollParameters];
+interface ChannelClickParameters {
+  channel: string;
+  link_url: string;
+  page_location: string;
+  page_title: string;
+  language: string;
+}
+type AnalyticsCommand = ScrollCommand | ['event', 'rayan_channel_click', ChannelClickParameters];
 type AnalyticsWindow = Window & {
-  gtag?: (...command: ScrollCommand) => void;
+  gtag?: (...command: AnalyticsCommand) => void;
   dataLayer?: unknown[];
 };
 
 interface ContentScrollOptions {
   getPage: () => AnalyticsPage;
   enabled?: boolean;
+}
+
+/** Queue through the existing Google tag; never configure a second destination. */
+function sendAnalyticsEvent(...command: AnalyticsCommand) {
+  const browser = window as AnalyticsWindow;
+  if (typeof browser.gtag === 'function') {
+    browser.gtag(...command);
+    return;
+  }
+  const queue = browser.dataLayer ||= [];
+  function enqueue(..._command: AnalyticsCommand) {
+    // Match the Arguments entries expected by the existing Google tag.
+    // eslint-disable-next-line prefer-rest-params
+    queue.push(arguments);
+  }
+  enqueue(...command);
+}
+
+/** Identify only the station's published profiles, without transmitting URL input. */
+export function installChannelClickTracking(element: HTMLElement, options: ContentScrollOptions) {
+  if (options.enabled === false || typeof window === 'undefined') return () => {};
+
+  const profileKey = (url: URL) => `${url.hostname.toLowerCase().replace(/^www\./, '')}${url.pathname.replace(/\/+$/, '')}`;
+  const profiles = new Map(SOCIAL_CHANNELS.map(channel => [profileKey(new URL(channel.url)), channel]));
+  const onClick = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return;
+    const anchor = event.target.closest<HTMLAnchorElement>('a[href]');
+    if (!anchor || !element.contains(anchor)) return;
+    let url: URL;
+    try { url = new URL(anchor.href); } catch { return; }
+    if (url.protocol !== 'https:' || url.username || url.password) return;
+    const channel = profiles.get(profileKey(url));
+    if (!channel) return;
+    const page = options.getPage();
+    sendAnalyticsEvent('event', 'rayan_channel_click', {
+      channel: channel.id,
+      link_url: channel.url,
+      page_location: page.location.split(/[?#]/, 1)[0],
+      page_title: page.title,
+      language: page.language,
+    });
+  };
+
+  element.addEventListener('click', onClick);
+  return () => element.removeEventListener('click', onClick);
 }
 
 /** Measure the real content scroller without duplicating Google's scroll event. */
@@ -70,17 +125,7 @@ export function installContentScrollTracking(element: HTMLElement, options: Cont
         page_title: latest.title,
         language: latest.language,
       };
-      if (typeof browser.gtag === 'function') {
-        browser.gtag('event', 'rayan_content_scroll', parameters);
-      } else {
-        const queue = browser.dataLayer ||= [];
-        // Match the Arguments entries expected by the existing Google tag.
-        function enqueue(..._command: ScrollCommand) {
-          // eslint-disable-next-line prefer-rest-params
-          queue.push(arguments);
-        }
-        enqueue('event', 'rayan_content_scroll', parameters);
-      }
+      sendAnalyticsEvent('event', 'rayan_content_scroll', parameters);
     });
   };
 
