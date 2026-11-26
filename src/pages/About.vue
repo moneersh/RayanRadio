@@ -155,24 +155,40 @@
             {{ t('about.editorialStandards.title') }}
           </h2>
           <p>{{ t('about.editorialStandards.description') }}</p>
+          <div class="mt-6 w-44 max-w-full sm:w-52">
+            <EditorialIllustration />
+          </div>
         </div>
-        <ul class="standards-grid">
+        <ul
+          class="standards-grid"
+          role="list"
+        >
           <li
             v-for="standard in standards"
-            :key="standard"
+            :key="standard.key"
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+            <span
+              class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-inset ring-white/10"
               aria-hidden="true"
-            ><path d="m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7z" /><path d="m8 12 3 3 5-6" /></svg>
-            <span>{{ t(`about.editorialStandards.${standard}`) }}</span>
+            >
+              <svg
+                class="h-6 w-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                focusable="false"
+              >
+                <path
+                  v-for="path in standard.paths"
+                  :key="path"
+                  :d="path"
+                />
+              </svg>
+            </span>
+            <span>{{ t(`about.editorialStandards.${standard.key}`) }}</span>
           </li>
         </ul>
       </div>
@@ -189,6 +205,7 @@
 
 <script setup lang="ts">
 import ChairmanMessage from "../components/about/ChairmanMessage.vue";
+import EditorialIllustration from "../components/about/EditorialIllustration.vue";
 import GoalsIllustration from "../components/about/GoalsIllustration.vue";
 import StaffTeam from "../components/about/StaffTeam.vue";
 import { useSeo } from "../composables/useSeo";
@@ -285,7 +302,69 @@ const goals = [
   },
 ];
 
-const standards = ["accuracy", "neutrality", "credibility", "objectivity", "privacy", "transparency", "integrity", "responsibility"];
+const standards = [
+  {
+    key: "accuracy", // Accuracy: target.
+    paths: [
+      "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+      "M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z",
+      "M13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z",
+    ],
+  },
+  {
+    key: "neutrality", // Neutrality: balanced scales.
+    paths: [
+      "M12 3v18m-5 0h10M4 7h16",
+      "m6 7-4 8a5 5 0 0 0 8 0L6 7Zm12 0-4 8a5 5 0 0 0 8 0l-4-8Z",
+      "M2 15h8m4 0h8",
+    ],
+  },
+  {
+    key: "credibility", // Credibility: verified award.
+    paths: [
+      "M18 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z",
+      "m9 8 2 2 4-4",
+      "m8 12.5-1 9 5-3 5 3-1-9",
+    ],
+  },
+  {
+    key: "objectivity", // Objectivity: examining the facts.
+    paths: [
+      "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
+      "M7 8h6m-6 4h4",
+    ],
+  },
+  {
+    key: "privacy", // Privacy: secure lock.
+    paths: [
+      "M7 10V7a5 5 0 0 1 10 0v3",
+      "M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z",
+      "M12 14v3",
+    ],
+  },
+  {
+    key: "transparency", // Transparency: open eye.
+    paths: [
+      "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z",
+      "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+    ],
+  },
+  {
+    key: "integrity", // Integrity: shield and check.
+    paths: [
+      "m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z",
+      "m8 12 3 3 5-6",
+    ],
+  },
+  {
+    key: "responsibility", // Responsibility: accountable reporting.
+    paths: [
+      "M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3",
+      "M9 2h6v4H9V2Z",
+      "m8 13 2 2 5-5m-7 8h8",
+    ],
+  },
+];
 
 // Random background
 const { currentBackground } = useRandomBackground();
@@ -351,8 +430,8 @@ useSeo();
 @media (max-width: 480px) {
   .mechanisms-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .mechanism-card, .goal-card { padding: 22px; }
-  .standards-grid { gap: 10px; }
-  .standards-grid li { padding: 12px; gap: 8px; font-size: 13px; }
+  .standards-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .standards-grid li { padding: 12px; }
   .section-nav { gap: 8px; }
   .section-nav a { font-size: 12px; padding-inline: 12px; }
 }
