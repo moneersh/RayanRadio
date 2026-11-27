@@ -3,6 +3,16 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ApiError, errorMessage, request } from './api';
 import { optimizePhoto } from './photo';
 import type { AdminSession, StaffDraft, StaffMember } from './types';
+import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
+
+const socialLabels = { facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', github: 'GitHub', youtube: 'YouTube episodes' };
+const socialPlaceholders = {
+  facebook: 'https://www.facebook.com/username',
+  instagram: 'https://www.instagram.com/username/',
+  linkedin: 'https://www.linkedin.com/in/username/',
+  github: 'https://github.com/username',
+  youtube: 'https://www.youtube.com/playlist?list=…',
+};
 
 const APPROVED_EMAIL = 'rayanfm90.2@gmail.com';
 const phase = ref<'loading' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('loading');
@@ -21,7 +31,7 @@ const error = ref('');
 const photoError = ref('');
 const brokenImages = ref(new Set<string>());
 const fields = ref<Record<string, string>>({});
-const draft = reactive<StaffDraft>({ nameEn: '', nameAr: '', positionEn: '', bioEn: '', image: '', sortOrder: 0 });
+const draft = reactive<StaffDraft>({ nameEn: '', nameAr: '', positionEn: '', bioEn: '', image: '', sortOrder: 0, socialLinks: emptyStaffSocialLinks() });
 const baseline = ref('');
 const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== baseline.value);
 const busy = computed(() => saving.value || deleting.value || uploading.value || reloading.value);
@@ -46,6 +56,7 @@ function setDraft(member?: StaffMember) {
   Object.assign(draft, {
     nameEn: member?.nameEn || '', nameAr: member?.nameAr || '', positionEn: member?.positionEn || '',
     bioEn: member?.bio.en || '', image: member?.image || '', sortOrder: member?.sortOrder ?? members.value.length,
+    socialLinks: { ...emptyStaffSocialLinks(), ...member?.socialLinks },
   });
   baseline.value = JSON.stringify(draft);
   fields.value = {};
@@ -101,6 +112,11 @@ function validate() {
   if (draft.bioEn.trim().length > 600) next.bioEn = 'Keep the optional description within 600 characters.';
   if (draft.image && !imageUrl(draft.image)) next.image = 'Choose a valid photo, or remove it to save without a photo.';
   if (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1000) next.sortOrder = 'Choose a display order from 0 to 1000.';
+  for (const platform of STAFF_SOCIAL_PLATFORMS) {
+    if (normalizeStaffSocialLink(platform, draft.socialLinks[platform]) === null) {
+      next[`socialLinks.${platform}`] = `Enter a full HTTPS ${socialLabels[platform]} link, or leave this blank.`;
+    }
+  }
   fields.value = next;
   if (Object.keys(next).length) message.value = '';
   return !Object.keys(next).length;
@@ -114,10 +130,12 @@ async function save() {
   message.value = '';
   try {
     const member = selected.value;
+    const socialLinks = emptyStaffSocialLinks();
+    for (const platform of STAFF_SOCIAL_PLATFORMS) socialLinks[platform] = normalizeStaffSocialLink(platform, draft.socialLinks[platform]) ?? '';
     const result = await request<{ member: StaffMember }>(member ? `/api/admin/staff/${encodeURIComponent(member.id)}` : '/api/admin/staff', {
       method: member ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
-      body: JSON.stringify({ ...draft, ...(member ? { revision: member.revision } : {}) }),
+      body: JSON.stringify({ ...draft, socialLinks, ...(member ? { revision: member.revision } : {}) }),
     });
     if (!result.member?.id || !result.member.positionAr || typeof result.member.bio?.ar !== 'string') throw new ApiError(503, 'unexpected_response');
     members.value = [...members.value.filter(item => item.id !== result.member.id), result.member].sort((a, b) => a.sortOrder - b.sortOrder || a.nameEn.localeCompare(b.nameEn));
@@ -593,7 +611,55 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 >
                   {{ fields.bioEn }}
                 </p>
-              </div><div class="field order-field">
+              </div>
+              <fieldset
+                class="social-links-fields"
+                :disabled="busy || expired"
+                aria-describedby="social-links-help youtube-episodes-help"
+              >
+                <legend>Social profiles and YouTube episodes <span class="optional-label">(optional)</span></legend>
+                <p
+                  id="social-links-help"
+                  class="field-help"
+                >
+                  Only filled links appear as icons below this team member's biography. Leave a field blank to hide its icon.
+                </p>
+                <div class="field-grid">
+                  <div
+                    v-for="platform in STAFF_SOCIAL_PLATFORMS"
+                    :key="platform"
+                    class="field"
+                  >
+                    <label :for="`social-${platform}`">{{ socialLabels[platform] }}</label>
+                    <input
+                      :id="`social-${platform}`"
+                      v-model="draft.socialLinks[platform]"
+                      type="url"
+                      dir="ltr"
+                      maxlength="2048"
+                      autocomplete="off"
+                      :placeholder="socialPlaceholders[platform]"
+                      :disabled="busy || expired"
+                      :aria-invalid="!!fields[`socialLinks.${platform}`]"
+                      :aria-describedby="fields[`socialLinks.${platform}`] ? `social-${platform}-error` : platform === 'youtube' ? 'youtube-episodes-help' : 'social-links-help'"
+                    >
+                    <p
+                      v-if="fields[`socialLinks.${platform}`]"
+                      :id="`social-${platform}-error`"
+                      class="field-error"
+                    >
+                      {{ fields[`socialLinks.${platform}`] }}
+                    </p>
+                  </div>
+                </div>
+                <p
+                  id="youtube-episodes-help"
+                  class="field-help"
+                >
+                  YouTube accepts an episode, playlist, or channel URL. Add it now or later as this team member's episodes become available.
+                </p>
+              </fieldset>
+              <div class="field order-field">
                 <label for="sort-order">Display order</label><input
                   id="sort-order"
                   v-model.number="draft.sortOrder"
@@ -705,3 +771,10 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
     </div>
   </div>
 </template>
+
+<style scoped>
+.social-links-fields { min-width: 0; margin: 24px 0; padding: 20px 0 0; border: 0; border-top: 1px solid #e0e6f0; }
+.social-links-fields legend { padding-inline-end: 10px; color: #34496d; font-size: 15px; line-height: 1.7; font-weight: 650; }
+.social-links-fields > .field-help { margin: 8px 0 18px; }
+.social-links-fields > .field-help:last-child { margin-bottom: 0; }
+</style>

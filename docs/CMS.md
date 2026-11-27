@@ -17,6 +17,28 @@ Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell kee
 
 The current five staff profiles, existing translations, and exact WebP portraits are imported into the dedicated `rayan-fm-cms` D1 database (`c557e6d2-021b-4e74-8e2b-5a3b87411e3c`). Photos are stored as bounded D1 BLOBs because R2 is not enabled in this account. The original staff JSON remains a build-time and outage fallback for the public website. Re-running the import does not overwrite manager edits.
 
+## Optional staff social profiles and YouTube episodes
+
+Each employee profile has optional Facebook, Instagram, LinkedIn, GitHub, and YouTube links. Enter the complete public HTTPS profile URL in the corresponding CMS field. The YouTube field also accepts a video, Short, livestream, or playlist URL, so a team member can link an episode now or a collection of future episodes later. Leave a field empty to omit its website icon; saving a cleared field removes that link. Only supplied links appear beneath the profile biography, and a profile with no links has no empty social row.
+
+The API exposes `socialLinks` with the keys `facebook`, `instagram`, `linkedin`, `github`, and `youtube`, each a string. New profiles default to empty strings. Updates from an older client that omits `socialLinks` preserve existing links; when the object is supplied, omitted platform keys become empty. Links use the same normalization rules in the editor, public parser, and Worker: the URL must belong to the selected platform, use HTTPS, and identify a public profile or supported YouTube destination. Credentials, unsafe schemes, provider redirect/login pages, and unrelated hostnames are rejected. Link edits do not invoke translation. Existing session, CSRF, revision, and write-rate checks remain in force.
+
+Migration `0007_staff_social_links.sql` adds one JSON object column with an empty default. It preserves current staff names, biographies, portraits, revisions, timestamps, settings, media, and audit entries. Apply this additive migration to the intended CMS database before releasing the updated Worker/editor, then publish the public frontend using its existing workflow:
+
+```sh
+npm run cms:d1:migrate:local
+npm run test:cms
+npm run test:cms:ui
+npm run type-check
+npm run lint:check
+npm run cms:worker:build
+# Production release, after reviewing the migration and build:
+npm run cms:d1:migrate:remote
+npm run cms:deploy
+```
+
+The source update does not fill in anyone's links, apply a remote migration, or publish a real profile. Managers supply the links they want made public after deployment.
+
 ## Chairman message
 
 **Chairman Message** is a separate CMS section at `/#/chairman-message`. It keeps one statement for **Tarek Abu Saleh / طارق أبو صالح**, with the fixed website title **Chairman of the Board / رئيس مجلس الإدارة**. Its record and publication snapshot are independent of employee profiles and analytics. Switching CMS sections preserves unsaved editor fields.

@@ -163,6 +163,10 @@
               >
                 {{ member.bio }}
               </p>
+              <StaffSocialLinks
+                :name="member.name"
+                :links="member.socialLinks"
+              />
             </div>
           </article>
         </div>
@@ -178,6 +182,7 @@ import { useStaffStore } from "../../store/useStaffStore";
 import { staffImageUrl } from "../../utils/staffApi";
 import type { StaffMember } from "../../types/staff";
 import TeamIllustration from "./TeamIllustration.vue";
+import StaffSocialLinks from "./StaffSocialLinks.vue";
 
 const { locale } = useI18n();
 const staffStore = useStaffStore();
@@ -257,6 +262,7 @@ const teamMembers = computed(() => staffStore.teamMembers.map(member => ({
   image: staffImageUrl(member.image),
   bio: locale.value === "ar" ? member.bio.ar : member.bio.en,
   iconPaths: roleIcon(member),
+  socialLinks: member.socialLinks,
 })));
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join("");
 

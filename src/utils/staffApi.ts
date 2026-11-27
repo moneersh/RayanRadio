@@ -1,5 +1,6 @@
 import type { StaffData, StaffDepartment, StaffMember } from '../types/staff';
 import { getAssetPath } from './assets';
+import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from './staffSocialLinks';
 
 export const STAFF_CMS_ORIGIN = 'https://admin.rayanfm.net';
 
@@ -63,11 +64,20 @@ export function parseStaffData(value: unknown): StaffData {
       || member.experience !== undefined && !text(member.experience, 200, true)
       || member.programs !== undefined && (!Array.isArray(member.programs) || member.programs.length > 100 || !member.programs.every(program => text(program, 200)))) return invalid();
     if (member.image && !staffImageUrl(member.image)) return invalid();
+    const suppliedLinks = member.socialLinks === undefined ? {} : member.socialLinks;
+    if (!object(suppliedLinks) || Object.keys(suppliedLinks).some(key => !STAFF_SOCIAL_PLATFORMS.includes(key as typeof STAFF_SOCIAL_PLATFORMS[number]))) return invalid();
+    const socialLinks = emptyStaffSocialLinks();
+    for (const platform of STAFF_SOCIAL_PLATFORMS) {
+      const link = normalizeStaffSocialLink(platform, suppliedLinks[platform]);
+      if (link === null) return invalid();
+      socialLinks[platform] = link;
+    }
     ids.add(member.id);
     return {
       id: member.id, nameAr: member.nameAr, nameEn: member.nameEn,
       positionAr: member.positionAr, positionEn: member.positionEn, image: member.image,
       bio: { ar: member.bio.ar, en: member.bio.en },
+      socialLinks,
       ...(member.sortOrder !== undefined ? { sortOrder: member.sortOrder as number } : {}),
       ...(member.revision !== undefined ? { revision: member.revision as number } : {}),
       ...(member.active !== undefined ? { active: member.active as boolean } : {}),

@@ -11,6 +11,7 @@ import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook
 import { createFacebookComments } from './facebook-comments.mjs';
 import { createInstagramAnalytics, instagramConfigurationStatus } from './instagram-analytics.mjs';
 import { chairmanInput, chairmanCommand, translatedChairmanInput } from './chairman.mjs';
+import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
@@ -63,13 +64,25 @@ function optionalText(value, maximum, label, options) {
   return text(value, maximum, label, options);
 }
 
+function socialLinksInput(value) {
+  if (!object(value) || Object.keys(value).some(key => !STAFF_SOCIAL_PLATFORMS.includes(key))) throw new CmsError('social_links_invalid', 400);
+  const links = emptyStaffSocialLinks();
+  for (const platform of STAFF_SOCIAL_PLATFORMS) {
+    const link = normalizeStaffSocialLink(platform, Object.hasOwn(value, platform) ? value[platform] : '');
+    if (link === null) throw new CmsError('social_links_invalid', 400);
+    links[platform] = link;
+  }
+  return links;
+}
+
 function staffInput(value, updating) {
-  const fields = new Set(['nameEn', 'nameAr', 'positionEn', 'bioEn', 'image', 'sortOrder', ...(updating ? ['revision'] : [])]);
+  const fields = new Set(['nameEn', 'nameAr', 'positionEn', 'bioEn', 'image', 'sortOrder', 'socialLinks', ...(updating ? ['revision'] : [])]);
   if (!object(value) || Object.keys(value).some(key => !fields.has(key))) throw new CmsError('unexpected_staff_fields', 400);
   const input = {
     nameEn: text(value.nameEn, 120, 'english_name'), nameAr: text(value.nameAr, 120, 'arabic_name'),
     positionEn: text(value.positionEn, 160, 'english_title'), bioEn: optionalText(value.bioEn, 600, 'english_description', { multiline: true }),
     image: optionalText(value.image, 300, 'image'), sortOrder: value.sortOrder ?? 0,
+    ...(value.socialLinks !== undefined ? { socialLinks: socialLinksInput(value.socialLinks) } : updating ? {} : { socialLinks: emptyStaffSocialLinks() }),
     ...(updating ? { revision: revision(value.revision) } : {}),
   };
   if (!/[A-Za-z]/.test(input.nameEn) || /\p{Script=Arabic}/u.test(input.nameEn)

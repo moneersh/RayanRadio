@@ -1,3 +1,7 @@
+import type { StaffSocialLinks } from '../../shared/staff-social-links.mjs';
+
+export type { StaffSocialLinks, StaffSocialPlatform } from '../../shared/staff-social-links.mjs';
+
 export interface StaffMember {
   id: string;
   nameAr: string;
@@ -11,6 +15,8 @@ export interface StaffMember {
   programs?: string[];
   /** Both language values are empty when the optional description is omitted. */
   bio: { ar: string; en: string };
+  /** Optional for older feeds and saved rosters; blank values show no icon. */
+  socialLinks?: StaffSocialLinks;
   sortOrder?: number;
   revision?: number;
   active?: boolean;

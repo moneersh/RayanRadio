@@ -1,0 +1,421 @@
+# Rayan FM 90.2 — Google Drive Media Library, MediaCP Playlists & Broadcast Scheduling
+
+**Project:** Centralized Audio Production, Google Drive Synchronization and Automated Broadcasting  
+**Station:** Rayan FM 90.2  
+**Radio platform:** Shoutstream / MediaCP / SHOUTcast 2 / Liquidsoap AutoDJ  
+**Production cloud storage:** **Google Drive**  
+**Website and CMS:** https://rayanfm.net/ and https://admin.rayanfm.net/  
+**Proposed technologies:** Google Drive, Rclone, FTPS, MediaCP, Vue.js, Cloudflare Workers  
+**Status:** Implementation proposal — preserve the existing live broadcasting service.
+
+---
+
+## 1. Executive Summary
+
+Rayan FM already broadcasts through Shoutstream MediaCP, with multiple live presenters, a lower-priority Online DJ source and AutoDJ as the final fallback. The next step is a coordinated audio content and schedule-management workflow **with Google Drive as the central shared production library**.
+
+The proposed workflow combines:
+
+1. **Google Drive — production and approval:** Staff submit, review, organize and approve songs, interviews, jingles and prerecorded programs in a shared folder.
+2. **MediaCP Media Library — broadcast copies:** Approved audio is copied from Google Drive into Shoutstream's Media Tracks storage, where it can be indexed and managed.
+3. **MediaCP Playlists — playback selection:** The technical team organizes songs and program recordings into General Rotation, scheduled and jingle playlists.
+4. **MediaCP Schedule — timing:** The station selects when an AutoDJ playlist, recorded show or supported live program window is scheduled.
+5. **Rayan FM CMS — optional future dashboard:** Vue.js and Cloudflare display approval status, synchronization results, playlist inventory and program schedules.
+
+**Google Drive and Shoutstream are separate storage systems.** Google Drive will hold the central source files and archives; MediaCP needs its own playable copies. The synchronization integration is proposed development, not an existing Google Drive button in the MediaCP interface.
+
+## 2. Existing Rayan FM Infrastructure
+
+### 2.1 Google Drive
+
+A shared folder is already prepared in Google Drive:
+
+`My Drive / Broadcasting / Shoutstream`
+
+This will become the production library. The folder should be organized before turning on any automatic file transfers. Shared-folder members, edit permissions and storage ownership must be reviewed by station management.
+
+### 2.2 Shoutstream MediaCP
+
+- **Service ID:** 332
+- **Public stream:** `broadcast.shoutstream.co.uk:8078`
+- **Media page:** https://broadcast.shoutstream.co.uk:2020/controller/Media/332
+- **Available media storage:** 10 GB
+- **Storage in use when reviewed:** 85.67 MB
+- **Existing folders:** `Ziad RAHBANI`, `intro`, `ondemand`
+
+Preserve the existing folders until their playback and playlist dependencies have been checked. In particular, do not delete or rename content during an active broadcast.
+
+### 2.3 Existing live source priorities
+
+| Source | Example priority | Role |
+|---|---:|---|
+| Morning Show | 50 | High-priority live program |
+| Online DJ | 10 | Lower-priority live broadcast |
+| AutoDJ | Fallback | Automated content when no live source takes precedence |
+
+Morning Show and Online DJ use Icecast 2-compatible connections with assigned mountpoints. **The video and audio scheduling proposal must not alter their working streaming ports, credentials or source priorities.**
+
+## 3. Overall Workflow — with Google Drive
+
+```text
+Google Drive / Broadcasting / Shoutstream
+                  |
+         Submission and review
+                  |
+       Approved for Broadcast
+                  |
+   Rclone / secure transfer job (proposed)
+                  |
+      Shoutstream MediaCP Media Tracks
+                  |
+        MediaCP folders and tracks
+                  |
+             MediaCP playlists
+                  |
+       MediaCP scheduling calendar
+                  |
+               Liquidsoap AutoDJ
+                  |
+          SHOUTcast audio stream
+                  |
+     Rayan FM website / radio applications
+```
+
+**Important distinction:** Google Drive is for collaboration and approvals; MediaCP manages the actual broadcast library and playlist events. A new Drive file does not automatically air merely because it has been uploaded.
+
+## 4. Google Drive Folder Structure
+
+Create the following structure inside the shared `Broadcasting/Shoutstream` folder:
+
+```text
+Broadcasting/
+└── Shoutstream/
+    ├── 01_Submissions/
+    │   ├── Music/
+    │   ├── Recorded_Programs/
+    │   ├── Jingles/
+    │   └── Advertisements/
+    ├── 02_Under_Review/
+    ├── 03_Approved_for_Broadcast/
+    │   ├── Music/
+    │   │   ├── Morning/
+    │   │   ├── Daytime/
+    │   │   ├── Evening/
+    │   │   └── Night/
+    │   ├── Recorded_Programs/
+    │   │   ├── Interviews/
+    │   │   ├── Cultural_Programs/
+    │   │   └── News/
+    │   ├── Jingles/
+    │   └── Advertisements/
+    ├── 04_Broadcast_Archive/
+    └── 05_Documents_and_Schedules/
+```
+
+**Submissions:** Contributors place new recordings here. They are not broadcast automatically.  
+**Under Review:** The designated reviewer checks technical quality, correct filenames, rights, suitability, audio completeness and metadata.  
+**Approved for Broadcast:** Only finalized, approved files may enter the automated transfer process. Restrict write permission here.  
+**Broadcast Archive:** Preserve completed and superseded recordings for accountability and possible reuse.  
+**Documents and Schedules:** Keep program briefs, approved weekly schedules, operating instructions and content approvals.
+
+### Suggested media metadata
+
+Record: file name, title, artist/program, category, duration, language, producer, approval status, date approved, broadcast permissions, optional expiration date and target playlist.
+
+## 5. Organizing MediaCP Media Tracks
+
+In **MediaCP → Media → Media Tracks**, create folders for the synchronized broadcast media:
+
+```text
+RayanFM_Synced/
+├── Music/
+│   ├── Morning/
+│   ├── Daytime/
+│   ├── Evening/
+│   └── Night/
+├── Recorded_Programs/
+│   ├── Interviews/
+│   ├── Cultural_Programs/
+│   └── News/
+├── Jingles/
+└── Advertisements/
+```
+
+### Create and manage folders
+
+1. Open https://broadcast.shoutstream.co.uk:2020/controller/Media/332.
+2. Select **Create Folder** and enter a folder name, such as `RayanFM_Synced`.
+3. Open it and create the corresponding subfolders.
+4. Use **Add Media** to upload a small set of approved MP3 or AAC recordings.
+5. After processing, check the track's title, duration and metadata.
+6. Preview the file before making it available in a playlist.
+7. Keep existing station folders unchanged during the test.
+
+MediaCP storage remains limited to the contracted allocation (10 GB in the reviewed interface), irrespective of how much space Google Drive provides.
+
+## 6. Synchronizing Google Drive with Shoutstream
+
+### 6.1 Recommended approach
+
+Use a scheduled **one-way Rclone copy job** to transfer files from Google Drive's `03_Approved_for_Broadcast` folder to MediaCP's broadcast media area using **FTPS if Shoutstream supports it**. A persistent cloud VM or reliable always-on server is preferable to depending on a studio workstation.
+
+The integration needs to be implemented and tested; it is not a currently confirmed native Google Drive feature in MediaCP.
+
+### 6.2 Transfer process
+
+1. An authorized producer marks a file approved by placing it in Google Drive's Approved folder.
+2. Every 15–30 minutes, the synchronization job checks for approved files.
+3. The job copies eligible completed files to the matching MediaCP folder.
+4. MediaCP detects/imports the tracks; staff check metadata and the desired playlist.
+5. The job records success or failure and alerts operators when intervention is required.
+
+**Initial policy: copy, not destructive sync.** Do not delete a MediaCP file automatically when its Google Drive source is deleted, moved or renamed; doing so may break active playlists.
+
+### 6.3 Illustrative Rclone dry run
+
+```bash
+rclone copy \
+  "rayan-drive:Broadcasting/Shoutstream/03_Approved_for_Broadcast" \
+  "shoutstream-ftps:RayanFM_Synced" \
+  --include "*.mp3" \
+  --include "*.aac" \
+  --dry-run
+```
+
+The Drive and destination paths are examples, not confirmed remote root paths. Verify the actual folder ID, FTP root, allowed extensions and TLS settings first. Remove `--dry-run` only after comparing the planned transfer list with the approved inventory.
+
+### 6.4 Operational safeguards
+
+- Confirm the Shoutstream FTP hostname, port and FTPS capability; do not substitute listener port 8078 or a DJ input port.
+- Keep Google OAuth tokens and FTP credentials in secure server-side storage, never in Vue frontend code or GitHub.
+- Avoid concurrent runs, incomplete uploads and accidental duplicates.
+- Check that file sizes, durations and metadata are correct after transfer.
+- Do not overwrite files currently playing.
+- Track usage so the MediaCP library does not exceed 10 GB.
+- Monitor errors and use a manual approval step before replacing or deleting existing content.
+
+## 7. Creating and Managing MediaCP Playlists
+
+**Media folder:** Where audio files are stored.  
+**Playlist:** Which tracks or folders MediaCP can select.  
+**Schedule event:** When a particular playlist is used.
+
+Open https://broadcast.shoutstream.co.uk:2020/controller/AudioPlaylist/332.
+
+### Suggested playlists
+
+| Playlist | Content | Intended use |
+|---|---|---|
+| Rayan FM — General Music | Approved general music | Default AutoDJ General Rotation |
+| Morning Music | `Music/Morning` folder | Morning music period |
+| Daytime Music | `Music/Daytime` folder | Daytime rotation |
+| Evening Music | `Music/Evening` folder | Evening rotation |
+| Night Songs | `Music/Night` folder | Overnight music |
+| Recorded Interviews | Approved interviews | Scheduled broadcast |
+| Cultural Programs | Approved cultural shows | Scheduled broadcast |
+| News Bulletin | Current approved news recording | Scheduled bulletin |
+| Station Jingles | Approved station IDs | Jingle/interval playback |
+| Commercial Breaks | Approved sponsors/ads | Advertising periods |
+
+### Create a playlist
+
+1. Open **Playlists** and choose the control to add a new playlist.
+2. Name the playlist clearly.
+3. Choose the appropriate playlist type (such as General Rotation, Scheduled or Jingle/Interval) in the available MediaCP interface.
+4. Save it and open its **Tracks** manager.
+5. Add the required tracks or an entire MediaCP folder.
+6. Set playback options where supported: shuffle, repeat/loop, rotation weight, repeat protection and the intended schedule.
+7. Save and verify that the tracks are actually included.
+
+**Folder-based playlists** are valuable for ongoing music rotation: new approved songs copied into the referenced folder can join the rotation without rebuilding its track list, subject to MediaCP's media indexing and playlist behavior.
+
+For a prerecorded program that must play in a fixed order, use a dedicated playlist and add only the required recordings. Avoid shuffle for such programs.
+
+## 8. Scheduling Songs and Recorded Programs
+
+Open the calendar at https://broadcast.shoutstream.co.uk:2020/controller/Event/332.
+
+### Schedule a playlist
+
+1. Open **Schedule** in MediaCP.
+2. Select the desired date and time range on the calendar (or use the event creation control).
+3. Choose **Playlist** as the event type.
+4. Select the desired playlist.
+5. Configure start and end times, available shuffle/loop/interrupt settings and recurrence.
+6. Save the event and confirm that it appears on the calendar.
+7. Verify its behavior in a safe test window before relying on it for live programming.
+
+### Example — weekly cultural program
+
+| Setting | Example |
+|---|---|
+| Program | Wednesday Cultural Program |
+| Event type | Playlist |
+| Playlist content | One approved cultural recording |
+| Day | Wednesday |
+| Time | 7:00–8:00 PM |
+| Recurrence | Weekly |
+| Shuffle | Off |
+| Loop | Off |
+| Interrupt | On, if its scheduled start must interrupt other AutoDJ material |
+
+The recording must already exist in the MediaCP library and be included in the selected playlist. Confirm the behavior if the audio recording is shorter or longer than the event window.
+
+### Schedule one particular song
+
+For a fixed-time song, create a dedicated single-track playlist and schedule that playlist for the intended time. **For ordinary song rotation, use General Rotation rather than scheduling every track individually.**
+
+### Timezone
+
+The MediaCP screens reviewed for Rayan FM displayed **Asia/Dubai**. Before publishing the weekly schedule, management must choose the official station scheduling timezone and check conversions carefully, particularly for broadcasts intended for listeners in Syria.
+
+## 9. Example Daily Broadcast Schedule (Illustrative)
+
+| Time | Program | Source or method |
+|---|---|---|
+| 12:00 AM–6:00 AM | Night Music | AutoDJ / General Rotation |
+| 6:00 AM–8:00 AM | Morning Show | Higher-priority Live DJ |
+| 8:00 AM–9:00 AM | Morning Music | AutoDJ playlist |
+| 9:00 AM–12:00 PM | Rayan FM Daytime | Online DJ or AutoDJ |
+| 12:00 PM–12:15 PM | News Bulletin | Scheduled playlist |
+| 12:15 PM–3:00 PM | Daytime Music | AutoDJ / General Rotation |
+| 3:00 PM–4:00 PM | Cultural Program | Scheduled playlist |
+| 4:00 PM–6:00 PM | Online DJ | Live DJ |
+| 6:00 PM–7:00 PM | Recorded Interviews | Scheduled playlist |
+| 7:00 PM–10:00 PM | Evening Music | AutoDJ / General Rotation |
+| 10:00 PM–12:00 AM | Night Music | AutoDJ / General Rotation |
+
+This is a planning example, not an instruction to modify the existing live station schedule immediately.
+
+## 10. Critical Limitation: Online DJ vs Scheduled AutoDJ
+
+**The live DJ priority system and the MediaCP AutoDJ calendar do not automatically override each other.** If Online DJ remains continuously connected and selected as the active live source, creating a scheduled AutoDJ playlist does not guarantee that the playlist will be heard at its scheduled time.
+
+Two supported operating models are:
+
+**Model A — AutoDJ drives the schedule (recommended for automation):** AutoDJ plays scheduled music and recorded programs. Online DJ connects for live programs. Morning Show connects at a higher priority. Once live sources disconnect, AutoDJ resumes its scheduled material.
+
+**Model B — Online DJ stays connected continuously:** The live operator must coordinate the scheduled recording, play it from the live source or arrange a controlled transition to AutoDJ. Do not rely on AutoDJ's playlist Interrupt option to interrupt an active prioritized live DJ.
+
+Before adopting the full automated schedule, the technical operations team should choose one of these models. **Do not disconnect a current broadcaster or restart AutoDJ without approval.**
+
+## 11. Jingles, Advertising and Announcements
+
+Manage station identity, intros, promotions, advertisements and emergency announcements separately from regular songs.
+
+Open https://broadcast.shoutstream.co.uk:2020/controller/Jingle/332.
+
+Potential categories: station identity, show intros, upcoming-program announcements, sponsored ads and emergency alerts. Check MediaCP's available interval and scheduling controls before configuring a fixed number of plays. Sponsored content should have an approved start date, end date and intended frequency, with rights and approvals documented in Google Drive.
+
+## 12. Future Rayan FM Website/CMS Dashboard
+
+Add a **Broadcasting → Google Drive Media & Scheduling** section to https://admin.rayanfm.net/.
+
+| Dashboard feature | Description |
+|---|---|
+| Google Drive submissions | Show newly uploaded files from the shared folder |
+| Review and approval | Track editorial review and final approval |
+| Approved media | Display files eligible for transfer to Shoutstream |
+| Sync monitor | Pending, completed and failed transfers |
+| MediaCP inventory | Search broadcast copies and identify storage usage |
+| Playlist directory | Show playlists, types and included folders |
+| Schedule calendar | Show planned programs and recording windows |
+| Now Playing / events | Show supported MediaCP current source and events |
+| Broadcast history | Completed scheduled programs and interruptions |
+| Alerts | Missing files, invalid recordings, storage limits and transfer errors |
+
+### Proposed implementation
+
+- **Vue.js:** CMS interface.
+- **Cloudflare Workers:** Authentication-aware backend endpoints.
+- **Cloudflare D1:** Approval records, transfer audit events, metadata and scheduling references.
+- **Google Drive API:** Read authorized files and folder information.
+- **Rclone service:** Move approved copies to MediaCP over secure transfers.
+- **MediaCP:** Primary broadcast and playback engine; direct management remains within the official control panel initially.
+
+Do not claim MediaCP supports all desired management APIs until Shoutstream confirms which endpoints and credentials are available in the hosted service.
+
+## 13. Roles and Responsibilities
+
+| Role | Responsibility |
+|---|---|
+| CEO | Approve direction, priorities and major expenditures |
+| COO / Technical Operations | Validate broadcasting feasibility and protect continuity |
+| Program Producer | Prepare songs, recorded shows and schedule proposals |
+| Content Reviewer | Verify quality, rights, suitability and approval |
+| Digital Platforms Developer | Build Google Drive integration, dashboard and monitoring |
+| Studio Operator | Manage daily broadcasting, live sources and handovers |
+
+Create least-privilege Drive permissions and avoid providing all producers with access to streaming secrets or server administration.
+
+## 14. Monitoring and Quality Assurance
+
+Track media submitted/approved/rejected, transfer success and failure, storage usage, playlist inventory, scheduled events, successful playbacks, missing recordings, DJ-source events and technical interruptions. Use MediaCP Stream Events and Log Manager for broadcast diagnosis, with CMS reporting developed later.
+
+A failed Google Drive synchronization run should produce an alert, not stop an existing radio broadcast. Retain approved originals and logs for recovery.
+
+## 15. Security and Broadcast Continuity
+
+- Google Drive remains the source of truth for approved files; MediaCP holds broadcast copies.
+- Restrict who can move files into the Approved folder.
+- Avoid destructive automatic mirroring and unintended deletions.
+- Keep Google API tokens and FTP passwords out of GitHub and client-side JavaScript.
+- Use encrypted transfers and verify remote paths.
+- Do not replace active tracks without checking dependencies.
+- Back up media and document a recovery procedure.
+- Do not change the working SHOUTcast/DJ configuration as part of the media synchronization project.
+- Confirm licensing, broadcast permissions and commercial-use rights before content is aired.
+
+## 16. Implementation Phases
+
+**Phase 1 — Google Drive organization:** Create the shared submission, review, approval and archive structure. Define who may approve audio.
+
+**Phase 2 — MediaCP folders and playlists:** Create media folders and build/test a small General Rotation playlist and one scheduled playlist. Preserve existing media.
+
+**Phase 3 — Schedule testing:** Confirm timezone and test a short recurring playlist event. Verify how it behaves alongside Online DJ and Morning Show.
+
+**Phase 4 — Google Drive synchronization:** Confirm FTP/FTPS support, configure a one-way Rclone copy, complete dry runs, validate metadata and introduce monitored scheduled transfers.
+
+**Phase 5 — Vue.js CMS integration:** Expose Google Drive review status, media inventory, sync errors and schedule visibility in the existing admin portal.
+
+**Phase 6 — Advanced automation:** Explore approved MediaCP APIs for playlist and calendar changes, plus analytics and sponsorship reporting.
+
+## 17. Acceptance Criteria
+
+The initial solution is ready when:
+
+- Google Drive holds the shared structured production library.
+- Staff can submit and approve audio without publishing unapproved files.
+- Approved MP3/AAC transfers arrive correctly in MediaCP folders.
+- MediaCP identifies their duration and metadata.
+- General Rotation and dedicated program playlists work.
+- A scheduled recording runs in an approved test window.
+- Morning Show, Online DJ and AutoDJ continue following the agreed priority design.
+- Transfers are logged, retried safely, and do not automatically delete broadcast media.
+- The existing radio stream continues without interruption.
+
+## 18. Final Recommendation
+
+Implement the workflow **with Google Drive** in this order:
+
+1. Organize the already-shared `Broadcasting/Shoutstream` Google Drive folder.
+2. Create matching MediaCP Media Tracks folders and manually test approved recordings.
+3. Build General Rotation, scheduled program and jingle playlists.
+4. Set up and test the weekly broadcasting calendar.
+5. Add monitored one-way Google Drive → MediaCP transfers.
+6. Develop the Vue.js/Cloudflare CMS dashboard for approval, synchronization, inventory and schedule visibility.
+
+This plan builds on the station's existing investments rather than replacing them. It is intended to reduce repetitive uploads, improve coordination, protect the live radio service and make the station's existing productions easier to organize and broadcast.
+
+---
+
+## Technical References
+
+- [MediaCP — Broadcasting with AutoDJ](https://www.mediacp.net/doc/audio-broadcaster-guide/broadcasting-with-autodj/)
+- [MediaCP — Media Library](https://www.mediacp.net/doc/user-manual/audio/media-library/)
+- [MediaCP — Playlists](https://www.mediacp.net/doc/user-manual/audio/playlists/)
+- [MediaCP — Scheduling](https://www.mediacp.net/doc/user-manual/audio/playlists/scheduling/)
+- [MediaCP — DJ Manager](https://www.mediacp.net/doc/user-manual/audio/dj-manager/)
+- [MediaCP — FTP Media Management](https://www.mediacp.net/doc/audio-broadcaster-guide/managing-media-using-ftp/)
+- [Rclone — Google Drive](https://rclone.org/drive/)
+- [Rclone — FTP and FTPS](https://rclone.org/ftp/)

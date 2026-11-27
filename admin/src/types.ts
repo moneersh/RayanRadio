@@ -1,3 +1,5 @@
+import type { StaffSocialLinks } from '../../shared/staff-social-links.mjs';
+
 export interface StaffMember {
   id: string;
   nameEn: string;
@@ -9,6 +11,7 @@ export interface StaffMember {
   sortOrder: number;
   revision: number;
   active?: boolean;
+  socialLinks?: StaffSocialLinks;
 }
 
 export interface AdminSession {
@@ -23,6 +26,7 @@ export interface StaffDraft {
   bioEn: string;
   image: string;
   sortOrder: number;
+  socialLinks: StaffSocialLinks;
 }
 
 export interface ChairmanMessage {

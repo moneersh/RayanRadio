@@ -88,6 +88,48 @@ afterEach(() => {
 });
 
 describe('public CMS staff content', () => {
+  it('publishes saved social links after the biography and removes icons after a CMS clear', async () => {
+    const profile = {
+      ...updated(),
+      members: updated().members.map(member => ({ ...member, socialLinks: {
+        facebook: '', instagram: 'https://www.instagram.com/nadia.qadi/',
+        linkedin: '', github: '', youtube: 'https://www.youtube.com/playlist?list=PLrayanepisodes',
+      } })),
+    };
+    const cleared = {
+      ...profile,
+      members: profile.members.map(member => ({ ...member, socialLinks: {
+        facebook: '', instagram: '', linkedin: '', github: '', youtube: '',
+      } })),
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(profile)).mockResolvedValueOnce(response(cleared)));
+    const { wrapper, store } = setup();
+    await flushPromises();
+    const bio = wrapper.get('.staff-bio');
+    const links = wrapper.get('.staff-social-links');
+    expect(bio.element.nextElementSibling).toBe(links.element);
+    expect(links.findAll('a').map(link => link.attributes('data-platform'))).toEqual(['instagram', 'youtube']);
+    await store.fetchStaffData();
+    await flushPromises();
+    expect(wrapper.find('.staff-social-links').exists()).toBe(false);
+    expect(wrapper.get('.staff-bio').text()).toBe(profile.members[0].bio.en);
+  });
+
+  it('allows social icons below the title when a member has no optional biography', async () => {
+    const profile = {
+      ...updated(),
+      members: updated().members.map(member => ({ ...member, bio: { ar: '', en: '' }, socialLinks: {
+        facebook: '', instagram: '', linkedin: '', github: 'https://github.com/nadia-qadi', youtube: '',
+      } })),
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => response(profile)));
+    const { wrapper } = setup();
+    await flushPromises();
+    expect(wrapper.find('.staff-bio').exists()).toBe(false);
+    expect(wrapper.get('.staff-position').element.nextElementSibling).toBe(wrapper.get('.staff-social-links').element);
+    expect(wrapper.get('.staff-social-link').attributes('href')).toBe('https://github.com/nadia-qadi');
+  });
+
   it.each(['ar', 'en'])('renders the existing roster in %s without JavaScript or a CMS request', async locale => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

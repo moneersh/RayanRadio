@@ -12,6 +12,7 @@ const origin = 'https://admin.rayanfm.net';
 const seed = JSON.parse(readFileSync(new URL('../../../src/data/staff.json', import.meta.url), 'utf8'));
 const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms.sql', import.meta.url), 'utf8');
 const optionalDetailsMigration = readFileSync(new URL('../../../deployment/cms/migrations/0002_optional_staff_details.sql', import.meta.url), 'utf8');
+const socialLinksMigration = readFileSync(new URL('../../../deployment/cms/migrations/0007_staff_social_links.sql', import.meta.url), 'utf8');
 const identity = { email: ADMIN_EMAIL, sub: 'manager-google-subject', token: 'test-only-session-token' };
 const csrfSecret = 'cms-test-secret-with-more-than-32-characters';
 const authEnv = { CMS_ACCESS_TEAM_DOMAIN: 'https://rayan-test.cloudflareaccess.com', CMS_ACCESS_AUD: 'cms-application-audience', CMS_ADMIN_EMAIL: ADMIN_EMAIL, CMS_CSRF_SECRET: csrfSecret };
@@ -39,6 +40,7 @@ async function setup({ translationFails = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(schema);
   sqlite.exec(optionalDetailsMigration);
+  sqlite.exec(socialLinksMigration);
   sqlite.exec(staffSeedSql());
   const translated = [];
   const env = { ...authEnv, CMS_DB: d1(sqlite), AI: { async run(model, input) {
@@ -113,6 +115,107 @@ test('the optional-details migration preserves existing profiles, metadata, medi
     assert.equal(database.prepare("SELECT action FROM cms_audit WHERE staff_id='title-only' ORDER BY rowid DESC LIMIT 1").get().action, 'archive');
     assert.throws(() => database.prepare("UPDATE cms_staff SET bio_en=? WHERE id='title-only'").run('x'.repeat(601)), /CHECK constraint/);
   } finally { database.close(); }
+});
+
+test('the social-links migration preserves profiles and history while adding blank optional links', () => {
+  const database = new DatabaseSync(':memory:');
+  try {
+    database.exec(schema);
+    database.exec(optionalDetailsMigration);
+    database.exec(staffSeedSql());
+    database.prepare("UPDATE cms_staff SET name_en='Manager edited name',revision=revision+1,updated_by=? WHERE id=?").run(ADMIN_EMAIL, seed.members[0].id);
+    database.prepare('UPDATE cms_staff SET active=0,revision=revision+1 WHERE id=?').run(seed.members[1].id);
+    const rows = table => database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
+    const tables = ['cms_staff', 'cms_settings', 'cms_media', 'cms_audit', 'cms_rate_limits'];
+    const previous = Object.fromEntries(tables.map(table => [table, rows(table)]));
+    database.exec(socialLinksMigration);
+    for (const table of tables.filter(name => name !== 'cms_staff')) assert.deepEqual(rows(table), previous[table], `${table} must remain unchanged`);
+    const profiles = rows('cms_staff');
+    assert.deepEqual(profiles.map(({ social_links_json: _links, ...profile }) => profile), previous.cms_staff.map(profile => ({ ...profile })));
+    assert.ok(profiles.every(profile => profile.social_links_json === '{}'));
+    assert.throws(() => database.prepare('UPDATE cms_staff SET social_links_json=? WHERE id=?').run('[]', seed.members[0].id), /CHECK constraint/);
+    assert.throws(() => database.prepare('UPDATE cms_staff SET social_links_json=? WHERE id=?').run('invalid json', seed.members[0].id), /CHECK constraint/);
+  } finally { database.close(); }
+});
+
+test('optional social profiles and a YouTube episode round-trip through staff creation and the public feed', async () => {
+  const context = await setup();
+  try {
+    const socialLinks = {
+      facebook: 'https://www.facebook.com/rama.present',
+      instagram: 'https://www.instagram.com/rama.present/',
+      linkedin: 'https://www.linkedin.com/in/rama-present/',
+      github: 'https://github.com/ramapresent',
+      youtube: 'https://youtu.be/AbCdEfGhI_1',
+    };
+    const response = await context.call('/api/admin/staff', { method: 'POST', data: {
+      nameEn: 'New Presenter', nameAr: 'مقدم جديد', positionEn: 'Presenter', socialLinks,
+    } });
+    assert.equal(response.status, 201);
+    const { member } = await response.json();
+    assert.deepEqual(member.socialLinks, socialLinks);
+    const publicMember = (await (await context.call('/api/staff')).json()).members.find(item => item.id === member.id);
+    const adminMember = (await (await context.call('/api/admin/staff')).json()).members.find(item => item.id === member.id);
+    assert.deepEqual(publicMember.socialLinks, socialLinks);
+    assert.deepEqual(adminMember.socialLinks, socialLinks);
+    assert.deepEqual(member.bio, { en: '', ar: '' });
+    assert.equal(member.image, '');
+    assert.equal(context.translated.length, 1);
+    for (const link of Object.values(socialLinks)) assert.ok(context.translated.every(input => !JSON.stringify(input).includes(link)), 'Links must never enter translation requests');
+  } finally { context.sqlite.close(); }
+});
+
+test('social-only updates preserve older-client links, accept future episode playlists, and explicitly clear blanks without translation', async () => {
+  const context = await setup({ translationFails: true });
+  try {
+    const url = `/api/admin/staff/${seed.members[0].id}`;
+    const first = await context.call(url, { method: 'PUT', data: { ...context.input(), socialLinks: {
+      facebook: ' https://www.facebook.com/rama.present ', youtube: 'https://www.youtube.com/watch?v=AbCdEfGhI_1',
+    } } });
+    assert.equal(first.status, 200);
+    const initial = (await first.json()).member;
+    assert.deepEqual(initial.socialLinks, { facebook: 'https://www.facebook.com/rama.present', instagram: '', linkedin: '', github: '', youtube: 'https://www.youtube.com/watch?v=AbCdEfGhI_1' });
+    const legacy = await context.call(url, { method: 'PUT', data: { ...context.input(), nameEn: 'Updated Presenter' } });
+    assert.equal(legacy.status, 200);
+    assert.deepEqual((await legacy.json()).member.socialLinks, initial.socialLinks);
+    const playlist = await context.call(url, { method: 'PUT', data: { ...context.input(), socialLinks: { youtube: 'https://www.youtube.com/playlist?list=PL_RayanPresenterEpisodes' } } });
+    assert.equal(playlist.status, 200);
+    assert.deepEqual((await playlist.json()).member.socialLinks, { facebook: '', instagram: '', linkedin: '', github: '', youtube: 'https://www.youtube.com/playlist?list=PL_RayanPresenterEpisodes' });
+    const cleared = await context.call(url, { method: 'PUT', data: { ...context.input(), socialLinks: { youtube: '  ' } } });
+    assert.equal(cleared.status, 200);
+    const blank = { facebook: '', instagram: '', linkedin: '', github: '', youtube: '' };
+    assert.deepEqual((await cleared.json()).member.socialLinks, blank);
+    const publicMember = (await (await context.call('/api/staff')).json()).members.find(item => item.id === initial.id);
+    assert.deepEqual(publicMember.socialLinks, blank);
+    assert.equal(context.translated.length, 0);
+    assert.equal((await context.call(url, { method: 'PUT', data: { ...context.input(), revision: initial.revision, socialLinks: {} } })).status, 409);
+  } finally { context.sqlite.close(); }
+});
+
+test('social URLs reject unsafe schemes, credentials, wrong providers and redirect endpoints before saving or translation', async () => {
+  const context = await setup();
+  try {
+    const url = `/api/admin/staff/${seed.members[0].id}`;
+    const before = context.current();
+    for (const socialLinks of [
+      null, [], 'https://facebook.com/rama', { unknown: 'https://example.com' },
+      { facebook: null }, { facebook: 12 }, { facebook: 'javascript:alert(1)' },
+      { facebook: 'http://facebook.com/rama' }, { facebook: 'https://facebook.com.evil.example/rama' },
+      { facebook: 'https://person:secret@facebook.com/rama' }, { facebook: 'https://facebook.com:8443/rama' },
+      { facebook: 'https://facebook.com/l.php?u=https://evil.example' },
+      { facebook: 'https://face\nbook.com/rama' }, { facebook: 'https://facebook.com\\@evil.example/rama' },
+      { instagram: 'https://www.facebook.com/rama' }, { linkedin: 'https://linkedin.com/login' },
+      { github: 'https://github.com/login' }, { youtube: 'https://youtube.com/redirect?q=https://evil.example' },
+      { youtube: 'https://youtu.be/not-a-video-id' }, { youtube: 'https://www.youtube.com/watch?v=invalid' },
+      { github: `https://github.com/${'a'.repeat(2050)}` },
+    ]) {
+      const response = await context.call(url, { method: 'PUT', data: { ...context.input(), socialLinks } });
+      assert.equal(response.status, 400, `Invalid social links must be rejected: ${JSON.stringify(socialLinks)}`);
+      assert.equal((await response.json()).error, 'social_links_invalid');
+      assert.deepEqual(context.current(), before);
+    }
+    assert.equal(context.translated.length, 0);
+  } finally { context.sqlite.close(); }
 });
 
 test('real Access signatures, audience, lifetime and the exact manager identity are required', async () => {

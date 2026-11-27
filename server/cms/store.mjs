@@ -1,10 +1,17 @@
 import { CmsError } from './errors.mjs';
+import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
+
+const socialLinks = value => {
+  const links = JSON.parse(value || '{}');
+  return Object.fromEntries(STAFF_SOCIAL_PLATFORMS.map(platform => [platform, normalizeStaffSocialLink(platform, links[platform] ?? '') || '']));
+};
 
 const member = row => ({
   id: row.id, nameEn: row.name_en, nameAr: row.name_ar,
   positionEn: row.position_en, positionAr: row.position_ar,
   bio: { en: row.bio_en, ar: row.bio_ar }, image: row.image,
   sortOrder: row.sort_order, revision: row.revision, active: row.active === 1,
+  socialLinks: socialLinks(row.social_links_json),
   ...Object.fromEntries(Object.entries(JSON.parse(row.extras_json)).filter(([key]) => ['speciality', 'experience', 'programs'].includes(key))),
 });
 
@@ -99,15 +106,15 @@ export class CmsStore {
     return this.safe(async () => {
       const id = crypto.randomUUID();
       const now = this.now();
-      const result = await this.statement(`INSERT INTO cms_staff(id, name_en, name_ar, position_en, position_ar, bio_en, bio_ar, image, sort_order, created_at, updated_at, updated_by)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, id, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, now, now, actor).first();
+      const result = await this.statement(`INSERT INTO cms_staff(id, name_en, name_ar, position_en, position_ar, bio_en, bio_ar, image, sort_order, social_links_json, created_at, updated_at, updated_by)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, id, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, JSON.stringify(input.socialLinks || emptyStaffSocialLinks()), now, now, actor).first();
       return member(result);
     });
   }
   async update(id, input, actor) {
     return this.safe(async () => {
-      const row = await this.statement(`UPDATE cms_staff SET name_en=?, name_ar=?, position_en=?, position_ar=?, bio_en=?, bio_ar=?, image=?, sort_order=?, revision=revision+1, updated_at=?, updated_by=?
-        WHERE id=? AND active=1 AND revision=? RETURNING *`, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, this.now(), actor, id, input.revision).first();
+      const row = await this.statement(`UPDATE cms_staff SET name_en=?, name_ar=?, position_en=?, position_ar=?, bio_en=?, bio_ar=?, image=?, sort_order=?, social_links_json=COALESCE(?,social_links_json), revision=revision+1, updated_at=?, updated_by=?
+        WHERE id=? AND active=1 AND revision=? RETURNING *`, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, input.socialLinks === undefined ? null : JSON.stringify(input.socialLinks), this.now(), actor, id, input.revision).first();
       if (!row) throw new CmsError('revision_conflict', 409);
       return member(row);
     });
