@@ -65,6 +65,7 @@ export interface SiteSettings {
     instagram?: string;
     youtube?: string;
     telegram?: string;
+    google?: string;
     whatsapp?: string;
     whatsappChannel?: string;
   };

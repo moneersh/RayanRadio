@@ -9,10 +9,12 @@ export const SITE_PREVIEW_IMAGE = `${SITE_URL}/assets/logos/rayan-preview.png`;
 export const SITE_FAVICON = '/assets/logos/rayan-icon-64.png';
 export const STATION_EMAIL = 'inquiries@rayanfm.net';
 export const WHATSAPP_CHANNEL = 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l';
+export const GOOGLE_PROFILE_URL = 'https://profile.google/@rayanfm.90.2';
 export const SOCIAL_CHANNELS = [
   { id: 'facebook', name: 'Facebook', url: 'https://www.facebook.com/RayanFMRadio' },
   { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/@RayanFMRadio' },
   { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/rayanfm.90.2/' },
+  { id: 'google', name: 'Google Profile', url: GOOGLE_PROFILE_URL },
   { id: 'telegram', name: 'Telegram', url: 'https://t.me/RayanFMRadio' },
   { id: 'whatsapp', name: 'WhatsApp Channel', url: WHATSAPP_CHANNEL },
 ];

@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import type { SiteSettings } from "../types/content";
 import logoUrl from "../assets/logos/logo.png";
-import { SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL } from "../seo/site";
+import { SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL, GOOGLE_PROFILE_URL } from "../seo/site";
 
 interface SiteState {
   settings: SiteSettings;
@@ -25,6 +25,7 @@ export const useSiteStore = defineStore("site", {
         facebook: "https://www.facebook.com/RayanFMRadio",
         youtube: "https://www.youtube.com/@RayanFMRadio",
         instagram: "https://www.instagram.com/rayanfm.90.2/",
+        google: GOOGLE_PROFILE_URL,
         telegram: "https://t.me/RayanFMRadio",
         whatsapp: "https://wa.me/971555986871",
         whatsappChannel: WHATSAPP_CHANNEL,

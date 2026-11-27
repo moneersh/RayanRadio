@@ -178,6 +178,7 @@ describe('official channel click analytics', () => {
     ['facebook', 'https://www.facebook.com/RayanFMRadio'],
     ['youtube', 'https://www.youtube.com/@RayanFMRadio'],
     ['instagram', 'https://www.instagram.com/rayanfm.90.2/'],
+    ['google', 'https://profile.google/@rayanfm.90.2'],
     ['telegram', 'https://t.me/RayanFMRadio'],
     ['whatsapp', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'],
   ])('measures an official %s profile visit using its canonical public URL', (channel, url) => {
