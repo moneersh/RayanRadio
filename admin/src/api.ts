@@ -63,7 +63,7 @@ export function errorMessage(error: unknown, action = 'save'): string {
   if (error.status === 429) return 'Too many requests. Wait a moment before trying again.';
   if (error.status === 413) return 'The photo is too large after optimization. Please choose a smaller image.';
   if (error.status === 415) return 'Choose a valid JPG, PNG, or WebP photo.';
-  if (error.code.includes('translat')) return 'Arabic translation is unavailable. The profile has not been saved; please try again.';
+  if (error.code.includes('translat')) return 'English translation is unavailable. The profile has not been saved; please try again.';
   if ((error.status === 400 || error.status === 422) && action !== 'delete') return 'Check the profile fields and photo, then try again.';
   if (error.status === 0) return 'The CMS could not be reached. Check your connection and try again.';
   if (action === 'delete') return 'The deletion could not be confirmed. Reload the saved profile to check its current status before trying again.';

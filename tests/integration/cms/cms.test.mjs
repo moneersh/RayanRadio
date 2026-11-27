@@ -13,6 +13,7 @@ const seed = JSON.parse(readFileSync(new URL('../../../src/data/staff.json', imp
 const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms.sql', import.meta.url), 'utf8');
 const optionalDetailsMigration = readFileSync(new URL('../../../deployment/cms/migrations/0002_optional_staff_details.sql', import.meta.url), 'utf8');
 const socialLinksMigration = readFileSync(new URL('../../../deployment/cms/migrations/0007_staff_social_links.sql', import.meta.url), 'utf8');
+const arabicSourceMigration = readFileSync(new URL('../../../deployment/cms/migrations/0008_staff_arabic_source.sql', import.meta.url), 'utf8');
 const identity = { email: ADMIN_EMAIL, sub: 'manager-google-subject', token: 'test-only-session-token' };
 const csrfSecret = 'cms-test-secret-with-more-than-32-characters';
 const authEnv = { CMS_ACCESS_TEAM_DOMAIN: 'https://rayan-test.cloudflareaccess.com', CMS_ACCESS_AUD: 'cms-application-audience', CMS_ADMIN_EMAIL: ADMIN_EMAIL, CMS_CSRF_SECRET: csrfSecret };
@@ -36,17 +37,18 @@ function d1(sqlite) {
   };
 }
 
-async function setup({ translationFails = false } = {}) {
+async function setup({ translationFails = false, translationText = 'Radio translation in English' } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(schema);
   sqlite.exec(optionalDetailsMigration);
   sqlite.exec(socialLinksMigration);
+  sqlite.exec(arabicSourceMigration);
   sqlite.exec(staffSeedSql());
   const translated = [];
   const env = { ...authEnv, CMS_DB: d1(sqlite), AI: { async run(model, input) {
     translated.push({ model, ...input });
     if (translationFails) throw new Error('provider unavailable');
-    return { choices: [{ finish_reason: 'stop', message: { content: `ترجمة عربية: ${JSON.parse(input.messages[1].content).text}` } }] };
+    return { choices: [{ finish_reason: 'stop', message: { content: translationText } }] };
   } } };
   const worker = createCmsWorker({ authenticate: async () => identity, logger: { error() {} } });
   const token = await csrfToken(identity, env);
@@ -56,7 +58,7 @@ async function setup({ translationFails = false } = {}) {
     body: data ? JSON.stringify(data) : body,
   }), env);
   const current = () => sqlite.prepare('SELECT * FROM cms_staff WHERE id = ?').get(seed.members[0].id);
-  const input = () => { const row = current(); return { nameEn: row.name_en, nameAr: row.name_ar, positionEn: row.position_en, bioEn: row.bio_en, image: row.image, sortOrder: row.sort_order, revision: row.revision }; };
+  const input = () => { const row = current(); return { nameEn: row.name_en, nameAr: row.name_ar, positionAr: row.position_ar, bioAr: row.bio_ar, image: row.image, sortOrder: row.sort_order, revision: row.revision }; };
   return { sqlite, env, worker, call, translated, current, input };
 }
 
@@ -149,7 +151,7 @@ test('optional social profiles and a YouTube episode round-trip through staff cr
       youtube: 'https://youtu.be/AbCdEfGhI_1',
     };
     const response = await context.call('/api/admin/staff', { method: 'POST', data: {
-      nameEn: 'New Presenter', nameAr: 'مقدم جديد', positionEn: 'Presenter', socialLinks,
+      nameEn: 'New Presenter', nameAr: 'مقدم جديد', positionAr: 'مقدم برامج', socialLinks,
     } });
     assert.equal(response.status, 201);
     const { member } = await response.json();
@@ -258,19 +260,21 @@ test('public staff and binary images are readable, while every admin request fai
   } finally { context.sqlite.close(); }
 });
 
-test('English edits translate only title and biography; both provided names stay unchanged and updates are conflict-safe', async () => {
+test('Arabic edits translate only title and biography to English; both provided names stay unchanged and updates are conflict-safe', async () => {
   const context = await setup();
   try {
-    const input = { ...context.input(), nameEn: 'Rama A. Kareem', nameAr: 'راما عبد الكريم', positionEn: 'Radio Editor', bioEn: 'Produces heritage and community programs.' };
+    const input = { ...context.input(), nameEn: 'Rama A. Kareem', nameAr: 'راما عبد الكريم', positionAr: 'محرر إذاعي', bioAr: 'ينتج برامج تراثية ومجتمعية.' };
     const saved = await context.call(`/api/admin/staff/${seed.members[0].id}`, { method: 'PUT', data: input });
     assert.equal(saved.status, 200);
     const { member } = await saved.json();
     assert.equal(member.nameEn, input.nameEn);
     assert.equal(member.nameAr, input.nameAr);
-    assert.match(member.positionAr, /ترجمة عربية/);
-    assert.match(member.bio.ar, /ترجمة عربية/);
-    assert.deepEqual(context.translated.map(value => JSON.parse(value.messages[1].content).text).sort(), [input.positionEn, input.bioEn].sort());
-    assert.ok(context.translated.every(value => value.model === TRANSLATION_MODEL && value.max_completion_tokens === 1024));
+    assert.equal(member.positionAr, input.positionAr);
+    assert.equal(member.bio.ar, input.bioAr);
+    assert.equal(member.positionEn, 'Radio translation in English');
+    assert.equal(member.bio.en, 'Radio translation in English');
+    assert.deepEqual(context.translated.map(value => JSON.parse(value.messages[1].content).text).sort(), [input.positionAr, input.bioAr].sort());
+    assert.ok(context.translated.every(value => value.model === TRANSLATION_MODEL && value.max_completion_tokens === 4096));
     assert.ok(context.translated.every(value => !JSON.stringify(value).includes(input.nameEn) && !JSON.stringify(value).includes(input.nameAr)));
     assert.equal((await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data: input })).status, 409);
     const before = context.translated.length;
@@ -279,17 +283,41 @@ test('English edits translate only title and biography; both provided names stay
   } finally { context.sqlite.close(); }
 });
 
-test('translation failure preserves the saved profile and CSRF or arbitrary Arabic overrides cannot write', async () => {
+test('long Arabic source retains capacity and expanded English translations persist in the public feed', async () => {
+  const context = await setup({ translationText: 'A'.repeat(2000) });
+  try {
+    const socialLinks = Object.fromEntries(Object.entries({ facebook: 'https://facebook.com/rayan', instagram: 'https://instagram.com/rayan', linkedin: 'https://linkedin.com/in/rayan', github: 'https://github.com/rayan', youtube: 'https://youtu.be/abcdefghijk' }).map(([platform, base]) => [platform, `${base}?ref=${'x'.repeat(2000)}`]));
+    const input = { ...context.input(), positionAr: 'ع'.repeat(640), bioAr: 'ب'.repeat(2400), socialLinks };
+    assert.ok(Buffer.byteLength(JSON.stringify(input)) > 16384, 'A full Arabic profile and valid links need the enlarged request bound');
+    const result = await context.call(`/api/admin/staff/${context.current().id}`, { method: 'PUT', data: input });
+    assert.equal(result.status, 200);
+    const { member } = await result.json();
+    assert.equal(member.positionEn.length, 2000);
+    assert.equal(member.bio.en.length, 2000);
+    const published = (await (await context.call('/api/staff')).json()).members.find(item => item.id === member.id);
+    assert.equal(published.bio.en, member.bio.en);
+    const calls = context.translated.length;
+    const saved = context.current();
+    for (const invalid of [{ positionAr: 'English only' }, { bioAr: 'English only' }, { positionAr: 'ع'.repeat(641) }, { bioAr: 'ب'.repeat(2401) }, { bioEn: 'Override' }]) {
+      const rejected = await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data: { ...context.input(), ...invalid } });
+      assert.equal(rejected.status, 400);
+      assert.deepEqual(context.current(), saved);
+    }
+    assert.equal(context.translated.length, calls);
+  } finally { context.sqlite.close(); }
+});
+
+test('translation failure preserves the saved profile and CSRF or generated English overrides cannot write', async () => {
   const context = await setup({ translationFails: true });
   try {
     const before = context.current();
-    const data = { ...context.input(), positionEn: 'Changed title' };
+    const data = { ...context.input(), positionAr: 'عنوان جديد' };
     assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data })).status, 503);
     assert.deepEqual(context.current(), before);
     const calls = context.translated.length;
     assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data, headers: { Origin: 'https://evil.example' } })).status, 403);
     assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data, headers: { 'X-CSRF-Token': 'wrong' } })).status, 403);
-    assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data: { ...data, positionAr: 'تجاوز' } })).status, 400);
+    assert.equal((await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data: { ...data, positionEn: 'Override' } })).status, 400);
     assert.equal(context.translated.length, calls);
   } finally { context.sqlite.close(); }
 });
@@ -297,23 +325,23 @@ test('translation failure preserves the saved profile and CSRF or arbitrary Arab
 test('a new profile needs names and a job title but can omit biography and portrait', async () => {
   const context = await setup();
   try {
-    const input = { nameEn: 'New Presenter', nameAr: 'مقدم جديد', positionEn: 'Presenter' };
+    const input = { nameEn: 'New Presenter', nameAr: 'مقدم جديد', positionAr: 'مقدم برامج' };
     const response = await context.call('/api/admin/staff', { method: 'POST', data: input });
     assert.equal(response.status, 201);
     const { member } = await response.json();
     assert.equal(member.nameEn, input.nameEn);
     assert.equal(member.nameAr, input.nameAr);
-    assert.equal(member.positionEn, input.positionEn);
-    assert.match(member.positionAr, /ترجمة عربية/);
+    assert.equal(member.positionAr, input.positionAr);
+    assert.equal(member.positionEn, 'Radio translation in English');
     assert.deepEqual(member.bio, { en: '', ar: '' });
     assert.equal(member.image, '');
     assert.equal(context.translated.length, 1);
-    assert.equal(JSON.parse(context.translated[0].messages[1].content).text, 'Presenter');
+    assert.equal(JSON.parse(context.translated[0].messages[1].content).text, 'مقدم برامج');
     const publicMember = (await (await context.call('/api/staff')).json()).members.find(item => item.id === member.id);
     assert.deepEqual(publicMember.bio, { en: '', ar: '' });
     assert.equal(publicMember.image, '');
 
-    for (const field of ['nameEn', 'nameAr', 'positionEn']) {
+    for (const field of ['nameEn', 'nameAr', 'positionAr']) {
       const data = { ...input, [field]: '' };
       assert.equal((await context.call('/api/admin/staff', { method: 'POST', data })).status, 400, `${field} stays required`);
     }
@@ -325,7 +353,7 @@ test('optional details can be cleared without translation or invented biography 
   const context = await setup({ translationFails: true });
   try {
     const initial = context.current();
-    const data = { ...context.input(), bioEn: '  \n ', image: '  ' };
+    const data = { ...context.input(), bioAr: '  \n ', image: '  ' };
     const cleared = await context.call(`/api/admin/staff/${initial.id}`, { method: 'PUT', data });
     assert.equal(cleared.status, 200);
     const { member } = await cleared.json();
@@ -335,7 +363,7 @@ test('optional details can be cleared without translation or invented biography 
     assert.equal(context.translated.length, 0, 'Clearing optional fields must not call the model');
 
     const renamed = await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data: {
-      nameEn: 'Updated Presenter', nameAr: 'مقدم محدّث', positionEn: member.positionEn, revision: member.revision,
+      nameEn: 'Updated Presenter', nameAr: 'مقدم محدّث', positionAr: member.positionAr, revision: member.revision,
     } });
     assert.equal(renamed.status, 200);
     const updated = (await renamed.json()).member;
@@ -392,16 +420,16 @@ test('photo uploads validate content, store durable immutable bytes, and reject 
   } finally { context.sqlite.close(); }
 });
 
-test('incomplete, refused, malformed or non-Arabic model responses cannot become published translations', async () => {
+test('incomplete, refused, malformed or non-English model responses cannot become published translations', async () => {
   for (const response of [
-    { choices: [{ finish_reason: 'length', message: { content: 'ترجمة غير مكتملة' } }] },
-    { choices: [{ finish_reason: 'stop', message: { content: 'نص', refusal: 'refused' } }] },
-    { choices: [{ finish_reason: 'stop', message: { content: 'English only' } }] },
-    { choices: [{ finish_reason: 'stop', message: { content: 'مقدم <script>' } }] },
-    { choices: [{ finish_reason: 'stop', message: { content: 'ع'.repeat(641) } }] },
+    { choices: [{ finish_reason: 'length', message: { content: 'An incomplete translation' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'English text', refusal: 'refused' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'نص عربي فقط' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'Presenter <script>' } }] },
+    { choices: [{ finish_reason: 'stop', message: { content: 'a'.repeat(641) } }] },
     { choices: [] },
   ]) {
-    await assert.rejects(() => translateStaffText({ run: async () => response }, 'Program Host', 640), { code: 'translation_unavailable' });
+    await assert.rejects(() => translateStaffText({ run: async () => response }, 'مقدم برامج', 640), { code: 'translation_unavailable' });
   }
-  await assert.rejects(() => translateStaffText(null, 'Program Host', 640), { code: 'translation_not_configured' });
+  await assert.rejects(() => translateStaffText(null, 'مقدم برامج', 640), { code: 'translation_not_configured' });
 });

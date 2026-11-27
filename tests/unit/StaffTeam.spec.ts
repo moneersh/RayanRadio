@@ -88,6 +88,16 @@ afterEach(() => {
 });
 
 describe('public CMS staff content', () => {
+  it('accepts expanded English translations and rejects text beyond the published limits', () => {
+    const data = updated();
+    data.members[0].positionEn = 'T'.repeat(2560);
+    data.members[0].bio.en = 'B'.repeat(9600);
+    expect(parseStaffData(data).members[0].bio.en).toHaveLength(9600);
+    expect(parseStaffData(data).members[0].positionEn).toHaveLength(2560);
+    expect(() => parseStaffData({ ...data, members: [{ ...data.members[0], positionEn: 'T'.repeat(2561) }] })).toThrow('invalid_staff_response');
+    expect(() => parseStaffData({ ...data, members: [{ ...data.members[0], bio: { ...data.members[0].bio, en: 'B'.repeat(9601) } }] })).toThrow('invalid_staff_response');
+  });
+
   it('publishes saved social links after the biography and removes icons after a CMS clear', async () => {
     const profile = {
       ...updated(),

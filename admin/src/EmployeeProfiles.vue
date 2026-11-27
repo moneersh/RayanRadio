@@ -31,16 +31,16 @@ const error = ref('');
 const photoError = ref('');
 const brokenImages = ref(new Set<string>());
 const fields = ref<Record<string, string>>({});
-const draft = reactive<StaffDraft>({ nameEn: '', nameAr: '', positionEn: '', bioEn: '', image: '', sortOrder: 0, socialLinks: emptyStaffSocialLinks() });
+const draft = reactive<StaffDraft>({ nameEn: '', nameAr: '', positionAr: '', bioAr: '', image: '', sortOrder: 0, socialLinks: emptyStaffSocialLinks() });
 const baseline = ref('');
 const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== baseline.value);
 const busy = computed(() => saving.value || deleting.value || uploading.value || reloading.value);
 const selected = computed(() => members.value.find(member => member.id === selectedId.value));
 const filtered = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();
-  return members.value.filter(member => `${member.nameEn} ${member.nameAr} ${member.positionEn}`.toLocaleLowerCase().includes(query));
+  return members.value.filter(member => `${member.nameEn} ${member.nameAr} ${member.positionAr} ${member.positionEn}`.toLocaleLowerCase().includes(query));
 });
-const translationChanged = computed(() => draft.positionEn !== (selected.value?.positionEn || '') || draft.bioEn !== (selected.value?.bio.en || ''));
+const translationChanged = computed(() => draft.positionAr !== (selected.value?.positionAr || '') || draft.bioAr !== (selected.value?.bio.ar || ''));
 const imageUrl = (value: string) => {
   if (/^\/media\/[a-zA-Z0-9._-]+$/.test(value)) return value;
   if (/^images\/staff\/[a-zA-Z0-9._-]+$/.test(value)) return `https://rayanfm.net/${value}`;
@@ -54,8 +54,8 @@ const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).slic
 function setDraft(member?: StaffMember) {
   selectedId.value = member?.id || null;
   Object.assign(draft, {
-    nameEn: member?.nameEn || '', nameAr: member?.nameAr || '', positionEn: member?.positionEn || '',
-    bioEn: member?.bio.en || '', image: member?.image || '', sortOrder: member?.sortOrder ?? members.value.length,
+    nameEn: member?.nameEn || '', nameAr: member?.nameAr || '', positionAr: member?.positionAr || '',
+    bioAr: member?.bio.ar || '', image: member?.image || '', sortOrder: member?.sortOrder ?? members.value.length,
     socialLinks: { ...emptyStaffSocialLinks(), ...member?.socialLinks },
   });
   baseline.value = JSON.stringify(draft);
@@ -108,8 +108,8 @@ function validate() {
   const next: Record<string, string> = {};
   if (!draft.nameEn.trim() || draft.nameEn.trim().length > 120) next.nameEn = 'Enter the English name, up to 120 characters.';
   if (!draft.nameAr.trim() || draft.nameAr.trim().length > 120) next.nameAr = 'Enter the Arabic name, up to 120 characters.';
-  if (!draft.positionEn.trim() || draft.positionEn.trim().length > 160) next.positionEn = 'Enter the English title, up to 160 characters.';
-  if (draft.bioEn.trim().length > 600) next.bioEn = 'Keep the optional description within 600 characters.';
+  if (!draft.positionAr.trim() || draft.positionAr.trim().length > 640) next.positionAr = 'Enter the Arabic title, up to 640 characters.';
+  if (draft.bioAr.trim().length > 2400) next.bioAr = 'Keep the optional Arabic description within 2400 characters.';
   if (draft.image && !imageUrl(draft.image)) next.image = 'Choose a valid photo, or remove it to save without a photo.';
   if (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1000) next.sortOrder = 'Choose a display order from 0 to 1000.';
   for (const platform of STAFF_SOCIAL_PLATFORMS) {
@@ -137,10 +137,10 @@ async function save() {
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
       body: JSON.stringify({ ...draft, socialLinks, ...(member ? { revision: member.revision } : {}) }),
     });
-    if (!result.member?.id || !result.member.positionAr || typeof result.member.bio?.ar !== 'string') throw new ApiError(503, 'unexpected_response');
+    if (!result.member?.id || !result.member.positionEn || typeof result.member.bio?.en !== 'string') throw new ApiError(503, 'unexpected_response');
     members.value = [...members.value.filter(item => item.id !== result.member.id), result.member].sort((a, b) => a.sortOrder - b.sortOrder || a.nameEn.localeCompare(b.nameEn));
     setDraft(result.member);
-    message.value = 'Profile saved. The title and any description have Arabic translations for the website.';
+    message.value = 'Profile saved. The Arabic title and any description have English translations for the website.';
   } catch (failure) { handleFailure(failure); }
   finally { saving.value = false; }
 }
@@ -437,7 +437,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
           <div>
             <p class="eyebrow">
               {{ selected ? 'EDIT PROFILE' : 'NEW PROFILE' }}
-            </p><h2>{{ selected?.nameEn || 'Add a staff member' }}</h2><p>Enter English content once. Arabic titles and descriptions are generated when you save.</p>
+            </p><h2>{{ selected?.nameEn || 'Add a staff member' }}</h2><p>Enter titles and descriptions in Arabic. AI generates the English version when you save.</p>
           </div><span
             class="draft-status"
             :class="{ 'has-changes': dirty }"
@@ -528,25 +528,6 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 </h3><p>Names are entered separately in both languages and are never automatically translated.</p>
               </div><div class="field-grid">
                 <div class="field">
-                  <label for="name-en">Full name in English <span aria-hidden="true">*</span></label><input
-                    id="name-en"
-                    v-model="draft.nameEn"
-                    type="text"
-                    maxlength="120"
-                    autocomplete="off"
-                    required
-                    :disabled="busy || expired"
-                    :aria-invalid="!!fields.nameEn"
-                    :aria-describedby="fields.nameEn ? 'name-en-error' : undefined"
-                    placeholder="English name"
-                  ><p
-                    v-if="fields.nameEn"
-                    id="name-en-error"
-                    class="field-error"
-                  >
-                    {{ fields.nameEn }}
-                  </p>
-                </div><div class="field">
                   <label for="name-ar">Full name in Arabic <span aria-hidden="true">*</span></label><input
                     id="name-ar"
                     v-model="draft.nameAr"
@@ -567,49 +548,72 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                   >
                     {{ fields.nameAr }}
                   </p>
+                </div><div class="field">
+                  <label for="name-en">Full name in English <span aria-hidden="true">*</span></label><input
+                    id="name-en"
+                    v-model="draft.nameEn"
+                    type="text"
+                    maxlength="120"
+                    autocomplete="off"
+                    required
+                    :disabled="busy || expired"
+                    :aria-invalid="!!fields.nameEn"
+                    :aria-describedby="fields.nameEn ? 'name-en-error' : undefined"
+                    placeholder="English name"
+                  ><p
+                    v-if="fields.nameEn"
+                    id="name-en-error"
+                    class="field-error"
+                  >
+                    {{ fields.nameEn }}
+                  </p>
                 </div>
               </div><div class="field">
-                <label for="position-en">Job title in English <span aria-hidden="true">*</span></label><input
-                  id="position-en"
-                  v-model="draft.positionEn"
+                <label for="position-ar">Job title in Arabic <span aria-hidden="true">*</span></label><input
+                  id="position-ar"
+                  v-model="draft.positionAr"
                   type="text"
-                  maxlength="160"
+                  lang="ar"
+                  dir="rtl"
+                  maxlength="640"
                   autocomplete="off"
                   required
                   :disabled="busy || expired"
-                  :aria-invalid="!!fields.positionEn"
-                  :aria-describedby="fields.positionEn ? 'position-en-error' : undefined"
-                  placeholder="e.g. Program Producer & Host"
+                  :aria-invalid="!!fields.positionAr"
+                  :aria-describedby="fields.positionAr ? 'position-ar-error' : undefined"
+                  placeholder="مثال: منتج ومقدّم برامج"
                 ><p
-                  v-if="fields.positionEn"
-                  id="position-en-error"
+                  v-if="fields.positionAr"
+                  id="position-ar-error"
                   class="field-error"
                 >
-                  {{ fields.positionEn }}
+                  {{ fields.positionAr }}
                 </p>
               </div><div class="field">
                 <div class="field-label-row">
-                  <label for="bio-en">Short description in English <span class="optional-label">(optional)</span></label><span id="bio-count">{{ draft.bioEn.length }} / 600</span>
+                  <label for="bio-ar">Short description in Arabic <span class="optional-label">(optional)</span></label><span id="bio-count">{{ draft.bioAr.length }} / 2400</span>
                 </div><textarea
-                  id="bio-en"
-                  v-model="draft.bioEn"
+                  id="bio-ar"
+                  v-model="draft.bioAr"
+                  lang="ar"
+                  dir="rtl"
                   rows="5"
-                  maxlength="600"
+                  maxlength="2400"
                   :disabled="busy || expired"
-                  :aria-invalid="!!fields.bioEn"
-                  :aria-describedby="fields.bioEn ? 'bio-count bio-help bio-en-error' : 'bio-count bio-help'"
-                  placeholder="Optional: a short introduction to this team member and their work."
+                  :aria-invalid="!!fields.bioAr"
+                  :aria-describedby="fields.bioAr ? 'bio-count bio-help bio-ar-error' : 'bio-count bio-help'"
+                  placeholder="اختياري: نبذة قصيرة عن عضو الفريق وعمله."
                 /><p
                   id="bio-help"
                   class="field-help"
                 >
-                  Add up to 600 characters, or leave this blank. Any description is translated into Arabic when saved.
+                  Add up to 2400 Arabic characters, or leave this blank. AI translates the description into English when saved.
                 </p><p
-                  v-if="fields.bioEn"
-                  id="bio-en-error"
+                  v-if="fields.bioAr"
+                  id="bio-ar-error"
                   class="field-error"
                 >
-                  {{ fields.bioEn }}
+                  {{ fields.bioAr }}
                 </p>
               </div>
               <fieldset
@@ -685,7 +689,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
               </div>
             </section>
             <div class="save-bar">
-              <p>{{ saving ? 'Translating English content and saving the profile…' : 'Save publishes both language versions to the staff feed.' }}</p><button
+              <p>{{ saving ? 'Translating Arabic content into English and saving the profile…' : 'Save publishes both language versions to the staff feed.' }}</p><button
                 class="button button-primary save-button"
                 type="submit"
                 :disabled="busy || expired || conflict || !dirty && !!selected"
@@ -726,33 +730,33 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
               <span
                 class="translation-icon"
                 aria-hidden="true"
-              >ع</span><div>
+              >En</span><div>
                 <p class="eyebrow">
-                  ARABIC VERSION
+                  ENGLISH VERSION
                 </p><h3 id="preview-title">
                   Translation preview
                 </h3>
               </div>
             </div><p class="preview-note">
-              {{ translationChanged ? 'English content has changed. Save to translate the title and any description into Arabic.' : selected ? 'This is the last saved Arabic version. Names come from your Arabic name field.' : 'Add an English title, then save to generate Arabic. A description is optional.' }}
+              {{ translationChanged ? 'Arabic content has changed. Save to translate the title and any description into English.' : selected ? 'This is the last saved English version. Names come from your English name field.' : 'Add an Arabic title, then save to generate English. A description is optional.' }}
             </p><div
-              class="arabic-profile"
-              lang="ar"
-              dir="rtl"
+              class="english-profile"
+              lang="en"
+              dir="ltr"
             >
-              <h4>{{ draft.nameAr || 'الاسم بالعربية' }}</h4><p
-                class="arabic-position"
-                :class="{ placeholder: !selected?.positionAr }"
+              <h4>{{ draft.nameEn || 'English name' }}</h4><p
+                class="english-position"
+                :class="{ placeholder: !selected?.positionEn }"
               >
-                {{ selected?.positionAr || 'سيظهر المسمّى الوظيفي هنا' }}
+                {{ selected?.positionEn || 'The translated title will appear here.' }}
               </p><div class="preview-rule" /><p
-                class="arabic-bio"
-                :class="{ placeholder: !selected?.bio.ar }"
+                class="english-bio"
+                :class="{ placeholder: !selected?.bio.en }"
               >
-                {{ selected?.bio.ar || (draft.bioEn.trim() ? 'سيظهر الوصف المترجم هنا بعد حفظ الملف.' : 'الوصف الإضافي اختياري.') }}
+                {{ selected?.bio.en || (draft.bioAr.trim() ? 'The translated description will appear here after saving.' : 'An additional description is optional.') }}
               </p>
             </div><p class="preview-footnote">
-              Titles and any descriptions are translated automatically from English. Arabic names stay exactly as you enter them.
+              AI translates Arabic titles and descriptions into English. Both names stay exactly as you enter them.
             </p><button
               v-if="selected"
               type="button"
@@ -766,7 +770,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
         </form>
       </main>
       <footer class="workspace-footer">
-        <span>Rayan FM 90.2 · Staff CMS</span><span>English input · Arabic publishing</span>
+        <span>Rayan FM 90.2 · Staff CMS</span><span>Arabic input · English translation</span>
       </footer>
     </div>
   </div>

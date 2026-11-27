@@ -9,13 +9,19 @@ Employee management lives in `admin/src/EmployeeProfiles.vue`. The CMS shell kee
 ## Content workflow
 
 - Enter each staff member's English and Arabic name manually. Names are never sent for translation.
-- Enter the required job title in English. The short English biography is optional. On save, Workers AI translates changed nonempty English fields into Arabic using `@cf/qwen/qwen3.8-27b`, with instructions for radio terminology. Leaving or clearing the biography keeps both language versions empty. Existing Arabic translations are kept when the corresponding English text has not changed. Incomplete or invalid model responses are rejected.
-- The dashboard shows the saved Arabic text for review. If translation fails, the saved profile is preserved and the draft remains available to retry.
+- Enter the required job title in Arabic. The short Arabic biography is optional. On save, Workers AI translates changed nonempty Arabic fields into English using `@cf/qwen/qwen3.8-27b`, with instructions for radio terminology. Leaving or clearing the biography keeps both language versions empty. Existing English translations are kept when the corresponding Arabic text has not changed. Arabic titles allow up to 640 characters and descriptions up to 2,400; generated English has room for up to 2,560 and 9,600 characters respectively. Incomplete or invalid model responses are rejected.
+- The dashboard shows the saved English text for review beside right-to-left Arabic source fields. If translation fails, the saved profile is preserved and the draft remains available to retry.
 - A portrait is optional. Upload a JPEG, PNG, or WebP portrait, or use **Remove photo** to clear an existing portrait. The dashboard resizes uploads to a maximum 512-pixel edge; the server validates the file signature and enforces a 768 KiB storage limit. Profiles without photos use initials.
 - Save publishes the profile to the public staff feed. Concurrent edits are protected by a revision check; stale drafts receive HTTP 409 rather than overwriting a newer edit.
 - **Delete profile** asks for confirmation, then removes that saved profile from the active CMS directory and live website feed. The database archives the record and keeps its edit history and existing media. Deletion uses the saved revision and the same Google session and CSRF protection as editing.
 
-The current five staff profiles, existing translations, and exact WebP portraits are imported into the dedicated `rayan-fm-cms` D1 database (`c557e6d2-021b-4e74-8e2b-5a3b87411e3c`). Photos are stored as bounded D1 BLOBs because R2 is not enabled in this account. The original staff JSON remains a build-time and outage fallback for the public website. Re-running the import does not overwrite manager edits.
+The original five staff profiles, existing translations, and exact WebP portraits were imported into the dedicated `rayan-fm-cms` D1 database (`c557e6d2-021b-4e74-8e2b-5a3b87411e3c`). Photos are stored as bounded D1 BLOBs because R2 is not enabled in this account. The original staff JSON remains a build-time and outage fallback for the public website. Re-running the import does not overwrite manager edits.
+
+## Arabic-first staff editing
+
+Staff writes accept `nameAr`, `nameEn`, `positionAr`, optional `bioAr`, optional `image`, `sortOrder`, and optional `socialLinks`; updates also require the saved `revision`. Generated `positionEn` and `bioEn` are not editable input. Responses and the public feed retain both language versions with the same field names as before. Names in both languages remain manual and are never sent to AI. Changing only names, links, portraits, or display order reuses saved English text. Clearing the Arabic description clears both descriptions without calling AI.
+
+Apply migration `0008_staff_arabic_source.sql` before deploying this editor and Worker. It widens English storage without changing any saved profile values, media, timestamps, revisions, or audit records. The public parser must also be released to accept longer English translations. Existing profiles load their saved Arabic title and biography as the source; deployment does not bulk translate or rewrite them. Old open editor tabs must be refreshed because English source submissions are rejected. Failed translations keep the existing saved profile and the editable draft.
 
 ## Optional staff social profiles and YouTube episodes
 

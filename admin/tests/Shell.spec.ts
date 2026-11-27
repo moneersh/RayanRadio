@@ -211,7 +211,7 @@ describe('CMS section navigation', () => {
   it('preserves an unsaved staff draft while switching to analytics and back', async () => {
     wrapper = mount(App);
     await flushPromises();
-    await wrapper.get('#position-en').setValue('Unsaved Staff Title');
+    await wrapper.get('#position-ar').setValue('عنوان غير محفوظ');
     await wrapper.get('nav a[href="#/analytics/website"]').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Website Analytics');
@@ -230,7 +230,7 @@ describe('CMS section navigation', () => {
     expect(wrapper.text()).toContain('Instagram Analytics');
     await wrapper.get('nav a[href="#/employees"]').trigger('click');
     await flushPromises();
-    expect(wrapper.get('#position-en').element).toHaveProperty('value', 'Unsaved Staff Title');
+    expect(wrapper.get('#position-ar').element).toHaveProperty('value', 'عنوان غير محفوظ');
     expect(window.confirm).not.toHaveBeenCalled();
     expect(vi.mocked(fetch).mock.calls.filter(call => call[0] === '/api/admin/staff')).toHaveLength(1);
   });

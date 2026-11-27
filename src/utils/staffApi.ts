@@ -54,9 +54,9 @@ export function parseStaffData(value: unknown): StaffData {
   const members: StaffMember[] = value.members.map(member => {
     if (!object(member) || !text(member.id, 80) || ids.has(member.id)
       || !text(member.nameAr, 120) || !text(member.nameEn, 120)
-      || !text(member.positionAr, 1000) || !text(member.positionEn, 160)
+      || !text(member.positionAr, 1000) || !text(member.positionEn, 2560)
       || !text(member.image, 2048, true) || !object(member.bio)
-      || !text(member.bio.ar, 5000, true) || !text(member.bio.en, 600, true)
+      || !text(member.bio.ar, 5000, true) || !text(member.bio.en, 9600, true)
       || member.sortOrder !== undefined && (!integer(member.sortOrder) || member.sortOrder > 1000)
       || member.revision !== undefined && !integer(member.revision)
       || member.active !== undefined && typeof member.active !== 'boolean'

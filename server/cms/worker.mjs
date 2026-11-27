@@ -76,18 +76,18 @@ function socialLinksInput(value) {
 }
 
 function staffInput(value, updating) {
-  const fields = new Set(['nameEn', 'nameAr', 'positionEn', 'bioEn', 'image', 'sortOrder', 'socialLinks', ...(updating ? ['revision'] : [])]);
+  const fields = new Set(['nameEn', 'nameAr', 'positionAr', 'bioAr', 'image', 'sortOrder', 'socialLinks', ...(updating ? ['revision'] : [])]);
   if (!object(value) || Object.keys(value).some(key => !fields.has(key))) throw new CmsError('unexpected_staff_fields', 400);
   const input = {
     nameEn: text(value.nameEn, 120, 'english_name'), nameAr: text(value.nameAr, 120, 'arabic_name'),
-    positionEn: text(value.positionEn, 160, 'english_title'), bioEn: optionalText(value.bioEn, 600, 'english_description', { multiline: true }),
+    positionAr: text(value.positionAr, 640, 'arabic_title'), bioAr: optionalText(value.bioAr, 2400, 'arabic_description', { multiline: true }),
     image: optionalText(value.image, 300, 'image'), sortOrder: value.sortOrder ?? 0,
     ...(value.socialLinks !== undefined ? { socialLinks: socialLinksInput(value.socialLinks) } : updating ? {} : { socialLinks: emptyStaffSocialLinks() }),
     ...(updating ? { revision: revision(value.revision) } : {}),
   };
   if (!/[A-Za-z]/.test(input.nameEn) || /\p{Script=Arabic}/u.test(input.nameEn)
     || !/\p{Script=Arabic}/u.test(input.nameAr)
-    || [input.positionEn, input.bioEn].some(value => value && (!/[A-Za-z]/.test(value) || /\p{Script=Arabic}/u.test(value)))) {
+    || [input.positionAr, input.bioAr].some(value => value && !/\p{Script=Arabic}/u.test(value))) {
     throw new CmsError('field_language_invalid', 400);
   }
   if (!Number.isSafeInteger(input.sortOrder) || input.sortOrder < 0 || input.sortOrder > 1000) throw new CmsError('sort_order_invalid', 400);
@@ -95,11 +95,11 @@ function staffInput(value, updating) {
 }
 
 async function translatedInput(input, current, ai) {
-  const [positionAr, bioAr] = await Promise.all([
-    current?.positionEn === input.positionEn ? current.positionAr : translateStaffText(ai, input.positionEn, 640),
-    !input.bioEn ? '' : current?.bio.en === input.bioEn ? current.bio.ar : translateStaffText(ai, input.bioEn, 2400),
+  const [positionEn, bioEn] = await Promise.all([
+    current?.positionAr === input.positionAr ? current.positionEn : translateStaffText(ai, input.positionAr, 2560),
+    !input.bioAr ? '' : current?.bio.ar === input.bioAr ? current.bio.en : translateStaffText(ai, input.bioAr, 9600),
   ]);
-  return { ...input, positionAr, bioAr };
+  return { ...input, positionEn, bioEn };
 }
 
 function detectImage(bytes) {
@@ -421,7 +421,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           const id = match?.[1];
           if (id && !staffId.test(id)) throw new CmsError('not_found', 404);
           if (!(path === '/api/admin/staff' && request.method === 'POST') && !(id && ['PUT', 'DELETE'].includes(request.method))) throw new CmsError('not_found', 404);
-          const body = await bodyJson(request);
+          const body = await bodyJson(request, 32768);
           const current = id ? await store.get(id) : null;
           if (id && !current) throw new CmsError('staff_not_found', 404);
           if (request.method === 'DELETE') {

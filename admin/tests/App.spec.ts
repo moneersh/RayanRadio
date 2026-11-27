@@ -44,9 +44,9 @@ describe('staff management editing', () => {
         const previous = options.method === 'PUT' ? members.find(member => path.endsWith(`/${member.id}`)) : undefined;
         const member = {
           ...makeMember(previous?.id || 'new-staff', String(body.nameEn)),
-          nameAr: String(body.nameAr), positionEn: String(body.positionEn), positionAr: 'مدير تقني',
+          nameAr: String(body.nameAr), positionAr: String(body.positionAr), positionEn: 'Technical Manager',
           image: String(body.image || ''),
-          bio: { en: String(body.bioEn || ''), ar: body.bioEn ? 'وصف مترجم' : '' },
+          bio: { ar: String(body.bioAr || ''), en: body.bioAr ? 'Translated description.' : '' },
           sortOrder: Number(body.sortOrder),
           revision: (previous?.revision || 0) + 1,
           socialLinks: body.socialLinks as StaffMember['socialLinks'],
@@ -75,29 +75,73 @@ describe('staff management editing', () => {
     await view.get('button[aria-label="Add staff member"]').trigger('click');
     await view.get('#name-en').setValue('New Staff Member');
     await view.get('#name-ar').setValue('عضو جديد');
-    await view.get('#position-en').setValue('Technical Manager');
-    expect(view.get('#bio-en').attributes('required')).toBeUndefined();
+    await view.get('#position-ar').setValue('مدير تقني');
+    expect(view.get('#bio-ar').attributes('required')).toBeUndefined();
     await view.get('form').trigger('submit');
     await flushPromises();
     expect(mutations).toHaveLength(1);
     expect(mutations[0].options.method).toBe('POST');
-    expect(mutations[0].body).toMatchObject({ nameEn: 'New Staff Member', nameAr: 'عضو جديد', positionEn: 'Technical Manager', bioEn: '', image: '' });
-    expect(mutations[0].body).not.toHaveProperty('positionAr');
+    expect(mutations[0].body).toMatchObject({ nameEn: 'New Staff Member', nameAr: 'عضو جديد', positionAr: 'مدير تقني', bioAr: '', image: '' });
+    expect(mutations[0].body).not.toHaveProperty('positionEn');
     expect(view.get('.notice-success').text()).toContain('Profile saved');
-    expect(view.get('.arabic-position').text()).toBe('مدير تقني');
+    expect(view.get('.english-position').text()).toBe('Technical Manager');
     expect(view.findAll('.field-error')).toHaveLength(0);
+  });
+
+  it('loads saved Arabic source with right-to-left fields and a separate saved English preview', async () => {
+    members[0].positionAr = 'م'.repeat(640);
+    members[0].bio.ar = 'ب'.repeat(2400);
+    const view = await open();
+    expect(view.get('#position-ar').element).toHaveProperty('value', members[0].positionAr);
+    expect(view.get('#bio-ar').element).toHaveProperty('value', members[0].bio.ar);
+    expect(view.get('#position-ar').attributes()).toMatchObject({ dir: 'rtl', lang: 'ar', maxlength: '640' });
+    expect(view.get('#bio-ar').attributes()).toMatchObject({ dir: 'rtl', lang: 'ar', maxlength: '2400' });
+    expect(view.get('.english-profile').attributes()).toMatchObject({ dir: 'ltr', lang: 'en' });
+    expect(view.get('.english-position').text()).toBe(members[0].positionEn);
+    expect(view.get('.english-bio').text()).toBe(members[0].bio.en);
+    expect(view.get('#name-ar').element).toHaveProperty('value', members[0].nameAr);
+    expect(view.get('#name-en').element).toHaveProperty('value', members[0].nameEn);
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(view.findAll('.field-error')).toHaveLength(0);
+    expect(mutations[0].body).toMatchObject({ positionAr: members[0].positionAr, bioAr: members[0].bio.ar });
+  });
+
+  it('submits Arabic edits and preserves manual bilingual names while showing generated English', async () => {
+    const view = await open();
+    await view.get('#bio-ar').setValue('تقدّم برامج تراثية ومجتمعية.');
+    expect(view.get('.preview-note').text()).toContain('Arabic content has changed');
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(mutations[0].body).toMatchObject({ nameEn: members[0].nameEn, nameAr: members[0].nameAr, bioAr: 'تقدّم برامج تراثية ومجتمعية.' });
+    expect(mutations[0].body).not.toHaveProperty('bioEn');
+    expect(mutations[0].body).not.toHaveProperty('positionEn');
+    expect(view.get('.english-bio').text()).toBe('Translated description.');
+    expect(view.get('#bio-ar').element).toHaveProperty('value', 'تقدّم برامج تراثية ومجتمعية.');
+  });
+
+  it('retains an Arabic draft and saved English preview when AI translation fails', async () => {
+    const view = await open();
+    await view.get('#bio-ar').setValue('وصف عربي جديد يحتاج إلى ترجمة.');
+    vi.mocked(fetch).mockResolvedValueOnce(json({ error: 'translation_unavailable' }, 503));
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(view.get('.notice-error').text()).toContain('English translation is unavailable');
+    expect(view.get('#bio-ar').element).toHaveProperty('value', 'وصف عربي جديد يحتاج إلى ترجمة.');
+    expect(view.get('.english-bio').text()).toBe(members[0].bio.en);
+    expect(view.get('.draft-status').text()).toBe('Unsaved changes');
   });
 
   it('clears an existing photo and description in the saved profile without requiring replacements', async () => {
     const view = await open();
     await view.get('.remove-photo').trigger('click');
-    await view.get('#bio-en').setValue('');
+    await view.get('#bio-ar').setValue('');
     expect(view.find('.editor-photo img').exists()).toBe(false);
     await view.get('form').trigger('submit');
     await flushPromises();
     expect(mutations).toHaveLength(1);
     expect(mutations[0].options.method).toBe('PUT');
-    expect(mutations[0].body).toMatchObject({ image: '', bioEn: '', revision: 3 });
+    expect(mutations[0].body).toMatchObject({ image: '', bioAr: '', revision: 3 });
     expect(view.get('.notice-success').text()).toContain('Profile saved');
     expect(view.find('.remove-photo').exists()).toBe(false);
   });
@@ -128,7 +172,7 @@ describe('staff management editing', () => {
     await view.get('form').trigger('submit');
     await flushPromises();
     expect(mutations).toHaveLength(1);
-    expect(mutations[0].body).toMatchObject({ socialLinks, bioEn: members[0].bio.en, revision: 3 });
+    expect(mutations[0].body).toMatchObject({ socialLinks, bioAr: members[0].bio.ar, revision: 3 });
     expect(view.get('#social-youtube').element).toHaveProperty('value', socialLinks.youtube);
     expect(view.get('.draft-status').text()).toBe('Saved profile');
     expect(view.findAll('.field-error')).toHaveLength(0);
@@ -159,7 +203,7 @@ describe('staff management editing', () => {
       expect(view.get(`#social-${platform}`).attributes('aria-describedby')).toBe(`social-${platform}-error`);
       expect(view.get(`#social-${platform}-error`).text()).toContain('HTTPS');
     }
-    expect(view.get('#bio-en').element).toHaveProperty('value', members[0].bio.en);
+    expect(view.get('#bio-ar').element).toHaveProperty('value', members[0].bio.ar);
   });
 
   it('requires a confirmation before deleting and makes no request when cancelled', async () => {
@@ -204,11 +248,11 @@ describe('staff management editing', () => {
   it('preserves an unsaved draft and roster after a stale-revision deletion failure', async () => {
     const view = await open();
     deleteStatus = 409;
-    await view.get('#position-en').setValue('New English Title');
+    await view.get('#position-ar').setValue('New English Title');
     await view.get('.button-danger').trigger('click');
     await flushPromises();
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('discards your unsaved changes'));
-    expect(view.get('#position-en').element).toHaveProperty('value', 'New English Title');
+    expect(view.get('#position-ar').element).toHaveProperty('value', 'New English Title');
     expect(view.findAll('.roster-item')).toHaveLength(2);
     expect(view.get('.notice-error').text()).toContain('another session');
     expect(view.get('.button-danger').attributes('disabled')).toBeDefined();
@@ -218,10 +262,10 @@ describe('staff management editing', () => {
   it('keeps the draft visible and requires a fresh Google session after an expired-session deletion', async () => {
     const view = await open();
     deleteStatus = 401;
-    await view.get('#position-en').setValue('Unsaved Title');
+    await view.get('#position-ar').setValue('Unsaved Title');
     await view.get('.button-danger').trigger('click');
     await flushPromises();
-    expect(view.get('#position-en').element).toHaveProperty('value', 'Unsaved Title');
+    expect(view.get('#position-ar').element).toHaveProperty('value', 'Unsaved Title');
     expect(view.findAll('.roster-item')).toHaveLength(2);
     expect(view.find('a[href="/api/admin/login"]').exists()).toBe(true);
     expect(view.get('.save-button').attributes('disabled')).toBeDefined();

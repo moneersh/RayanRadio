@@ -22,8 +22,8 @@ export interface AdminSession {
 export interface StaffDraft {
   nameEn: string;
   nameAr: string;
-  positionEn: string;
-  bioEn: string;
+  positionAr: string;
+  bioAr: string;
   image: string;
   sortOrder: number;
   socialLinks: StaffSocialLinks;
