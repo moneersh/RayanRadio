@@ -174,17 +174,30 @@ export function validateAudioProbe(value) {
 const joinRemote = (remote, root, relative = '') => `${remote}:${[root, relative].filter(Boolean).join('/')}`;
 const safeEnv = () => Object.fromEntries(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR'].filter(name => process.env[name]).map(name => [name, process.env[name]]));
 export const TOOL_FAILURE_CLASSES = Object.freeze(['authentication', 'authorization', 'not_found', 'tls', 'timeout', 'connection', 'quota', 'invalid_response', 'unknown']);
+export const TOOL_FAILURE_HINTS = Object.freeze(['max_transfer', 'duration_limit', 'size_mismatch', 'hash_mismatch', 'source_open', 'unsupported_operation', 'invalid_path', 'ftp_server_busy', 'ftp_data_connection', 'ftp_permission', 'unexpected_eof', 'connection_limit', 'local_io']);
+const failureHintPatterns = [
+  /max.transfer|transfer limit reached/i, /max.duration|duration limit/i, /sizes differ|size mismatch/i,
+  /hashes differ|hash mismatch|checksum mismatch/i, /open source object|failed to open|open: /i,
+  /not supported|unsupported|not implemented/i, /invalid (?:path|argument|file name)|name too long/i,
+  /\b421\b|server busy/i, /\b(?:425|426)\b|data connection/i, /\b(?:530|532|550|553)\b/i,
+  /unexpected eof/i, /too many connections|connection limit/i, /input.output error|read.only file system|disk full/i,
+];
+export function toolFailureHints(error) {
+  const details = typeof error?.stderr === 'string' ? error.stderr.slice(0, 65_536) : '';
+  return TOOL_FAILURE_HINTS.filter((_, index) => failureHintPatterns[index].test(details));
+}
 /** Provider details remain private; retain only a fixed diagnostic category. */
 export function toolFailureClass(error) {
   const details = typeof error?.stderr === 'string' ? error.stderr.slice(0, 65_536).toLowerCase() : '';
   if (/x509|certificate|tls handshake|ssl handshake|unknown authority/.test(details)) return 'tls';
   if (/login incorrect|authentication failed|invalid_grant|invalid credentials|530 |unauthenticated/.test(details)) return 'authentication';
   if (/permission denied|access denied|insufficientpermissions|insufficient permissions|403 forbidden/.test(details)) return 'authorization';
-  if (/quota|no space left|storage limit|storagequotaexceeded/.test(details)) return 'quota';
+  if (/quota|no space left|storage limit|storagequotaexceeded|max.transfer|transfer limit reached/.test(details) || error?.code === 8) return 'quota';
   if (/not found|does not exist|no such file|couldn't find|could not find|550 /.test(details)) return 'not_found';
   if (/timeout|timed out|deadline exceeded/.test(details) || error?.killed === true) return 'timeout';
   if (/connection refused|connection reset|connection closed|broken pipe|network is unreachable|no route to host|unexpected eof|425 |426 /.test(details)) return 'connection';
-  if (/invalid response|failed to parse|malformed|invalid character/.test(details)) return 'invalid_response';
+  if (/invalid response|failed to parse|malformed|invalid character|corrupted on transfer|sizes differ|hashes differ/.test(details)) return 'invalid_response';
+  if ([3, 4].includes(error?.code)) return 'not_found';
   return 'unknown';
 }
 export async function executeTool(binary, args, { signal } = {}) {
@@ -192,7 +205,11 @@ export async function executeTool(binary, args, { signal } = {}) {
     const result = await exec(binary, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 1_800_000, killSignal: 'SIGTERM', signal, env: safeEnv() });
     return result.stdout;
   } catch (error) {
-    throw Object.assign(new Error(path.basename(binary) === 'ffprobe' ? 'audio_probe_failed' : 'rclone_command_failed'), { failureClass: toolFailureClass(error) });
+    throw Object.assign(new Error(path.basename(binary) === 'ffprobe' ? 'audio_probe_failed' : 'rclone_command_failed'), {
+      failureClass: toolFailureClass(error),
+      failureHints: toolFailureHints(error),
+      failureExitCode: Number.isInteger(error?.code) && error.code >= 0 && error.code <= 255 ? error.code : null,
+    });
   }
 }
 async function privateFile(file) {

@@ -4,7 +4,7 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { mkdtemp, writeFile, readFile, rm, mkdir, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { validateConfig, validateRemoteConfig, planTransfers, storageUsage, libraryInventoryEvidence, validateAudioProbe, runSync, executeTool, toolFailureClass } from '../../../scripts/broadcast/sync.mjs';
+import { validateConfig, validateRemoteConfig, planTransfers, storageUsage, libraryInventoryEvidence, validateAudioProbe, runSync, executeTool, toolFailureClass, toolFailureHints } from '../../../scripts/broadcast/sync.mjs';
 
 const now = Date.parse('2026-11-27T12:00:00Z');
 const config = overrides => ({
@@ -248,9 +248,13 @@ test('tool failures expose only a fixed category without provider details, filen
   assert.equal(toolFailureClass({ stderr: 'x509 PRIVATE_HOST certificate expired' }), 'tls');
   assert.equal(toolFailureClass({ stderr: '530 Login incorrect PRIVATE_PASSWORD' }), 'authentication');
   assert.equal(toolFailureClass({ stderr: 'PRIVATE_PROVIDER_FAILURE' }), 'unknown');
+  assert.equal(toolFailureClass({ code: 8, stderr: 'max transfer limit reached as set by --max-transfer PRIVATE_FILE' }), 'quota');
+  assert.deepEqual(toolFailureHints({ stderr: 'PRIVATE_FILE corrupted on transfer: sizes differ src(PRIVATE_SOURCE) 100 vs dst(PRIVATE_DESTINATION) 90' }), ['size_mismatch']);
   await assert.rejects(() => executeTool(process.execPath, ['-e', 'process.stderr.write("550 PRIVATE_RECORDING not found"); process.exit(1)']), error => {
     assert.equal(error.message, 'rclone_command_failed');
     assert.equal(error.failureClass, 'not_found');
+    assert.equal(error.failureExitCode, 1);
+    assert.deepEqual(error.failureHints, ['ftp_permission']);
     assert.equal(JSON.stringify(error).includes('PRIVATE_'), false);
     assert.equal(error.stderr, undefined);
     assert.equal(error.cmd, undefined);

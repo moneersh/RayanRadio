@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile, writeFile, appendFile, mkdir, rm, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runSync, validateConfig, validateRemoteConfig, TOOL_FAILURE_CLASSES } from './sync.mjs';
+import { runSync, validateConfig, validateRemoteConfig, TOOL_FAILURE_CLASSES, TOOL_FAILURE_HINTS } from './sync.mjs';
 import { verifyOfficialChain } from './check-ftps.mjs';
 import { buildCredentialConfig, runPrivateTool } from './credentials.mjs';
 import { buildLibraryRemoteConfig } from './drive-oauth.mjs';
@@ -51,6 +51,8 @@ function librarySummary(report) {
     librarySyncStatus: status,
     libraryFailurePhase: LIBRARY_FAILURE_PHASES.includes(report?.failedPhase) ? report.failedPhase : null,
     libraryFailureClass: TOOL_FAILURE_CLASSES.includes(report?.failureClass) ? report.failureClass : null,
+    libraryFailureHints: Array.isArray(report?.failureHints) ? TOOL_FAILURE_HINTS.filter(hint => report.failureHints.includes(hint)) : [],
+    libraryFailureExitCode: Number.isInteger(report?.failureExitCode) && report.failureExitCode >= 0 && report.failureExitCode <= 255 ? report.failureExitCode : null,
     importedToDriveFiles: copied ? copied.filter(file => file?.direction === 'to-drive').length : null,
     uploadedFromLibraryFiles: copied ? copied.filter(file => file?.direction === 'to-ftp').length : null,
     libraryPlannedFiles: finiteCount(report?.plan?.selected?.length),

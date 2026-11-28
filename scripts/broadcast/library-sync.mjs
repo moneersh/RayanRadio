@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, lstat, stat, mkdir, mkdtemp, rm, rename, statfs } from 'node:fs/promises';
 import path from 'node:path';
-import { executeTool, safeRelativePath, validateConfig, validateRemoteConfig, validateAudioProbe, TOOL_FAILURE_CLASSES } from './sync.mjs';
+import { executeTool, safeRelativePath, validateConfig, validateRemoteConfig, validateAudioProbe, TOOL_FAILURE_CLASSES, TOOL_FAILURE_HINTS } from './sync.mjs';
 import { verifyOfficialChain } from './check-ftps.mjs';
 
 const fail = code => { throw new Error(code); };
@@ -251,6 +251,8 @@ export async function runLibrarySync(config, { apply = false, run = executeTool,
     report.error = controller.signal.aborted ? 'library_sync_deadline_exceeded' : /^[a-z0-9_]+$/.test(error.message) ? error.message : 'library_sync_failed';
     report.failedPhase = LIBRARY_FAILURE_PHASES.includes(phase) ? phase : 'preflight';
     report.failureClass = TOOL_FAILURE_CLASSES.includes(error.failureClass) ? error.failureClass : 'unknown';
+    report.failureHints = Array.isArray(error.failureHints) ? TOOL_FAILURE_HINTS.filter(hint => error.failureHints.includes(hint)) : [];
+    report.failureExitCode = Number.isInteger(error.failureExitCode) && error.failureExitCode >= 0 && error.failureExitCode <= 255 ? error.failureExitCode : null;
     throw Object.assign(new Error(report.error), { report });
   } finally {
     clearTimeout(deadline);
