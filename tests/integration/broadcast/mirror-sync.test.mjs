@@ -23,7 +23,7 @@ async function harness(options = {}) {
   await writeFile(config.rcloneConfig, `[approved]\ntype = drive\nscope = drive.readonly\nroot_folder_id = ${config.approvedFolderId}\n[ftp]\ntype = ftp\nhost = ${config.destinationHost}\nport = 2121\nexplicit_tls = true\ntls = false\nno_check_certificate = false\n[library]\ntype = drive\nscope = drive\nroot_folder_id = ${config.libraryFolderId}\nclient_id = 123456-test.apps.googleusercontent.com\nclient_secret = PRIVATE_CLIENT_TEST_VALUE\ntoken = {"refresh_token":"PRIVATE_REFRESH_TEST_VALUE"}\n`, { mode: 0o600 });
   const maps = { drive: new Map(), ftp: new Map(), approved: new Map() };
   const dirs = { drive: new Map(), ftp: new Map(), approved: new Map() };
-  let sequence = 0, failAfterActiveMutation = false, writes = 0, activeMutations = 0;
+  let sequence = 0, failAfterActiveMutation = false, failNextHead = false, restoreDuringBackup = false, writes = 0, activeMutations = 0;
   const calls = [];
   const sideOf = remote => remote.startsWith('library:') ? 'drive' : remote.startsWith('ftp:') ? 'ftp' : remote.startsWith('approved:') ? 'approved' : null;
   const relative = remote => remote.slice(remote.indexOf(':') + 1);
@@ -85,9 +85,10 @@ async function harness(options = {}) {
       const payload = sourceSide ? maps[sourceSide].get(relative(args[1])).data : await readFile(args[1]);
       const destination = relative(args[2]);
       if (args.includes('--ignore-existing') && maps[targetSide].has(destination)) return '';
-      if (destination === '.rayan-sync/HEAD.json' && failAfterActiveMutation) { failAfterActiveMutation = false; throw new Error('Provider PRIVATE_REFRESH_TEST_VALUE failure'); }
+      if (destination === '.rayan-sync/HEAD.json' && failNextHead) { failNextHead = false; throw new Error('Provider PRIVATE_REFRESH_TEST_VALUE failure'); }
       add(targetSide, destination, payload, { modified: targetSide === 'ftp' ? Math.floor(oldTime / 1000) * 1000 : oldTime }); writes++;
-      if (!destination.startsWith('.rayan-sync')) activeMutations++;
+      if (!destination.startsWith('.rayan-sync')) { activeMutations++; if (failAfterActiveMutation) { failAfterActiveMutation = false; failNextHead = true; } }
+      if (restoreDuringBackup && destination.startsWith('.rayan-sync/recovery/') && destination.endsWith('.mp3')) { restoreDuringBackup = false; add('drive', track); }
       return '';
     }
     if (command === 'mkdir') { addParents(side, rel + '/placeholder'); return ''; }
@@ -96,12 +97,13 @@ async function harness(options = {}) {
       dirs[side].delete(rel); activeMutations++; return '';
     }
     if (command === 'deletefile') {
-      if (!maps[side].has(rel)) throw notFound(); maps[side].delete(rel); activeMutations++; return '';
+      if (!maps[side].has(rel)) throw notFound(); maps[side].delete(rel); activeMutations++; if (failAfterActiveMutation) { failAfterActiveMutation = false; failNextHead = true; } return '';
     }
-    if (command === 'moveto') { const to = relative(args[2]); if (maps[side].has(to)) throw new Error('target_exists'); move(side, rel, to); activeMutations++; return ''; }
+    if (command === 'moveto') { const to = relative(args[2]); if (maps[side].has(to)) throw new Error('target_exists'); move(side, rel, to); activeMutations++; if (failAfterActiveMutation) { failAfterActiveMutation = false; failNextHead = true; } return ''; }
     throw new Error('Unexpected mocked mirror command');
   };
   return { config, maps, dirs, calls, add, move, run, writes: () => writes, mutations: () => activeMutations, armCommitFailure: () => { failAfterActiveMutation = true; },
+    restoreAtBackup: () => { restoreDuringBackup = true; },
     initialize: () => runMirrorSync(config, { initialize: true, run, now: () => clock }),
     apply: overrides => runMirrorSync(config, { apply: true, run, now: () => clock, ...overrides }),
     close: () => rm(directory, { recursive: true, force: true }) };
@@ -221,5 +223,95 @@ test('dry-run is read-only and new Approved IDs are ingested only once under the
     const first = await h.apply(); assert.equal(first.approvedIngested.length, 1); assert.equal(h.maps.ftp.has('RayanFM_Synced/Jingles/new.mp3'), false);
     const second = await h.apply(); assert.equal(second.approvedIngested.length, 0); assert.ok(h.maps.ftp.has('RayanFM_Synced/Jingles/new.mp3'));
     h.maps.drive.delete('RayanFM_Synced/Jingles/new.mp3'); await h.apply(); await h.apply(); assert.equal(h.maps.ftp.has('RayanFM_Synced/Jingles/new.mp3'), false);
+  } finally { await h.close(); }
+});
+
+test('an interrupted post-delete journal commit resumes without repeating deletion or resurrecting Approved material', async () => {
+  const h = await harness();
+  try {
+    await h.initialize(); h.maps.drive.delete(track); h.armCommitFailure();
+    await assert.rejects(h.apply(), /mirror_sync_failed/);
+    assert.equal(h.maps.ftp.has(track), false);
+    const pointer = JSON.parse(h.maps.drive.get('.rayan-sync/HEAD.json').data.toString());
+    assert.ok(pointer.pending?.file, 'Checkpoint retains the durable pre-operation journal');
+    assert.ok(h.maps.drive.has('.rayan-sync/' + pointer.pending.file));
+    const resumed = await h.apply(); assert.equal(resumed.status, 'complete'); assert.equal(resumed.resumingJournal, true);
+    assert.equal(h.calls.filter(c => c.args[0] === 'deletefile' && c.args[1] === 'ftp:' + track).length, 1);
+    assert.equal(h.maps.drive.has(track), false); assert.equal(h.maps.ftp.has(track), false);
+    assert.ok([...h.maps.drive.keys()].some(p => p.startsWith('.rayan-sync/recovery/') && p.endsWith('.mp3')));
+  } finally { await h.close(); }
+});
+
+test('missing referenced journal or checksum tampering stops recovery without further active mutations', async () => {
+  const h = await harness();
+  try {
+    await h.initialize(); h.add('drive', 'new.mp3'); h.armCommitFailure();
+    await assert.rejects(h.apply(), /mirror_sync_failed/);
+    const pointer = JSON.parse(h.maps.drive.get('.rayan-sync/HEAD.json').data.toString()), name = '.rayan-sync/' + pointer.pending.file;
+    const saved = h.maps.drive.get(name), before = h.mutations();
+    h.maps.drive.delete(name); await assert.rejects(h.apply(), /rclone_command_failed/); assert.equal(h.mutations(), before);
+    h.add('drive', name, Buffer.from('{"changed":true}')); await assert.rejects(h.apply(), /mirror_journal_hash_mismatch/); assert.equal(h.mutations(), before);
+    h.maps.drive.set(name, saved); const resumed = await h.apply(); assert.equal(resumed.status, 'complete');
+    assert.equal(h.calls.filter(c => c.args[0] === 'copyto' && c.args[2] === 'ftp:new.mp3').length, 1);
+  } finally { await h.close(); }
+});
+
+test('a restored initiating path prevents counterpart deletion after recovery backup', async () => {
+  const h = await harness();
+  try {
+    await h.initialize(); h.maps.drive.delete(track); h.restoreAtBackup();
+    await assert.rejects(h.apply(), /mirror_initiating_change_reversed/);
+    assert.ok(h.maps.drive.has(track)); assert.ok(h.maps.ftp.has(track));
+    assert.equal(h.calls.some(c => c.args[0] === 'deletefile'), false);
+  } finally { await h.close(); }
+});
+
+test('oversized or still-changing FTP audio is blocked before reading payloads or making active changes', async () => {
+  const h = await harness();
+  try {
+    await h.initialize(); h.add('ftp', 'oversized.mp3', audio, { sizeOverride: 8_000_000_000 });
+    const before = h.calls.length, mutations = h.mutations();
+    await assert.rejects(h.apply(), /mirror_source_not_stable_or_oversized/);
+    assert.equal(h.calls.slice(before).some(c => c.args[0] === 'hashsum' || c.args[0] === 'copyto'), false);
+    assert.equal(h.mutations(), mutations);
+  } finally { await h.close(); }
+});
+
+test('case-only filename renames use a recoverable private hop and retain Drive file identity', async () => {
+  const h = await harness();
+  try {
+    await h.initialize(); const originalId = h.maps.drive.get(track).id;
+    const upper = track.replace('station.mp3', 'STATION.mp3'); h.move('ftp', track, upper);
+    const first = await h.apply(); assert.equal(first.moved.length, 1); assert.equal(first.moved[0].side, 'drive');
+    assert.equal(h.maps.drive.has(track), false); assert.equal(h.maps.drive.get(upper).id, originalId);
+    h.move('drive', upper, track); const second = await h.apply();
+    assert.equal(second.moved[0].side, 'ftp'); assert.equal(h.maps.ftp.has(upper), false); assert.ok(h.maps.ftp.has(track));
+    assert.ok(h.calls.filter(c => c.args[0] === 'moveto' && c.args.some(a => typeof a === 'string' && a.includes('.rayan-sync/move-stage/'))).length >= 4);
+  } finally { await h.close(); }
+});
+
+test('initialization aligns one-sided existing recordings by verified copies and never infers historical deletions', async () => {
+  const h = await harness();
+  try {
+    h.maps.ftp.delete(track);
+    h.add('ftp', 'Legacy/other.mp3', Buffer.from('Legacy recording absent from Drive'));
+    const initialized = await h.initialize();
+    assert.equal(initialized.status, 'baseline-complete'); assert.equal(initialized.copied.length, 2);
+    assert.equal(md5(h.maps.ftp.get(track).data), md5(audio));
+    assert.equal(md5(h.maps.drive.get('Legacy/other.mp3').data), md5(h.maps.ftp.get('Legacy/other.mp3').data));
+    assert.equal(h.calls.some(c => ['deletefile', 'moveto', 'rmdir'].includes(c.args[0])), false);
+  } finally { await h.close(); }
+});
+
+test('initialization refuses divergent same-path versions without overwriting or copying any active material', async () => {
+  const h = await harness();
+  try {
+    h.add('ftp', track, Buffer.from('Conflicting FTP version'));
+    h.add('drive', 'Unmatched/new.mp3');
+    const before = h.mutations();
+    await assert.rejects(h.initialize(), /mirror_initialize_conflict/);
+    assert.equal(h.mutations(), before); assert.equal(h.maps.ftp.has('Unmatched/new.mp3'), false);
+    assert.equal(md5(h.maps.ftp.get(track).data), md5(Buffer.from('Conflicting FTP version')));
+    assert.equal(h.maps.drive.has('.rayan-sync/HEAD.json'), false);
   } finally { await h.close(); }
 });
