@@ -3,10 +3,15 @@ RAYAN FM 90.2 — BROADCAST LIBRARY SETUP
 Verified setup date: November 27, 2026
 
 STATUS
-20 production folders are created in this Drive library.
+The original 20 production folders and the new 06_MediaCP_Library folder are created in Drive.
 12 matching folders are created under MediaCP / RayanFM_Synced.
 The existing Night Songs playlist, existing media, live DJ settings, and calendar are preserved.
-Automatic copying is NOT enabled. No new recordings have been transferred or scheduled.
+The full FTP root has been compared with MediaCP. One Approved recording was copied successfully,
+indexed at 03:52, previewed with advancing playback, and paused without changing the on-air source.
+The two-way connection, dry run, copies in both directions and full initial legacy import passed.
+New copies were hash-verified, and MediaCP indexing/preview playback passed.
+The idle repeat run copied zero files and passed. Automatic copying is enabled and the workflow is active.
+The first scheduled execution has not yet been observed; GitHub can delay scheduled jobs.
 
 FOLDER WORKFLOW
 01_Submissions: New music, recorded programs, jingles, and advertisements.
@@ -14,6 +19,19 @@ FOLDER WORKFLOW
 03_Approved_for_Broadcast: Final approved MP3/AAC recordings eligible for copying.
 04_Broadcast_Archive: Originals and superseded recordings retained in Drive.
 05_Documents_and_Schedules: This guide, setup package, inventory and schedule templates.
+06_MediaCP_Library: The primary two-way area representing the entire MediaCP FTP media root.
+https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV
+
+HOW TO ADD MATERIAL IN EITHER PLACE
+Add a finalized MP3 or AAC inside 06_MediaCP_Library, or upload it through MediaCP.
+Keep the relative folder: Drive 06_MediaCP_Library/intro/new-v1.mp3 corresponds to MediaCP
+intro/new-v1.mp3. Do not add an extra 06_MediaCP_Library directory in MediaCP.
+Files must be unchanged for five minutes. The next 15-minute copy job then copies missing paths.
+Automatic copying is enabled; GitHub can delay the requested 15-minute execution interval.
+Use a new versioned filename for revised audio. Existing paths are skipped; differing size/hash
+is reported as a conflict. Equal-size FTP paths without a comparable hash remain unverified.
+Deletion and renaming do not remove the other copy. A remaining original can be copied back.
+Submissions, review, archive and documents folders do not become two-way upload sources.
 
 Approved Music is divided into Morning, Daytime, Evening, and Night.
 Approved Recorded_Programs is divided into Interviews, Cultural_Programs, and News.
@@ -22,17 +40,26 @@ A dedicated broadcast reader has Viewer access only to Approved; general access 
 It cannot edit, add or share files, and an authenticated check could not access the parent library.
 Record the reviewer, rights and approval date in media-inventory.csv before approving a recording.
 Moving a file into Approved makes it eligible for the configured copy job once that job is enabled.
+The Approved queue remains one way to MediaCP / RayanFM_Synced. The library queue then preserves
+those broadcast copies in 06_MediaCP_Library/RayanFM_Synced; it never promotes imports into Approved.
 It does not by itself add the file to an on-air playlist.
 
 10 GB STORAGE PLAN
-MediaCP currently displays 85.67 MB used out of 10 GB.
+The verified baseline was 85,667,457 bytes across 17 files before the first new Approved copy.
+That copy added one 7,435,412-byte recording. Every run measures current full-library usage again.
+The completed idle check measured 21 files across five root directories: 113,657,268 bytes,
+or 113.66 MB decimal, out of the contracted 10 GB. No storage warning was raised.
 The copy-job ceiling is 10,000,000,000 bytes for the whole MediaCP library.
 The job warns at 8 GB, reserves 1,000,000,000 bytes, and refuses copies beyond a 9 GB working total.
 Legacy folders and other files count toward this total. Google Drive archives do not use MediaCP space.
-Per run: at most 20 new files, 1 GB combined, and 500 MB per recording.
+Both queues together: at most 20 new files and 1 GB of recordings selected for copying per run,
+with 500 MB per recording. Retry/readback traffic has a separate bounded allowance.
+Approved runs first; the two-way queue uses the remaining file and byte allowance.
+Imports also require sufficient free space in the station's Google Drive account.
 Files must be unchanged for five minutes and must be MP3 or AAC with valid audio metadata.
 Existing remote filenames are skipped; use a new versioned name for a replacement recording.
-Use one writer to RayanFM_Synced; manual concurrent uploads can affect the reserve between checks.
+Use one automated writer. Avoid manual uploads to the same path during an active copy;
+concurrent writers can affect the reserve and cannot be made atomic by FTP.
 
 FILENAME AND METADATA
 Use stable names such as Program_2026-11-27_Episode-001_v1.mp3.
@@ -43,16 +70,46 @@ Never put streaming passwords, OAuth tokens, private keys or login details in th
 CLOUD CONFIGURATION PACKAGE
 RayanFM_Broadcast_Setup.zip contains the Node/Rclone transfer job, configuration examples,
 secure transfer checks, a GitHub Actions workflow, a Linux timer alternative, and tests.
-The 15-minute GitHub schedule is disabled by default. A manual run defaults to inventory-only dry run.
-The private read-only Drive connection and existing FTP login are configured in encrypted GitHub Actions secrets.
-The three secret names are BROADCAST_DRIVE_SERVICE_ACCOUNT, BROADCAST_FTP_USERNAME,
-and BROADCAST_FTP_PASSWORD. Verify these existing secrets; do not add the legacy combined secret.
+The 15-minute GitHub schedule requires an explicit enable gate. Manual runs default to inventory-only dry run.
+Four encrypted GitHub Actions secrets hold the existing connections:
+BROADCAST_DRIVE_SERVICE_ACCOUNT, BROADCAST_FTP_USERNAME, BROADCAST_FTP_PASSWORD,
+and BROADCAST_DRIVE_LIBRARY_OAUTH. Verify their names; never print or share their values.
+Do not add the legacy combined secret alongside the three original connection secrets.
 The dedicated reader uses the enabled Google Drive API without project roles or domain-wide delegation.
-Authenticated inventory-only cloud test: passed, with one planned file and no deferred files.
-https://github.com/moneersh/RayanRadio/actions/runs/46112933016
-Authenticated Drive inventory found one approved audio file, 7,435,412 bytes, across 11 child folders.
-The cloud test measured 85,667,457 bytes already in the FTP library and 7,435,412 pending bytes.
-No storage warning was raised. Dry run did not download, probe or upload audio; zero files were copied.
+Its Approved-only Reader grant is unchanged. The separate station-user Desktop OAuth connection
+handles two-way My Drive uploads; service accounts have no personal Drive storage quota and
+cannot own files, so giving the reader Editor access would not enable reverse uploads.
+The OAuth consent application is In production. It uses the station's own client and normal
+browser consent, with its refresh credentials stored privately in the encrypted Actions secret.
+Its full Drive OAuth grant is broader than this folder; the job restricts operations to the
+verified two-way root and performs copies only. Never reuse that credential in frontend code.
+To revoke access, remove the app connection in the station Google Account under Security /
+Your connections to third-party apps and services, and disable BROADCAST_LIBRARY_SYNC_ENABLED.
+Reauthorize with the dedicated client and normal station consent before re-enabling that gate.
+
+Full-root comparison passed, matching four top-level folders, 17 files and 85,667,457 bytes:
+https://github.com/moneersh/RayanRadio/actions/runs/46113723071
+The first Approved apply copied one 7,435,412-byte recording; MediaCP indexing and preview passed:
+https://github.com/moneersh/RayanRadio/actions/runs/46113869796
+The two-way dry run passed with 18 eligible imports totaling 93,102,869 bytes, all four known roots
+present, and no storage warning, conflict or unavailable source timestamps:
+https://github.com/moneersh/RayanRadio/actions/runs/46114730306
+Two MediaCP-to-Drive copies were verified before a later failure in this run:
+https://github.com/moneersh/RayanRadio/actions/runs/46114911392
+One Drive-library-to-MediaCP copy was hash-verified, indexed at 03:52, previewed and paused:
+https://github.com/moneersh/RayanRadio/actions/runs/46115271478
+The retry-accounting limit was corrected while retaining exact size and hash checks.
+The full initial copy after that correction succeeded: 18 files imported to Drive, including all
+17 legacy recordings and a connection-test copy; one user-added 5,683,575-byte recording uploaded
+to MediaCP. All 19 planned copies completed with no deferred files, conflicts, waiting files,
+unknown source timestamps, unsupported files or storage warning. The Drive browser showed all
+17 legacy audio rows.
+https://github.com/moneersh/RayanRadio/actions/runs/46116172035
+The idle apply check passed with zero new, planned, imported or deferred copies, zero conflicts,
+no eligibility issues and no storage warning:
+https://github.com/moneersh/RayanRadio/actions/runs/46117239599
+Its 21 existing shared paths remain unverified because FTP provides no comparable hash.
+Newly created copies were MD5-verified; this does not claim ongoing matching hashes for all old paths.
 The approved source folder is 1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l.
 MediaCP advertises broadcast.shoutstream.co.uk on FTP port 2121.
 The FTP service sends an incomplete certificate chain. A reviewed official CA bundle is included
@@ -60,13 +117,24 @@ and an authentication-free strict TLS check passed with that bundle. Certificate
 The provider should also install its complete certificate chain; future certificate renewals may
 require rechecking the supplied client bundle. Never disable certificate verification.
 
-BEFORE ENABLING COPIES
-1. Verify the existing three encrypted connection secrets in GitHub Actions settings.
-2. Verify that the FTP listing includes the full library, including Ziad RAHBANI, intro, and ondemand.
-3. Run inventory-only dry run and compare total usage with MediaCP.
-4. Add one finalized recording with confirmed broadcast rights to its Approved category.
-5. Wait five minutes, copy that recording, and verify its MediaCP duration, metadata and playback.
-6. Enable automatic copies only after that test succeeds.
+TWO-WAY CLOUD SETTINGS AND TEST
+1. Verify the four encrypted connection secrets in GitHub Actions settings.
+2. Set BROADCAST_LIBRARY_FOLDER_ID to 19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV.
+3. BROADCAST_LIBRARY_SYNC_ENABLED=true includes the two-way queue in manual and recurring runs.
+4. The verified BROADCAST_MEDIA_ROOT is empty: the FTP account root is the whole library.
+   BROADCAST_MEDIA_ROOT_VERIFIED=true permits apply after that full-root comparison.
+5. In Actions / Approved broadcast media copy / Run workflow, choose dry-run first.
+   This only reads inventories and quota; review planned, deferred, skipped and conflict counts.
+6. BROADCAST_SYNC_APPLY_ENABLED=true permits an explicitly requested apply run.
+   Test a new file in each direction, wait five minutes, verify copies and MediaCP preview,
+   then repeat the run to confirm existing paths are skipped without duplicate copies.
+7. BROADCAST_SYNC_ENABLED=true enables the recurring job after both-direction tests succeed.
+   Set it false to stop future scheduled copies. Set BROADCAST_SYNC_APPLY_ENABLED=false for dry runs.
+All gates require exact true; the manual mode choice still defaults to dry-run.
+Current verified state: BROADCAST_MEDIA_ROOT_VERIFIED, BROADCAST_SYNC_APPLY_ENABLED,
+BROADCAST_LIBRARY_SYNC_ENABLED and BROADCAST_SYNC_ENABLED are all true. The library folder ID
+matches the link above, and the workflow is active. Recurring copying is ready and enabled.
+Use deployment/broadcast/implementation-status.json for the latest observed test results and gates.
 
 PLAYLISTS AND SCHEDULING
 playlist-mappings.csv contains ten proposed playlists, with no approved recordings attached.
@@ -82,13 +150,17 @@ Confirm a real program, approved recording and test window before scheduling a b
 RESTORATION AND OPERATIONS
 A failed copy job must not stop the station. Check the private job report and rerun after correction.
 The job does not delete remote files or propagate Drive deletions.
+To stop the library queue, set BROADCAST_LIBRARY_SYNC_ENABLED=false. This does not revoke
+its Google OAuth grant; revoke that separately in the station Google Account when required.
 Keep originals and archives in Google Drive. Review playlist dependencies before manually removing media.
 The GitHub runner retains aggregate job summaries; full per-file reports are ephemeral on that runner.
-Use the Linux runner or an approved private log store if persistent detailed audit history is needed.
+Use an approved private log store if persistent detailed audit history is needed.
+The alternative Linux timer runs the Approved queue only; do not run it alongside the cloud writer.
 
 VALIDATION
-36 isolated broadcasting tests pass. The TLS probe passed without authentication.
+69 isolated broadcasting tests pass. The TLS probe passed without authentication.
 Authenticated Drive access passed with read-only capabilities and parent-folder access denied.
-The combined authenticated cloud inventory test passed; uploads and the schedule remain disabled.
-The FTP root must still be compared with MediaCP before root verification or copying is enabled.
-A real approved-file transfer and MediaCP indexing/playback check are still required.
+The full FTP comparison, first real Approved copy, MediaCP indexing and preview playback passed.
+The two-way dry run and individual hash-verified copies in both directions passed.
+The complete initial legacy import and zero-copy idle-repeat check passed.
+Automatic copying is enabled and the workflow is active; its first scheduled execution has not yet been observed.

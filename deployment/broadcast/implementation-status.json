@@ -4,7 +4,7 @@
     "rootFolderId": "1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs",
     "approvedFolderId": "1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l",
     "documentsFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM",
-    "createdFolderCount": 20,
+    "createdFolderCount": 22,
     "createdPaths": [
       "01_Submissions",
       "01_Submissions/Music",
@@ -25,13 +25,11 @@
       "03_Approved_for_Broadcast/Jingles",
       "03_Approved_for_Broadcast/Advertisements",
       "04_Broadcast_Archive",
-      "05_Documents_and_Schedules"
+      "05_Documents_and_Schedules",
+      "06_MediaCP_Library",
+      "06_MediaCP_Library/Connection_Tests"
     ],
     "permissionsChanged": true,
-    "approvedAudioFiles": 1,
-    "approvedAudioBytes": 7435412,
-    "approvedChildFolderCount": 11,
-    "approvedAudioInventoryStatus": "Verified through authenticated recursive Drive inventory",
     "readerConnection": {
       "serviceAccount": "rayan-fm-broadcast-reader@rayan-fm-contact.iam.gserviceaccount.com",
       "projectId": "rayan-fm-contact",
@@ -48,12 +46,38 @@
         "canShare": false
       },
       "verifiedUnsharedParentHttpStatus": 404
+    },
+    "libraryFolderId": "19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV",
+    "connectionTestsFolderId": "17IxzBdQ8P4JPjSEtp_WHsECHSaJgq_Io",
+    "initialApprovedAudioInventory": {
+      "files": 1,
+      "bytes": 7435412,
+      "childFolderCount": 11,
+      "runUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46112933016",
+      "status": "Historical initial authenticated snapshot; later approved material is recorded in subsequent runs"
+    },
+    "libraryConnection": {
+      "type": "Station-user OAuth through a dedicated Desktop client",
+      "account": "rayanfm90.2@gmail.com",
+      "scope": "https://www.googleapis.com/auth/drive",
+      "consentPublishingStatus": "In production",
+      "accessApprovedByUser": true,
+      "encryptedActionsSecretName": "BROADCAST_DRIVE_LIBRARY_OAUTH",
+      "operationalRoot": "06_MediaCP_Library",
+      "providerPermissionBoundary": "OAuth scope can access the station user Drive; runtime restricts library operations to the configured folder",
+      "readerServiceAccountAccessUnchanged": true
+    },
+    "legacyArchiveFolderReadback": {
+      "folderId": "1DIn1X_IEYiTM60VWBb5W8h-BmlJ4UudW",
+      "folderName": "Ziad RAHBANI",
+      "audioRowsVisible": 17,
+      "verifiedInBrowser": true
     }
   },
   "mediacp": {
     "serviceId": 332,
     "timezone": "Asia/Dubai",
-    "storageDisplayed": "85.67 MB / 10 GB",
+    "storageDisplayed": "85.67 MB / 10 GB at the full-library comparison",
     "activeSourceObserved": "ONLINE DJ",
     "createdFolderCount": 12,
     "createdPaths": [
@@ -88,25 +112,68 @@
     "ftpPort": 2121,
     "explicitTlsOffered": true,
     "defaultCertificateVerification": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-    "transferRootVerified": false,
+    "transferRootVerified": true,
     "officialSupplementalCaChainVerified": true,
     "tlsProtocolObserved": "TLSv1.2",
-    "credentialsSentDuringProbe": false
+    "credentialsSentDuringProbe": false,
+    "fullLibraryComparison": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46113723071",
+      "mediaRoot": "",
+      "status": "Matched MediaCP full-library folders and displayed storage",
+      "fileCount": 17,
+      "usedBytes": 85667457,
+      "rootDirectoryCount": 4,
+      "expectedRootsPresent": {
+        "RayanFM_Synced": true,
+        "Ziad RAHBANI": true,
+        "intro": true,
+        "ondemand": true
+      }
+    },
+    "approvedCopyPlayback": {
+      "status": "Verified in MediaCP preview",
+      "indexedDurationDisplayed": "03:52",
+      "previewPausedAfterTest": true,
+      "onAirSourceUnchanged": "ONLINE DJ",
+      "playlistOrBroadcastScheduleChanged": false,
+      "previewProgressControlValuesObserved": [
+        12,
+        22
+      ]
+    },
+    "authenticatedStorageBytesAfterFirstCopy": 93102869,
+    "connectionTestPlayback": {
+      "status": "Verified in MediaCP preview",
+      "path": "Connection_Tests/RayanFM_Connection_Test.mp3",
+      "indexedDurationDisplayed": "03:52",
+      "previewProgressControlObservedAdvancedTo": 30,
+      "previewProgressControlUnitVerified": false,
+      "previewPausedAfterTest": true,
+      "onAirSourceUnchanged": "ONLINE DJ",
+      "playlistOrBroadcastScheduleChanged": false
+    },
+    "latestAuthenticatedInventory": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46117239599",
+      "fileCount": 21,
+      "usedBytes": 113657268,
+      "rootDirectoryCount": 5
+    }
   },
   "transfer": {
-    "source": "Approved folder only",
+    "source": "Approved categories to RayanFM_Synced, plus 06_MediaCP_Library bidirectionally with the full FTP media root",
     "quotaBytes": 10000000000,
     "reserveBytes": 1000000000,
     "usableBytes": 9000000000,
-    "automaticCopyEnabled": false,
-    "realAuthenticatedCopyVerified": false,
+    "automaticCopyEnabled": true,
+    "realAuthenticatedCopyVerified": true,
     "credentialsConfigured": true,
     "encryptedActionsSecretNames": [
       "BROADCAST_DRIVE_SERVICE_ACCOUNT",
       "BROADCAST_FTP_USERNAME",
-      "BROADCAST_FTP_PASSWORD"
+      "BROADCAST_FTP_PASSWORD",
+      "BROADCAST_DRIVE_LIBRARY_OAUTH"
     ],
-    "cloudRunner": "GitHub Actions private connections configured; authenticated inventory-only test passed; uploads and schedule disabled",
+    "cloudRunner": "GitHub Actions active; full initial library copy and idle apply verified; automatic two-way copying enabled every 15 minutes subject to GitHub scheduling delays",
     "authenticatedDryRun": {
       "status": "dry-run-complete",
       "url": "https://github.com/moneersh/RayanRadio/actions/runs/46112933016",
@@ -118,9 +185,146 @@
       "pendingBytes": 7435412,
       "storageWarning": false,
       "audioDownloadedOrProbed": false
+    },
+    "manualApplyEnabled": true,
+    "fullLibraryRootVerified": true,
+    "librarySyncEnabled": true,
+    "scheduledCopyEnabled": true,
+    "maximumFilesPerRun": 20,
+    "maximumRunBytes": 1000000000,
+    "maximumFileBytes": 500000000,
+    "minimumAgeSeconds": 300,
+    "firstAuthenticatedApply": {
+      "status": "complete",
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46113869796",
+      "uploadedFiles": 1,
+      "uploadedBytes": 7435412,
+      "destinationReadbackVerified": true,
+      "mediaCPIndexingAndPreviewVerified": true
+    },
+    "bidirectionalLibrary": {
+      "driveFolderId": "19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV",
+      "driveFolderName": "06_MediaCP_Library",
+      "ftpRoot": "",
+      "pathMapping": "Preserve full FTP-relative paths inside the Drive library folder",
+      "policy": "Copy new stable MP3/AAC files in both directions; no overwrites or propagated deletions",
+      "approvedTransfersRunFirst": true,
+      "runBudgetsSharedAcrossApprovedAndLibrary": true,
+      "actualCopyVerification": "Full initial copy and idle apply complete; newly created copies MD5 verified in both directions",
+      "connectionTestFile": "Connection_Tests/RayanFM_Connection_Test.mp3",
+      "connectionTestCreatedLocal": "2026-11-27 23:03 America/Denver",
+      "mediaCPToDriveVerified": true,
+      "driveLibraryToMediaCPVerified": true,
+      "initialLegacyImportPendingFiles": 0,
+      "initialLegacyImportPendingBytes": 0,
+      "repeatRunVerified": true,
+      "initialLegacyImportComplete": true,
+      "latestApplyUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46116172035",
+      "latestApplyStatus": "success",
+      "existingFileVerification": "FTP does not expose hashes; existing equal-size paths remain unverified and are preserved without overwrite"
+    },
+    "bidirectionalDryRun": {
+      "status": "dry-run-complete",
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46114730306",
+      "ftpFileCount": 18,
+      "ftpUsedBytes": 93102869,
+      "approvedPlannedFiles": 1,
+      "libraryImportsPlannedFiles": 18,
+      "libraryImportsPlannedBytes": 93102869,
+      "conflicts": 0,
+      "storageWarning": false,
+      "unknownModificationTimes": 0,
+      "uploadedFiles": 0
+    },
+    "partialInitialBidirectionalApply": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46114911392",
+      "status": "failed_after_partial_progress",
+      "approvedUploadedFiles": 1,
+      "libraryImportedFiles": 2,
+      "importedGroup": "RayanFM_Synced recordings",
+      "legacyImportComplete": false
+    },
+    "libraryToFtpVerification": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46115271478",
+      "status": "verified",
+      "uploadedFiles": 1,
+      "importedFiles": 0,
+      "connectionTestFile": "Connection_Tests/RayanFM_Connection_Test.mp3",
+      "verification": "FTP readback MD5 matched staged source",
+      "mediaCPIndexingAndPreviewVerified": true
+    },
+    "downloadAllowanceCorrection": {
+      "diagnosticRunUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46115693579",
+      "diagnosis": "Rclone exit 8 at a source download max-transfer ceiling",
+      "expectedFileBytes": 5683575,
+      "fixCommit": "c39f9de",
+      "boundedDownloadReadAllowance": "4 times expected bytes plus 16 MiB",
+      "cutoffMode": "HARD",
+      "multiThreadStreams": 0,
+      "privateDiskChecks": "Worst-case bounded download read allowance checked before staging",
+      "integrityChecks": "Exact staged size, available MD5 and fresh source checks remain required",
+      "mediaAndStorageBudgetsUnchanged": true
+    },
+    "fullInitialLibraryApply": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46116172035",
+      "status": "complete",
+      "approvedUploadedFiles": 0,
+      "importedToDriveFiles": 18,
+      "uploadedFromLibraryFiles": 1,
+      "uploadedFromLibraryBytes": 5683575,
+      "plannedLibraryFiles": 19,
+      "deferredLibraryFiles": 0,
+      "conflicts": 0,
+      "waitingFiles": 0,
+      "unsupportedFiles": 0,
+      "unknownModificationTimes": 0,
+      "storageWarning": false,
+      "verification": "MD5 verified in both library copy directions",
+      "preCopyFtpFileCount": 20,
+      "preCopyFtpUsedBytes": 107973693,
+      "postCopyFtpFileCountExpected": 21,
+      "postCopyFtpUsedBytesExpected": 113657268,
+      "postCopyInventoryConfirmed": true,
+      "postCopyInventoryConfirmationUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46117239599"
+    },
+    "idleApplyVerification": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46117239599",
+      "status": "complete",
+      "ftpFileCount": 21,
+      "ftpUsedBytes": 113657268,
+      "ftpRootDirectoryCount": 5,
+      "approvedPlannedFiles": 0,
+      "approvedUploadedFiles": 0,
+      "libraryPlannedFiles": 0,
+      "libraryUploadedFiles": 0,
+      "libraryImportedFiles": 0,
+      "deferredFiles": 0,
+      "conflicts": 0,
+      "waitingFiles": 0,
+      "unknownModificationTimes": 0,
+      "unsupportedFiles": 0,
+      "storageWarning": false,
+      "libraryExistingUnverifiedFiles": 21,
+      "existingVerificationLimitation": "FTP inventory provides no reliable hashes; idle existing-file matches are not asserted to be checksum verified"
+    },
+    "automation": {
+      "workflowName": "Approved broadcast media copy",
+      "workflowPath": ".github/workflows/broadcast-sync.yml",
+      "workflowApiState": "active",
+      "cron": "*/15 * * * *",
+      "cadenceMinutesRequested": 15,
+      "exactTimingGuaranteed": false,
+      "scheduledRunObserved": false,
+      "verifiedRepositoryVariables": {
+        "BROADCAST_LIBRARY_FOLDER_ID": "19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV",
+        "BROADCAST_LIBRARY_SYNC_ENABLED": "true",
+        "BROADCAST_MEDIA_ROOT_VERIFIED": "true",
+        "BROADCAST_SYNC_APPLY_ENABLED": "true",
+        "BROADCAST_SYNC_ENABLED": "true"
+      }
     }
   },
   "validation": {
-    "isolatedBroadcastingTestsPassed": 36
+    "isolatedBroadcastingTestsPassed": 69
   }
 }
