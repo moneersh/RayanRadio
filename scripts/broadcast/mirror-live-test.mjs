@@ -39,8 +39,7 @@ export async function runMirrorLiveTest(config, {
     if (relative !== prefix && !relative.startsWith(prefix + '/')) fail('mirror_fixture_scope_violation');
     return relative;
   };
-  const exists = async (side, relative) => {
-    fixturePath(relative);
+  const probe = async (side, relative) => {
     try {
       const value = JSON.parse(await command(side, ['lsjson', remote(side, relative), '--stat', ...(side === 'drive' ? ['--hash', '--hash-type', 'MD5'] : ['--no-mimetype'])]));
       return value;
@@ -49,6 +48,7 @@ export async function runMirrorLiveTest(config, {
       throw error;
     }
   };
+  const exists = (side, relative) => probe(side, fixturePath(relative));
 
   // A state/root preflight and mutation-prefix guard run before creating test data.
   const preflight = await mirror(config, { apply: false, run, now, allowedMutationPrefix: prefix });
@@ -62,7 +62,8 @@ export async function runMirrorLiveTest(config, {
   let step = 'generate_audio';
   let fixtureHash;
   const oldTime = new Date(now() - 600_000);
-  const stamp = oldTime.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  // The pinned rclone accepts a UTC timestamp without a timezone suffix.
+  const stamp = oldTime.toISOString().replace(/\.\d{3}Z$/, '');
   const setFixtureTime = async (side, relative) => {
     fixturePath(relative);
     await command(side, ['touch', remote(side, relative), '--timestamp', stamp]);
@@ -109,6 +110,27 @@ export async function runMirrorLiveTest(config, {
     await run(path.join(path.dirname(config.ffprobeBinary), 'ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', '1', '-c:a', 'libmp3lame', '-b:a', '64k', '-metadata', 'title=Rayan FM mirror validation', '-y', audio]);
     await utimes(audio, oldTime, oldTime);
     fixtureHash = createHash('md5').update(await readFile(audio)).digest('hex');
+
+    // Retire only abandoned first uploads from this test harness. They have not
+    // reached FTP, contain exactly our generated audio, and go to Drive Trash.
+    step = 'cleanup_preparation';
+    let previous = [];
+    try { previous = JSON.parse(await command('drive', ['lsjson', remote('drive', 'Connection_Tests'), '--recursive', '--hash', '--hash-type', 'MD5'])); }
+    catch (error) { if (error.failureClass !== 'not_found') throw error; }
+    if (!Array.isArray(previous)) fail('mirror_fixture_invalid_inventory');
+    const generatedSize = (await readFile(audio)).length;
+    const candidates = previous.filter(item => item.IsDir === true && /^Mirror_Validation_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(item.Path));
+    for (const directory of candidates) {
+      const oldPrefix = validateFixturePrefix(`Connection_Tests/${directory.Path}`);
+      const children = previous.filter(item => item.Path?.startsWith(directory.Path + '/'));
+      if (children.length !== 1 || children[0].Path !== `${directory.Path}/from_drive.mp3` || children[0].IsDir !== false
+        || children[0].Size !== generatedSize || (children[0].Hashes?.MD5 || children[0].Hashes?.md5) !== fixtureHash) continue;
+      if (await probe('ftp', oldPrefix)) continue;
+      const oldFile = `${oldPrefix}/from_drive.mp3`, fresh = await probe('drive', oldFile);
+      if (!fresh || fresh.Size !== generatedSize || (fresh.Hashes?.MD5 || fresh.Hashes?.md5) !== fixtureHash || fresh.ID !== children[0].ID) fail('mirror_fixture_cleanup_changed');
+      await command('drive', ['deletefile', remote('drive', oldFile), '--drive-use-trash=true']);
+      await command('drive', ['rmdir', remote('drive', oldPrefix)]);
+    }
 
     const first = `${prefix}/from_drive.mp3`;
     step = 'upload_drive_fixture';

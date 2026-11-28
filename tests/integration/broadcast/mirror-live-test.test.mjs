@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { runMirrorLiveTest, validateFixturePrefix } from '../../../scripts/broadcast/mirror-live-test.mjs';
 
 const template = JSON.parse(await readFile(new URL('../../../deployment/broadcast/sync.example.json', import.meta.url), 'utf8'));
@@ -49,4 +51,78 @@ test('a pre-existing fixture or authentication failure cannot be mistaken for an
     apply: true, prefix, mirror: preflight,
     run: async () => { throw Object.assign(new Error('rclone_command_failed'), { failureClass: 'authentication' }); },
   }), /rclone_command_failed/);
+});
+
+test('fixture upload failures retain safe diagnostics without exposing provider details', async () => {
+  const stateDirectory = await mkdtemp(path.join(os.tmpdir(), 'rayan-mirror-diagnostics-'));
+  const providerDetail = 'PRIVATE_PROVIDER_PATH_AND_TOKEN';
+  const calls = [];
+  try {
+    await assert.rejects(() => runMirrorLiveTest({ ...config, stateDirectory }, {
+      apply: true, prefix,
+      mirror: async () => ({ status: 'dry-run-complete', conflicts: [] }),
+      run: async (binary, args) => {
+        calls.push({ binary, args });
+        if (args[0] === 'lsjson') throw Object.assign(new Error('rclone_command_failed'), { failureClass: 'not_found', failureExitCode: 3 });
+        if (path.basename(binary) === 'ffmpeg') {
+          await writeFile(args.at(-1), Buffer.from('fixture audio payload'));
+          return '';
+        }
+        assert.equal(args[0], 'copyto');
+        throw Object.assign(new Error('rclone_command_failed'), {
+          failureClass: 'connection',
+          failureHints: ['ftp_data_connection', providerDetail],
+          failureExitCode: 5,
+          stderr: providerDetail,
+          stdout: providerDetail,
+          remotePath: providerDetail,
+        });
+      },
+    }), error => {
+      assert.equal(error.message, 'rclone_command_failed');
+      assert.equal(error.report.failureClass, 'connection');
+      assert.deepEqual(error.report.failureHints, ['ftp_data_connection']);
+      assert.equal(error.report.failureExitCode, 5);
+      assert.deepEqual(error.report.verification, {
+        passed: false, checksPassed: 0, testFilesCleanedUp: false, step: 'upload_drive_fixture',
+      });
+      assert.equal(JSON.stringify(error.report).includes(providerDetail), false);
+      assert.equal(error.stderr, undefined);
+      return true;
+    });
+    assert.equal(calls.filter(call => call.args[0] === 'copyto').length, 1);
+    assert.equal(calls.some(call => ['touch', 'deletefile', 'moveto'].includes(call.args[0])), false);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test('fixture timestamps use the UTC format supported by the deployed rclone release', async () => {
+  const stateDirectory = await mkdtemp(path.join(os.tmpdir(), 'rayan-mirror-timestamp-'));
+  let touched = false;
+  try {
+    await assert.rejects(() => runMirrorLiveTest({ ...config, stateDirectory }, {
+      apply: true, prefix, now: () => Date.parse('2026-11-28T12:00:00.123Z'),
+      mirror: async () => ({ status: 'dry-run-complete', conflicts: [] }),
+      run: async (binary, args) => {
+        if (args[0] === 'lsjson') throw Object.assign(new Error('rclone_command_failed'), { failureClass: 'not_found' });
+        if (path.basename(binary) === 'ffmpeg') {
+          await writeFile(args.at(-1), Buffer.from('fixture audio payload'));
+          return '';
+        }
+        if (args[0] === 'copyto') return '';
+        assert.equal(args[0], 'touch');
+        assert.equal(args[args.indexOf('--timestamp') + 1], '2026-11-28T11:50:00');
+        touched = true;
+        throw new Error('fixture_timestamp_checked');
+      },
+    }), error => {
+      assert.equal(error.message, 'fixture_timestamp_checked');
+      assert.equal(error.report.verification.step, 'timestamp_drive_fixture');
+      return true;
+    });
+    assert.equal(touched, true);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
 });

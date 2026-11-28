@@ -80,7 +80,7 @@ function mirrorSummary(report) {
       mirrorVerificationPassed: typeof report.verification.passed === 'boolean' ? report.verification.passed : null,
       mirrorVerificationChecksPassed: finiteCount(report.verification.checksPassed),
       mirrorVerificationFixturesCleanedUp: typeof report.verification.testFilesCleanedUp === 'boolean' ? report.verification.testFilesCleanedUp : null,
-      mirrorVerificationStep: ['generate_audio', 'synchronize', 'verify_drive_file', 'verify_ftp_file', 'move_drive_fixture', 'move_ftp_fixture', 'timestamp_drive_fixture', 'timestamp_ftp_fixture', 'upload_drive_fixture', 'upload_ftp_fixture'].includes(report.verification.step) ? report.verification.step : null,
+      mirrorVerificationStep: ['generate_audio', 'cleanup_preparation', 'synchronize', 'verify_drive_file', 'verify_ftp_file', 'move_drive_fixture', 'move_ftp_fixture', 'timestamp_drive_fixture', 'timestamp_ftp_fixture', 'upload_drive_fixture', 'upload_ftp_fixture'].includes(report.verification.step) ? report.verification.step : null,
     } : {}),
   };
 }
