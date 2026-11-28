@@ -1,0 +1,33 @@
+{
+  "source": "https://letsencrypt.org/certificates/",
+  "verifiedAgainst": "Node built-in ISRG Root X1",
+  "certificates": [
+    {
+      "url": "https://letsencrypt.org/certs/gen-y/int-yr2.pem",
+      "subject": "C=US\nO=Let's Encrypt\nCN=YR2",
+      "issuer": "C=US\nO=ISRG\nCN=Root YR",
+      "sha256": "23:8B:85:A0:09:9C:65:B9:70:47:7D:57:24:F1:A1:D4:75:CE:50:58:CF:FE:4E:FA:87:33:89:9B:DB:86:3C:47",
+      "validFrom": "Sep  3 00:00:00 2025 GMT",
+      "validTo": "Sep  2 23:59:59 2028 GMT",
+      "certificateAuthority": true
+    },
+    {
+      "url": "https://letsencrypt.org/certs/gen-y/root-yr-by-x1.pem",
+      "subject": "C=US\nO=ISRG\nCN=Root YR",
+      "issuer": "C=US\nO=Internet Security Research Group\nCN=ISRG Root X1",
+      "sha256": "07:26:39:D0:B1:40:D5:BF:FA:E1:6A:D9:C3:F6:CC:60:86:04:06:21:F5:1E:E6:1A:6D:46:A8:91:5C:07:CF:76",
+      "validFrom": "May 13 00:00:00 2026 GMT",
+      "validTo": "Sep  2 23:59:59 2032 GMT",
+      "certificateAuthority": true
+    },
+    {
+      "url": "https://letsencrypt.org/certs/isrgrootx1.pem",
+      "subject": "C=US\nO=Internet Security Research Group\nCN=ISRG Root X1",
+      "issuer": "C=US\nO=Internet Security Research Group\nCN=ISRG Root X1",
+      "sha256": "96:BC:EC:06:26:49:76:F3:74:60:77:9A:CF:28:C5:A7:CF:E8:A3:C0:AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6",
+      "validFrom": "Jun  4 11:04:38 2015 GMT",
+      "validTo": "Jun  4 11:04:38 2035 GMT",
+      "certificateAuthority": true
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+RAYAN FM 90.2 — BROADCAST LIBRARY SETUP
+دليل تنظيم مكتبة البث
+Verified setup date: November 27, 2026
+
+STATUS
+20 production folders are created in this Drive library.
+12 matching folders are created under MediaCP / RayanFM_Synced.
+The existing Night Songs playlist, existing media, live DJ settings, and calendar are preserved.
+Automatic copying is NOT enabled. No new recordings have been transferred or scheduled.
+
+FOLDER WORKFLOW
+01_Submissions: New music, recorded programs, jingles, and advertisements.
+02_Under_Review: Recordings awaiting technical and editorial review.
+03_Approved_for_Broadcast: Final approved MP3/AAC recordings eligible for copying.
+04_Broadcast_Archive: Originals and superseded recordings retained in Drive.
+05_Documents_and_Schedules: This guide, setup package, inventory and schedule templates.
+
+Approved Music is divided into Morning, Daytime, Evening, and Night.
+Approved Recorded_Programs is divided into Interviews, Cultural_Programs, and News.
+Only the station owner currently controls approval; existing sharing permissions are preserved.
+Record the reviewer, rights and approval date in media-inventory.csv before approving a recording.
+Moving a file into Approved makes it eligible for the configured copy job once that job is enabled.
+It does not by itself add the file to an on-air playlist.
+
+10 GB STORAGE PLAN
+MediaCP currently displays 85.67 MB used out of 10 GB.
+The copy-job ceiling is 10,000,000,000 bytes for the whole MediaCP library.
+The job warns at 8 GB, reserves 1,000,000,000 bytes, and refuses copies beyond a 9 GB working total.
+Legacy folders and other files count toward this total. Google Drive archives do not use MediaCP space.
+Per run: at most 20 new files, 1 GB combined, and 500 MB per recording.
+Files must be unchanged for five minutes and must be MP3 or AAC with valid audio metadata.
+Existing remote filenames are skipped; use a new versioned name for a replacement recording.
+Use one writer to RayanFM_Synced; manual concurrent uploads can affect the reserve between checks.
+
+FILENAME AND METADATA
+Use stable names such as Program_2026-11-27_Episode-001_v1.mp3.
+Include title, artist/presenter, language, duration, byte size, source Drive ID, rights and reviewer.
+Avoid temporary names, duplicate filenames and punctuation that creates unsafe paths.
+Never put streaming passwords, OAuth tokens, private keys or login details in these shared files.
+
+CLOUD CONFIGURATION PACKAGE
+RayanFM_Broadcast_Setup.zip contains the Node/Rclone transfer job, configuration examples,
+secure transfer checks, a GitHub Actions workflow, a Linux timer alternative, and tests.
+The 15-minute GitHub schedule is disabled by default. A manual run defaults to inventory-only dry run.
+A private read-only Drive connection and the FTP login must be configured as encrypted GitHub secrets.
+The approved source folder is 1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l.
+MediaCP advertises broadcast.shoutstream.co.uk on FTP port 2121.
+The FTP service sends an incomplete certificate chain. A reviewed official CA bundle is included
+and an authentication-free strict TLS check passed with that bundle. Certificate checks stay enabled.
+The provider should also install its complete certificate chain; future certificate renewals may
+require rechecking the supplied client bundle. Never disable certificate verification.
+
+BEFORE ENABLING COPIES
+1. Configure the private Drive connection and FTP login in the selected cloud runner.
+2. Verify that the FTP listing includes the full library, including Ziad RAHBANI, intro, and ondemand.
+3. Run inventory-only dry run and compare total usage with MediaCP.
+4. Add one finalized recording with confirmed broadcast rights to its Approved category.
+5. Wait five minutes, copy that recording, and verify its MediaCP duration, metadata and playback.
+6. Enable automatic copies only after that test succeeds.
+
+PLAYLISTS AND SCHEDULING
+playlist-mappings.csv contains ten proposed playlists, with no approved recordings attached.
+New playlists are not yet created; the current MediaCP form requires saving before its rotation
+switch can be inspected. Separate approval of that save-first step is pending.
+The existing Night Songs playlist has one item, duration 01:11:26, sequential playback.
+Use a Rayan FM prefix for new playlists to distinguish them from the existing playlist.
+The current station calendar timezone is Asia/Dubai.
+schedule-template.csv is deliberately empty: no illustrative times have been published as real shows.
+Online DJ was observed on air. AutoDJ calendar events do not automatically interrupt a live DJ.
+Confirm a real program, approved recording and test window before scheduling a broadcast.
+
+RESTORATION AND OPERATIONS
+A failed copy job must not stop the station. Check the private job report and rerun after correction.
+The job does not delete remote files or propagate Drive deletions.
+Keep originals and archives in Google Drive. Review playlist dependencies before manually removing media.
+The GitHub runner retains aggregate job summaries; full per-file reports are ephemeral on that runner.
+Use the Linux runner or an approved private log store if persistent detailed audit history is needed.
+
+VALIDATION
+26 isolated broadcasting tests pass. The TLS probe passed without authentication.
+A real approved-file transfer and MediaCP indexing/playback check are still required.

@@ -1,0 +1,103 @@
+name: Approved broadcast media copy
+
+on:
+  push:
+    paths:
+      - '.github/workflows/broadcast-sync.yml'
+      - 'scripts/broadcast/**'
+      - 'deployment/broadcast/**'
+      - 'tests/integration/broadcast/**'
+  pull_request:
+    paths:
+      - '.github/workflows/broadcast-sync.yml'
+      - 'scripts/broadcast/**'
+      - 'deployment/broadcast/**'
+      - 'tests/integration/broadcast/**'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Read inventories only, or copy new approved recordings after verification
+        type: choice
+        required: true
+        default: dry-run
+        options:
+          - dry-run
+          - apply
+  schedule:
+    - cron: '*/15 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rayan-broadcast-service-332
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name != 'schedule' || vars.BROADCAST_SYNC_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Verify transfer and cloud runner policies
+        run: node --test tests/integration/broadcast/*.test.mjs
+
+  transfer:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BROADCAST_SYNC_ENABLED == 'true'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install audio probe and pinned Rclone
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends ca-certificates ffmpeg unzip
+          tools_dir="$RUNNER_TEMP/rayan-broadcast-tools"
+          mkdir -p "$tools_dir"
+          archive="$tools_dir/rclone-v1.73.1-linux-amd64.zip"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "$archive" \
+            'https://downloads.rclone.org/v1.73.1/rclone-v1.73.1-linux-amd64.zip'
+          printf '%s  %s\n' 'e9bad0be2ed85128e0d977bf36c165dd474a705ea950d18e1005cef98119407b' "$archive" | sha256sum --check --status
+          unzip -q "$archive" -d "$tools_dir"
+          install -m 0755 "$tools_dir/rclone-v1.73.1-linux-amd64/rclone" "$tools_dir/rclone"
+          "$tools_dir/rclone" version
+
+      - name: Read or copy approved media
+        env:
+          BROADCAST_EVENT_NAME: ${{ github.event_name }}
+          BROADCAST_REF: ${{ github.ref }}
+          BROADCAST_REQUESTED_MODE: ${{ inputs.mode }}
+          BROADCAST_SYNC_ENABLED: ${{ vars.BROADCAST_SYNC_ENABLED }}
+          BROADCAST_SYNC_APPLY_ENABLED: ${{ vars.BROADCAST_SYNC_APPLY_ENABLED }}
+          BROADCAST_MEDIA_ROOT_VERIFIED: ${{ vars.BROADCAST_MEDIA_ROOT_VERIFIED }}
+          BROADCAST_MEDIA_ROOT: ${{ vars.BROADCAST_MEDIA_ROOT }}
+          BROADCAST_RCLONE_CONFIG: ${{ secrets.BROADCAST_RCLONE_CONFIG }}
+        run: node scripts/broadcast/actions-runner.mjs
+
+      - name: Remove private transfer workspace
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/rayan-broadcast-private"

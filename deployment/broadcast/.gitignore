@@ -1,0 +1,5 @@
+rclone.conf
+sync.local.json
+known_hosts
+*.key
+credentials*.json

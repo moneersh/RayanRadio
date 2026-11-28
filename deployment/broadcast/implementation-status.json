@@ -1,0 +1,86 @@
+{
+  "verifiedDate": "2026-11-27",
+  "drive": {
+    "rootFolderId": "1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs",
+    "approvedFolderId": "1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l",
+    "documentsFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM",
+    "createdFolderCount": 20,
+    "createdPaths": [
+      "01_Submissions",
+      "01_Submissions/Music",
+      "01_Submissions/Recorded_Programs",
+      "01_Submissions/Jingles",
+      "01_Submissions/Advertisements",
+      "02_Under_Review",
+      "03_Approved_for_Broadcast",
+      "03_Approved_for_Broadcast/Music",
+      "03_Approved_for_Broadcast/Music/Morning",
+      "03_Approved_for_Broadcast/Music/Daytime",
+      "03_Approved_for_Broadcast/Music/Evening",
+      "03_Approved_for_Broadcast/Music/Night",
+      "03_Approved_for_Broadcast/Recorded_Programs",
+      "03_Approved_for_Broadcast/Recorded_Programs/Interviews",
+      "03_Approved_for_Broadcast/Recorded_Programs/Cultural_Programs",
+      "03_Approved_for_Broadcast/Recorded_Programs/News",
+      "03_Approved_for_Broadcast/Jingles",
+      "03_Approved_for_Broadcast/Advertisements",
+      "04_Broadcast_Archive",
+      "05_Documents_and_Schedules"
+    ],
+    "permissionsChanged": false,
+    "approvedAudioFiles": 0
+  },
+  "mediacp": {
+    "serviceId": 332,
+    "timezone": "Asia/Dubai",
+    "storageDisplayed": "85.67 MB / 10 GB",
+    "activeSourceObserved": "ONLINE DJ",
+    "createdFolderCount": 12,
+    "createdPaths": [
+      "RayanFM_Synced",
+      "RayanFM_Synced/Music",
+      "RayanFM_Synced/Music/Morning",
+      "RayanFM_Synced/Music/Daytime",
+      "RayanFM_Synced/Music/Evening",
+      "RayanFM_Synced/Music/Night",
+      "RayanFM_Synced/Recorded_Programs",
+      "RayanFM_Synced/Recorded_Programs/Interviews",
+      "RayanFM_Synced/Recorded_Programs/Cultural_Programs",
+      "RayanFM_Synced/Recorded_Programs/News",
+      "RayanFM_Synced/Jingles",
+      "RayanFM_Synced/Advertisements"
+    ],
+    "existingFoldersPreserved": [
+      "Ziad RAHBANI",
+      "intro",
+      "ondemand"
+    ],
+    "existingPlaylistPreserved": {
+      "name": "Night Songs",
+      "itemsDisplayed": 1,
+      "durationDisplayed": "01:11:26",
+      "generalRotation": true,
+      "playback": "Sequential"
+    },
+    "newPlaylistsCreated": 0,
+    "eventsCreated": 0,
+    "ftpHost": "broadcast.shoutstream.co.uk",
+    "ftpPort": 2121,
+    "explicitTlsOffered": true,
+    "defaultCertificateVerification": "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "transferRootVerified": false,
+    "officialSupplementalCaChainVerified": true,
+    "tlsProtocolObserved": "TLSv1.2",
+    "credentialsSentDuringProbe": false
+  },
+  "transfer": {
+    "source": "Approved folder only",
+    "quotaBytes": 10000000000,
+    "reserveBytes": 1000000000,
+    "usableBytes": 9000000000,
+    "automaticCopyEnabled": false,
+    "realAuthenticatedCopyVerified": false,
+    "credentialsConfigured": false,
+    "cloudRunner": "GitHub Actions prepared, disabled until credentials and verification are configured"
+  }
+}

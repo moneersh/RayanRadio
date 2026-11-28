@@ -1,0 +1,11 @@
+playlist_name,proposed_type,source_approved_folder_id,source_relative_path,mediacp_folder,existing_playlist_id,enabled,tracks_added,schedule_defined,deployment_status
+Rayan FM — General Music,General Rotation,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Music,RayanFM_Synced/Music,,false,0,false,planned_not_created
+Rayan FM — Morning Music,Scheduled,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Music/Morning,RayanFM_Synced/Music/Morning,,false,0,false,planned_not_created
+Rayan FM — Daytime Music,Scheduled,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Music/Daytime,RayanFM_Synced/Music/Daytime,,false,0,false,planned_not_created
+Rayan FM — Evening Music,Scheduled,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Music/Evening,RayanFM_Synced/Music/Evening,,false,0,false,planned_not_created
+Rayan FM — Night Songs,Scheduled,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Music/Night,RayanFM_Synced/Music/Night,,false,0,false,planned_not_created
+Rayan FM — Recorded Interviews,Scheduled,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Recorded_Programs/Interviews,RayanFM_Synced/Recorded_Programs/Interviews,,false,0,false,planned_not_created
+Rayan FM — Cultural Programs,Scheduled,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Recorded_Programs/Cultural_Programs,RayanFM_Synced/Recorded_Programs/Cultural_Programs,,false,0,false,planned_not_created
+Rayan FM — News Bulletin,Scheduled,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Recorded_Programs/News,RayanFM_Synced/Recorded_Programs/News,,false,0,false,planned_not_created
+Rayan FM — Station Jingles,Jingle/Interval,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Jingles,RayanFM_Synced/Jingles,,false,0,false,planned_not_created
+Rayan FM — Commercial Breaks,Jingle/Interval,1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l,Advertisements,RayanFM_Synced/Advertisements,,false,0,false,planned_not_created

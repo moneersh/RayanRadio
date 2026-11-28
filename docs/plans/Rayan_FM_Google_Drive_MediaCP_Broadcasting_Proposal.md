@@ -6,7 +6,7 @@
 **Production cloud storage:** **Google Drive**  
 **Website and CMS:** https://rayanfm.net/ and https://admin.rayanfm.net/  
 **Proposed technologies:** Google Drive, Rclone, FTPS, MediaCP, Vue.js, Cloudflare Workers  
-**Status:** Implementation proposal — preserve the existing live broadcasting service.
+**Status:** Library folders implemented; cloud transfer configuration prepared. Connection authorization, live transfer testing, playlist creation and scheduling remain pending as recorded below.
 
 ---
 
@@ -419,3 +419,17 @@ This plan builds on the station's existing investments rather than replacing the
 - [MediaCP — FTP Media Management](https://www.mediacp.net/doc/audio-broadcaster-guide/managing-media-using-ftp/)
 - [Rclone — Google Drive](https://rclone.org/drive/)
 - [Rclone — FTP and FTPS](https://rclone.org/ftp/)
+
+## 19. Implementation record — November 27, 2026
+
+The production library is [the supplied Shoutstream Drive folder](https://drive.google.com/drive/folders/1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs). The complete 20-folder structure in section 4 was created and read back in the station account. The approved source child is `1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l`; [Documents and Schedules](https://drive.google.com/drive/folders/1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM) is the handover destination. Existing sharing permissions were retained, so the station owner controls approval; additional submitter/reviewer rights have not been granted.
+
+All 12 MediaCP folders in section 5 were created under `RayanFM_Synced`. Existing `Ziad RAHBANI`, `intro`, and `ondemand` folders were preserved. MediaCP displayed **85.67 MB / 10 GB**, **Asia/Dubai**, and **Online DJ** on air. The existing **Night Songs** playlist still had one item, duration **01:11:26**, General Rotation enabled and sequential playback. No live DJ settings, source priorities, existing playlist, or calendar event was changed.
+
+The transfer implementation is in [deployment/broadcast/README.md](../../deployment/broadcast/README.md), with the Node/Rclone runner, a gated GitHub Actions cloud workflow, a Linux timer alternative, a 10 GB total-library ceiling, a 1 GB reserve, an 8 GB warning, approved-only MP3/AAC selection, source/audio validation, private credential handling and no destructive remote mirroring. The workflow defaults to read-only dry run; automatic copying remains disabled. The inventory and schedule CSV templates contain no invented approved recordings or program times. The ten playlist mappings are plans only, with Rayan FM prefixes to avoid confusing them with the existing Night Songs playlist.
+
+MediaCP advertises **broadcast.shoutstream.co.uk:2121** for FTP. An authentication-free probe confirmed explicit TLS, but the server supplied only its leaf certificate. Default verification failed with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`. The reviewed official Let’s Encrypt YR2 / cross-signed Root YR / ISRG Root X1 bundle verified through the identical root in Node's built-in trust store; a second probe passed certificate and hostname verification using TLS 1.2, with no credentials sent. The supplemental bundle is applied only to FTPS destination commands; Google Drive keeps its normal trust roots. Shoutstream should still serve its full certificate chain, and the client bundle must be rechecked if the issuer changes after renewal. [Official chain reference](https://letsencrypt.org/certificates/), [Rclone TLS options](https://rclone.org/docs/#ca-cert-stringarray).
+
+**Not yet operational:** no private Drive/FTP connection has been configured in the cloud runner, the full FTP media root has not been authenticated and compared, and the approved Drive library contains no test recording. No real audio copy, MediaCP indexing check, or scheduled playback test has taken place. New playlist saves were rejected by automatic approval review because MediaCP exposes General Rotation only after saving; approval of the empty-playlist save-first sequence is pending. The Vue/Cloudflare broadcasting dashboard remains a future phase.
+
+Verification: 26 isolated broadcasting tests cover storage, transport/CA validation, dry-run/apply guards, audio validation, cloud secret isolation, cleanup and transfer planning. These tests use mocked media operations; the strict TLS probe is the only live transfer-endpoint test performed.

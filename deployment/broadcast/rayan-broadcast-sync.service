@@ -1,0 +1,25 @@
+# Install only after secure endpoint verification and a successful dry run.
+[Unit]
+Description=Copy approved Rayan FM audio to MediaCP within its storage budget
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rayan-broadcast
+Group=rayan-broadcast
+WorkingDirectory=/opt/rayan-radio
+ExecStart=/usr/bin/node /opt/rayan-radio/scripts/broadcast/sync.mjs --config /etc/rayan-broadcast/sync.json --apply
+TimeoutStartSec=30min
+UMask=0077
+StateDirectory=rayan-broadcast
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/rayan-broadcast /etc/rayan-broadcast
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
