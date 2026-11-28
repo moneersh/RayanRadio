@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, utimes } from 'node:fs/promises';
 import path from 'node:path';
-import { executeTool, safeRelativePath } from './sync.mjs';
+import { executeTool, safeRelativePath, TOOL_FAILURE_CLASSES, TOOL_FAILURE_HINTS } from './sync.mjs';
 import { validateLibraryConfig } from './library-sync.mjs';
 import { runMirrorSync } from './mirror-sync.mjs';
 
@@ -59,6 +59,7 @@ export async function runMirrorLiveTest(config, {
   const audio = path.join(staging, 'validation.mp3');
   const reports = [];
   let checksPassed = 0;
+  let step = 'generate_audio';
   let fixtureHash;
   const oldTime = new Date(now() - 600_000);
   const stamp = oldTime.toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -67,12 +68,14 @@ export async function runMirrorLiveTest(config, {
     await command(side, ['touch', remote(side, relative), '--timestamp', stamp]);
   };
   const synchronize = async () => {
+    step = 'synchronize';
     const result = await mirror(config, { apply: true, run, now, allowedMutationPrefix: prefix });
     if (result.status !== 'complete' || result.conflicts?.length || result.plan?.deferred?.length) fail('mirror_fixture_sync_failed');
     reports.push(result);
     return result;
   };
   const assertFile = async (side, relative) => {
+    step = `verify_${side}_file`;
     const file = await exists(side, relative);
     if (!file || file.IsDir !== false) fail('mirror_fixture_expected_file_missing');
     let md5 = file.Hashes?.MD5 || file.Hashes?.md5;
@@ -89,9 +92,11 @@ export async function runMirrorLiveTest(config, {
     checksPassed += 1;
   };
   const moveFixture = async (side, from, to) => {
+    step = `move_${side}_fixture`;
     fixturePath(from); fixturePath(to);
     if (await exists(side, to)) fail('mirror_fixture_destination_exists');
     await command(side, ['moveto', remote(side, from), remote(side, to), '--ignore-existing', '--immutable']);
+    step = `timestamp_${side}_fixture`;
     await setFixtureTime(side, to);
   };
   const removeFixture = async (side, relative) => {
@@ -106,7 +111,9 @@ export async function runMirrorLiveTest(config, {
     fixtureHash = createHash('md5').update(await readFile(audio)).digest('hex');
 
     const first = `${prefix}/from_drive.mp3`;
+    step = 'upload_drive_fixture';
     await command('drive', ['copyto', audio, remote('drive', first), '--ignore-existing', '--immutable']);
+    step = 'timestamp_drive_fixture';
     await setFixtureTime('drive', first);
     await synchronize();
     await assertFile('ftp', first);
@@ -140,6 +147,7 @@ export async function runMirrorLiveTest(config, {
     await assertMissing('ftp', movedInDrive);
 
     const second = `${prefix}/from_mediacp.mp3`;
+    step = 'upload_ftp_fixture';
     await command('ftp', ['copyto', audio, remote('ftp', second), '--ignore-existing', '--immutable', '--inplace=false', '--partial-suffix', '.rayan-partial']);
     await setFixtureTime('ftp', second);
     await synchronize();
@@ -171,7 +179,11 @@ export async function runMirrorLiveTest(config, {
     };
   } catch (error) {
     throw Object.assign(new Error(/^[a-z0-9_]+$/.test(error?.message) ? error.message : 'mirror_live_test_failed'), {
-      report: { status: 'failed', mode: 'verify-mirror', copied: reports.flatMap(report => report.copied || []), moved: reports.flatMap(report => report.moved || []), removed: reports.flatMap(report => report.removed || []), recovered: reports.flatMap(report => report.recovered || []), conflicts: [], verification: { passed: false, checksPassed, testFilesCleanedUp: false } },
+      report: { ...error.report, status: 'failed', mode: 'verify-mirror',
+        failureClass: error.report?.failureClass || (TOOL_FAILURE_CLASSES.includes(error.failureClass) ? error.failureClass : 'unknown'),
+        failureHints: error.report?.failureHints || TOOL_FAILURE_HINTS.filter(hint => error.failureHints?.includes(hint)),
+        failureExitCode: error.report?.failureExitCode ?? error.failureExitCode,
+        copied: reports.flatMap(report => report.copied || []), moved: reports.flatMap(report => report.moved || []), removed: reports.flatMap(report => report.removed || []), recovered: reports.flatMap(report => report.recovered || []), conflicts: [], verification: { passed: false, checksPassed, testFilesCleanedUp: false, step } },
     });
   } finally { await rm(staging, { recursive: true, force: true }); }
 }
