@@ -16,13 +16,15 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Read inventories only, or copy new approved recordings after verification
+        description: Read a plan, apply changes, initialize tracking, or test isolated mirror fixtures
         type: choice
         required: true
         default: dry-run
         options:
           - dry-run
           - apply
+          - initialize
+          - verify-mirror
   schedule:
     - cron: '*/15 * * * *'
 
@@ -99,6 +101,9 @@ jobs:
           BROADCAST_LIBRARY_SYNC_ENABLED: ${{ vars.BROADCAST_LIBRARY_SYNC_ENABLED }}
           BROADCAST_LIBRARY_FOLDER_ID: ${{ vars.BROADCAST_LIBRARY_FOLDER_ID }}
           BROADCAST_DRIVE_LIBRARY_OAUTH: ${{ secrets.BROADCAST_DRIVE_LIBRARY_OAUTH }}
+          BROADCAST_MIRROR_ENABLED: ${{ vars.BROADCAST_MIRROR_ENABLED }}
+          BROADCAST_MIRROR_REQUIRED: ${{ vars.BROADCAST_MIRROR_REQUIRED }}
+          BROADCAST_MIRROR_INITIALIZE_ALLOWED: ${{ vars.BROADCAST_MIRROR_INITIALIZE_ALLOWED }}
         run: node scripts/broadcast/actions-runner.mjs
 
       - name: Remove private transfer workspace

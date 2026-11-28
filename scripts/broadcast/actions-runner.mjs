@@ -8,9 +8,16 @@ import { verifyOfficialChain } from './check-ftps.mjs';
 import { buildCredentialConfig, runPrivateTool } from './credentials.mjs';
 import { buildLibraryRemoteConfig } from './drive-oauth.mjs';
 import { runLibrarySync, validateLibraryConfig, validateLibraryRemote, LIBRARY_FAILURE_PHASES } from './library-sync.mjs';
+import { runMirrorSync, MIRROR_FAILURE_PHASES } from './mirror-sync.mjs';
 
 const fail = code => { throw new Error(code); };
 const enabled = value => value === 'true';
+
+function mirrorEnabled(env) {
+  const value = env.BROADCAST_MIRROR_ENABLED;
+  if (value !== undefined && !['', 'true', 'false'].includes(value)) fail('invalid_mirror_gate');
+  return enabled(value);
+}
 
 /** Repeat the workflow gates at execution time; dispatch values never become shell code. */
 export function cloudRunMode(env) {
@@ -21,15 +28,61 @@ export function cloudRunMode(env) {
   const mode = scheduled
     ? enabled(env.BROADCAST_SYNC_APPLY_ENABLED) ? 'apply' : 'dry-run'
     : env.BROADCAST_REQUESTED_MODE || 'dry-run';
-  if (!['dry-run', 'apply'].includes(mode)) fail('invalid_cloud_run_mode');
-  if (mode === 'apply' && !enabled(env.BROADCAST_SYNC_APPLY_ENABLED)) fail('cloud_apply_disabled');
-  if (mode === 'apply' && !enabled(env.BROADCAST_MEDIA_ROOT_VERIFIED)) fail('whole_library_inventory_not_verified');
+  if (!['dry-run', 'apply', 'initialize', 'verify-mirror'].includes(mode)) fail('invalid_cloud_run_mode');
+  const mirror = mirrorEnabled(env);
+  const required = env.BROADCAST_MIRROR_REQUIRED;
+  if (required !== undefined && !['', 'true', 'false'].includes(required)) fail('invalid_mirror_required_gate');
+  if (enabled(required) && (!mirror || !enabled(env.BROADCAST_LIBRARY_SYNC_ENABLED))) fail('mirror_required');
+  if (mode === 'initialize') {
+    if (scheduled || !mirror) fail('mirror_initialization_requires_manual_mirror_mode');
+    if (!enabled(env.BROADCAST_MIRROR_INITIALIZE_ALLOWED)) fail('mirror_initialization_disabled');
+    if (!enabled(env.BROADCAST_MEDIA_ROOT_VERIFIED)) fail('whole_library_inventory_not_verified');
+  }
+  if (mode === 'verify-mirror' && (scheduled || !mirror)) fail('mirror_verification_requires_manual_mirror_mode');
+  if (['apply', 'verify-mirror'].includes(mode) && !enabled(env.BROADCAST_SYNC_APPLY_ENABLED)) fail('cloud_apply_disabled');
+  if (['apply', 'verify-mirror'].includes(mode) && !enabled(env.BROADCAST_MEDIA_ROOT_VERIFIED)) fail('whole_library_inventory_not_verified');
   return mode;
 }
 
 const safeError = error => /^[a-z0-9_]+$/.test(error?.message) ? error.message : 'cloud_sync_failed';
 const finiteCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const storageWarning = report => typeof report?.storageWarning === 'boolean' ? report.storageWarning : typeof report?.plan?.storageWarning === 'boolean' ? report.plan.storageWarning : null;
+const mirrorStatuses = Object.freeze(['running', 'baseline-complete', 'dry-run-complete', 'complete', 'conflicts', 'failed']);
+const mirrorModes = Object.freeze(['initialize', 'apply', 'dry-run', 'verify-mirror']);
+const arrayCount = value => Array.isArray(value) ? value.length : null;
+const sideCount = (value, side) => Array.isArray(value) ? value.filter(item => item?.side === side).length : null;
+
+/** Only aggregate, allowlisted mirror fields may leave the private worker. */
+function mirrorSummary(report) {
+  return {
+    mirrorSyncStatus: mirrorStatuses.includes(report?.status) ? report.status : 'unknown',
+    mirrorInitialized: typeof report?.initialized === 'boolean' ? report.initialized : null,
+    mirrorCheckpointRevision: finiteCount(report?.checkpointRevision),
+    mirrorCopiedFiles: arrayCount(report?.copied),
+    mirrorImportedToDriveFiles: sideCount(report?.copied, 'drive'),
+    mirrorUploadedToMediaCPFiles: sideCount(report?.copied, 'ftp'),
+    mirrorDeletedFromDriveFiles: sideCount(report?.removed, 'drive'),
+    mirrorDeletedFromMediaCPFiles: sideCount(report?.removed, 'ftp'),
+    mirrorMovedFiles: arrayCount(report?.moved),
+    mirrorRenamedFiles: Array.isArray(report?.moved) ? report.moved.filter(item => typeof item?.from === 'string' && typeof item?.path === 'string' && item.from !== item.path && path.posix.dirname(item.from) === path.posix.dirname(item.path)).length : null,
+    mirrorRecoveryCopies: arrayCount(report?.recovered),
+    mirrorConflictFiles: arrayCount(report?.conflicts),
+    mirrorApprovedIngestedFiles: arrayCount(report?.approvedIngested),
+    mirrorPlannedOperations: arrayCount(report?.plan?.operations),
+    mirrorDeferredOperations: arrayCount(report?.plan?.deferred),
+    mirrorTransferFiles: finiteCount(report?.plan?.transferFiles),
+    mirrorTransferBytes: finiteCount(report?.plan?.transferBytes),
+    mirrorFailurePhase: MIRROR_FAILURE_PHASES.includes(report?.failedPhase) ? report.failedPhase : null,
+    mirrorFailureClass: TOOL_FAILURE_CLASSES.includes(report?.failureClass) ? report.failureClass : null,
+    mirrorFailureHints: Array.isArray(report?.failureHints) ? TOOL_FAILURE_HINTS.filter(hint => report.failureHints.includes(hint)) : [],
+    mirrorFailureExitCode: Number.isInteger(report?.failureExitCode) && report.failureExitCode >= 0 && report.failureExitCode <= 255 ? report.failureExitCode : null,
+    ...(report?.verification ? {
+      mirrorVerificationPassed: typeof report.verification.passed === 'boolean' ? report.verification.passed : null,
+      mirrorVerificationChecksPassed: finiteCount(report.verification.checksPassed),
+      mirrorVerificationFixturesCleanedUp: typeof report.verification.testFilesCleanedUp === 'boolean' ? report.verification.testFilesCleanedUp : null,
+    } : {}),
+  };
+}
 
 function libraryConnection(env) {
   if (!enabled(env.BROADCAST_LIBRARY_SYNC_ENABLED)) return null;
@@ -102,6 +155,17 @@ export function cloudCredentialFormat(env) {
 
 /** Logs contain aggregate status only. Per-file inventories and credentials stay on the ephemeral runner. */
 export function cloudSummary(report, error) {
+  if (report?.mirrorSync) {
+    return {
+      serviceId: 332,
+      status: error ? 'failed' : mirrorStatuses.includes(report.status) ? report.status : 'unknown',
+      ...(error ? { error: safeError(error) } : {}),
+      mode: mirrorModes.includes(report.mode) ? report.mode : 'unknown',
+      usedBytes: finiteCount(report.mirrorSync.usedBytes),
+      storageWarning: storageWarning(report.mirrorSync),
+      ...mirrorSummary(report.mirrorSync),
+    };
+  }
   const approvedWarning = storageWarning(report);
   const libraryWarning = storageWarning(report?.librarySync);
   return {
@@ -125,10 +189,12 @@ export function cloudSummary(report, error) {
   };
 }
 
-export async function runCloudSync({ env = process.env, sync = runSync, librarySync = runLibrarySync, credentialRun = runPrivateTool, findFfprobe = () => execFileSync('which', ['ffprobe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } = {}) {
+export async function runCloudSync({ env = process.env, sync = runSync, librarySync = runLibrarySync, mirrorSync = runMirrorSync, mirrorVerify = async (config, options) => (await import('./mirror-live-test.mjs')).runMirrorLiveTest(config, options), credentialRun = runPrivateTool, findFfprobe = () => execFileSync('which', ['ffprobe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } = {}) {
   const mode = cloudRunMode(env);
+  const mirror = mirrorEnabled(env);
   // Validate the optional write connection before starting either queue.
   const library = libraryConnection(env);
+  if (mirror && !library) fail('mirror_library_connection_required');
   if (!env.RUNNER_TEMP || !path.isAbsolute(env.RUNNER_TEMP)) fail('runner_temp_required');
   const credentialFormat = cloudCredentialFormat(env);
   const temp = await realpath(env.RUNNER_TEMP);
@@ -170,6 +236,21 @@ export async function runCloudSync({ env = process.env, sync = runSync, libraryS
     await writeFile(config.rcloneConfig, privateConfig, { mode: 0o600, flag: 'wx' });
     if (destinationCa) await writeFile(config.destinationCaFile, destinationCa, { mode: 0o600, flag: 'wx' });
     await writeFile(path.join(directory, 'sync.json'), JSON.stringify(config) + '\n', { mode: 0o600, flag: 'wx' });
+    if (mirror) {
+      try {
+        // The tracked engine owns Approved ingestion and the library as one transaction.
+        // Running the old copy queues here could restore intentionally removed media.
+        const action = mode === 'verify-mirror' ? mirrorVerify : mirrorSync;
+        const report = await action(libraryConfig, { apply: ['apply', 'verify-mirror'].includes(mode), initialize: mode === 'initialize' });
+        if (!report || !mirrorStatuses.includes(report.status)) throw Object.assign(new Error('invalid_mirror_report'), { report });
+        if (report.status === 'conflicts') throw Object.assign(new Error('mirror_conflicts'), { report });
+        if (report.status === 'failed') throw Object.assign(new Error('mirror_failed'), { report });
+        return { status: report.status, mode, mirrorSync: report };
+      } catch (error) {
+        const failure = safeError(error);
+        throw Object.assign(new Error(failure), { report: { status: 'failed', mode, mirrorSync: error.report || { status: 'failed' } } });
+      }
+    }
     const report = await sync(config, { apply: mode === 'apply' });
     if (!libraryConfig) return report;
     try {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, stat, rm, access, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, stat, rm, access, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { generateKeyPairSync } from 'node:crypto';
@@ -363,4 +363,216 @@ test('library failure diagnostics expose only shared allowlisted phase and failu
   const missing = cloudSummary({ librarySync: { status: 'failed' } });
   assert.equal(missing.libraryFailurePhase, null);
   assert.equal(missing.libraryFailureClass, null);
+});
+
+const mirrorEnv = overrides => libraryEnv({
+  BROADCAST_MIRROR_ENABLED: 'true',
+  BROADCAST_MEDIA_ROOT_VERIFIED: 'true',
+  ...overrides,
+});
+const mirrorReport = overrides => ({
+  status: 'complete', mode: 'apply', serviceId: 332, initialized: true, checkpointRevision: 4,
+  copied: [], moved: [], removed: [], recovered: [], conflicts: [], approvedIngested: [],
+  plan: { operations: [], conflicts: [], deferred: [], skipped: [], transferFiles: 0, transferBytes: 0 },
+  usedBytes: 123, storageWarning: false,
+  ...overrides,
+});
+
+test('mirror initialization is explicit, main-only and independent of audio apply permission', () => {
+  const initialize = mirrorEnv({ BROADCAST_REQUESTED_MODE: 'initialize', BROADCAST_MIRROR_INITIALIZE_ALLOWED: 'true', BROADCAST_SYNC_APPLY_ENABLED: 'false' });
+  assert.equal(cloudRunMode(initialize), 'initialize');
+  assert.throws(() => cloudRunMode({ ...initialize, BROADCAST_REF: 'refs/heads/other' }), /main_branch_required/);
+  assert.throws(() => cloudRunMode({ ...initialize, BROADCAST_MIRROR_ENABLED: 'false' }), /mirror_initialization_requires_manual_mirror_mode/);
+  assert.throws(() => cloudRunMode({ ...initialize, BROADCAST_MIRROR_INITIALIZE_ALLOWED: 'false' }), /mirror_initialization_disabled/);
+  assert.throws(() => cloudRunMode({ ...initialize, BROADCAST_MEDIA_ROOT_VERIFIED: 'false' }), /whole_library_inventory_not_verified/);
+  for (const invalid of ['TRUE', true, 1, null]) assert.throws(() => cloudRunMode({ ...initialize, BROADCAST_MIRROR_ENABLED: invalid }), /invalid_mirror_gate/);
+  const scheduled = { ...initialize, BROADCAST_EVENT_NAME: 'schedule', BROADCAST_SYNC_ENABLED: 'true' };
+  assert.equal(cloudRunMode(scheduled), 'dry-run', 'A scheduled event must never select initialization from a supplied input');
+  assert.equal(cloudRunMode({ ...scheduled, BROADCAST_SYNC_APPLY_ENABLED: 'true' }), 'apply');
+});
+
+test('live mirror verification requires a manually requested, enabled and verified apply connection', () => {
+  const verify = mirrorEnv({ BROADCAST_REQUESTED_MODE: 'verify-mirror', BROADCAST_SYNC_APPLY_ENABLED: 'true' });
+  assert.equal(cloudRunMode(verify), 'verify-mirror');
+  assert.throws(() => cloudRunMode({ ...verify, BROADCAST_MIRROR_ENABLED: 'false' }), /mirror_verification_requires_manual_mirror_mode/);
+  assert.throws(() => cloudRunMode({ ...verify, BROADCAST_SYNC_APPLY_ENABLED: 'false' }), /cloud_apply_disabled/);
+  assert.throws(() => cloudRunMode({ ...verify, BROADCAST_MEDIA_ROOT_VERIFIED: 'false' }), /whole_library_inventory_not_verified/);
+  assert.equal(cloudRunMode({ ...verify, BROADCAST_EVENT_NAME: 'schedule', BROADCAST_SYNC_ENABLED: 'true' }), 'apply', 'Scheduled runs cannot create test fixtures');
+});
+
+test('a completed mirror cutover cannot silently fall back to copy-only engines', async () => {
+  const production = mirrorEnv({ BROADCAST_MIRROR_REQUIRED: 'true' });
+  assert.equal(cloudRunMode(production), 'dry-run');
+  assert.throws(() => cloudRunMode({ ...production, BROADCAST_MIRROR_ENABLED: 'false' }), /mirror_required/);
+  assert.throws(() => cloudRunMode({ ...production, BROADCAST_MIRROR_ENABLED: '' }), /mirror_required/);
+  assert.throws(() => cloudRunMode({ ...production, BROADCAST_LIBRARY_SYNC_ENABLED: 'false' }), /mirror_required/);
+  assert.throws(() => cloudRunMode({ ...production, BROADCAST_MIRROR_REQUIRED: 'TRUE' }), /invalid_mirror_required_gate/);
+  const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-required-'));
+  let calls = 0;
+  try {
+    await assert.rejects(() => runCloudSync({
+      env: { ...production, RUNNER_TEMP: folder, BROADCAST_MIRROR_ENABLED: 'false' },
+      sync: async () => { calls++; }, librarySync: async () => { calls++; }, mirrorSync: async () => { calls++; },
+      credentialRun: async () => { calls++; }, findFfprobe: () => { calls++; return '/usr/bin/ffprobe'; },
+    }), { message: 'mirror_required' });
+    assert.equal(calls, 0);
+    await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
+test('mirror mode refuses a missing library connection before either engine or credential tool can run', async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-gates-'));
+  let calls = 0;
+  const options = { findFfprobe: () => '/usr/bin/ffprobe', sync: async () => { calls++; }, librarySync: async () => { calls++; }, mirrorSync: async () => { calls++; }, credentialRun: async () => { calls++; } };
+  try {
+    for (const [change, message] of [
+      [{ BROADCAST_LIBRARY_SYNC_ENABLED: 'false' }, 'mirror_library_connection_required'],
+      [{ BROADCAST_DRIVE_LIBRARY_OAUTH: '' }, 'library_connection_required'],
+      [{ BROADCAST_LIBRARY_FOLDER_ID: '../PRIVATE_FOLDER' }, 'invalid_library_drive_remote'],
+      [{ BROADCAST_MIRROR_ENABLED: 'TRUE' }, 'invalid_mirror_gate'],
+    ]) {
+      await assert.rejects(() => runCloudSync({ ...options, env: mirrorEnv({ RUNNER_TEMP: folder, ...change }) }), { message });
+      assert.equal(calls, 0);
+      await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+    }
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
+test('the tracked mirror exclusively owns Approved ingestion and library mutations in every mirror mode', async () => {
+  for (const mode of ['initialize', 'dry-run', 'apply', 'verify-mirror']) {
+    const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-engine-'));
+    let oldQueueCalls = 0, mirrorCalls = 0, verificationCalls = 0;
+    const action = async (config, options) => {
+      assert.equal(options.apply, ['apply', 'verify-mirror'].includes(mode));
+      assert.equal(options.initialize, mode === 'initialize');
+      assert.equal(config.libraryFolderId, 'library_folder_1234567890');
+      assert.equal(config.libraryRemote, 'rayan-library');
+      assert.equal(config.inventoryRootVerified, true);
+      assert.equal(config.maximumFilesPerRun, 20);
+      assert.equal(config.maximumRunBytes, 1_000_000_000);
+      assert.equal(config.maximumFileBytes, 500_000_000);
+      const stored = await readFile(config.rcloneConfig, 'utf8');
+      assert.ok(stored.includes('scope = drive.readonly\n'));
+      assert.ok(stored.includes('PRIVATE_LIBRARY_REFRESH_TOKEN'));
+      assert.equal((await stat(config.rcloneConfig)).mode & 0o777, 0o600);
+      assert.equal((await stat(path.dirname(config.rcloneConfig))).mode & 0o777, 0o700);
+      await mkdir(config.stateDirectory, { mode: 0o700 });
+      await writeFile(path.join(config.stateDirectory, 'PRIVATE_CHECKPOINT.json'), 'PRIVATE_MEDIA_INVENTORY');
+      return mirrorReport({ status: mode === 'initialize' ? 'baseline-complete' : mode === 'dry-run' ? 'dry-run-complete' : 'complete', mode });
+    };
+    try {
+      const report = await runCloudSync({
+        env: mirrorEnv({ RUNNER_TEMP: folder, BROADCAST_REQUESTED_MODE: mode, BROADCAST_MIRROR_INITIALIZE_ALLOWED: 'true', BROADCAST_SYNC_APPLY_ENABLED: mode === 'initialize' ? 'false' : 'true' }),
+        findFfprobe: () => '/usr/bin/ffprobe',
+        sync: async () => { oldQueueCalls++; throw new Error('Old Approved queue must not resurrect a removed recording'); },
+        librarySync: async () => { oldQueueCalls++; throw new Error('Old copy queue must not restore a deletion'); },
+        mirrorSync: async (...args) => { mirrorCalls++; return action(...args); },
+        mirrorVerify: async (...args) => { verificationCalls++; return action(...args); },
+      });
+      assert.equal(oldQueueCalls, 0);
+      assert.equal(mirrorCalls, mode === 'verify-mirror' ? 0 : 1);
+      assert.equal(verificationCalls, mode === 'verify-mirror' ? 1 : 0);
+      const summary = cloudSummary(report);
+      assert.equal(summary.mode, mode);
+      assert.equal(summary.mirrorCheckpointRevision, 4);
+      assert.equal(summary.mirrorInitialized, true);
+      assert.equal(summary.usedBytes, 123);
+      assert.equal(summary.storageWarning, false);
+      assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
+      await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+    } finally { await rm(folder, { recursive: true, force: true }); }
+  }
+});
+
+test('missing tracking state never falls back to the old copy queues and failed mirrors clean private data', async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-missing-state-'));
+  let oldCalls = 0, mirrorCalls = 0;
+  try {
+    await assert.rejects(() => runCloudSync({
+      env: mirrorEnv({ RUNNER_TEMP: folder }), findFfprobe: () => '/usr/bin/ffprobe',
+      sync: async () => { oldCalls++; }, librarySync: async () => { oldCalls++; },
+      mirrorSync: async config => {
+        mirrorCalls++;
+        await mkdir(config.stateDirectory, { mode: 0o700 });
+        await writeFile(path.join(config.stateDirectory, 'PRIVATE_PARTIAL_STATE.json'), 'PRIVATE_CHECKPOINT');
+        throw Object.assign(new Error('mirror_baseline_required'), { report: mirrorReport({ status: 'failed', initialized: false }) });
+      },
+    }), error => {
+      assert.equal(error.message, 'mirror_baseline_required');
+      assert.equal(cloudSummary(error.report, error).mirrorSyncStatus, 'failed');
+      return true;
+    });
+    assert.equal(oldCalls, 0);
+    assert.equal(mirrorCalls, 1);
+    await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
+test('mirror summaries expose file-operation counts but never private state, filenames or provider details', () => {
+  const mirror = mirrorReport({
+    copied: [{ side: 'drive', path: 'PRIVATE_IMPORTED.mp3' }, { side: 'ftp', path: 'PRIVATE_UPLOADED.mp3' }],
+    moved: [{ side: 'ftp', from: 'PRIVATE_OLD.mp3', path: 'PRIVATE_RENAMED.mp3' }, { side: 'drive', from: 'PRIVATE_OLD_DIR/PRIVATE_RECORDING.mp3', path: 'PRIVATE_NEW_DIR/PRIVATE_RECORDING.mp3' }],
+    removed: [{ side: 'drive', path: 'PRIVATE_DELETED.mp3' }, { side: 'ftp', path: 'PRIVATE_REMOVED.mp3' }],
+    recovered: [{ path: '.rayan-sync/recovery/PRIVATE_BACKUP.mp3' }],
+    approvedIngested: [{ path: 'PRIVATE_APPROVED.mp3', id: 'PRIVATE_FILE_ID' }],
+    conflicts: [{ path: 'PRIVATE_CONFLICT.mp3', reason: 'PRIVATE_PROVIDER_DETAIL' }],
+    plan: { operations: [{ path: 'PRIVATE_A.mp3' }], deferred: [{ path: 'PRIVATE_B.mp3' }], transferFiles: 2, transferBytes: 100 },
+    failedPhase: 'remove', failureClass: 'not_found', failureHints: ['source_open', 'PRIVATE_HINT'], failureExitCode: 4,
+    verification: { passed: true, checksPassed: 8, testFilesCleanedUp: true, prefix: 'PRIVATE_FIXTURE_PREFIX' },
+    privateState: { credentials: 'PRIVATE_ACCESS_TOKEN' },
+  });
+  const summary = cloudSummary({ status: 'complete', mode: 'apply', mirrorSync: mirror });
+  assert.equal(summary.mirrorCopiedFiles, 2);
+  assert.equal(summary.mirrorImportedToDriveFiles, 1);
+  assert.equal(summary.mirrorUploadedToMediaCPFiles, 1);
+  assert.equal(summary.mirrorDeletedFromDriveFiles, 1);
+  assert.equal(summary.mirrorDeletedFromMediaCPFiles, 1);
+  assert.equal(summary.mirrorMovedFiles, 2);
+  assert.equal(summary.mirrorRenamedFiles, 1);
+  assert.equal(summary.mirrorRecoveryCopies, 1);
+  assert.equal(summary.mirrorConflictFiles, 1);
+  assert.equal(summary.mirrorApprovedIngestedFiles, 1);
+  assert.equal(summary.mirrorPlannedOperations, 1);
+  assert.equal(summary.mirrorDeferredOperations, 1);
+  assert.equal(summary.mirrorTransferBytes, 100);
+  assert.equal(summary.mirrorFailurePhase, 'remove');
+  assert.equal(summary.mirrorFailureClass, 'not_found');
+  assert.deepEqual(summary.mirrorFailureHints, ['source_open']);
+  assert.equal(summary.mirrorFailureExitCode, 4);
+  assert.equal(summary.mirrorVerificationPassed, true);
+  assert.equal(summary.mirrorVerificationChecksPassed, 8);
+  assert.equal(summary.mirrorVerificationFixturesCleanedUp, true);
+  assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
+  const invalid = cloudSummary({ status: 'PRIVATE_STATUS', mode: 'PRIVATE_MODE', mirrorSync: { status: 'PRIVATE_STATUS', initialized: 'PRIVATE_VALUE', checkpointRevision: 'PRIVATE_REVISION', failedPhase: 'PRIVATE_FILENAME', failureClass: 'PRIVATE_TOKEN', failureExitCode: -1 } });
+  assert.equal(invalid.status, 'unknown');
+  assert.equal(invalid.mode, 'unknown');
+  assert.equal(invalid.mirrorSyncStatus, 'unknown');
+  assert.equal(invalid.mirrorCheckpointRevision, null);
+  assert.equal(invalid.mirrorInitialized, null);
+  assert.equal(invalid.mirrorFailurePhase, null);
+  assert.equal(invalid.mirrorFailureClass, null);
+  assert.equal(invalid.mirrorFailureExitCode, null);
+  assert.equal(JSON.stringify(invalid).includes('PRIVATE_'), false);
+});
+
+test('conflicting or malformed mirror results fail the job with preserved aggregate progress and cleanup', async () => {
+  for (const [status, message] of [['conflicts', 'mirror_conflicts'], ['failed', 'mirror_failed'], ['PRIVATE_UNKNOWN_STATUS', 'invalid_mirror_report']]) {
+    const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-results-'));
+    try {
+      await assert.rejects(() => runCloudSync({
+        env: mirrorEnv({ RUNNER_TEMP: folder, BROADCAST_REQUESTED_MODE: 'apply', BROADCAST_SYNC_APPLY_ENABLED: 'true' }),
+        findFfprobe: () => '/usr/bin/ffprobe',
+        mirrorSync: async () => mirrorReport({ status, copied: [{ side: 'ftp', path: 'PRIVATE_COMPLETED.mp3' }], conflicts: [{ path: 'PRIVATE_CONFLICT.mp3' }] }),
+      }), error => {
+        assert.equal(error.message, message);
+        const summary = cloudSummary(error.report, error);
+        assert.equal(summary.status, 'failed');
+        assert.equal(summary.mirrorUploadedToMediaCPFiles, 1);
+        assert.equal(summary.mirrorConflictFiles, 1);
+        assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
+        return true;
+      });
+      await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+    } finally { await rm(folder, { recursive: true, force: true }); }
+  }
 });
