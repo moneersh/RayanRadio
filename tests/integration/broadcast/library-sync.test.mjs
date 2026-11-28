@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile, readFile, readdir, mkdir, rm, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { validateLibraryConfig, validateLibraryRemote, planLibraryTransfers, runLibrarySync } from '../../../scripts/broadcast/library-sync.mjs';
+import { LIBRARY_FAILURE_PHASES, validateLibraryConfig, validateLibraryRemote, planLibraryTransfers, runLibrarySync } from '../../../scripts/broadcast/library-sync.mjs';
 
 const now = Date.parse('2026-11-27T12:00:00Z');
 const md5 = bytes => createHash('md5').update(bytes).digest('hex');
@@ -109,6 +109,7 @@ async function harness(options = {}) {
       return JSON.stringify({ ...file, ...(options.sourceChanged === (isDrive ? 'drive' : 'ftp') ? { ModTime: new Date(now).toISOString() } : {}) });
     }
     if (args[0] === 'copyto' && (args[1].startsWith('library:') || args[1].startsWith('ftp:'))) {
+      if (options.downloadFails) throw Object.assign(new Error('rclone_command_failed'), { failureClass: options.failureClass, stderr: 'PRIVATE_FTP_TEST_VALUE filename.mp3' });
       const payload = payloads.get(args[1]);
       const corrupted = options.corruptStage && args[1] === 'library:a-drive.mp3' || options.corruptReadback && args[1] === 'ftp:a-drive.mp3';
       await writeFile(args[2], corrupted ? Buffer.from('corrupt') : payload);
@@ -188,6 +189,24 @@ test('wrong uploaded content is a failed run; reports sanitize provider failures
       const contents = await readFile(path.join(context.value.stateDirectory, 'library-last-run.json'), 'utf8');
       assert.equal(contents.includes('PRIVATE_'), false);
       assert.equal(JSON.parse(contents).status, 'failed');
+      assert.deepEqual((await readdir(context.value.stateDirectory)).sort(), ['library-last-run.json']);
+    } finally { await context.close(); }
+  }
+});
+
+test('failure diagnostics retain only allowlisted operation phases and bounded tool classes without remote details', async () => {
+  assert.ok(Object.isFrozen(LIBRARY_FAILURE_PHASES));
+  for (const [failureClass, expected] of [['not_found', 'not_found'], ['authorization', 'authorization'], ['PRIVATE_FTP_TEST_VALUE filename.mp3', 'unknown'], [undefined, 'unknown']]) {
+    const context = await harness({ downloadFails: true, failureClass, noDriveSource: true });
+    try {
+      const error = await runLibrarySync(context.value, { apply: true, run: context.run, now: () => now }).then(() => null, value => value);
+      assert.equal(error.message, 'rclone_command_failed');
+      assert.equal(error.report.failedPhase, 'download_from_ftp');
+      assert.equal(error.report.failureClass, expected);
+      const contents = await readFile(path.join(context.value.stateDirectory, 'library-last-run.json'), 'utf8');
+      assert.equal(contents.includes('PRIVATE_'), false);
+      assert.equal(contents.includes('filename.mp3'), false);
+      assert.equal(contents.includes('stderr'), false);
       assert.deepEqual((await readdir(context.value.stateDirectory)).sort(), ['library-last-run.json']);
     } finally { await context.close(); }
   }

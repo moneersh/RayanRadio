@@ -3,12 +3,13 @@ import { createReadStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, lstat, stat, mkdir, mkdtemp, rm, rename, statfs } from 'node:fs/promises';
 import path from 'node:path';
-import { executeTool, safeRelativePath, validateConfig, validateRemoteConfig, validateAudioProbe } from './sync.mjs';
+import { executeTool, safeRelativePath, validateConfig, validateRemoteConfig, validateAudioProbe, TOOL_FAILURE_CLASSES } from './sync.mjs';
 import { verifyOfficialChain } from './check-ftps.mjs';
 
 const fail = code => { throw new Error(code); };
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const count = value => Number.isSafeInteger(value) && value >= 0;
+export const LIBRARY_FAILURE_PHASES = Object.freeze(['preflight', 'version', 'inventory', 'download_from_ftp', 'download_from_drive', 'audio_probe', 'source_stat_ftp', 'source_stat_drive', 'quota_recheck', 'upload_to_ftp', 'upload_to_drive', 'verify_ftp_download', 'readback_inventory', 'verify_staged_audio', 'verify_ftp_hash', 'verify_drive_hash', 'partial_upload_support', 'complete']);
 const key = value => value.normalize('NFC').toLocaleLowerCase('en-US');
 const json = value => { try { return JSON.parse(value); } catch { fail('invalid_library_tool_response'); } };
 const sum = values => {
@@ -168,17 +169,21 @@ export async function runLibrarySync(config, { apply = false, run = executeTool,
     return inventory([{ ...fresh, Path: file.path }], { drive: file.direction === 'to-ftp' })[0];
   };
   let report = { runId, serviceId: 332, mode: apply ? 'apply' : 'dry-run', startedAt: new Date(now()).toISOString(), status: 'running', copied: [] };
+  let phase = 'preflight';
   try {
     await writeFile(path.join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, runId, startedAt: report.startedAt }), { mode: 0o600 });
+    phase = 'version';
     const version = await tool(config.rcloneBinary, ['version']);
     const versionMatch = /^rclone v(\d+)\.(\d+)/m.exec(version);
     if (!versionMatch || Number(versionMatch[1]) < 1 || Number(versionMatch[1]) === 1 && Number(versionMatch[2]) < 63) fail('rclone_1_63_or_newer_required');
+    phase = 'inventory';
     const [driveItems, ftpItems, quota] = await Promise.all([listDrive(), listFtp(), driveSpace()]);
     const plan = planLibraryTransfers(config, driveItems, ftpItems, quota, now());
     report = { ...report, plan, storageWarning: plan.storageWarning };
     if (plan.capacityBlocked) fail(plan.ftpCapacityBlocked ? 'storage_budget_exceeded' : 'drive_storage_budget_exceeded');
     if (!apply) { report.status = 'dry-run-complete'; return report; }
     if (plan.selected.some(file => file.direction === 'to-ftp')) {
+      phase = 'partial_upload_support';
       const features = json(await ftpCommand(['backend', 'features', ftpRoot]));
       if (features.Features?.PartialUploads !== true) fail('temporary_remote_uploads_not_supported');
     }
@@ -189,14 +194,19 @@ export async function runLibrarySync(config, { apply = false, run = executeTool,
         const disk = await statfs(staging);
         if (Number(disk.bavail) * Number(disk.bsize) < file.size * (file.direction === 'to-ftp' ? 2 : 1) + 64 * 1024 * 1024) fail('insufficient_staging_space');
         const sourceCommand = file.direction === 'to-ftp' ? driveCommand : ftpCommand;
+        phase = file.direction === 'to-ftp' ? 'download_from_drive' : 'download_from_ftp';
         await sourceCommand(['copyto', filePath(file), audio, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${file.size + 1}B`, '--cutoff-mode', 'HARD']);
+        phase = 'verify_staged_audio';
         const staged = await stat(audio);
         if (!staged.isFile() || staged.size !== file.size) fail('staged_library_source_changed');
         const stagedHash = await md5File(audio);
         if (file.md5 && stagedHash !== file.md5) fail('staged_library_source_changed');
+        phase = 'audio_probe';
         const duration = validateAudioProbe(json(await tool(config.ffprobeBinary, ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'mp3,aac', '-show_entries', 'format=format_name,duration:stream=codec_type,codec_name:stream_disposition=attached_pic', '-of', 'json', audio])));
+        phase = file.direction === 'to-ftp' ? 'source_stat_drive' : 'source_stat_ftp';
         const fresh = await freshSource(file);
         if (!fresh || fresh.size !== file.size || fresh.modified !== file.modified || file.direction === 'to-ftp' && fresh.id !== file.id || file.md5 && fresh.md5 !== file.md5) fail('library_source_changed_during_run');
+        phase = 'quota_recheck';
         const [currentFtpItems, currentDriveItems, currentQuota] = await Promise.all([listFtp(), listDrive(), driveSpace()]);
         const currentFtp = inventory(currentFtpItems), currentDrive = inventory(currentDriveItems, { drive: true });
         const currentUsed = sum(currentFtp.map(item => item.size));
@@ -209,16 +219,23 @@ export async function runLibrarySync(config, { apply = false, run = executeTool,
         if (targetInventory.some(existing => key(existing.path) === key(file.path))) fail('library_destination_changed_during_run');
         if (file.direction === 'to-ftp') {
           const target = joinRemote(config.destinationRemote, config.mediaRoot, file.path);
+          phase = 'upload_to_ftp';
           await ftpCommand(['copyto', audio, target, '--ignore-existing', '--immutable', '--inplace=false', '--partial-suffix', '.rayan-partial']);
+          phase = 'readback_inventory';
           const finalFtp = inventory(await listFtp());
           const uploaded = finalFtp.find(item => item.path === file.path);
           if (!uploaded || uploaded.size !== file.size || sum(finalFtp.map(item => item.size)) + config.reserveBytes > config.quotaBytes) fail('library_upload_verification_failed');
           const verification = path.join(staging, 'readback.audio');
+          phase = 'verify_ftp_download';
           await ftpCommand(['copyto', target, verification, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${file.size + 1}B`, '--cutoff-mode', 'HARD']);
+          phase = 'verify_ftp_hash';
           if ((await stat(verification)).size !== file.size || await md5File(verification) !== stagedHash) fail('library_upload_hash_verification_failed');
         } else {
+          phase = 'upload_to_drive';
           await driveCommand(['copyto', audio, `${driveRoot}${file.path}`, '--ignore-existing', '--immutable', '--inplace=false']);
+          phase = 'readback_inventory';
           const uploaded = inventory(await listDrive(), { drive: true }).find(item => item.path === file.path);
+          phase = 'verify_drive_hash';
           if (!uploaded || uploaded.size !== file.size || uploaded.md5 !== stagedHash) fail('library_import_hash_verification_failed');
         }
         const copied = { path: file.path, direction: file.direction, bytes: file.size, durationSeconds: duration, verified: 'md5', at: new Date(now()).toISOString() };
@@ -226,11 +243,14 @@ export async function runLibrarySync(config, { apply = false, run = executeTool,
         await writeFile(path.join(config.stateDirectory, 'library-audit.ndjson'), JSON.stringify({ runId, ...copied }) + '\n', { flag: 'a', mode: 0o600 });
       } finally { await rm(staging, { recursive: true, force: true }); }
     }
+    phase = 'complete';
     report.status = 'complete';
     return report;
   } catch (error) {
     report.status = 'failed';
     report.error = controller.signal.aborted ? 'library_sync_deadline_exceeded' : /^[a-z0-9_]+$/.test(error.message) ? error.message : 'library_sync_failed';
+    report.failedPhase = LIBRARY_FAILURE_PHASES.includes(phase) ? phase : 'preflight';
+    report.failureClass = TOOL_FAILURE_CLASSES.includes(error.failureClass) ? error.failureClass : 'unknown';
     throw Object.assign(new Error(report.error), { report });
   } finally {
     clearTimeout(deadline);

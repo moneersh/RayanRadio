@@ -173,11 +173,27 @@ export function validateAudioProbe(value) {
 
 const joinRemote = (remote, root, relative = '') => `${remote}:${[root, relative].filter(Boolean).join('/')}`;
 const safeEnv = () => Object.fromEntries(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR'].filter(name => process.env[name]).map(name => [name, process.env[name]]));
+export const TOOL_FAILURE_CLASSES = Object.freeze(['authentication', 'authorization', 'not_found', 'tls', 'timeout', 'connection', 'quota', 'invalid_response', 'unknown']);
+/** Provider details remain private; retain only a fixed diagnostic category. */
+export function toolFailureClass(error) {
+  const details = typeof error?.stderr === 'string' ? error.stderr.slice(0, 65_536).toLowerCase() : '';
+  if (/x509|certificate|tls handshake|ssl handshake|unknown authority/.test(details)) return 'tls';
+  if (/login incorrect|authentication failed|invalid_grant|invalid credentials|530 |unauthenticated/.test(details)) return 'authentication';
+  if (/permission denied|access denied|insufficientpermissions|insufficient permissions|403 forbidden/.test(details)) return 'authorization';
+  if (/quota|no space left|storage limit|storagequotaexceeded/.test(details)) return 'quota';
+  if (/not found|does not exist|no such file|couldn't find|could not find|550 /.test(details)) return 'not_found';
+  if (/timeout|timed out|deadline exceeded/.test(details) || error?.killed === true) return 'timeout';
+  if (/connection refused|connection reset|connection closed|broken pipe|network is unreachable|no route to host|unexpected eof|425 |426 /.test(details)) return 'connection';
+  if (/invalid response|failed to parse|malformed|invalid character/.test(details)) return 'invalid_response';
+  return 'unknown';
+}
 export async function executeTool(binary, args, { signal } = {}) {
   try {
     const result = await exec(binary, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 1_800_000, killSignal: 'SIGTERM', signal, env: safeEnv() });
     return result.stdout;
-  } catch { fail(path.basename(binary) === 'ffprobe' ? 'audio_probe_failed' : 'rclone_command_failed'); }
+  } catch (error) {
+    throw Object.assign(new Error(path.basename(binary) === 'ffprobe' ? 'audio_probe_failed' : 'rclone_command_failed'), { failureClass: toolFailureClass(error) });
+  }
 }
 async function privateFile(file) {
   const info = await lstat(file);

@@ -3,11 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { readFile, writeFile, appendFile, mkdir, rm, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runSync, validateConfig, validateRemoteConfig } from './sync.mjs';
+import { runSync, validateConfig, validateRemoteConfig, TOOL_FAILURE_CLASSES } from './sync.mjs';
 import { verifyOfficialChain } from './check-ftps.mjs';
 import { buildCredentialConfig, runPrivateTool } from './credentials.mjs';
 import { buildLibraryRemoteConfig } from './drive-oauth.mjs';
-import { runLibrarySync, validateLibraryConfig, validateLibraryRemote } from './library-sync.mjs';
+import { runLibrarySync, validateLibraryConfig, validateLibraryRemote, LIBRARY_FAILURE_PHASES } from './library-sync.mjs';
 
 const fail = code => { throw new Error(code); };
 const enabled = value => value === 'true';
@@ -49,6 +49,8 @@ function librarySummary(report) {
   const status = ['running', 'dry-run-complete', 'complete', 'failed', 'deferred-run-budget'].includes(report?.status) ? report.status : 'unknown';
   return {
     librarySyncStatus: status,
+    libraryFailurePhase: LIBRARY_FAILURE_PHASES.includes(report?.failedPhase) ? report.failedPhase : null,
+    libraryFailureClass: TOOL_FAILURE_CLASSES.includes(report?.failureClass) ? report.failureClass : null,
     importedToDriveFiles: copied ? copied.filter(file => file?.direction === 'to-drive').length : null,
     uploadedFromLibraryFiles: copied ? copied.filter(file => file?.direction === 'to-ftp').length : null,
     libraryPlannedFiles: finiteCount(report?.plan?.selected?.length),

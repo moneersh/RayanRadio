@@ -350,3 +350,17 @@ test('library skip reasons are visible as aggregate counts without exposing priv
   assert.equal(unknown.libraryUnsupportedFiles, null);
   assert.equal(unknown.libraryOversizedFiles, null);
 });
+
+test('library failure diagnostics expose only shared allowlisted phase and failure classes', () => {
+  const known = cloudSummary({ librarySync: { status: 'failed', failedPhase: 'download_from_ftp', failureClass: 'not_found', stderr: 'PRIVATE_PROVIDER_ERROR' } });
+  assert.equal(known.libraryFailurePhase, 'download_from_ftp');
+  assert.equal(known.libraryFailureClass, 'not_found');
+  assert.equal(JSON.stringify(known).includes('PRIVATE_'), false);
+  const privateValues = cloudSummary({ librarySync: { status: 'failed', failedPhase: 'PRIVATE_RECORDING.mp3', failureClass: 'PRIVATE_ACCESS_TOKEN' } });
+  assert.equal(privateValues.libraryFailurePhase, null);
+  assert.equal(privateValues.libraryFailureClass, null);
+  assert.equal(JSON.stringify(privateValues).includes('PRIVATE_'), false);
+  const missing = cloudSummary({ librarySync: { status: 'failed' } });
+  assert.equal(missing.libraryFailurePhase, null);
+  assert.equal(missing.libraryFailureClass, null);
+});
