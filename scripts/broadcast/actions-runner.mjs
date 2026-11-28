@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { runSync, validateConfig, validateRemoteConfig } from './sync.mjs';
 import { verifyOfficialChain } from './check-ftps.mjs';
 import { buildCredentialConfig, runPrivateTool } from './credentials.mjs';
+import { buildLibraryRemoteConfig } from './drive-oauth.mjs';
+import { runLibrarySync, validateLibraryConfig, validateLibraryRemote } from './library-sync.mjs';
 
 const fail = code => { throw new Error(code); };
 const enabled = value => value === 'true';
@@ -27,6 +29,56 @@ export function cloudRunMode(env) {
 
 const safeError = error => /^[a-z0-9_]+$/.test(error?.message) ? error.message : 'cloud_sync_failed';
 const finiteCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+const storageWarning = report => typeof report?.storageWarning === 'boolean' ? report.storageWarning : typeof report?.plan?.storageWarning === 'boolean' ? report.plan.storageWarning : null;
+
+function libraryConnection(env) {
+  if (!enabled(env.BROADCAST_LIBRARY_SYNC_ENABLED)) return null;
+  if (typeof env.BROADCAST_LIBRARY_FOLDER_ID !== 'string' || !env.BROADCAST_LIBRARY_FOLDER_ID
+    || typeof env.BROADCAST_DRIVE_LIBRARY_OAUTH !== 'string' || !env.BROADCAST_DRIVE_LIBRARY_OAUTH) fail('library_connection_required');
+  if (env.BROADCAST_DRIVE_LIBRARY_OAUTH.length > 1_048_576) fail('invalid_library_oauth_credentials');
+  let credentials;
+  try { credentials = JSON.parse(env.BROADCAST_DRIVE_LIBRARY_OAUTH); }
+  catch { fail('invalid_library_oauth_json'); }
+  const remoteName = 'rayan-library';
+  return { folderId: env.BROADCAST_LIBRARY_FOLDER_ID, remoteName, remoteConfig: buildLibraryRemoteConfig(credentials, env.BROADCAST_LIBRARY_FOLDER_ID, remoteName) };
+}
+
+function librarySummary(report) {
+  const copied = Array.isArray(report?.copied) ? report.copied : null;
+  const skipped = Array.isArray(report?.plan?.skipped) ? report.plan.skipped : null;
+  const status = ['running', 'dry-run-complete', 'complete', 'failed', 'deferred-run-budget'].includes(report?.status) ? report.status : 'unknown';
+  return {
+    librarySyncStatus: status,
+    importedToDriveFiles: copied ? copied.filter(file => file?.direction === 'to-drive').length : null,
+    uploadedFromLibraryFiles: copied ? copied.filter(file => file?.direction === 'to-ftp').length : null,
+    libraryPlannedFiles: finiteCount(report?.plan?.selected?.length),
+    libraryDeferredFiles: finiteCount(report?.plan?.deferred?.length),
+    libraryConflictFiles: skipped ? skipped.filter(file => file?.reason === 'existing_path_conflict').length : null,
+    libraryUnverifiedFiles: skipped ? skipped.filter(file => file?.reason === 'existing_path_unverified').length : null,
+    libraryWaitingFiles: skipped ? skipped.filter(file => file?.reason === 'waiting_for_stable_source').length : null,
+    libraryUnknownTimestampFiles: skipped ? skipped.filter(file => file?.reason === 'source_modification_time_unavailable').length : null,
+    libraryUnsupportedFiles: skipped ? skipped.filter(file => file?.reason === 'not_eligible_audio').length : null,
+    libraryOversizedFiles: skipped ? skipped.filter(file => file?.reason === 'file_exceeds_batch_budget').length : null,
+    libraryPendingToDriveBytes: finiteCount(report?.plan?.pendingToDriveBytes),
+    libraryPendingToFtpBytes: finiteCount(report?.plan?.pendingToFtpBytes),
+    libraryStorageWarning: storageWarning(report),
+  };
+}
+
+/** Both queues share one file/byte allowance; Approved recordings run first. */
+function remainingBatchBudget(config, report, apply) {
+  const files = apply ? report?.uploaded : report?.plan?.selected;
+  if (!Array.isArray(files)) fail('approved_batch_budget_unavailable');
+  let bytes = 0;
+  for (const file of files) {
+    const size = apply ? file?.bytes : file?.size;
+    if (finiteCount(size) === null) fail('approved_batch_budget_unavailable');
+    bytes += size;
+    if (!Number.isSafeInteger(bytes)) fail('approved_batch_budget_unavailable');
+  }
+  if (bytes > config.maximumRunBytes || files.length > config.maximumFilesPerRun) fail('approved_batch_budget_exceeded');
+  return { bytes: config.maximumRunBytes - bytes, files: config.maximumFilesPerRun - files.length };
+}
 
 /** Accept one credential format only; missing split inputs must not fall back silently. */
 export function cloudCredentialFormat(env) {
@@ -46,6 +98,8 @@ export function cloudCredentialFormat(env) {
 
 /** Logs contain aggregate status only. Per-file inventories and credentials stay on the ephemeral runner. */
 export function cloudSummary(report, error) {
+  const approvedWarning = storageWarning(report);
+  const libraryWarning = storageWarning(report?.librarySync);
   return {
     serviceId: 332,
     status: error ? 'failed' : report?.status || 'unknown',
@@ -62,12 +116,15 @@ export function cloudSummary(report, error) {
     rootZiadRahbaniPresent: typeof report?.libraryInventory?.expectedRootsPresent?.['Ziad RAHBANI'] === 'boolean' ? report.libraryInventory.expectedRootsPresent['Ziad RAHBANI'] : null,
     rootIntroPresent: typeof report?.libraryInventory?.expectedRootsPresent?.intro === 'boolean' ? report.libraryInventory.expectedRootsPresent.intro : null,
     rootOndemandPresent: typeof report?.libraryInventory?.expectedRootsPresent?.ondemand === 'boolean' ? report.libraryInventory.expectedRootsPresent.ondemand : null,
-    storageWarning: typeof report?.storageWarning === 'boolean' ? report.storageWarning : typeof report?.plan?.storageWarning === 'boolean' ? report.plan.storageWarning : null,
+    storageWarning: approvedWarning === true || libraryWarning === true ? true : approvedWarning === false && (!report?.librarySync || libraryWarning === false) ? false : null,
+    ...(report?.librarySync ? { approvedStatus: ['running', 'dry-run-complete', 'complete', 'failed'].includes(report.approvedStatus) ? report.approvedStatus : 'unknown', ...librarySummary(report.librarySync) } : {}),
   };
 }
 
-export async function runCloudSync({ env = process.env, sync = runSync, credentialRun = runPrivateTool, findFfprobe = () => execFileSync('which', ['ffprobe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } = {}) {
+export async function runCloudSync({ env = process.env, sync = runSync, librarySync = runLibrarySync, credentialRun = runPrivateTool, findFfprobe = () => execFileSync('which', ['ffprobe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } = {}) {
   const mode = cloudRunMode(env);
+  // Validate the optional write connection before starting either queue.
+  const library = libraryConnection(env);
   if (!env.RUNNER_TEMP || !path.isAbsolute(env.RUNNER_TEMP)) fail('runner_temp_required');
   const credentialFormat = cloudCredentialFormat(env);
   const temp = await realpath(env.RUNNER_TEMP);
@@ -85,6 +142,7 @@ export async function runCloudSync({ env = process.env, sync = runSync, credenti
     stateDirectory: path.join(directory, 'state'),
     ...(destinationCa ? { destinationCaFile: path.join(directory, 'shoutstream-ca.pem') } : {}),
   });
+  const libraryConfig = library ? validateLibraryConfig({ ...config, libraryRemote: library.remoteName, libraryFolderId: library.folderId }) : null;
   let privateConfig = env.BROADCAST_RCLONE_CONFIG;
   if (credentialFormat === 'split') {
     let serviceAccount;
@@ -97,7 +155,9 @@ export async function runCloudSync({ env = process.env, sync = runSync, credenti
       run: credentialRun,
     });
   }
+  if (library) privateConfig = privateConfig + '\n' + library.remoteConfig;
   validateRemoteConfig(privateConfig, config);
+  if (libraryConfig) validateLibraryRemote(privateConfig, libraryConfig);
   let created = false;
   try {
     // Exclusive creation refuses a stale or unexpected workspace rather than reusing its files.
@@ -106,7 +166,22 @@ export async function runCloudSync({ env = process.env, sync = runSync, credenti
     await writeFile(config.rcloneConfig, privateConfig, { mode: 0o600, flag: 'wx' });
     if (destinationCa) await writeFile(config.destinationCaFile, destinationCa, { mode: 0o600, flag: 'wx' });
     await writeFile(path.join(directory, 'sync.json'), JSON.stringify(config) + '\n', { mode: 0o600, flag: 'wx' });
-    return await sync(config, { apply: mode === 'apply' });
+    const report = await sync(config, { apply: mode === 'apply' });
+    if (!libraryConfig) return report;
+    try {
+      const remaining = remainingBatchBudget(config, report, mode === 'apply');
+      if (!remaining.bytes || !remaining.files) return { ...report, approvedStatus: report.status, librarySync: { status: 'deferred-run-budget', mode, copied: [] } };
+      const libraryReport = await librarySync({
+        ...libraryConfig,
+        maximumRunBytes: remaining.bytes,
+        maximumFileBytes: Math.min(config.maximumFileBytes, remaining.bytes),
+        maximumFilesPerRun: remaining.files,
+      }, { apply: mode === 'apply' });
+      return { ...report, approvedStatus: report.status, librarySync: libraryReport };
+    } catch (error) {
+      const failure = safeError(error);
+      throw Object.assign(new Error(failure), { report: { ...report, approvedStatus: report.status, status: 'failed', librarySync: error.report || { status: 'failed', error: failure } } });
+    }
   } finally {
     if (created) await rm(directory, { recursive: true, force: true });
   }

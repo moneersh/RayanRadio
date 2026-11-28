@@ -54,7 +54,7 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BROADCAST_SYNC_ENABLED == 'true'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -96,6 +96,9 @@ jobs:
           BROADCAST_DRIVE_SERVICE_ACCOUNT: ${{ secrets.BROADCAST_DRIVE_SERVICE_ACCOUNT }}
           BROADCAST_FTP_USERNAME: ${{ secrets.BROADCAST_FTP_USERNAME }}
           BROADCAST_FTP_PASSWORD: ${{ secrets.BROADCAST_FTP_PASSWORD }}
+          BROADCAST_LIBRARY_SYNC_ENABLED: ${{ vars.BROADCAST_LIBRARY_SYNC_ENABLED }}
+          BROADCAST_LIBRARY_FOLDER_ID: ${{ vars.BROADCAST_LIBRARY_FOLDER_ID }}
+          BROADCAST_DRIVE_LIBRARY_OAUTH: ${{ secrets.BROADCAST_DRIVE_LIBRARY_OAUTH }}
         run: node scripts/broadcast/actions-runner.mjs
 
       - name: Remove private transfer workspace

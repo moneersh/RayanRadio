@@ -36,6 +36,18 @@ const privateConfig = `[rayan-drive]\ntype = drive\nscope = drive.readonly\nroot
 const splitKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 const splitAccount = { type: 'service_account', project_id: 'rayan-fm-contact', private_key_id: '0123456789abcdef0123456789abcdef01234567', private_key: splitKey, client_email: BROADCAST_IDENTITY, client_id: '123456789012345678901', token_uri: 'https://oauth2.googleapis.com/token', universe_domain: 'googleapis.com' };
 const splitSecrets = overrides => ({ BROADCAST_DRIVE_SERVICE_ACCOUNT: JSON.stringify(splitAccount), BROADCAST_FTP_USERNAME: 'ftp_test_only', BROADCAST_FTP_PASSWORD: 'PRIVATE_FTP_PASSWORD', ...overrides });
+const libraryOAuth = {
+  client_id: '1234567890-broadcast_library_client.apps.googleusercontent.com',
+  client_secret: 'PRIVATE_LIBRARY_CLIENT_SECRET',
+  token: { access_token: 'PRIVATE_LIBRARY_ACCESS_TOKEN', refresh_token: 'PRIVATE_LIBRARY_REFRESH_TOKEN', token_type: 'Bearer', expiry: '2026-11-28T12:00:00Z' },
+};
+const libraryEnv = overrides => env({
+  BROADCAST_RCLONE_CONFIG: privateConfig,
+  BROADCAST_LIBRARY_SYNC_ENABLED: 'true',
+  BROADCAST_LIBRARY_FOLDER_ID: 'library_folder_1234567890',
+  BROADCAST_DRIVE_LIBRARY_OAUTH: JSON.stringify(libraryOAuth),
+  ...overrides,
+});
 
 test('combined and split credentials remain compatible while mixed, incomplete or malformed inputs fail closed', () => {
   assert.equal(cloudCredentialFormat({ BROADCAST_RCLONE_CONFIG: privateConfig }), 'combined');
@@ -172,4 +184,169 @@ test('cloud root comparison permits only known presence flags and aggregate coun
   assert.equal(invalid.libraryFileCount, null);
   assert.equal(invalid.libraryRootDirectoryCount, null);
   assert.equal(invalid.rootIntroPresent, null);
+});
+
+test('enabled library copying requires a complete separate authorized connection before either queue can run', async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'rayan-library-gates-'));
+  let calls = 0;
+  const options = { findFfprobe: () => '/usr/bin/ffprobe', sync: async () => { calls++; }, librarySync: async () => { calls++; }, credentialRun: async () => { calls++; } };
+  try {
+    for (const [change, message] of [
+      [{ BROADCAST_LIBRARY_FOLDER_ID: '' }, 'library_connection_required'],
+      [{ BROADCAST_DRIVE_LIBRARY_OAUTH: '' }, 'library_connection_required'],
+      [{ BROADCAST_DRIVE_LIBRARY_OAUTH: 123 }, 'library_connection_required'],
+      [{ BROADCAST_DRIVE_LIBRARY_OAUTH: '{PRIVATE_INVALID_JSON' }, 'invalid_library_oauth_json'],
+      [{ BROADCAST_DRIVE_LIBRARY_OAUTH: JSON.stringify({ ...libraryOAuth, client_secret: 'bad\nsecret' }) }, 'invalid_library_oauth_credentials'],
+      [{ BROADCAST_LIBRARY_FOLDER_ID: '1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l' }, 'library_folder_not_configured'],
+      [{ BROADCAST_RCLONE_CONFIG: privateConfig + '[rayan-library]\ntype = drive\n' }, 'duplicate_remote_config'],
+    ]) {
+      await assert.rejects(() => runCloudSync({ ...options, env: libraryEnv({ RUNNER_TEMP: folder, ...change }) }), { message });
+      assert.equal(calls, 0);
+      await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+    }
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
+test('a disabled library gate ignores pending library inputs and runs only the existing Approved queue', async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'rayan-library-disabled-'));
+  let libraryCalls = 0;
+  try {
+    const report = await runCloudSync({
+      env: libraryEnv({ RUNNER_TEMP: folder, BROADCAST_LIBRARY_SYNC_ENABLED: 'false', BROADCAST_DRIVE_LIBRARY_OAUTH: '{PRIVATE_UNREADY_JSON', BROADCAST_LIBRARY_FOLDER_ID: '../unsafe' }),
+      findFfprobe: () => '/usr/bin/ffprobe',
+      sync: async config => {
+        assert.equal(await readFile(config.rcloneConfig, 'utf8'), privateConfig);
+        return { status: 'dry-run-complete', uploaded: [], plan: { selected: [], deferred: [] } };
+      },
+      librarySync: async () => { libraryCalls++; },
+    });
+    assert.equal(report.status, 'dry-run-complete');
+    assert.equal(report.librarySync, undefined);
+    assert.equal(libraryCalls, 0);
+    await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
+test('both queues run sequentially with private shared configuration and one combined file/byte budget in dry-run and apply', async () => {
+  for (const apply of [false, true]) {
+    const folder = await mkdtemp(path.join(tmpdir(), 'rayan-library-cloud-'));
+    let approvedFinished = false, approvedConfig;
+    const approvedFiles = [{ path: 'PRIVATE_A.mp3', size: 400_000_000 }, { path: 'PRIVATE_B.mp3', size: 400_000_000 }];
+    try {
+      const report = await runCloudSync({
+        env: libraryEnv({ RUNNER_TEMP: folder, BROADCAST_REQUESTED_MODE: apply ? 'apply' : 'dry-run', BROADCAST_SYNC_APPLY_ENABLED: 'true', BROADCAST_MEDIA_ROOT_VERIFIED: 'true' }),
+        findFfprobe: () => '/usr/bin/ffprobe',
+        sync: async (config, options) => {
+          approvedConfig = config;
+          assert.equal(options.apply, apply);
+          const stored = await readFile(config.rcloneConfig, 'utf8');
+          assert.equal(stored.includes('scope = drive.readonly\n'), true);
+          assert.equal(stored.includes('[rayan-library]\ntype = drive\nscope = drive\nroot_folder_id = library_folder_1234567890\n'), true);
+          assert.equal(stored.includes('PRIVATE_LIBRARY_REFRESH_TOKEN'), true);
+          assert.equal((await stat(config.rcloneConfig)).mode & 0o777, 0o600);
+          assert.equal((await readFile(path.join(path.dirname(config.rcloneConfig), 'sync.json'), 'utf8')).includes('PRIVATE_'), false);
+          approvedFinished = true;
+          return { status: apply ? 'complete' : 'dry-run-complete', mode: apply ? 'apply' : 'dry-run', uploaded: apply ? approvedFiles.map(file => ({ path: file.path, bytes: file.size })) : [], plan: { selected: approvedFiles, deferred: [], pendingBytes: 800_000_000, usedBytes: 100 }, storageWarning: false };
+        },
+        librarySync: async (config, options) => {
+          assert.equal(approvedFinished, true);
+          assert.equal(options.apply, apply);
+          assert.equal(config.rcloneConfig, approvedConfig.rcloneConfig);
+          assert.equal(config.stateDirectory, approvedConfig.stateDirectory);
+          assert.equal(config.destinationCaFile, approvedConfig.destinationCaFile);
+          assert.equal(config.libraryRemote, 'rayan-library');
+          assert.equal(config.libraryFolderId, 'library_folder_1234567890');
+          assert.equal(config.maximumRunBytes, 200_000_000);
+          assert.equal(config.maximumFileBytes, 200_000_000);
+          assert.equal(config.maximumFilesPerRun, 18);
+          return { status: apply ? 'complete' : 'dry-run-complete', copied: apply ? [{ path: 'PRIVATE_IMPORTED.mp3', direction: 'to-drive', bytes: 30 }, { path: 'PRIVATE_UPLOADED.mp3', direction: 'to-ftp', bytes: 40 }] : [], plan: { selected: [{}, {}], deferred: [], skipped: [], pendingToDriveBytes: 30, pendingToFtpBytes: 40 }, storageWarning: false };
+        },
+      });
+      const summary = cloudSummary(report);
+      assert.equal(summary.status, apply ? 'complete' : 'dry-run-complete');
+      assert.equal(summary.approvedStatus, apply ? 'complete' : 'dry-run-complete');
+      assert.equal(summary.uploadedFiles, apply ? 2 : 0);
+      assert.equal(summary.importedToDriveFiles, apply ? 1 : 0);
+      assert.equal(summary.uploadedFromLibraryFiles, apply ? 1 : 0);
+      assert.equal(summary.libraryPlannedFiles, 2);
+      assert.equal(summary.libraryPendingToDriveBytes, 30);
+      assert.equal(summary.libraryPendingToFtpBytes, 40);
+      assert.equal(summary.storageWarning, false);
+      assert.equal(/PRIVATE_|SECRET_/.test(JSON.stringify(summary)), false);
+      await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+    } finally { await rm(folder, { recursive: true, force: true }); }
+  }
+});
+
+test('the library queue waits for the next run when Approved consumes the shared file or byte budget', async () => {
+  for (const apply of [false, true]) for (const files of [Array.from({ length: 20 }, () => ({ size: 1 })), [{ size: 500_000_000 }, { size: 500_000_000 }]]) {
+    const folder = await mkdtemp(path.join(tmpdir(), 'rayan-library-budget-'));
+    let calls = 0;
+    try {
+      const report = await runCloudSync({
+        env: libraryEnv({ RUNNER_TEMP: folder, BROADCAST_REQUESTED_MODE: apply ? 'apply' : 'dry-run', BROADCAST_SYNC_APPLY_ENABLED: 'true', BROADCAST_MEDIA_ROOT_VERIFIED: 'true' }),
+        findFfprobe: () => '/usr/bin/ffprobe',
+        sync: async () => ({ status: apply ? 'complete' : 'dry-run-complete', uploaded: apply ? files.map(file => ({ bytes: file.size })) : [], plan: { selected: files, deferred: [] } }),
+        librarySync: async () => { calls++; },
+      });
+      assert.equal(report.librarySync.status, 'deferred-run-budget');
+      assert.equal(calls, 0);
+      const summary = cloudSummary(report);
+      assert.equal(summary.importedToDriveFiles, 0);
+      assert.equal(summary.libraryPlannedFiles, null, 'An uninventoried queue cannot claim there is no pending work');
+    } finally { await rm(folder, { recursive: true, force: true }); }
+  }
+});
+
+test('a library failure preserves completed Approved copies and partial import counts, sanitizes output and cleans private files', async () => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'rayan-library-failure-'));
+  try {
+    let failure;
+    try {
+      await runCloudSync({
+        env: libraryEnv({ RUNNER_TEMP: folder, BROADCAST_REQUESTED_MODE: 'apply', BROADCAST_SYNC_APPLY_ENABLED: 'true', BROADCAST_MEDIA_ROOT_VERIFIED: 'true' }),
+        findFfprobe: () => '/usr/bin/ffprobe',
+        sync: async () => ({ status: 'complete', mode: 'apply', uploaded: [{ path: 'PRIVATE_APPROVED.mp3', bytes: 100 }], plan: { selected: [{ size: 100 }], deferred: [] }, storageWarning: false }),
+        librarySync: async config => {
+          await writeFile(path.join(path.dirname(config.rcloneConfig), 'PRIVATE_STAGED_AUDIO.mp3'), 'private audio');
+          throw Object.assign(new Error('Provider PRIVATE_LIBRARY_REFRESH_TOKEN'), { report: { status: 'failed', copied: [{ path: 'PRIVATE_IMPORTED.mp3', direction: 'to-drive', bytes: 1 }], plan: { selected: [{}], deferred: [], skipped: [{ path: 'PRIVATE_CONFLICT.mp3', reason: 'existing_path_conflict' }, { path: 'PRIVATE_UNVERIFIED.mp3', reason: 'existing_path_unverified' }] } } });
+        },
+      });
+    } catch (error) { failure = error; }
+    assert.equal(failure.message, 'cloud_sync_failed');
+    assert.equal(failure.report.status, 'failed');
+    assert.equal(failure.report.uploaded.length, 1);
+    const summary = cloudSummary(failure.report, failure);
+    assert.equal(summary.uploadedFiles, 1);
+    assert.equal(summary.approvedStatus, 'complete');
+    assert.equal(summary.importedToDriveFiles, 1);
+    assert.equal(summary.librarySyncStatus, 'failed');
+    assert.equal(summary.libraryConflictFiles, 1);
+    assert.equal(summary.libraryUnverifiedFiles, 1);
+    assert.equal(summary.libraryWaitingFiles, 0);
+    assert.equal(summary.libraryUnknownTimestampFiles, 0);
+    assert.equal(summary.libraryUnsupportedFiles, 0);
+    assert.equal(summary.libraryOversizedFiles, 0);
+    assert.equal(summary.storageWarning, null, 'A failed library inventory must not show a clear warning state');
+    assert.equal(/PRIVATE_|SECRET_/.test(JSON.stringify(summary)), false);
+    await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
+  } finally { await rm(folder, { recursive: true, force: true }); }
+});
+
+test('library skip reasons are visible as aggregate counts without exposing private names or provider fields', () => {
+  const reasons = ['waiting_for_stable_source', 'waiting_for_stable_source', 'source_modification_time_unavailable', 'not_eligible_audio', 'file_exceeds_batch_budget'];
+  const summary = cloudSummary({
+    approvedStatus: 'complete',
+    librarySync: { status: 'complete', copied: [], plan: { skipped: reasons.map(reason => ({ path: 'PRIVATE_RECORDING.mp3', reason, providerMessage: 'PRIVATE_PROVIDER_VALUE' })) } },
+  });
+  assert.equal(summary.libraryWaitingFiles, 2);
+  assert.equal(summary.libraryUnknownTimestampFiles, 1);
+  assert.equal(summary.libraryUnsupportedFiles, 1);
+  assert.equal(summary.libraryOversizedFiles, 1);
+  assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
+  const unknown = cloudSummary({ librarySync: { status: 'failed' } });
+  assert.equal(unknown.libraryWaitingFiles, null);
+  assert.equal(unknown.libraryUnknownTimestampFiles, null);
+  assert.equal(unknown.libraryUnsupportedFiles, null);
+  assert.equal(unknown.libraryOversizedFiles, null);
 });
