@@ -1,91 +1,111 @@
-# Rayan FM 90.2 — Google Drive Media Library, MediaCP Playlists & Broadcast Scheduling
+# Rayan FM 90.2 — Google Drive / MediaCP Mirror and Broadcast Scheduling Plan
 
-**Project:** Centralized Audio Production, Google Drive Synchronization and Automated Broadcasting  
-**Station:** Rayan FM 90.2  
-**Radio platform:** Shoutstream / MediaCP / SHOUTcast 2 / Liquidsoap AutoDJ  
-**Production cloud storage:** **Google Drive**  
-**Website and CMS:** https://rayanfm.net/ and https://admin.rayanfm.net/  
-**Proposed technologies:** Google Drive, Rclone, FTPS, MediaCP, Vue.js, Cloudflare Workers  
-**Status:** Full FTP library comparison, approved-file copying and MediaCP preview playback passed. Both copy directions between `06_MediaCP_Library` and the full MediaCP media root are individually verified, including FTP readback integrity and connection-test preview playback. The full initial copy and idle repeat run completed successfully. Automatic two-way copying is enabled every 15 minutes, subject to GitHub scheduling delays. Playlist creation and broadcast scheduling remain separate unfinished work.
+**Station:** Rayan FM 90.2
+
+**Radio platform:** Shoutstream / MediaCP service 332 / SHOUTcast 2 / Liquidsoap AutoDJ
+
+**Operational stack:** Google Drive, GitHub Actions, Node.js 24, Rclone 1.73.1, FFprobe and verified explicit FTPS
+
+**Future dashboard:** Vue.js and Cloudflare Workers/D1
+
+**Website and CMS:** https://rayanfm.net/ and https://admin.rayanfm.net/
+
+**Configuration revision:** November 28, 2026 (America/Denver)
+
+**Deployment status:** The tracked two-way mirror is operational. Its baseline, 17-check live acceptance and separate zero-change normal-mode run passed on November 28. Recurring execution was enabled and read back at 13:06:15 UTC (06:06:15 America/Denver), with the first subsequent scheduled run not yet observed. The current implementation passes 116 automated tests, and the verified checkpoint is revision 10. The configured recurring interval remains 15 minutes. Playlist creation, on-air program events and the CMS broadcasting dashboard remain separate future work.
 
 ---
 
 ## 1. Executive Summary
 
-Rayan FM already broadcasts through Shoutstream MediaCP, with multiple live presenters, a lower-priority Online DJ source and AutoDJ as the final fallback. The next step is a coordinated audio content and schedule-management workflow **with Google Drive as the central shared production library**.
+Rayan FM uses Google Drive and Shoutstream MediaCP as a connected production audio library. The operational GitHub Actions job tracks changes between the two libraries. It compares the current files with a durable, verified baseline so that additions, deletions, moves, renames and one-sided content updates can be mirrored without treating every missing file as a new upload.
 
-The proposed workflow combines:
+The production pair is:
 
-1. **Google Drive — production and approval:** Staff submit, review, organize and approve songs, interviews, jingles and prerecorded programs in a shared folder.
-2. **MediaCP Media Library — broadcast copies:** Approved audio is copied from Google Drive into Shoutstream's Media Tracks storage, where it can be indexed and managed.
-3. **MediaCP Playlists — playback selection:** The technical team organizes songs and program recordings into General Rotation, scheduled and jingle playlists.
-4. **MediaCP Schedule — timing:** The station selects when an AutoDJ playlist, recorded show or supported live program window is scheduled.
-5. **Rayan FM CMS — optional future dashboard:** Vue.js and Cloudflare display approval status, synchronization results, playlist inventory and program schedules.
+- [Google Drive — 06_MediaCP_Library](https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV).
+- The entire FTP media root of **MediaCP service 332**, preserving relative folder paths.
 
-**Google Drive and Shoutstream are separate storage systems.** Google Drive will hold the central source files and archives; MediaCP needs its own playable copies. The synchronization integration is proposed development, not an existing Google Drive button in the MediaCP interface.
+The separate **03_Approved_for_Broadcast** folder is an intake feed. Each eligible Drive file ID is ingested once into **06_MediaCP_Library/RayanFM_Synced/**, then mirrored to MediaCP. Existing eligible Approved IDs are recorded during cutover so that leaving an original in Approved cannot recreate a production file that was later deleted or renamed. Submissions, review, archive and documents remain outside the mirror.
+
+Initialization records all existing eligible Approved IDs, including any not currently present in production. It does not publish those older intake files. To deliberately publish one after cutover, submit a new Approved copy with a new file ID or add the finalized recording to the production library.
+
+MediaCP playlists and its on-air calendar still determine playback. Mirroring a file does not itself add it to a playlist, schedule a program, disconnect a live presenter or change AutoDJ priorities.
+
+| Setting | Current verified configuration |
+|---|---|
+| Service | MediaCP 332 |
+| Production pair | Drive 06_MediaCP_Library ↔ complete MediaCP FTP media root |
+| Recurring interval | 15 minutes, cron `*/15 * * * *`; GitHub may delay execution |
+| File stability | New or changed audio must be unchanged for at least five minutes |
+| Managed audio | MP3 and AAC; extension case ignored |
+| Shared run budget | 20 affected recordings and 1 GB of selected recording bytes; 500 MB per recording |
+| MediaCP storage | 10,000,000,000-byte ceiling; 1,000,000,000 bytes reserved; 8 GB warning |
+| Durable mirror state | Private Drive **06_MediaCP_Library/.rayan-sync/** |
+| Recovery copies | **.rayan-sync/recovery/** in Drive, outside active mirrored audio |
+| Conflict policy | Stop for review instead of choosing a winner |
+| Last accepted copy-only inventory | 21 audio files, 113,657,268 bytes (113.66 MB decimal), verified November 27 |
+| Accepted mirror baseline | Checkpoint revision 1; 21 audio files; FTP usage 113,657,437 bytes including the 169-byte access marker |
+| Accepted live mirror test | 17 checks passed; checkpoint revision 10; fixtures cleaned up and an internal idle repeat planned zero changes |
+| Current operation | Live test and separate normal-mode idle run accepted; recurring mirroring enabled November 28 at 13:06:15 UTC |
 
 ## 2. Existing Rayan FM Infrastructure
 
 ### 2.1 Google Drive
 
-A shared folder is already prepared in Google Drive:
+The organized production library is [My Drive / Broadcasting / Shoutstream](https://drive.google.com/drive/folders/1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs).
 
-`My Drive / Broadcasting / Shoutstream`
-
-This will become the production library. The folder should be organized before turning on any automatic file transfers. Shared-folder members, edit permissions and storage ownership must be reviewed by station management.
+Existing human access is preserved. The dedicated broadcast-reader service account has Reader access only to the Approved child. A separately authorized station-user OAuth connection provides the write access used inside the two-way library and its private mirror-control area. The OAuth application is In production.
 
 ### 2.2 Shoutstream MediaCP
 
-- **Service ID:** 332
-- **Public stream:** `broadcast.shoutstream.co.uk:8078`
-- **Media page:** https://broadcast.shoutstream.co.uk:2020/controller/Media/332
-- **Available media storage:** 10 GB
-- **Storage in use when reviewed:** 85.67 MB
-- **Existing folders:** `Ziad RAHBANI`, `intro`, `ondemand`
-
-Preserve the existing folders until their playback and playlist dependencies have been checked. In particular, do not delete or rename content during an active broadcast.
+- **Service ID:** 332.
+- **Public listener:** broadcast.shoutstream.co.uk:8078.
+- **Media management:** https://broadcast.shoutstream.co.uk:2020/controller/Media/332.
+- **Verified transfer endpoint:** broadcast.shoutstream.co.uk:2121, explicit FTPS.
+- **Verified transfer root:** the FTP account's empty root path, containing the complete media library.
+- **Known media-root folders:** RayanFM_Synced, Ziad RAHBANI, intro, ondemand and Connection_Tests.
+- **Latest accepted pre-migration inventory:** 21 audio files totaling 113,657,268 bytes. The earlier 85.67 MB figure is the historical pre-copy baseline.
+- **Accepted mirror baseline, November 28:** Checkpoint revision 1, 21 audio files and 113,657,437 bytes of FTP usage including the 169-byte access marker.
+- **Contracted storage:** 10 GB, independent of Google Drive storage.
 
 ### 2.3 Existing live source priorities
 
-| Source | Example priority | Role |
+| Source | Previously reviewed example priority | Role |
 |---|---:|---|
 | Morning Show | 50 | High-priority live program |
 | Online DJ | 10 | Lower-priority live broadcast |
 | AutoDJ | Fallback | Automated content when no live source takes precedence |
 
-Morning Show and Online DJ use Icecast 2-compatible connections with assigned mountpoints. **The video and audio scheduling proposal must not alter their working streaming ports, credentials or source priorities.**
+The mirror does not modify working stream ports, presenter credentials, mountpoints, source priorities, playlists or calendar events. The existing Night Songs playlist remains separate from the proposed new programming playlists.
 
-## 3. Overall Workflow — with Google Drive
+## 3. Overall Workflow
 
 ```text
-Google Drive / Broadcasting / Shoutstream
+Drive / 01_Submissions -> 02_Under_Review -> 03_Approved_for_Broadcast
+                                                     |
+                                      Once per approved file ID
+                                                     v
+Drive / 06_MediaCP_Library/RayanFM_Synced
                   |
-         Submission and review
-                  |
-       Approved for Broadcast
-                  |
-   Rclone / secure transfer job (proposed)
-                  |
-      Shoutstream MediaCP Media Tracks
-                  |
-        MediaCP folders and tracks
-                  |
-             MediaCP playlists
-                  |
-       MediaCP scheduling calendar
-                  |
-               Liquidsoap AutoDJ
-                  |
-          SHOUTcast audio stream
-                  |
-     Rayan FM website / radio applications
+                  +---- tracked two-way mirror ---- Full MediaCP media root
+                                                       |
+                                        Staff-managed playlists/events
+                                                       |
+                                               Liquidsoap AutoDJ
+                                                       |
+                                             SHOUTcast audio stream
+                                                       |
+                                        Website and radio applications
+
+Private Drive control area: .rayan-sync/
+  checkpoints + pending transaction journal + recovery copies
 ```
 
-**Important distinction:** Google Drive is for collaboration and approvals; MediaCP manages the actual broadcast library and playlist events. A new Drive file does not automatically air merely because it has been uploaded.
+An approved intake file is not a permanent third mirror source. Production moves and deletions are applied to the two production libraries; the consumed-ID ledger prevents an old Approved original from restoring the retired path.
 
 ## 4. Google Drive Folder Structure
 
-Create the following structure inside the shared `Broadcasting/Shoutstream` folder:
+The submission, review, approval, archive and document structure has been created. The production mirror and its control area extend it as follows:
 
 ```text
 Broadcasting/
@@ -109,94 +129,146 @@ Broadcasting/
     │   ├── Jingles/
     │   └── Advertisements/
     ├── 04_Broadcast_Archive/
-    └── 05_Documents_and_Schedules/
+    ├── 05_Documents_and_Schedules/
+    └── 06_MediaCP_Library/
+        ├── RayanFM_Synced/
+        ├── Ziad RAHBANI/
+        ├── intro/
+        ├── ondemand/
+        ├── Connection_Tests/
+        ├── .rayan-sync-access
+        └── .rayan-sync/
+            ├── HEAD.json
+            ├── checkpoints/
+            ├── journals/
+            └── recovery/
 ```
 
-**Submissions:** Contributors place new recordings here. They are not broadcast automatically.  
-**Under Review:** The designated reviewer checks technical quality, correct filenames, rights, suitability, audio completeness and metadata.  
-**Approved for Broadcast:** Only finalized, approved files may enter the automated transfer process. Restrict write permission here.  
-**Broadcast Archive:** Preserve completed and superseded recordings for accountability and possible reuse.  
-**Documents and Schedules:** Keep program briefs, approved weekly schedules, operating instructions and content approvals.
+- **Submissions / Under Review:** Preparation and editorial review; no direct publication through the mirror.
+- **Approved for Broadcast:** Finalized MP3/AAC intake. Restrict write permission. A file ID is consumed once; editing or renaming that already-consumed original does not re-ingest it. Use the production mirror for subsequent production changes. A deliberately new Approved copy has a new ID and can be submitted again.
+- **Broadcast Archive:** Retained originals outside both active production roots.
+- **Documents and Schedules:** Operating guides, inventory templates, approvals and the versioned setup package. The November 27 package describes the previous copy-only deployment; a refreshed four-file mirror handover, including this proposal, is forthcoming.
+- **MediaCP Library:** The production mirror. New finalized audio can be added here or through MediaCP. Preserve the intended relative path.
+- **Mirror control and access marker:** Automation-owned state and recovery data. Do not edit, rename, move or delete these objects. They are excluded from active audio mirroring.
 
-### Suggested media metadata
+Record file name, title, artist/program, category, duration, language, producer, approval date, rights, expiration date where applicable and intended playlist. File synchronization does not replace editorial approval or MediaCP metadata review.
 
-Record: file name, title, artist/program, category, duration, language, producer, approval status, date approved, broadcast permissions, optional expiration date and target playlist.
+## 5. MediaCP Folder Mapping
 
-## 5. Organizing MediaCP Media Tracks
-
-In **MediaCP → Media → Media Tracks**, create folders for the synchronized broadcast media:
+The Approved intake creates production paths under the existing **RayanFM_Synced** tree:
 
 ```text
 RayanFM_Synced/
-├── Music/
-│   ├── Morning/
-│   ├── Daytime/
-│   ├── Evening/
-│   └── Night/
-├── Recorded_Programs/
-│   ├── Interviews/
-│   ├── Cultural_Programs/
-│   └── News/
+├── Music/{Morning,Daytime,Evening,Night}/
+├── Recorded_Programs/{Interviews,Cultural_Programs,News}/
 ├── Jingles/
 └── Advertisements/
 ```
 
-### Create and manage folders
+The mirror covers the complete FTP root, including existing station folders. For example:
 
-1. Open https://broadcast.shoutstream.co.uk:2020/controller/Media/332.
-2. Select **Create Folder** and enter a folder name, such as `RayanFM_Synced`.
-3. Open it and create the corresponding subfolders.
-4. Use **Add Media** to upload a small set of approved MP3 or AAC recordings.
-5. After processing, check the track's title, duration and metadata.
-6. Preview the file before making it available in a playlist.
-7. Keep existing station folders unchanged during the test.
+| Drive production path | MediaCP path |
+|---|---|
+| 06_MediaCP_Library/intro/Station_ID_v1.mp3 | intro/Station_ID_v1.mp3 |
+| 06_MediaCP_Library/RayanFM_Synced/Music/Morning/Song.mp3 | RayanFM_Synced/Music/Morning/Song.mp3 |
 
-MediaCP storage remains limited to the contracted allocation (10 GB in the reviewed interface), irrespective of how much space Google Drive provides.
+Do not create an extra 06_MediaCP_Library directory inside MediaCP. Empty directories are tracked as well as directories containing managed audio. Unmanaged or unsupported files are preserved; a nonempty directory is not purged to force a directory deletion.
 
-## 6. Synchronizing Google Drive with Shoutstream
+Staff can use MediaCP's existing Add Media and folder controls. Review playlist references before deliberately deleting or relocating a production recording, because the corresponding active copy will also change when the mirror applies.
 
-### 6.1 Recommended approach
+## 6. Tracked Two-Way Synchronization
 
-Use a scheduled **one-way Rclone copy job** to transfer files from Google Drive's `03_Approved_for_Broadcast` folder to MediaCP's broadcast media area using **FTPS if Shoutstream supports it**. A persistent cloud VM or reliable always-on server is preferable to depending on a studio workstation.
+### 6.1 Hosting and scope
 
-The implemented Approved queue retains this route. A separate two-way, copy-only queue now connects `06_MediaCP_Library` with the complete MediaCP FTP library, using the configured GitHub cloud runner. Section 19 records the current connections, successful copy tests and enabled automation.
+The job runs on GitHub-hosted Ubuntu through [Approved broadcast media copy](../../.github/workflows/broadcast-sync.yml). It uses Node.js 24, pinned Rclone 1.73.1 and FFprobe. No studio workstation or new cloud VM is required. The older Linux timer is an alternative for the legacy Approved-only job and must not run alongside this mirror.
 
-The integration needs to be implemented and tested; it is not a currently confirmed native Google Drive feature in MediaCP.
+The mirror applies to eligible MP3/AAC recordings and their directory paths between **06_MediaCP_Library** and the full MediaCP media root. Submission, review, archive and document folders are not mirrored. The integration is implemented externally; it is not a native Google Drive button in MediaCP.
 
-### 6.2 Transfer process
+### 6.2 File-operation behavior after cutover
 
-1. An authorized producer marks a file approved by placing it in Google Drive's Approved folder.
-2. Every 15–30 minutes, the synchronization job checks for approved files.
-3. The job copies eligible completed files to the matching MediaCP folder.
-4. MediaCP detects/imports the tracks; staff check metadata and the desired playlist.
-5. The job records success or failure and alerts operators when intervention is required.
+| Action in either production library | Mirrored result |
+|---|---|
+| Add new eligible audio | Create and hash-verify the corresponding file on the other side |
+| Delete a managed recording | Save a verified recovery copy of the surviving counterpart, then remove that counterpart from the active library |
+| Move a recording to another folder | Apply the corresponding path change on the other side; retain recovery data |
+| Rename a recording | Apply the corresponding name change on the other side |
+| Rename or move an ordinary folder | Mirror its managed file paths and reconcile empty directories |
+| Update content on only one side | Validate the changed recording, retain the old counterpart in recovery, then apply the update |
+| Make conflicting changes on both sides | Report a conflict and stop instead of overwriting a competing version |
+| Remove or corrupt mirror state / access markers | Stop; never infer that all missing material should be deleted and never initialize automatically |
 
-**Initial policy: copy, not destructive sync.** Do not delete a MediaCP file automatically when its Google Drive source is deleted, moved or renamed; doing so may break active playlists.
+Case-only file-name changes use a guarded intermediate move. A case-only **parent-folder** name change is conservatively reported for review. Ambiguous identities or destination collisions also require review. The root containers and the automation's control area are protected; this is not a root-deletion or permanent-erasure service.
 
-### 6.3 Illustrative Rclone dry run
+Unlike the former copy-only behavior, an intentional production deletion is remembered and is not undone by copying the remaining production file back. Existing Approved originals are also prevented from republishing retired production paths through the consumed-ID ledger.
+
+### 6.3 Persistent state, recovery and interrupted runs
+
+The job stores a scope-bound, checksummed checkpoint and a durable operation journal in private Drive **.rayan-sync/**. The journal is written before active changes and records progress so an interrupted transaction can resume with verified preconditions rather than interpreting its own partial work as new user edits.
+
+Before deleting, moving or replacing an active counterpart, the job retains and verifies its content under **.rayan-sync/recovery/**. FTP removals therefore have a Drive recovery copy; Drive removals use Trash as well as the recovery mechanism. Recovery files are excluded from active mirroring and are retained for operator review. The job does not automatically purge recovery material or empty Trash.
+
+A missing or corrupt checkpoint, inaccessible root, mismatched access marker, stale source or changed destination stops the run. Operators should preserve the control area and investigate the failed run; do not use initialization to erase history or bypass a conflict. Restoring recovery material to an active production path is an intentional new production change and will be mirrored on a subsequent accepted run.
+
+### 6.4 Timing, storage and validation
+
+- Recurring runs are configured every **15 minutes**; GitHub scheduling can be delayed. The five-minute alternative was discussed but has not been selected.
+- New or changed source audio must be unchanged for at least **300 seconds** before transfer.
+- Approved intake and mirror work share **20 affected recordings / 1 GB of selected recording bytes per run**, with **500 MB per recording**. Deferred work remains tracked for a later run.
+- The whole FTP library, including legacy, hidden and non-audio files, counts toward the **10 GB** limit. The job keeps **1 GB reserved** and warns at **8 GB**. Drive free space must also accommodate new files and recovery copies.
+- Staged audio is checked with FFprobe and exact size/MD5 validation; source identity and destination conditions are reread before active changes. FTP content hashes are calculated when needed and rechecked for destructive operations.
+- A bounded download allowance accounts for Rclone retries and verification reads; it does not increase accepted recording size or the storage budget. Private staging is cleaned after success or failure.
+- One GitHub concurrency group and a private transfer lock prevent overlapping automated writers. Current job deadlines and quotas remain enforced.
+
+### 6.5 Private connections and gates
+
+The four encrypted GitHub Actions secrets are:
+
+| Secret name | Purpose |
+|---|---|
+| BROADCAST_DRIVE_SERVICE_ACCOUNT | Dedicated read-only Approved intake identity |
+| BROADCAST_FTP_USERNAME | Existing service-332 transfer account |
+| BROADCAST_FTP_PASSWORD | Existing private transfer password |
+| BROADCAST_DRIVE_LIBRARY_OAUTH | Station-user OAuth connection for the production mirror and its control area |
+
+No secret values belong in this proposal, the repository, shared guides, frontend variables or logs. The dedicated reader has no project IAM role or domain-wide delegation. The user OAuth provider grant is full Drive scope; runtime operations are restricted to the configured production root. The separate legacy combined Rclone secret must not be configured alongside the three split connection secrets.
+
+| Repository variable | Operational purpose / accepted target |
+|---|---|
+| BROADCAST_LIBRARY_FOLDER_ID | 19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV |
+| BROADCAST_LIBRARY_SYNC_ENABLED | true: provide the authorized library connection |
+| BROADCAST_MEDIA_ROOT_VERIFIED | true: complete FTP root comparison accepted |
+| BROADCAST_MIRROR_ENABLED | true: use the tracked engine instead of old copy queues |
+| BROADCAST_MIRROR_REQUIRED | true: refuse accidental fallback to copy-only behavior |
+| BROADCAST_MIRROR_INITIALIZE_ALLOWED | false: the accepted initial baseline is complete; reopen only for a separately controlled procedure |
+| BROADCAST_SYNC_APPLY_ENABLED | true: apply accepted mirror operations; false blocks audio apply |
+| BROADCAST_SYNC_ENABLED | true: recurring execution enabled after live and normal-mode idle acceptance |
+
+All enabled gates require the exact value true. To pause automation after cutover, use the schedule/apply gates and wait for running jobs to finish; do not disable the mirror-required latch or switch back to the old copy engine.
+
+Explicit FTPS uses **broadcast.shoutstream.co.uk:2121** with certificate and hostname verification. A reviewed official Let's Encrypt supplemental chain is applied only to FTP commands, while Drive retains normal system trust. No certificate-verification bypass is used. The listener port 8078 and management port 2020 are not file-transfer endpoints.
+
+### 6.6 Controlled workflow modes
+
+| Manual mode | Effect |
+|---|---|
+| dry-run | Read tracking state and inventories, then report planned changes without active remote mutations |
+| initialize | Create the first verified baseline, directory alignment and access markers; requires the temporary initialization gate and does not delete active audio |
+| apply | Execute the tracked plan with recovery and integrity checks; requires apply and root-verification gates |
+| verify-mirror | Run the controlled live fixture tests under an isolated Connection_Tests prefix; requires mirror/apply/root gates and is never selected by cron |
+
+Normal scheduled operation chooses apply or dry-run from the apply gate. It can never initialize a baseline or run fixture tests. Normal operation fails when a baseline is missing rather than silently resetting tracking.
+
+To request a read-only plan from the repository:
 
 ```bash
-rclone copy \
-  "rayan-drive:Broadcasting/Shoutstream/03_Approved_for_Broadcast" \
-  "shoutstream-ftps:RayanFM_Synced" \
-  --include "*.mp3" \
-  --include "*.aac" \
-  --dry-run
+gh workflow run broadcast-sync.yml --ref main -f mode=dry-run --repo moneersh/RayanRadio
 ```
 
-The Drive and destination paths are examples, not confirmed remote root paths. Verify the actual folder ID, FTP root, allowed extensions and TLS settings first. Remove `--dry-run` only after comparing the planned transfer list with the approved inventory.
-
-### 6.4 Operational safeguards
-
-- Confirm the Shoutstream FTP hostname, port and FTPS capability; do not substitute listener port 8078 or a DJ input port.
-- Keep Google OAuth tokens and FTP credentials in secure server-side storage or encrypted GitHub Actions secrets, never in Vue frontend code, source commits or logs.
-- Avoid concurrent runs, incomplete uploads and accidental duplicates.
-- Check that file sizes, durations and metadata are correct after transfer.
-- Do not overwrite files currently playing.
-- Track usage so the MediaCP library does not exceed 10 GB.
-- Monitor errors and use a manual approval step before replacing or deleting existing content.
+Initialization is a one-time migration procedure, not a routine error-recovery command. The production switch is accepted only after the verified baseline, live changes in both directions, recovery checks, fixture cleanup and an idle repeat run all pass.
 
 ## 7. Creating and Managing MediaCP Playlists
+
+The following is the remaining programming plan. The mirror does not create playlists or change General Rotation. The existing Night Songs playlist is preserved.
 
 **Media folder:** Where audio files are stored.  
 **Playlist:** Which tracks or folders MediaCP can select.  
@@ -209,15 +281,17 @@ Open https://broadcast.shoutstream.co.uk:2020/controller/AudioPlaylist/332.
 | Playlist | Content | Intended use |
 |---|---|---|
 | Rayan FM — General Music | Approved general music | Default AutoDJ General Rotation |
-| Morning Music | `Music/Morning` folder | Morning music period |
-| Daytime Music | `Music/Daytime` folder | Daytime rotation |
-| Evening Music | `Music/Evening` folder | Evening rotation |
-| Night Songs | `Music/Night` folder | Overnight music |
-| Recorded Interviews | Approved interviews | Scheduled broadcast |
-| Cultural Programs | Approved cultural shows | Scheduled broadcast |
-| News Bulletin | Current approved news recording | Scheduled bulletin |
-| Station Jingles | Approved station IDs | Jingle/interval playback |
-| Commercial Breaks | Approved sponsors/ads | Advertising periods |
+| Rayan FM — Morning Music | `Music/Morning` folder | Morning music period |
+| Rayan FM — Daytime Music | `Music/Daytime` folder | Daytime rotation |
+| Rayan FM — Evening Music | `Music/Evening` folder | Evening rotation |
+| Rayan FM — Night Songs | `Music/Night` folder | Overnight music |
+| Rayan FM — Recorded Interviews | Approved interviews | Scheduled broadcast |
+| Rayan FM — Cultural Programs | Approved cultural shows | Scheduled broadcast |
+| Rayan FM — News Bulletin | Current approved news recording | Scheduled bulletin |
+| Rayan FM — Station Jingles | Approved station IDs | Jingle/interval playback |
+| Rayan FM — Commercial Breaks | Approved sponsors/ads | Advertising periods |
+
+These prefixed names match the disabled playlist-mapping template. They have not been created and do not replace the existing unprefixed Night Songs playlist.
 
 ### Create a playlist
 
@@ -234,6 +308,8 @@ Open https://broadcast.shoutstream.co.uk:2020/controller/AudioPlaylist/332.
 For a prerecorded program that must play in a fixed order, use a dedicated playlist and add only the required recordings. Avoid shuffle for such programs.
 
 ## 8. Scheduling Songs and Recorded Programs
+
+These are future operator procedures, separate from the 15-minute file-mirroring timer. No new on-air program event has been created by this integration.
 
 Open the calendar at https://broadcast.shoutstream.co.uk:2020/controller/Event/332.
 
@@ -311,105 +387,123 @@ Potential categories: station identity, show intros, upcoming-program announceme
 
 ## 12. Future Rayan FM Website/CMS Dashboard
 
-Add a **Broadcasting → Google Drive Media & Scheduling** section to https://admin.rayanfm.net/.
+The broadcasting dashboard remains future development. The proposed **Broadcasting → Google Drive Media & Scheduling** section at https://admin.rayanfm.net/ can display:
 
-| Dashboard feature | Description |
+| Feature | Intended information |
 |---|---|
-| Google Drive submissions | Show newly uploaded files from the shared folder |
-| Review and approval | Track editorial review and final approval |
-| Approved media | Display files eligible for transfer to Shoutstream |
-| Sync monitor | Pending, completed and failed transfers |
-| MediaCP inventory | Search broadcast copies and identify storage usage |
-| Playlist directory | Show playlists, types and included folders |
-| Schedule calendar | Show planned programs and recording windows |
-| Now Playing / events | Show supported MediaCP current source and events |
-| Broadcast history | Completed scheduled programs and interruptions |
-| Alerts | Missing files, invalid recordings, storage limits and transfer errors |
+| Intake and approval | New submissions, reviewer decisions and once-only Approved intake status |
+| Mirror monitor | Checkpoint revision, pending actions, applied moves/deletions, conflicts and recovery references |
+| Storage inventory | MediaCP usage, Drive free space and the reserved capacity |
+| Playlist directory | Playlist types, referenced folders and missing recordings |
+| Schedule calendar | Operator-approved on-air programs and recording windows |
+| Current source and history | Supported MediaCP source/events and playback history |
+| Alerts | Failed runs, conflicts, missing state and capacity problems |
 
-### Proposed implementation
-
-- **Vue.js:** CMS interface.
-- **Cloudflare Workers:** Authentication-aware backend endpoints.
-- **Cloudflare D1:** Approval records, transfer audit events, metadata and scheduling references.
-- **Google Drive API:** Read authorized files and folder information.
-- **Rclone service:** Move approved copies to MediaCP over secure transfers.
-- **MediaCP:** Primary broadcast and playback engine; direct management remains within the official control panel initially.
-
-Do not claim MediaCP supports all desired management APIs until Shoutstream confirms which endpoints and credentials are available in the hosted service.
+Vue.js can provide the interface, Cloudflare Workers authenticated backend endpoints and D1 selected approval/audit metadata. The existing GitHub-hosted Node/Rclone mirror remains the file-operation engine. MediaCP remains the playback engine. Do not assume the hosted service exposes every desired management API before checking Shoutstream's supported endpoints and permissions.
 
 ## 13. Roles and Responsibilities
 
 | Role | Responsibility |
 |---|---|
-| CEO | Approve direction, priorities and major expenditures |
-| COO / Technical Operations | Validate broadcasting feasibility and protect continuity |
-| Program Producer | Prepare songs, recorded shows and schedule proposals |
-| Content Reviewer | Verify quality, rights, suitability and approval |
-| Digital Platforms Developer | Build Google Drive integration, dashboard and monitoring |
-| Studio Operator | Manage daily broadcasting, live sources and handovers |
+| CEO | Direction, priorities and major expenditures |
+| COO / Technical Operations | Continuity, mirror acceptance and controlled recovery |
+| Program Producer | Recordings, metadata and proposed programs |
+| Content Reviewer | Quality, rights, suitability and approval |
+| Digital Platforms Developer | Mirror maintenance, private connections and future dashboard |
+| Studio Operator | Daily playlists, live handovers and review of production moves/removals |
 
-Create least-privilege Drive permissions and avoid providing all producers with access to streaming secrets or server administration.
+Production-folder edit access now includes the ability to initiate a mirrored change. Restrict it accordingly. Staff do not need streaming secrets or repository-secret values to prepare recordings.
 
 ## 14. Monitoring and Quality Assurance
 
-Track media submitted/approved/rejected, transfer success and failure, storage usage, playlist inventory, scheduled events, successful playbacks, missing recordings, DJ-source events and technical interruptions. Use MediaCP Stream Events and Log Manager for broadcast diagnosis, with CMS reporting developed later.
+Current monitoring is the GitHub workflow's status and aggregate job summary: operation counts, checkpoint revision, conflicts, transfer bytes, storage warnings and bounded failure diagnostics. Credentials and per-file paths are not printed. Private staging and local detailed reports are removed from the ephemeral runner; the durable checkpoint, pending journal and recovery copies remain in private Drive.
 
-A failed Google Drive synchronization run should produce an alert, not stop an existing radio broadcast. Retain approved originals and logs for recovery.
+The future CMS can summarize these results and selected history. Automatic external notifications and a complete persistent per-recording dashboard have not been implemented by the current job. Operators should inspect failed workflow runs and use MediaCP Stream Events / Log Manager for broadcast diagnosis. A mirror failure must not disconnect the existing radio source.
 
 ## 15. Security and Broadcast Continuity
 
-- Google Drive remains the source of truth for approved files; MediaCP holds broadcast copies.
-- Restrict who can move files into the Approved folder.
-- Avoid destructive automatic mirroring and unintended deletions.
-- Keep Google API tokens and FTP passwords out of source commits, logs and client-side JavaScript. Use encrypted GitHub Actions secrets for the configured cloud runner.
-- Use encrypted transfers and verify remote paths.
-- Do not replace active tracks without checking dependencies.
-- Back up media and document a recovery procedure.
-- Do not change the working SHOUTcast/DJ configuration as part of the media synchronization project.
-- Confirm licensing, broadcast permissions and commercial-use rights before content is aired.
+- Keep submission/review/archive/document areas outside the active production pair.
+- Preserve the read-only Approved identity and the separate, explicitly authorized production OAuth connection.
+- Keep private credentials in encrypted Actions secrets and private runtime files; never in frontend code or shared documents.
+- Preserve checkpoints and access markers. Missing state or inaccessible roots stops synchronization.
+- Retain verified recovery copies before active removal, replacement or relocation; do not automatically purge them.
+- Recheck source and destination conditions before changes; conflicting edits require review.
+- Keep a single automated writer and preserve the MediaCP quota reserve.
+- Review playlist references when deliberately changing production paths. The file mirror does not rewrite program schedules or live-source priorities.
+- Confirm rights and editorial suitability before material is aired.
 
-## 16. Implementation Phases
+## 16. Implementation Phases and Current Status
 
-**Phase 1 — Google Drive organization:** Create the shared submission, review, approval and archive structure. Define who may approve audio.
-
-**Phase 2 — MediaCP folders and playlists:** Create media folders and build/test a small General Rotation playlist and one scheduled playlist. Preserve existing media.
-
-**Phase 3 — Schedule testing:** Confirm timezone and test a short recurring playlist event. Verify how it behaves alongside Online DJ and Morning Show.
-
-**Phase 4 — Google Drive synchronization:** Confirm FTP/FTPS support, configure a one-way Rclone copy, complete dry runs, validate metadata and introduce monitored scheduled transfers.
-
-**Phase 5 — Vue.js CMS integration:** Expose Google Drive review status, media inventory, sync errors and schedule visibility in the existing admin portal.
-
-**Phase 6 — Advanced automation:** Explore approved MediaCP APIs for playlist and calendar changes, plus analytics and sponsorship reporting.
+| Phase | Status |
+|---|---|
+| Production folder organization | Completed; submission, review, Approved, archive, documents and production mirror areas exist |
+| Private connections and secure transport | Completed; the existing authorized credentials support the tracked mirror |
+| Original copies and playback | Completed November 27; both directions, preview playback and zero-copy repeat verified |
+| Tracked mirror implementation | Implemented with checkpoint, journal, recovery, once-only Approved intake and 116 passing automated tests |
+| Initial mirror baseline | Accepted November 28 at checkpoint revision 1; one missing recording aligned to FTP, with no active deletions or moves |
+| Isolated live acceptance | Passed November 28: 17 checks, verified recovery and fixture cleanup, zero-change internal idle repeat |
+| Normal-mode idle acceptance | Passed November 28 at checkpoint revision 10; zero planned or applied changes, conflicts or warnings |
+| Recurring mirror cutover | Enabled and read back November 28 at 13:06:15 UTC; configured interval remains 15 minutes; first post-activation cron run not yet observed |
+| New playlists and on-air event tests | Future operator work; existing playlist/source preserved |
+| Vue.js/Cloudflare broadcasting dashboard | Future development |
 
 ## 17. Acceptance Criteria
 
-The initial solution is ready when:
+### File-mirror acceptance
 
-- Google Drive holds the shared structured production library.
-- Staff can submit and approve audio without publishing unapproved files.
-- Approved MP3/AAC transfers arrive correctly in MediaCP folders.
-- MediaCP identifies their duration and metadata.
-- General Rotation and dedicated program playlists work.
-- A scheduled recording runs in an approved test window.
-- Morning Show, Online DJ and AutoDJ continue following the agreed priority design.
-- Transfers are logged, retried safely, and do not automatically delete broadcast media.
-- The existing radio stream continues without interruption.
+- Both configured roots and access markers are verified and the initial common tree has a valid durable baseline.
+- Additions, deletions, moves, renames and one-sided updates behave correctly in both directions within the managed scope.
+- Old Approved IDs cannot restore production material that was removed or renamed.
+- Conflicts and changed preconditions stop the affected operation rather than selecting a winner.
+- Recovery copies are verified before removal and remain excluded from the active libraries.
+- Interrupted transactions can resume safely; missing or corrupt state never triggers automatic reinitialization.
+- Audio, quota, batch, private-staging and single-writer checks remain effective.
+- Isolated live fixtures are cleaned up, an idle repeat makes no duplicate changes and all applicable tests pass.
+- Recurring execution is enabled only after these live checks. Its cadence is configured rather than guaranteed to run at an exact second.
 
-## 18. Final Recommendation
+### Separate broadcast-programming acceptance
 
-Implement the workflow **with Google Drive** in this order:
+- The intended General Rotation and program playlists contain the correct recordings.
+- A scheduled program is heard in an approved test window with the chosen timezone and source handover model.
+- Morning Show, Online DJ and AutoDJ retain the agreed priority behavior.
+- These program tests do not count as completed merely because a file mirror is operational.
 
-1. Organize the already-shared `Broadcasting/Shoutstream` Google Drive folder.
-2. Create matching MediaCP Media Tracks folders and manually test approved recordings.
-3. Build General Rotation, scheduled program and jingle playlists.
-4. Set up and test the weekly broadcasting calendar.
-5. Add monitored one-way Google Drive → MediaCP transfers.
-6. Develop the Vue.js/Cloudflare CMS dashboard for approval, synchronization, inventory and schedule visibility.
+## 18. Remaining Work and Operating Direction
 
-This plan builds on the station's existing investments rather than replacing them. It is intended to reduce repetitive uploads, improve coordination, protect the live radio service and make the station's existing productions easier to organize and broadcast.
+The baseline, 17-check live mirror test and separate normal-mode idle run are accepted. The required-mirror latch, apply and recurring execution are enabled for the existing 15-minute workflow. Keep the initialization gate disabled in routine operation and review the first scheduled run after activation. Refresh the four-file Drive handover, including this proposal, after the documentation revision is committed.
 
----
+The next independent work is program playlist design, approved calendar events and a controlled live/AutoDJ handover test. Develop the CMS broadcasting view afterward using supported APIs and the established mirror reports. The existing stream, presenter connections and source priorities remain unchanged throughout this file-management project.
+
+## 19. Historical Copy-Only Acceptance — November 27, 2026
+
+These results establish the previous deployment and its pre-migration inventory. They do not prove the new deletion/move engine has passed live acceptance.
+
+| Verification | Recorded result |
+|---|---|
+| [Full FTP-root comparison](https://github.com/moneersh/RayanRadio/actions/runs/46113723071) | Four known root folders, 17 legacy audio files and 85,667,457 bytes matched MediaCP's displayed baseline |
+| [First Approved copy](https://github.com/moneersh/RayanRadio/actions/runs/46113869796) | One 7,435,412-byte recording uploaded; MediaCP indexed 03:52 and its preview advanced before being paused |
+| [Full initial two-way copy](https://github.com/moneersh/RayanRadio/actions/runs/46116172035) | 18 Drive imports and one 5,683,575-byte FTP upload; newly created library copies MD5-verified |
+| [Idle repeat](https://github.com/moneersh/RayanRadio/actions/runs/46117239599) | 21 audio files, 113,657,268 bytes, five media-root directories; zero planned or copied files and no reported conflicts/warnings |
+| Browser readback | 17 Ziad RAHBANI recordings visible in Drive; both the Approved recording and separate connection-test recording played in MediaCP preview |
+| Historical automated tests | 69 tests passed for the copy-only deployment |
+
+The previous idle inventory did not establish fresh checksum equivalence for existing FTP paths because FTP provides no native content hashes. The tracked engine calculates the hashes it needs for its baseline and destructive-operation checks. The bounded retry allowance introduced in commit c39f9de remains in place without increasing accepted media or storage budgets.
+
+The existing Night Songs playlist, its General Rotation settings and the on-air source were preserved. No new MediaCP program event or playlist was created. The [Documents and Schedules folder](https://drive.google.com/drive/folders/1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM) contains the previous START_HERE guide, setup ZIP and version manifest; the refreshed four-file mirror handover, including this proposal, is forthcoming.
+
+## 20. Tracked-Mirror Migration — November 28, 2026
+
+The user requested mirroring of deletions, moves and renames. Scheduled copying and audio apply were initially paused to prevent the old copy queues from restoring paths during migration. The tracked planner, runtime, workflow gates and isolated verification harness were introduced in commit c5473c8, with subsequent validation fixes. **116 automated tests pass.**
+
+| Verification | Confirmed result / current state |
+|---|---|
+| [Initial tracked baseline](https://github.com/moneersh/RayanRadio/actions/runs/46142562432) | Successful; checkpoint revision 1 and 21 audio files. One missing 7,435,412-byte recording was copied from Drive to FTP to align the initial union. No deletions, moves, conflicts or storage warnings. FTP usage is 113,657,437 bytes including the 169-byte access marker. |
+| [Controlled live mirror verification](https://github.com/moneersh/RayanRadio/actions/runs/46145241662) | Successful at 13:02:16 UTC: 17 checks passed. Two copies, one in each direction; four moves including two same-folder renames; one deletion from Drive and one from FTP; six verified recovery copies; zero conflicts. Test fixtures were cleaned up. Checkpoint revision 10; FTP usage 113,657,437 bytes; no storage warning. |
+| Live test's final idle repeat | Zero planned operations, deferred work or transfer bytes, with no retired material restored. |
+| [Separate normal-mode idle verification](https://github.com/moneersh/RayanRadio/actions/runs/46147682071) | Successful at 13:05:14 UTC; all 116 cloud tests passed. Checkpoint revision 10; FTP usage 113,657,437 bytes. All copy, deletion, move, rename, recovery, Approved-ingest, planned, deferred and transfer-byte counts were zero, with no conflicts or storage warning. |
+| Operational gates and recurring activation | Mirror enabled and required, library connection enabled, media root verified and apply enabled. Initialization is disabled. Recurring execution was enabled and all final variables read back at 13:06:15 UTC (06:06:15 America/Denver). The workflow is active with cron `*/15 * * * *`; its first post-activation scheduled run has not yet been observed. |
+
+The tracked mirror has passed its live acceptance and is enabled for recurring operation. Refer to [implementation-status.json](../../deployment/broadcast/implementation-status.json) for the recorded deployment evidence and [the operator guide](../../deployment/broadcast/START_HERE.txt) for the operating gates.
 
 ## Technical References
 
@@ -418,34 +512,5 @@ This plan builds on the station's existing investments rather than replacing the
 - [MediaCP — Playlists](https://www.mediacp.net/doc/user-manual/audio/playlists/)
 - [MediaCP — Scheduling](https://www.mediacp.net/doc/user-manual/audio/playlists/scheduling/)
 - [MediaCP — DJ Manager](https://www.mediacp.net/doc/user-manual/audio/dj-manager/)
-- [MediaCP — FTP Media Management](https://www.mediacp.net/doc/audio-broadcaster-guide/managing-media-using-ftp/)
 - [Rclone — Google Drive](https://rclone.org/drive/)
 - [Rclone — FTP and FTPS](https://rclone.org/ftp/)
-
-## 19. Implementation record — November 27, 2026
-
-The production library is [the supplied Shoutstream Drive folder](https://drive.google.com/drive/folders/1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs). The complete 20-folder structure in section 4 was created and read back in the station account. The approved source child is `1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l`; [Documents and Schedules](https://drive.google.com/drive/folders/1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM) is the handover destination. Existing human sharing permissions were retained, so the station owner controls approval; additional submitter/reviewer rights have not been granted. The dedicated `rayan-fm-broadcast-reader@rayan-fm-contact.iam.gserviceaccount.com` identity was granted Viewer (API Reader) access only to the approved child; general access remains Restricted. The Google Drive API is enabled in `rayan-fm-contact`, and the service account has no project IAM roles or domain-wide delegation. An authenticated read returned the approved folder successfully with listing allowed and editing, adding children and sharing denied; the unshared parent returned HTTP 404.
-
-All 12 MediaCP folders in section 5 were created under `RayanFM_Synced`. Existing `Ziad RAHBANI`, `intro`, and `ondemand` folders were preserved. MediaCP displayed **85.67 MB / 10 GB**, **Asia/Dubai**, and **Online DJ** on air. The existing **Night Songs** playlist still had one item, duration **01:11:26**, General Rotation enabled and sequential playback. No live DJ settings, source priorities, existing playlist, or calendar event was changed.
-
-The transfer implementation is in [deployment/broadcast/README.md](../../deployment/broadcast/README.md), with Node/Rclone runners, a gated GitHub Actions cloud workflow, a Linux timer alternative, a 10 GB total-library ceiling, a 1 GB reserve, an 8 GB warning, MP3/AAC selection, source/audio validation, private credential handling and no destructive remote mirroring. The workflow defaults to read-only dry run. The approved categories continue to copy into `RayanFM_Synced`; the additional [06_MediaCP_Library](https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV) folder maps to the entire FTP media root, preserving all relative paths for copies in both directions. Only new files stable for at least five minutes are eligible; existing paths are preserved and conflicts require review. The combined approved and library work shares a maximum of 20 files and 1 GB per run, with a 500 MB per-file limit. The inventory and schedule CSV templates contain no invented approved recordings or program times. The ten playlist mappings are plans only, with Rayan FM prefixes to avoid confusing them with the existing Night Songs playlist.
-
-MediaCP advertises **broadcast.shoutstream.co.uk:2121** for FTP. An authentication-free probe confirmed explicit TLS, but the server supplied only its leaf certificate. Default verification failed with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`. The reviewed official Let’s Encrypt YR2 / cross-signed Root YR / ISRG Root X1 bundle verified through the identical root in Node's built-in trust store; a second probe passed certificate and hostname verification using TLS 1.2, with no credentials sent. The supplemental bundle is applied only to FTPS destination commands; Google Drive keeps its normal trust roots. Shoutstream should still serve its full certificate chain, and the client bundle must be rechecked if the issuer changes after renewal. [Official chain reference](https://letsencrypt.org/certificates/), [Rclone TLS options](https://rclone.org/docs/#ca-cert-stringarray).
-
-**Private connections and full-library verification:** the dedicated read-only Drive connection and existing FTP login are stored in encrypted repository Actions secrets named `BROADCAST_DRIVE_SERVICE_ACCOUNT`, `BROADCAST_FTP_USERNAME` and `BROADCAST_FTP_PASSWORD`. The [initial authenticated inventory-only cloud test](https://github.com/moneersh/RayanRadio/actions/runs/46112933016) passed with one planned recording, 7,435,412 pending bytes and no storage warning. The later [full-library comparison](https://github.com/moneersh/RayanRadio/actions/runs/46113723071) matched the MediaCP library: all four expected top-level folders, 17 files and 85,667,457 bytes. The FTP account's empty root path is verified as the complete library. `BROADCAST_MEDIA_ROOT_VERIFIED` and `BROADCAST_SYNC_APPLY_ENABLED` are enabled.
-
-**Approved-file copy and playback passed:** the [first authenticated apply](https://github.com/moneersh/RayanRadio/actions/runs/46113869796) uploaded one 7,435,412-byte approved recording. MediaCP indexed it with a displayed duration of **03:52**. Its preview changed from Play to Pause and the playback progress control advanced from 12 to 22 before being paused; the control's unit was not independently verified. The on-air source remained **Online DJ**; no live source setting, playlist or broadcast event was changed.
-
-**Bidirectional library connection configured:** following explicit user approval, a dedicated Desktop OAuth client was created for the station account and its credential was stored as the fourth encrypted Actions secret, `BROADCAST_DRIVE_LIBRARY_OAUTH`. OAuth consent is **In production**. This station-user connection is required for uploads into the station's personal My Drive storage. Its Google permission is the full Drive scope; the runner restricts library operations to the configured `06_MediaCP_Library` folder. The existing service account remains a Reader on the approved child only. The `BROADCAST_LIBRARY_SYNC_ENABLED` gate and library-folder variable are configured. The [authenticated bidirectional dry run](https://github.com/moneersh/RayanRadio/actions/runs/46114730306) passed with 18 FTP files totaling 93,102,869 bytes, one newly planned approved Morning recording, and 18 MediaCP-to-Drive imports totaling 93,102,869 bytes. It reported no conflicts, storage warning or unknown modification times. A `Connection_Tests` child folder was created in the Drive library, and `RayanFM_Connection_Test.mp3` was added at 23:03 on November 27, 2026 (America/Denver) for a controlled Drive-library-to-FTP test.
-
-**Both copy directions individually verified:** the [first full apply attempt](https://github.com/moneersh/RayanRadio/actions/runs/46114911392) copied one additional approved recording and imported two `RayanFM_Synced` recordings to the Drive library before failing; it did not finish the legacy import. The later [Drive-library-to-FTP test](https://github.com/moneersh/RayanRadio/actions/runs/46115271478) uploaded `Connection_Tests/RayanFM_Connection_Test.mp3` and verified its FTP readback MD5 against the staged source. That run imported no further recordings. MediaCP indexed the connection-test file at **03:52**; its preview played and the progress control advanced to 30 before being paused. The control's unit was not independently verified. The on-air source and program schedule remained untouched.
-
-**Initial import retry:** a [diagnostic retry](https://github.com/moneersh/RayanRadio/actions/runs/46115693579) measured 20 FTP files totaling 107,973,693 bytes, with 17 legacy recordings totaling 85,667,457 bytes still pending import. It identified Rclone exit 8 at the download max-transfer ceiling for a 5,683,575-byte new Drive file. Commit `c39f9de` bounds each download's read allowance at four times the expected size plus 16 MiB, retains HARD cutoff, disables multithreaded download streams and checks the worst-case private disk requirement. Exact staged size, available MD5 and fresh source checks remain mandatory. This read allowance does not change the distinct 1 GB/20-file media batch budget, 500 MB file limit, 10 GB storage ceiling or 1 GB reserve.
-
-**Full initial copy passed:** the [full initial-copy run](https://github.com/moneersh/RayanRadio/actions/runs/46116172035) succeeded with all 69 isolated tests passing. It imported 18 recordings to Drive and uploaded one new 5,683,575-byte library recording to FTP, with MD5 verification in both directions. No additional approved recording was uploaded. All 19 planned library transfers completed without deferred files, conflicts, waiting files, unsupported files, unknown modification times or a storage warning. Browser readback of the Drive `Ziad RAHBANI` folder showed 17 audio rows. Before copying, FTP held 20 files totaling 107,973,693 bytes. The successful idle run confirmed the final total of 21 files and 113,657,268 bytes.
-
-**Idle repeat run and automation enabled:** the [idle apply](https://github.com/moneersh/RayanRadio/actions/runs/46117239599) passed all 69 tests and confirmed 21 FTP files, 113,657,268 bytes and five top-level directories. Both queues had zero planned files; no recordings were uploaded or imported, and there were no deferred files, conflicts, waiting files, unknown modification times, unsupported files or storage warning. The 21 existing library paths remain marked unverified because FTP inventories do not provide reliable hashes; this idle result does not establish ongoing checksum equality for existing files. Newly created copies were MD5 verified during their actual transfer.
-
-The workflow API reports **Approved broadcast media copy** (`.github/workflows/broadcast-sync.yml`) as **active**. The configured library-folder variable points to `19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV`; `BROADCAST_LIBRARY_SYNC_ENABLED`, `BROADCAST_MEDIA_ROOT_VERIFIED`, `BROADCAST_SYNC_APPLY_ENABLED` and `BROADCAST_SYNC_ENABLED` are all confirmed true. Automatic copying is requested by cron `*/15 * * * *`. A scheduled run has not yet been observed; GitHub can delay scheduled runs, so this is not an exact-time guarantee. This copy schedule is separate from MediaCP's on-air program schedule. No new MediaCP playlist or program event was created. New playlist saves were previously rejected by automatic approval review because MediaCP exposes General Rotation only after saving; approval of the empty-playlist save-first sequence remains pending. The Vue/Cloudflare broadcasting dashboard remains a future phase.
-
-Verification: 69 isolated broadcasting tests cover storage, transport/CA validation, dry-run/apply guards, audio validation, private connection secrets, OAuth callback security, cloud secret isolation, cleanup and bidirectional transfer planning. These tests use mocked media operations. Live checks passed for strict TLS, read-only approved-folder access, complete FTP-root inventory, approved-file uploads, two MediaCP-to-Drive imports, the Drive-library-to-FTP connection test with MD5 readback, both MediaCP preview playback checks and the bidirectional dry run. The full initial library copy passed with MD5 verification of new copies in both directions; the idle apply also passed and automatic copying is enabled. Existing files are preserved without claiming unavailable FTP checksum verification.
