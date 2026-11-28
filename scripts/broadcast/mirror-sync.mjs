@@ -518,8 +518,14 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     }
     if (journal) {
       report.resumingJournal = true;
-      if (!apply) { report.plan.operations = journal.operations.slice(journal.completed); report.status = 'dry-run-complete'; return report; }
+      report.plan.operations = journal.operations.slice(journal.completed);
+      report.plan.transferFiles = report.plan.operations.filter(op => op.type === 'copy').length;
+      report.plan.transferBytes = report.plan.operations.filter(op => op.type === 'copy').reduce((total, op) => total + op.size, 0);
+      if (!apply) { report.status = 'dry-run-complete'; return report; }
       await executeJournal(journal);
+      // A resumed transaction already owns its original run allowance. Start a new
+      // intake/mirror batch on the next run instead of spending the budget twice.
+      report.status = 'complete'; report.checkpointRevision = checkpoint.manifest.revision; return report;
     }
     phase = 'inventory';
     let current = await snapshot(checkpoint.manifest);
