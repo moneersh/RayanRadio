@@ -326,5 +326,16 @@
   },
   "validation": {
     "isolatedBroadcastingTestsPassed": 69
+  },
+  "handover": {
+    "driveFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM",
+    "files": [
+      "RayanFM_Broadcast_Setup.zip",
+      "START_HERE.txt",
+      "VERSION.txt"
+    ],
+    "packageSourceCommit": "c9cd29d7f4379740cdf66f34b37376d8eddf1c8d",
+    "privateCredentialsIncluded": false,
+    "uploadReadback": "Station Drive showed all three files and 3 uploads complete"
   }
 }
