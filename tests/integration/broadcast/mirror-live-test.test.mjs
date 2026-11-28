@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { runMirrorLiveTest, validateFixturePrefix } from '../../../scripts/broadcast/mirror-live-test.mjs';
 
 const template = JSON.parse(await readFile(new URL('../../../deployment/broadcast/sync.example.json', import.meta.url), 'utf8'));
@@ -122,6 +123,51 @@ test('fixture timestamps use the UTC format supported by the deployed rclone rel
       return true;
     });
     assert.equal(touched, true);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test('abandoned fixture cleanup trashes only matching audio absent from FTP', async () => {
+  const stateDirectory = await mkdtemp(path.join(os.tmpdir(), 'rayan-mirror-cleanup-'));
+  const payload = Buffer.from('fixture audio payload');
+  const md5 = createHash('md5').update(payload).digest('hex');
+  const matching = 'Mirror_Validation_11111111-1111-4111-8111-111111111111';
+  const changed = 'Mirror_Validation_22222222-2222-4222-8222-222222222222';
+  const ftpPresent = 'Mirror_Validation_33333333-3333-4333-8333-333333333333';
+  const extraChild = 'Mirror_Validation_44444444-4444-4444-8444-444444444444';
+  const file = (directory, hash = md5) => ({ Path: `${directory}/from_drive.mp3`, IsDir: false, ID: `id-${directory}`, Size: payload.length, Hashes: { MD5: hash } });
+  const inventory = [matching, changed, ftpPresent, extraChild].flatMap(directory => [
+    { Path: directory, IsDir: true }, file(directory, directory === changed ? '0'.repeat(32) : md5),
+  ]);
+  inventory.push({ Path: `${extraChild}/Keep`, IsDir: true });
+  const mutations = [];
+  try {
+    await assert.rejects(() => runMirrorLiveTest({ ...config, stateDirectory }, {
+      apply: true, prefix,
+      mirror: async () => ({ status: 'dry-run-complete', conflicts: [] }),
+      run: async (binary, args) => {
+        if (path.basename(binary) === 'ffmpeg') {
+          await writeFile(args.at(-1), payload);
+          return '';
+        }
+        if (args[0] === 'lsjson') {
+          if (args.includes('--recursive')) return JSON.stringify(inventory);
+          if (args[1] === `${config.destinationRemote}:Connection_Tests/${ftpPresent}`) return JSON.stringify({ IsDir: true });
+          if (args[1] === `${config.libraryRemote}:Connection_Tests/${matching}/from_drive.mp3`) return JSON.stringify(file(matching));
+          throw Object.assign(new Error('rclone_command_failed'), { failureClass: 'not_found' });
+        }
+        if (args[0] === 'copyto') throw new Error('cleanup_checked');
+        mutations.push(args);
+        return '';
+      },
+    }), /cleanup_checked/);
+    assert.deepEqual(mutations.map(args => args.slice(0, 2)), [
+      ['deletefile', `${config.libraryRemote}:Connection_Tests/${matching}/from_drive.mp3`],
+      ['rmdir', `${config.libraryRemote}:Connection_Tests/${matching}`],
+    ]);
+    assert.ok(mutations[0].includes('--drive-use-trash=true'));
+    assert.equal(mutations.some(args => ['purge', 'rmdirs'].includes(args[0])), false);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
