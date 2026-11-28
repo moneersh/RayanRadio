@@ -12,7 +12,7 @@
 
 **Configuration revision:** November 28, 2026 (America/Denver)
 
-**Deployment status:** The tracked two-way mirror is operational. Its baseline, 17-check live acceptance and separate zero-change normal-mode run passed on November 28. Recurring execution was enabled and read back at 13:06:15 UTC (06:06:15 America/Denver), with the first subsequent scheduled run not yet observed. The current implementation passes 116 automated tests, and the verified checkpoint is revision 10. The configured recurring interval remains 15 minutes. Playlist creation, on-air program events and the CMS broadcasting dashboard remain separate future work.
+**Deployment status:** The tracked two-way mirror is operational. Its baseline, 17-check live acceptance and separate zero-change normal-mode run passed on November 28. Recurring execution was enabled and read back at 13:06:15 UTC (06:06:15 America/Denver), with the first subsequent scheduled run not yet observed. The current implementation passes 123 automated tests, including seven document-publisher checks, and the verified checkpoint is revision 10. The configured recurring interval remains 15 minutes. Playlist creation, on-air program events and the CMS broadcasting dashboard remain separate future work.
 
 ---
 
@@ -147,7 +147,7 @@ Broadcasting/
 - **Submissions / Under Review:** Preparation and editorial review; no direct publication through the mirror.
 - **Approved for Broadcast:** Finalized MP3/AAC intake. Restrict write permission. A file ID is consumed once; editing or renaming that already-consumed original does not re-ingest it. Use the production mirror for subsequent production changes. A deliberately new Approved copy has a new ID and can be submitted again.
 - **Broadcast Archive:** Retained originals outside both active production roots.
-- **Documents and Schedules:** Operating guides, inventory templates, approvals and the versioned setup package. The November 27 package describes the previous copy-only deployment; a refreshed four-file mirror handover, including this proposal, is forthcoming.
+- **Documents and Schedules:** Operating guides, inventory templates, approvals and the versioned setup package. The tracked-mirror handover consists of the setup ZIP, START_HERE.txt, VERSION.txt and this proposal. VERSION.txt identifies the committed source revision.
 - **MediaCP Library:** The production mirror. New finalized audio can be added here or through MediaCP. Preserve the intended relative path.
 - **Mirror control and access marker:** Automation-owned state and recovery data. Do not edit, rename, move or delete these objects. They are excluded from active audio mirroring.
 
@@ -439,7 +439,7 @@ The future CMS can summarize these results and selected history. Automatic exter
 | Production folder organization | Completed; submission, review, Approved, archive, documents and production mirror areas exist |
 | Private connections and secure transport | Completed; the existing authorized credentials support the tracked mirror |
 | Original copies and playback | Completed November 27; both directions, preview playback and zero-copy repeat verified |
-| Tracked mirror implementation | Implemented with checkpoint, journal, recovery, once-only Approved intake and 116 passing automated tests |
+| Tracked mirror implementation | Implemented with checkpoint, journal, recovery, once-only Approved intake and 116 accepted cloud mirror tests; the full suite now includes seven document-publisher checks |
 | Initial mirror baseline | Accepted November 28 at checkpoint revision 1; one missing recording aligned to FTP, with no active deletions or moves |
 | Isolated live acceptance | Passed November 28: 17 checks, verified recovery and fixture cleanup, zero-change internal idle repeat |
 | Normal-mode idle acceptance | Passed November 28 at checkpoint revision 10; zero planned or applied changes, conflicts or warnings |
@@ -470,7 +470,7 @@ The future CMS can summarize these results and selected history. Automatic exter
 
 ## 18. Remaining Work and Operating Direction
 
-The baseline, 17-check live mirror test and separate normal-mode idle run are accepted. The required-mirror latch, apply and recurring execution are enabled for the existing 15-minute workflow. Keep the initialization gate disabled in routine operation and review the first scheduled run after activation. Refresh the four-file Drive handover, including this proposal, after the documentation revision is committed.
+The baseline, 17-check live mirror test and separate normal-mode idle run are accepted. The required-mirror latch, apply and recurring execution are enabled for the existing 15-minute workflow. Keep the initialization gate disabled in routine operation and review the first scheduled run after activation. Refresh the four-file Drive handover from a committed documentation revision using the manual **Refresh broadcast setup documents** workflow and its publish input. That publisher verifies uploaded sizes and MD5 hashes in the fixed Documents and Schedules folder through the existing encrypted station OAuth connection.
 
 The next independent work is program playlist design, approved calendar events and a controlled live/AutoDJ handover test. Develop the CMS broadcasting view afterward using supported APIs and the established mirror reports. The existing stream, presenter connections and source priorities remain unchanged throughout this file-management project.
 
@@ -489,11 +489,11 @@ These results establish the previous deployment and its pre-migration inventory.
 
 The previous idle inventory did not establish fresh checksum equivalence for existing FTP paths because FTP provides no native content hashes. The tracked engine calculates the hashes it needs for its baseline and destructive-operation checks. The bounded retry allowance introduced in commit c39f9de remains in place without increasing accepted media or storage budgets.
 
-The existing Night Songs playlist, its General Rotation settings and the on-air source were preserved. No new MediaCP program event or playlist was created. The [Documents and Schedules folder](https://drive.google.com/drive/folders/1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM) contains the previous START_HERE guide, setup ZIP and version manifest; the refreshed four-file mirror handover, including this proposal, is forthcoming.
+The existing Night Songs playlist, its General Rotation settings and the on-air source were preserved. No new MediaCP program event or playlist was created. The [Documents and Schedules folder](https://drive.google.com/drive/folders/1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM) is the fixed destination for the four-file mirror handover, including this proposal. Its publisher packages committed source, excludes credentials, preserves existing file identities and verifies each uploaded file. The latest upload receipt is recorded in implementation-status.json.
 
 ## 20. Tracked-Mirror Migration — November 28, 2026
 
-The user requested mirroring of deletions, moves and renames. Scheduled copying and audio apply were initially paused to prevent the old copy queues from restoring paths during migration. The tracked planner, runtime, workflow gates and isolated verification harness were introduced in commit c5473c8, with subsequent validation fixes. **116 automated tests pass.**
+The user requested mirroring of deletions, moves and renames. Scheduled copying and audio apply were initially paused to prevent the old copy queues from restoring paths during migration. The tracked planner, runtime, workflow gates and isolated verification harness were introduced in commit c5473c8, with subsequent validation fixes. **123 automated tests pass**, including seven checks for the separate document publisher.
 
 | Verification | Confirmed result / current state |
 |---|---|

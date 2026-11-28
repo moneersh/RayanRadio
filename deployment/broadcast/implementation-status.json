@@ -400,9 +400,10 @@
     }
   },
   "validation": {
-    "isolatedBroadcastingTestsPassed": 116,
+    "isolatedBroadcastingTestsPassed": 123,
     "cloudBroadcastingTestsPassed": 116,
-    "liveMirrorChecksPassed": 17
+    "liveMirrorChecksPassed": 17,
+    "documentPublisherTestsPassed": 7
   },
   "handover": {
     "driveFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM",
@@ -417,6 +418,9 @@
     "uploadReadback": "Previous copy-only package verified earlier; current mirror package upload not yet recorded",
     "refreshStatus": "Current mirror package ready for station Drive upload; VERSION.txt records its source commit",
     "priorPackageSourceCommit": "c9cd29d7f4379740cdf66f34b37376d8eddf1c8d",
-    "packageImplementationCommit": "3cfbaf36e925ccbb1c97cf6239e97cfa7544b0c1"
+    "packageImplementationCommit": "3cfbaf36e925ccbb1c97cf6239e97cfa7544b0c1",
+    "publisherWorkflow": ".github/workflows/broadcast-handover.yml",
+    "publisherGate": "Manual main-branch publish=true only",
+    "fixedDestinationFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM"
   }
 }

@@ -8,7 +8,7 @@ The new tracked mirror adds deletions, moves, renames and one-sided content upda
 Baseline run 46142562432 passed and saved checkpoint revision 1.
 It copied one missing FTP recording from Drive (7,435,412 bytes), with no deletions.
 The verified FTP snapshot held 21 audio files plus a 169-byte access marker: 113,657,437 bytes total.
-All 116 cloud tests pass. Apply and the recurring 15-minute schedule are enabled.
+The mirror acceptance run passed 116 cloud tests; the full suite now passes 123 tests. Apply and the recurring 15-minute schedule are enabled.
 Initialization is disabled; keep the existing baseline and tracking intact.
 Live verification run 46145241662 passed 17 checks at 13:02:16 UTC on November 28, 2026:
 two copies (one each direction), four moves including two renames, one deletion initiated in
@@ -145,3 +145,9 @@ dashboard remain separate work. Review playlist dependencies when moving or reti
 
 Do not run the legacy Linux copy-only timer or standalone sync.mjs alongside the tracked cloud mirror:
 those tools do not consult the intake ledger and could restore retired paths.
+
+UPDATING THIS HANDOVER
+Manually run "Refresh broadcast setup documents" on main and select publish to refresh the four
+setup documents in 05_Documents_and_Schedules. The job packages committed source and verifies each
+uploaded file's size and MD5. VERSION.txt identifies the source commit. The station OAuth connection
+stays in encrypted GitHub Actions secrets; credentials are excluded from the package.

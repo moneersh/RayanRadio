@@ -1,0 +1,58 @@
+name: Refresh broadcast setup documents
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Replace the four setup documents in the station Documents and Schedules folder
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rayan-broadcast-handover-documents
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.publish == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Verify document publisher policies
+        run: node --test tests/integration/broadcast/handover-publish.test.mjs
+      - name: Install archive tools and pinned Rclone
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends ca-certificates unzip zip
+          tools_dir="$RUNNER_TEMP/rayan-broadcast-tools"
+          mkdir -p "$tools_dir"
+          archive="$tools_dir/rclone-v1.73.1-linux-amd64.zip"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "$archive" \
+            'https://downloads.rclone.org/v1.73.1/rclone-v1.73.1-linux-amd64.zip'
+          printf '%s  %s\n' 'e9bad0be2ed85128e0d977bf36c165dd474a705ea950d18e1005cef98119407b' "$archive" | sha256sum --check --status
+          unzip -q "$archive" -d "$tools_dir"
+          install -m 0755 "$tools_dir/rclone-v1.73.1-linux-amd64/rclone" "$tools_dir/rclone"
+      - name: Publish and verify the four setup documents
+        env:
+          BROADCAST_HANDOVER_PUBLISH_ALLOWED: 'true'
+          BROADCAST_DRIVE_LIBRARY_OAUTH: ${{ secrets.BROADCAST_DRIVE_LIBRARY_OAUTH }}
+        run: node scripts/broadcast/handover-publish.mjs
+      - name: Remove private publishing workspace
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/rayan-broadcast-handover-private"
