@@ -6,7 +6,7 @@
 **Production cloud storage:** **Google Drive**  
 **Website and CMS:** https://rayanfm.net/ and https://admin.rayanfm.net/  
 **Proposed technologies:** Google Drive, Rclone, FTPS, MediaCP, Vue.js, Cloudflare Workers  
-**Status:** Library folders implemented; cloud transfer configuration prepared. Connection authorization, live transfer testing, playlist creation and scheduling remain pending as recorded below.
+**Status:** Library folders and private cloud connections configured; authenticated inventory-only test passed. Full FTP root comparison, audio-copy/playback testing, playlist creation and scheduling remain pending as recorded below. Uploads and scheduled copying are disabled.
 
 ---
 
@@ -187,7 +187,7 @@ The Drive and destination paths are examples, not confirmed remote root paths. V
 ### 6.4 Operational safeguards
 
 - Confirm the Shoutstream FTP hostname, port and FTPS capability; do not substitute listener port 8078 or a DJ input port.
-- Keep Google OAuth tokens and FTP credentials in secure server-side storage, never in Vue frontend code or GitHub.
+- Keep Google OAuth tokens and FTP credentials in secure server-side storage or encrypted GitHub Actions secrets, never in Vue frontend code, source commits or logs.
 - Avoid concurrent runs, incomplete uploads and accidental duplicates.
 - Check that file sizes, durations and metadata are correct after transfer.
 - Do not overwrite files currently playing.
@@ -359,7 +359,7 @@ A failed Google Drive synchronization run should produce an alert, not stop an e
 - Google Drive remains the source of truth for approved files; MediaCP holds broadcast copies.
 - Restrict who can move files into the Approved folder.
 - Avoid destructive automatic mirroring and unintended deletions.
-- Keep Google API tokens and FTP passwords out of GitHub and client-side JavaScript.
+- Keep Google API tokens and FTP passwords out of source commits, logs and client-side JavaScript. Use encrypted GitHub Actions secrets for the configured cloud runner.
 - Use encrypted transfers and verify remote paths.
 - Do not replace active tracks without checking dependencies.
 - Back up media and document a recovery procedure.
@@ -422,7 +422,7 @@ This plan builds on the station's existing investments rather than replacing the
 
 ## 19. Implementation record — November 27, 2026
 
-The production library is [the supplied Shoutstream Drive folder](https://drive.google.com/drive/folders/1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs). The complete 20-folder structure in section 4 was created and read back in the station account. The approved source child is `1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l`; [Documents and Schedules](https://drive.google.com/drive/folders/1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM) is the handover destination. Existing sharing permissions were retained, so the station owner controls approval; additional submitter/reviewer rights have not been granted.
+The production library is [the supplied Shoutstream Drive folder](https://drive.google.com/drive/folders/1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs). The complete 20-folder structure in section 4 was created and read back in the station account. The approved source child is `1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l`; [Documents and Schedules](https://drive.google.com/drive/folders/1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM) is the handover destination. Existing human sharing permissions were retained, so the station owner controls approval; additional submitter/reviewer rights have not been granted. The dedicated `rayan-fm-broadcast-reader@rayan-fm-contact.iam.gserviceaccount.com` identity was granted Viewer (API Reader) access only to the approved child; general access remains Restricted. The Google Drive API is enabled in `rayan-fm-contact`, and the service account has no project IAM roles or domain-wide delegation. An authenticated read returned the approved folder successfully with listing allowed and editing, adding children and sharing denied; the unshared parent returned HTTP 404.
 
 All 12 MediaCP folders in section 5 were created under `RayanFM_Synced`. Existing `Ziad RAHBANI`, `intro`, and `ondemand` folders were preserved. MediaCP displayed **85.67 MB / 10 GB**, **Asia/Dubai**, and **Online DJ** on air. The existing **Night Songs** playlist still had one item, duration **01:11:26**, General Rotation enabled and sequential playback. No live DJ settings, source priorities, existing playlist, or calendar event was changed.
 
@@ -430,6 +430,6 @@ The transfer implementation is in [deployment/broadcast/README.md](../../deploym
 
 MediaCP advertises **broadcast.shoutstream.co.uk:2121** for FTP. An authentication-free probe confirmed explicit TLS, but the server supplied only its leaf certificate. Default verification failed with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`. The reviewed official Let’s Encrypt YR2 / cross-signed Root YR / ISRG Root X1 bundle verified through the identical root in Node's built-in trust store; a second probe passed certificate and hostname verification using TLS 1.2, with no credentials sent. The supplemental bundle is applied only to FTPS destination commands; Google Drive keeps its normal trust roots. Shoutstream should still serve its full certificate chain, and the client bundle must be rechecked if the issuer changes after renewal. [Official chain reference](https://letsencrypt.org/certificates/), [Rclone TLS options](https://rclone.org/docs/#ca-cert-stringarray).
 
-**Not yet operational:** no private Drive/FTP connection has been configured in the cloud runner, the full FTP media root has not been authenticated and compared, and the approved Drive library contains no test recording. No real audio copy, MediaCP indexing check, or scheduled playback test has taken place. New playlist saves were rejected by automatic approval review because MediaCP exposes General Rotation only after saving; approval of the empty-playlist save-first sequence is pending. The Vue/Cloudflare broadcasting dashboard remains a future phase.
+**Private connections configured; copying remains disabled:** the dedicated read-only Drive connection and existing FTP login are stored in encrypted repository Actions secrets named `BROADCAST_DRIVE_SERVICE_ACCOUNT`, `BROADCAST_FTP_USERNAME` and `BROADCAST_FTP_PASSWORD`. Authenticated recursive Drive inventory found one approved audio file totaling 7,435,412 bytes and 11 child folders. The [combined authenticated inventory-only cloud test](https://github.com/moneersh/RayanRadio/actions/runs/46112933016) passed: one planned file, no deferred files, 85,667,457 bytes already in the FTP library, 7,435,412 pending bytes and no storage warning. Dry run downloaded, probed and uploaded no audio; uploaded file count was zero. The full FTP media root and aggregate usage still require comparison with MediaCP. Root verification, manual apply and scheduled copying remain disabled. No real audio copy, MediaCP indexing check, or scheduled playback test has taken place. New playlist saves were rejected by automatic approval review because MediaCP exposes General Rotation only after saving; approval of the empty-playlist save-first sequence is pending. The Vue/Cloudflare broadcasting dashboard remains a future phase.
 
-Verification: 26 isolated broadcasting tests cover storage, transport/CA validation, dry-run/apply guards, audio validation, cloud secret isolation, cleanup and transfer planning. These tests use mocked media operations; the strict TLS probe is the only live transfer-endpoint test performed.
+Verification: 36 isolated broadcasting tests cover storage, transport/CA validation, dry-run/apply guards, audio validation, separate private connection secrets, cloud secret isolation, cleanup and transfer planning. These tests use mocked media operations. The strict TLS probe, authenticated read-only Drive permission checks and combined authenticated cloud inventory test passed. A real audio copy and MediaCP indexing/playback validation remain untested.

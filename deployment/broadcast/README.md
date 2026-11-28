@@ -100,7 +100,7 @@ The isolated tests exercise quota boundaries including legacy files, case-insens
 
 ## Optional GitHub Actions cloud runner
 
-[The broadcast workflow](../../.github/workflows/broadcast-sync.yml) can run on GitHub-hosted Linux instead of buying or administering a VM. Its presence in this checkout is **prepared configuration, not an active transfer service**. Credentials have not been added and no scheduled job has been enabled or authenticated transfer tested by these files. Use either this cloud runner or the Linux timer as the single writer, never both.
+[The broadcast workflow](../../.github/workflows/broadcast-sync.yml) runs on GitHub-hosted Linux. The dedicated Drive reader and three encrypted Actions connection secrets are configured. An [authenticated inventory-only cloud test](https://github.com/moneersh/RayanRadio/actions/runs/46112933016) passed on November 27, 2026 (America/Denver): one eligible recording, 7,435,412 pending bytes, and 85,667,457 existing destination bytes. No audio was downloaded, probed or uploaded. Scheduled transfers, upload permission and the full-library root verification gate remain disabled; an actual copy and MediaCP playback still require verification. Use either this cloud runner or the Linux timer as the single writer, never both.
 
 Pushes and pull requests that change the broadcasting source, configuration, tests or workflow run only the isolated Node tests. They cannot run a transfer or read the transfer secret. A transfer requires a manual dispatch on `main`, or the explicitly enabled schedule on `main`. The helper repeats these event and branch checks before reading remote media.
 

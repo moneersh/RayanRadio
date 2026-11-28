@@ -17,7 +17,9 @@ FOLDER WORKFLOW
 
 Approved Music is divided into Morning, Daytime, Evening, and Night.
 Approved Recorded_Programs is divided into Interviews, Cultural_Programs, and News.
-Only the station owner currently controls approval; existing sharing permissions are preserved.
+The station owner controls approval. Existing human access is preserved.
+A dedicated broadcast reader has Viewer access only to Approved; general access remains Restricted.
+It cannot edit, add or share files, and an authenticated check could not access the parent library.
 Record the reviewer, rights and approval date in media-inventory.csv before approving a recording.
 Moving a file into Approved makes it eligible for the configured copy job once that job is enabled.
 It does not by itself add the file to an on-air playlist.
@@ -42,7 +44,15 @@ CLOUD CONFIGURATION PACKAGE
 RayanFM_Broadcast_Setup.zip contains the Node/Rclone transfer job, configuration examples,
 secure transfer checks, a GitHub Actions workflow, a Linux timer alternative, and tests.
 The 15-minute GitHub schedule is disabled by default. A manual run defaults to inventory-only dry run.
-A private read-only Drive connection and the FTP login must be configured as encrypted GitHub secrets.
+The private read-only Drive connection and existing FTP login are configured in encrypted GitHub Actions secrets.
+The three secret names are BROADCAST_DRIVE_SERVICE_ACCOUNT, BROADCAST_FTP_USERNAME,
+and BROADCAST_FTP_PASSWORD. Verify these existing secrets; do not add the legacy combined secret.
+The dedicated reader uses the enabled Google Drive API without project roles or domain-wide delegation.
+Authenticated inventory-only cloud test: passed, with one planned file and no deferred files.
+https://github.com/moneersh/RayanRadio/actions/runs/46112933016
+Authenticated Drive inventory found one approved audio file, 7,435,412 bytes, across 11 child folders.
+The cloud test measured 85,667,457 bytes already in the FTP library and 7,435,412 pending bytes.
+No storage warning was raised. Dry run did not download, probe or upload audio; zero files were copied.
 The approved source folder is 1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l.
 MediaCP advertises broadcast.shoutstream.co.uk on FTP port 2121.
 The FTP service sends an incomplete certificate chain. A reviewed official CA bundle is included
@@ -51,7 +61,7 @@ The provider should also install its complete certificate chain; future certific
 require rechecking the supplied client bundle. Never disable certificate verification.
 
 BEFORE ENABLING COPIES
-1. Configure the private Drive connection and FTP login in the selected cloud runner.
+1. Verify the existing three encrypted connection secrets in GitHub Actions settings.
 2. Verify that the FTP listing includes the full library, including Ziad RAHBANI, intro, and ondemand.
 3. Run inventory-only dry run and compare total usage with MediaCP.
 4. Add one finalized recording with confirmed broadcast rights to its Approved category.
@@ -77,5 +87,8 @@ The GitHub runner retains aggregate job summaries; full per-file reports are eph
 Use the Linux runner or an approved private log store if persistent detailed audit history is needed.
 
 VALIDATION
-26 isolated broadcasting tests pass. The TLS probe passed without authentication.
+36 isolated broadcasting tests pass. The TLS probe passed without authentication.
+Authenticated Drive access passed with read-only capabilities and parent-folder access denied.
+The combined authenticated cloud inventory test passed; uploads and the schedule remain disabled.
+The FTP root must still be compared with MediaCP before root verification or copying is enabled.
 A real approved-file transfer and MediaCP indexing/playback check are still required.

@@ -27,8 +27,28 @@
       "04_Broadcast_Archive",
       "05_Documents_and_Schedules"
     ],
-    "permissionsChanged": false,
-    "approvedAudioFiles": 0
+    "permissionsChanged": true,
+    "approvedAudioFiles": 1,
+    "approvedAudioBytes": 7435412,
+    "approvedChildFolderCount": 11,
+    "approvedAudioInventoryStatus": "Verified through authenticated recursive Drive inventory",
+    "readerConnection": {
+      "serviceAccount": "rayan-fm-broadcast-reader@rayan-fm-contact.iam.gserviceaccount.com",
+      "projectId": "rayan-fm-contact",
+      "driveApiEnabled": true,
+      "folderRole": "Reader",
+      "accessBoundary": "Approved folder only; general access remains Restricted",
+      "projectRolesGranted": [],
+      "domainWideDelegation": false,
+      "verifiedApprovedFolderHttpStatus": 200,
+      "verifiedCapabilities": {
+        "canListChildren": true,
+        "canEdit": false,
+        "canAddChildren": false,
+        "canShare": false
+      },
+      "verifiedUnsharedParentHttpStatus": 404
+    }
   },
   "mediacp": {
     "serviceId": 332,
@@ -80,7 +100,27 @@
     "usableBytes": 9000000000,
     "automaticCopyEnabled": false,
     "realAuthenticatedCopyVerified": false,
-    "credentialsConfigured": false,
-    "cloudRunner": "GitHub Actions prepared, disabled until credentials and verification are configured"
+    "credentialsConfigured": true,
+    "encryptedActionsSecretNames": [
+      "BROADCAST_DRIVE_SERVICE_ACCOUNT",
+      "BROADCAST_FTP_USERNAME",
+      "BROADCAST_FTP_PASSWORD"
+    ],
+    "cloudRunner": "GitHub Actions private connections configured; authenticated inventory-only test passed; uploads and schedule disabled",
+    "authenticatedDryRun": {
+      "status": "dry-run-complete",
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46112933016",
+      "mode": "dry-run",
+      "uploadedFiles": 0,
+      "plannedFiles": 1,
+      "deferredFiles": 0,
+      "usedBytes": 85667457,
+      "pendingBytes": 7435412,
+      "storageWarning": false,
+      "audioDownloadedOrProbed": false
+    }
+  },
+  "validation": {
+    "isolatedBroadcastingTestsPassed": 36
   }
 }
