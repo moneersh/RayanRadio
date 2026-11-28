@@ -401,9 +401,11 @@
   },
   "validation": {
     "isolatedBroadcastingTestsPassed": 123,
-    "cloudBroadcastingTestsPassed": 116,
+    "cloudBroadcastingTestsPassed": 123,
     "liveMirrorChecksPassed": 17,
-    "documentPublisherTestsPassed": 7
+    "documentPublisherTestsPassed": 7,
+    "latestCloudVerificationUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46148812145",
+    "mirrorAcceptanceCloudTestsPassed": 116
   },
   "handover": {
     "driveFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM",
@@ -413,14 +415,21 @@
       "VERSION.txt",
       "Rayan_FM_Google_Drive_MediaCP_Broadcasting_Proposal.md"
     ],
-    "packageSourceCommit": null,
+    "packageSourceCommit": "86b4fe908dfecbde0c87f44ef78c6af411cd6436",
     "privateCredentialsIncluded": false,
-    "uploadReadback": "Previous copy-only package verified earlier; current mirror package upload not yet recorded",
-    "refreshStatus": "Current mirror package ready for station Drive upload; VERSION.txt records its source commit",
+    "uploadReadback": "All four setup documents uploaded through the existing encrypted station Drive connection; remote size and MD5 matched each source file, and all pre-existing document IDs were preserved",
+    "refreshStatus": "Uploaded and verified",
     "priorPackageSourceCommit": "c9cd29d7f4379740cdf66f34b37376d8eddf1c8d",
     "packageImplementationCommit": "3cfbaf36e925ccbb1c97cf6239e97cfa7544b0c1",
     "publisherWorkflow": ".github/workflows/broadcast-handover.yml",
     "publisherGate": "Manual main-branch publish=true only",
-    "fixedDestinationFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM"
+    "fixedDestinationFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM",
+    "publicationRunUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46148818729",
+    "uploadVerifiedUtc": "2026-11-28T13:17:25Z",
+    "uploadVerifiedLocal": "2026-11-28 06:17 America/Denver",
+    "uploadedCount": 4,
+    "allSizesVerified": true,
+    "allMd5Verified": true,
+    "existingIdsPreserved": true
   }
 }
