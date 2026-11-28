@@ -111,6 +111,12 @@ async function harness(options = {}) {
     if (args[0] === 'copyto' && (args[1].startsWith('library:') || args[1].startsWith('ftp:'))) {
       if (options.downloadFails) throw Object.assign(new Error('rclone_command_failed'), { failureClass: options.failureClass, stderr: 'PRIVATE_FTP_TEST_VALUE filename.mp3' });
       const payload = payloads.get(args[1]);
+      // Rclone's accounting can include a completed first read plus a retried read,
+      // although the final local recording still contains exactly one file.
+      if (options.retryAccounting) {
+        const allowance = Number.parseInt(args[args.indexOf('--max-transfer') + 1], 10);
+        if (allowance < payload.length * 2) throw Object.assign(new Error('rclone_command_failed'), { failureClass: 'transfer_limit' });
+      }
       const corrupted = options.corruptStage && args[1] === 'library:a-drive.mp3' || options.corruptReadback && args[1] === 'ftp:a-drive.mp3';
       await writeFile(args[2], corrupted ? Buffer.from('corrupt') : payload);
       return '';
@@ -157,6 +163,29 @@ test('apply copies and hash-verifies both directions; subsequent runs cannot ech
     assert.ok(context.calls.some(call => call.args[0] === 'copyto' && call.args[1] === 'ftp:a-drive.mp3'), 'New FTP uploads require a downloaded hash check');
     assert.deepEqual((await readdir(context.value.stateDirectory)).sort(), ['library-audit.ndjson', 'library-last-run.json']);
   } finally { await context.close(); }
+});
+
+test('source downloads and FTP readback permit bounded retry accounting while keeping exact file and hash checks', async () => {
+  const context = await harness({ retryAccounting: true });
+  try {
+    const result = await runLibrarySync(context.value, { apply: true, run: context.run, now: () => now });
+    assert.equal(result.status, 'complete');
+    const downloads = context.calls.filter(call => call.args[0] === 'copyto' && (call.args[1].startsWith('library:') || call.args[1].startsWith('ftp:')));
+    assert.equal(downloads.length, 3, 'Drive source, FTP source and new FTP upload readback all need a bounded allowance');
+    for (const { args } of downloads) {
+      const relative = args[1].slice(args[1].indexOf(':') + 1);
+      const file = [...context.drive, ...context.ftp].find(entry => entry.Path === relative);
+      assert.equal(args[args.indexOf('--max-transfer') + 1], `${file.Size * 4 + 16 * 1024 * 1024}B`);
+      assert.equal(args[args.indexOf('--cutoff-mode') + 1], 'HARD');
+      assert.equal(args[args.indexOf('--multi-thread-streams') + 1], '0');
+    }
+    assert.ok(result.copied.every(file => file.verified === 'md5'));
+  } finally { await context.close(); }
+  const corrupt = await harness({ corruptStage: true, noFtpSource: true });
+  try {
+    await assert.rejects(() => runLibrarySync(corrupt.value, { apply: true, run: corrupt.run, now: () => now }), /staged_library_source_changed/);
+    assert.equal(corrupt.writes(), 0, 'The larger accounting allowance must not permit a wrong-sized staged recording');
+  } finally { await corrupt.close(); }
 });
 
 test('changed source, staging corruption, quota changes and destination races stop before any upload', async () => {

@@ -171,9 +171,17 @@ export function validateAudioProbe(value) {
   return duration;
 }
 
+/** Rclone accounts retry/reread bytes; this bounds network reads, not accepted media size. */
+export function downloadTransferAllowance(expectedBytes) {
+  if (!Number.isSafeInteger(expectedBytes) || expectedBytes <= 0) fail('invalid_download_size');
+  const allowance = expectedBytes * 4 + 16 * 1024 * 1024;
+  if (!Number.isSafeInteger(allowance)) fail('invalid_download_allowance');
+  return allowance;
+}
+
 const joinRemote = (remote, root, relative = '') => `${remote}:${[root, relative].filter(Boolean).join('/')}`;
 const safeEnv = () => Object.fromEntries(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR'].filter(name => process.env[name]).map(name => [name, process.env[name]]));
-export const TOOL_FAILURE_CLASSES = Object.freeze(['authentication', 'authorization', 'not_found', 'tls', 'timeout', 'connection', 'quota', 'invalid_response', 'unknown']);
+export const TOOL_FAILURE_CLASSES = Object.freeze(['authentication', 'authorization', 'not_found', 'tls', 'timeout', 'connection', 'transfer_limit', 'quota', 'invalid_response', 'unknown']);
 export const TOOL_FAILURE_HINTS = Object.freeze(['max_transfer', 'duration_limit', 'size_mismatch', 'hash_mismatch', 'source_open', 'unsupported_operation', 'invalid_path', 'ftp_server_busy', 'ftp_data_connection', 'ftp_permission', 'unexpected_eof', 'connection_limit', 'local_io']);
 const failureHintPatterns = [
   /max.transfer|transfer limit reached/i, /max.duration|duration limit/i, /sizes differ|size mismatch/i,
@@ -189,10 +197,11 @@ export function toolFailureHints(error) {
 /** Provider details remain private; retain only a fixed diagnostic category. */
 export function toolFailureClass(error) {
   const details = typeof error?.stderr === 'string' ? error.stderr.slice(0, 65_536).toLowerCase() : '';
+  if (/max.transfer|transfer limit reached/.test(details) || error?.code === 8) return 'transfer_limit';
   if (/x509|certificate|tls handshake|ssl handshake|unknown authority/.test(details)) return 'tls';
   if (/login incorrect|authentication failed|invalid_grant|invalid credentials|530 |unauthenticated/.test(details)) return 'authentication';
   if (/permission denied|access denied|insufficientpermissions|insufficient permissions|403 forbidden/.test(details)) return 'authorization';
-  if (/quota|no space left|storage limit|storagequotaexceeded|max.transfer|transfer limit reached/.test(details) || error?.code === 8) return 'quota';
+  if (/quota|no space left|storage limit|storagequotaexceeded/.test(details)) return 'quota';
   if (/not found|does not exist|no such file|couldn't find|could not find|550 /.test(details)) return 'not_found';
   if (/timeout|timed out|deadline exceeded/.test(details) || error?.killed === true) return 'timeout';
   if (/connection refused|connection reset|connection closed|broken pipe|network is unreachable|no route to host|unexpected eof|425 |426 /.test(details)) return 'connection';
@@ -276,8 +285,9 @@ export async function runSync(config, { apply = false, run = executeTool, now = 
       const audio = path.join(staging, `recording${path.extname(file.path).toLowerCase()}`);
       try {
         const disk = await statfs(staging);
-        if (Number(disk.bavail) * Number(disk.bsize) < file.size + 64 * 1024 * 1024) fail('insufficient_staging_space');
-        await rclone(['copyto', `${sourceRemote}${file.path}`, audio, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${file.size + 1}B`, '--cutoff-mode', 'HARD', ...driveArgs]);
+        const downloadAllowance = downloadTransferAllowance(file.size);
+        if (Number(disk.bavail) * Number(disk.bsize) < downloadAllowance + 64 * 1024 * 1024) fail('insufficient_staging_space');
+        await rclone(['copyto', `${sourceRemote}${file.path}`, audio, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${downloadAllowance}B`, '--cutoff-mode', 'HARD', '--multi-thread-streams', '0', ...driveArgs]);
         const staged = await stat(audio);
         if (!staged.isFile() || staged.size !== file.size) fail('staged_source_changed');
         if (file.md5) {

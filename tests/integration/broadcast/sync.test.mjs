@@ -4,7 +4,7 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { mkdtemp, writeFile, readFile, rm, mkdir, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { validateConfig, validateRemoteConfig, planTransfers, storageUsage, libraryInventoryEvidence, validateAudioProbe, runSync, executeTool, toolFailureClass, toolFailureHints } from '../../../scripts/broadcast/sync.mjs';
+import { validateConfig, validateRemoteConfig, planTransfers, storageUsage, libraryInventoryEvidence, validateAudioProbe, downloadTransferAllowance, runSync, executeTool, toolFailureClass, toolFailureHints } from '../../../scripts/broadcast/sync.mjs';
 
 const now = Date.parse('2026-11-27T12:00:00Z');
 const config = overrides => ({
@@ -100,6 +100,17 @@ test('ffprobe validation rejects non-audio, empty, excessive-duration and disgui
   assert.equal(validateAudioProbe({ ...valid, streams: [...valid.streams, { codec_type: 'video', codec_name: 'mjpeg', disposition: { attached_pic: 1 } }] }), 60.25);
 });
 
+test('download retry allowance is finite and distinct from the unchanged recording and storage budgets', () => {
+  assert.equal(downloadTransferAllowance(1), 16_777_220);
+  assert.equal(downloadTransferAllowance(500_000_000), 2_016_777_216);
+  const largest = Math.floor((Number.MAX_SAFE_INTEGER - 16_777_216) / 4);
+  assert.equal(Number.isSafeInteger(downloadTransferAllowance(largest)), true);
+  for (const invalid of [0, -1, 1.5, NaN, Infinity, '100', Number.MAX_SAFE_INTEGER, largest + 1]) assert.throws(() => downloadTransferAllowance(invalid), /invalid_download_/);
+  assert.equal(config().maximumFileBytes, 500_000_000);
+  assert.equal(config().maximumRunBytes, 1_000_000_000);
+  assert.equal(config().quotaBytes - config().reserveBytes, 9_000_000_000);
+});
+
 async function harness(options = {}) {
   const folder = await mkdtemp(path.join(tmpdir(), 'rayan-broadcast-test-'));
   const value = config({ stateDirectory: path.join(folder, 'state'), rcloneConfig: path.join(folder, 'rclone.conf'), ...options.config });
@@ -151,6 +162,10 @@ test('default dry run performs inventories only; apply stages, probes and verifi
     assert.ok(probe.args.indexOf('-protocol_whitelist') < probe.args.length - 1);
     assert.ok(probe.args.indexOf('-format_whitelist') < probe.args.length - 1);
     assert.ok(context.calls.filter(call => call.args[0] === 'copyto').every(call => call.args.includes('--ignore-existing') && call.args.includes('--immutable') && call.args.includes('--inplace=false')));
+    const download = context.calls.find(call => call.args[0] === 'copyto' && call.args[1].startsWith('rayan-drive:'));
+    assert.equal(download.args[download.args.indexOf('--max-transfer') + 1], `${downloadTransferAllowance(context.file.Size)}B`);
+    assert.equal(download.args[download.args.indexOf('--cutoff-mode') + 1], 'HARD');
+    assert.equal(download.args[download.args.indexOf('--multi-thread-streams') + 1], '0');
     assert.ok(context.calls.every(call => !['sync', 'delete', 'deletefile', 'purge', 'move', 'moveto'].includes(call.args[0])));
     const report = JSON.parse(await readFile(path.join(context.value.stateDirectory, 'last-run.json'), 'utf8'));
     assert.equal(report.status, 'complete');
@@ -248,7 +263,8 @@ test('tool failures expose only a fixed category without provider details, filen
   assert.equal(toolFailureClass({ stderr: 'x509 PRIVATE_HOST certificate expired' }), 'tls');
   assert.equal(toolFailureClass({ stderr: '530 Login incorrect PRIVATE_PASSWORD' }), 'authentication');
   assert.equal(toolFailureClass({ stderr: 'PRIVATE_PROVIDER_FAILURE' }), 'unknown');
-  assert.equal(toolFailureClass({ code: 8, stderr: 'max transfer limit reached as set by --max-transfer PRIVATE_FILE' }), 'quota');
+  assert.equal(toolFailureClass({ code: 8, stderr: 'max transfer limit reached as set by --max-transfer PRIVATE_FILE' }), 'transfer_limit');
+  assert.equal(toolFailureClass({ stderr: 'storagequotaexceeded PRIVATE_FILE' }), 'quota');
   assert.deepEqual(toolFailureHints({ stderr: 'PRIVATE_FILE corrupted on transfer: sizes differ src(PRIVATE_SOURCE) 100 vs dst(PRIVATE_DESTINATION) 90' }), ['size_mismatch']);
   await assert.rejects(() => executeTool(process.execPath, ['-e', 'process.stderr.write("550 PRIVATE_RECORDING not found"); process.exit(1)']), error => {
     assert.equal(error.message, 'rclone_command_failed');

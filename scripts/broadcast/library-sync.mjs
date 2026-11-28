@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, lstat, stat, mkdir, mkdtemp, rm, rename, statfs } from 'node:fs/promises';
 import path from 'node:path';
-import { executeTool, safeRelativePath, validateConfig, validateRemoteConfig, validateAudioProbe, TOOL_FAILURE_CLASSES, TOOL_FAILURE_HINTS } from './sync.mjs';
+import { executeTool, safeRelativePath, validateConfig, validateRemoteConfig, validateAudioProbe, TOOL_FAILURE_CLASSES, TOOL_FAILURE_HINTS, downloadTransferAllowance } from './sync.mjs';
 import { verifyOfficialChain } from './check-ftps.mjs';
 
 const fail = code => { throw new Error(code); };
@@ -191,11 +191,12 @@ export async function runLibrarySync(config, { apply = false, run = executeTool,
       const staging = await mkdtemp(path.join(config.stateDirectory, 'library-stage-'));
       const audio = path.join(staging, `recording${path.extname(file.path).toLowerCase()}`);
       try {
+        const downloadAllowance = downloadTransferAllowance(file.size);
         const disk = await statfs(staging);
-        if (Number(disk.bavail) * Number(disk.bsize) < file.size * (file.direction === 'to-ftp' ? 2 : 1) + 64 * 1024 * 1024) fail('insufficient_staging_space');
+        if (Number(disk.bavail) * Number(disk.bsize) < downloadAllowance + (file.direction === 'to-ftp' ? file.size : 0) + 64 * 1024 * 1024) fail('insufficient_staging_space');
         const sourceCommand = file.direction === 'to-ftp' ? driveCommand : ftpCommand;
         phase = file.direction === 'to-ftp' ? 'download_from_drive' : 'download_from_ftp';
-        await sourceCommand(['copyto', filePath(file), audio, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${file.size + 1}B`, '--cutoff-mode', 'HARD']);
+        await sourceCommand(['copyto', filePath(file), audio, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${downloadAllowance}B`, '--cutoff-mode', 'HARD', '--multi-thread-streams', '0']);
         phase = 'verify_staged_audio';
         const staged = await stat(audio);
         if (!staged.isFile() || staged.size !== file.size) fail('staged_library_source_changed');
@@ -227,7 +228,7 @@ export async function runLibrarySync(config, { apply = false, run = executeTool,
           if (!uploaded || uploaded.size !== file.size || sum(finalFtp.map(item => item.size)) + config.reserveBytes > config.quotaBytes) fail('library_upload_verification_failed');
           const verification = path.join(staging, 'readback.audio');
           phase = 'verify_ftp_download';
-          await ftpCommand(['copyto', target, verification, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${file.size + 1}B`, '--cutoff-mode', 'HARD']);
+          await ftpCommand(['copyto', target, verification, '--ignore-existing', '--immutable', '--inplace=false', '--max-transfer', `${downloadAllowance}B`, '--cutoff-mode', 'HARD', '--multi-thread-streams', '0']);
           phase = 'verify_ftp_hash';
           if ((await stat(verification)).size !== file.size || await md5File(verification) !== stagedHash) fail('library_upload_hash_verification_failed');
         } else {
