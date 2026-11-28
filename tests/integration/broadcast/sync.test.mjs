@@ -4,7 +4,7 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { mkdtemp, writeFile, readFile, rm, mkdir, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { validateConfig, validateRemoteConfig, planTransfers, storageUsage, validateAudioProbe, runSync, executeTool } from '../../../scripts/broadcast/sync.mjs';
+import { validateConfig, validateRemoteConfig, planTransfers, storageUsage, libraryInventoryEvidence, validateAudioProbe, runSync, executeTool } from '../../../scripts/broadcast/sync.mjs';
 
 const now = Date.parse('2026-11-27T12:00:00Z');
 const config = overrides => ({
@@ -53,6 +53,15 @@ test('capacity includes legacy and non-audio files outside the synchronized fold
   assert.deepEqual(blocked.selected, []);
   assert.throws(() => storageUsage([item('unknown.mp3', -1)]), /unknown_remote_file_size/);
   assert.equal(storageUsage([item('.ftpquota', 13)]).used, 13, 'Hidden non-media files still count toward storage');
+});
+
+test('root comparison includes empty legacy folders while reporting no arbitrary directory or file names', () => {
+  const roots = ['RayanFM_Synced', 'Ziad RAHBANI', 'intro', 'ondemand', 'PRIVATE_FOLDER'];
+  const evidence = libraryInventoryEvidence(roots.map(Path => ({ Path, IsDir: true, Size: -1 })), [item('Ziad RAHBANI/PRIVATE_RECORDING.mp3'), item('.ftpquota', 13)]);
+  assert.deepEqual(evidence, { fileCount: 2, rootDirectoryCount: 5, expectedRootsPresent: { RayanFM_Synced: true, 'Ziad RAHBANI': true, intro: true, ondemand: true } });
+  assert.equal(JSON.stringify(evidence).includes('PRIVATE_'), false);
+  assert.deepEqual(libraryInventoryEvidence([{ Path: 'INTRO', IsDir: true }], []).expectedRootsPresent, { RayanFM_Synced: false, 'Ziad RAHBANI': false, intro: true, ondemand: false });
+  for (const invalid of [null, [{ Path: 'intro', IsDir: false }], [{ Path: 'intro/child', IsDir: true }], [{ Path: '../intro', IsDir: true }], [{ Path: 'intro', IsDir: true }, { Path: 'INTRO', IsDir: true }]]) assert.throws(() => libraryInventoryEvidence(invalid, []));
 });
 
 test('storage warning begins at 8 GB of current plus pending storage before the 9 GB transfer ceiling', () => {
@@ -107,7 +116,8 @@ async function harness(options = {}) {
     if (args[0] === 'lsjson' && args[1] === 'rayan-drive:') return JSON.stringify([file]);
     if (args[0] === 'lsjson' && args[1].startsWith('rayan-drive:')) return JSON.stringify({ ...file, ...(options.sourceChanged ? { ModTime: new Date(now - 1000).toISOString() } : {}) });
     if (args[0] === 'lsjson' && args[1] === 'shoutstream:') {
-      const extra = options.storageChanged && calls.filter(call => call.args[0] === 'lsjson' && call.args[1] === 'shoutstream:').length > 1 ? [item('intro/other.mp3', 9_000_000_000)] : [];
+      if (args.includes('--dirs-only')) return JSON.stringify(['RayanFM_Synced', 'Ziad RAHBANI', 'intro', 'ondemand'].map(Path => ({ Path, IsDir: true, Size: -1 })));
+      const extra = options.storageChanged && calls.filter(call => call.args[0] === 'lsjson' && call.args[1] === 'shoutstream:' && call.args.includes('--recursive')).length > 1 ? [item('intro/other.mp3', 9_000_000_000)] : [];
       return JSON.stringify([...destination, ...extra]);
     }
     if (args[0] === 'copyto' && args[1].startsWith('rayan-drive:')) { await writeFile(args[2], options.corruptStage ? 'bad' : audio); return ''; }
@@ -126,6 +136,10 @@ test('default dry run performs inventories only; apply stages, probes and verifi
   try {
     const dry = await runSync(context.value, { run: context.run, now: () => now });
     assert.equal(dry.status, 'dry-run-complete');
+    assert.deepEqual(dry.libraryInventory, { fileCount: 0, rootDirectoryCount: 4, expectedRootsPresent: { RayanFM_Synced: true, 'Ziad RAHBANI': true, intro: true, ondemand: true } });
+    const rootListing = context.calls.find(call => call.args.includes('--dirs-only'));
+    assert.equal(rootListing.args[1], 'shoutstream:');
+    assert.equal(rootListing.args.includes('--recursive'), false, 'Empty top-level folders must be inventoried separately');
     assert.equal(context.calls.some(call => call.args[0] === 'copyto'), false);
     const result = await runSync(context.value, { apply: true, run: context.run, now: () => now });
     assert.equal(result.status, 'complete'); assert.equal(result.uploaded.length, 1);

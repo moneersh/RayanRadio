@@ -11,6 +11,7 @@ import { verifyOfficialChain } from './check-ftps.mjs';
 const exec = promisify(execFile);
 export const MAX_STORAGE_BYTES = 10_000_000_000;
 export const MIN_RESERVE_BYTES = 1_000_000_000;
+export const EXPECTED_LIBRARY_ROOTS = Object.freeze(['RayanFM_Synced', 'Ziad RAHBANI', 'intro', 'ondemand']);
 const allowedConfig = new Set(['version', 'serviceId', 'sourceRemote', 'approvedFolderId', 'destinationRemote', 'destinationHost', 'destinationPort', 'destinationProtocol', 'destinationCaFile', 'mediaRoot', 'destinationDirectory', 'inventoryRootVerified', 'quotaBytes', 'reserveBytes', 'minimumAgeSeconds', 'maximumFileBytes', 'maximumRunBytes', 'maximumFilesPerRun', 'rcloneConfig', 'rcloneBinary', 'ffprobeBinary', 'stateDirectory']);
 const fail = (code) => { throw new Error(code); };
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -99,6 +100,23 @@ export function storageUsage(items) {
   const files = inventory(items);
   for (const file of files) { used += file.size; if (!safeInteger(used)) fail('invalid_remote_storage_total'); }
   return { used, files };
+}
+
+/** Preserve only aggregate counts and presence of already-known library roots. */
+export function libraryInventoryEvidence(rootDirectories, files) {
+  if (!Array.isArray(rootDirectories) || rootDirectories.length > 100_000) fail('invalid_library_root_inventory');
+  const directories = new Set();
+  for (const item of rootDirectories) {
+    if (!record(item) || item.IsDir !== true) fail('invalid_library_root_inventory');
+    safeRelativePath(item.Path, { allowHidden: true });
+    if (item.Path.includes('/') || directories.has(key(item.Path))) fail('invalid_library_root_inventory');
+    directories.add(key(item.Path));
+  }
+  return {
+    fileCount: storageUsage(files).files.length,
+    rootDirectoryCount: directories.size,
+    expectedRootsPresent: Object.fromEntries(EXPECTED_LIBRARY_ROOTS.map(name => [name, directories.has(key(name))])),
+  };
 }
 const approvedPath = value => /^(?:Music\/(?:Morning|Daytime|Evening|Night)|Recorded_Programs\/(?:Interviews|Cultural_Programs|News)|Jingles|Advertisements)\/.+/.test(value) && /\.(?:mp3|aac)$/i.test(value);
 const temporaryPath = value => value.split('/').some(part => part.startsWith('.') || /(?:^~|\.(?:tmp|temp|partial|part|upload|incomplete)(?:\.|$))/i.test(part));
@@ -206,12 +224,14 @@ export async function runSync(config, { apply = false, run = executeTool, now = 
     const version = await tool(config.rcloneBinary, ['version']);
     const match = /^rclone v(\d+)\.(\d+)/m.exec(version);
     if (!match || Number(match[1]) < 1 || Number(match[1]) === 1 && Number(match[2]) < 63) fail('rclone_1_63_or_newer_required');
-    const [source, destination] = await Promise.all([
+    const [source, destination, rootDirectories] = await Promise.all([
       rclone(['lsjson', sourceRemote, '--recursive', '--files-only', '--hash', '--hash-type', 'MD5', ...driveArgs]).then(parseJson),
       listDestination(),
+      rcloneDestination(['lsjson', destinationRoot, '--dirs-only', '--no-mimetype']).then(parseJson),
     ]);
     const plan = planTransfers(config, source, destination, now());
-    report = { ...report, plan, storageWarning: plan.storageWarning, inventoryRootVerified: config.inventoryRootVerified };
+    const libraryInventory = libraryInventoryEvidence(rootDirectories, destination);
+    report = { ...report, plan, libraryInventory, storageWarning: plan.storageWarning, inventoryRootVerified: config.inventoryRootVerified };
     if (plan.capacityBlocked) fail('storage_budget_exceeded');
     if (!apply) { report.status = 'dry-run-complete'; return report; }
     if (plan.selected.length) {

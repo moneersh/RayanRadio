@@ -56,6 +56,12 @@ export function cloudSummary(report, error) {
     deferredFiles: finiteCount(report?.plan?.deferred?.length),
     usedBytes: finiteCount(report?.plan?.usedBytes),
     pendingBytes: finiteCount(report?.plan?.pendingBytes),
+    libraryFileCount: finiteCount(report?.libraryInventory?.fileCount),
+    libraryRootDirectoryCount: finiteCount(report?.libraryInventory?.rootDirectoryCount),
+    rootRayanFMSyncedPresent: typeof report?.libraryInventory?.expectedRootsPresent?.RayanFM_Synced === 'boolean' ? report.libraryInventory.expectedRootsPresent.RayanFM_Synced : null,
+    rootZiadRahbaniPresent: typeof report?.libraryInventory?.expectedRootsPresent?.['Ziad RAHBANI'] === 'boolean' ? report.libraryInventory.expectedRootsPresent['Ziad RAHBANI'] : null,
+    rootIntroPresent: typeof report?.libraryInventory?.expectedRootsPresent?.intro === 'boolean' ? report.libraryInventory.expectedRootsPresent.intro : null,
+    rootOndemandPresent: typeof report?.libraryInventory?.expectedRootsPresent?.ondemand === 'boolean' ? report.libraryInventory.expectedRootsPresent.ondemand : null,
     storageWarning: typeof report?.storageWarning === 'boolean' ? report.storageWarning : typeof report?.plan?.storageWarning === 'boolean' ? report.plan.storageWarning : null,
   };
 }

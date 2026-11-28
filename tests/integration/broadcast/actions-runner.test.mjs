@@ -151,10 +151,25 @@ test('missing secrets and unsafe root paths fail before running tools, and failu
 test('cloud summaries retain aggregate status without credentials, provider errors or private recording names', () => {
   const report = { status: 'failed', mode: 'apply', uploaded: [{ path: 'PRIVATE_RECORDING.mp3' }], plan: { selected: [{ path: 'UNPUBLISHED_SHOW.mp3' }], deferred: ['PRIVATE_EPISODE.mp3'], usedBytes: 100, pendingBytes: 200 }, privateToken: 'SECRET_OAUTH_VALUE' };
   const summary = cloudSummary(report, new Error('Provider SECRET_OAUTH_VALUE'));
-  assert.deepEqual(summary, { serviceId: 332, status: 'failed', error: 'cloud_sync_failed', mode: 'apply', uploadedFiles: 1, plannedFiles: 1, deferredFiles: 1, usedBytes: 100, pendingBytes: 200, storageWarning: null });
+  assert.deepEqual(summary, { serviceId: 332, status: 'failed', error: 'cloud_sync_failed', mode: 'apply', uploadedFiles: 1, plannedFiles: 1, deferredFiles: 1, usedBytes: 100, pendingBytes: 200, libraryFileCount: null, libraryRootDirectoryCount: null, rootRayanFMSyncedPresent: null, rootZiadRahbaniPresent: null, rootIntroPresent: null, rootOndemandPresent: null, storageWarning: null });
   assert.equal(/PRIVATE_|UNPUBLISHED_|SECRET_/.test(JSON.stringify(summary)), false);
   assert.equal(cloudSummary(undefined, new Error('missing_secret')).storageWarning, null, 'No inventory must not masquerade as a clear storage state');
   assert.equal(cloudSummary({ ...report, plan: { ...report.plan, storageWarning: false } }).storageWarning, false);
   assert.equal(cloudSummary({ ...report, plan: { ...report.plan, storageWarning: true } }).storageWarning, true);
   assert.equal(cloudSummary({ ...report, storageWarning: true, plan: { ...report.plan, storageWarning: false } }).storageWarning, true, 'New usage observed during copying retains its warning');
+});
+
+test('cloud root comparison permits only known presence flags and aggregate counts', () => {
+  const summary = cloudSummary({ libraryInventory: { fileCount: 4, rootDirectoryCount: 5, expectedRootsPresent: { RayanFM_Synced: true, 'Ziad RAHBANI': true, intro: false, ondemand: true, PRIVATE_FOLDER: true }, files: ['PRIVATE_RECORDING.mp3'] } });
+  assert.equal(summary.libraryFileCount, 4);
+  assert.equal(summary.libraryRootDirectoryCount, 5);
+  assert.equal(summary.rootRayanFMSyncedPresent, true);
+  assert.equal(summary.rootZiadRahbaniPresent, true);
+  assert.equal(summary.rootIntroPresent, false);
+  assert.equal(summary.rootOndemandPresent, true);
+  assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
+  const invalid = cloudSummary({ libraryInventory: { fileCount: -1, rootDirectoryCount: 'PRIVATE_NAME', expectedRootsPresent: { intro: 'PRIVATE_NAME' } } });
+  assert.equal(invalid.libraryFileCount, null);
+  assert.equal(invalid.libraryRootDirectoryCount, null);
+  assert.equal(invalid.rootIntroPresent, null);
 });
