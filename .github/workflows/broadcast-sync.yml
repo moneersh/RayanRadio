@@ -93,6 +93,9 @@ jobs:
           BROADCAST_MEDIA_ROOT_VERIFIED: ${{ vars.BROADCAST_MEDIA_ROOT_VERIFIED }}
           BROADCAST_MEDIA_ROOT: ${{ vars.BROADCAST_MEDIA_ROOT }}
           BROADCAST_RCLONE_CONFIG: ${{ secrets.BROADCAST_RCLONE_CONFIG }}
+          BROADCAST_DRIVE_SERVICE_ACCOUNT: ${{ secrets.BROADCAST_DRIVE_SERVICE_ACCOUNT }}
+          BROADCAST_FTP_USERNAME: ${{ secrets.BROADCAST_FTP_USERNAME }}
+          BROADCAST_FTP_PASSWORD: ${{ secrets.BROADCAST_FTP_PASSWORD }}
         run: node scripts/broadcast/actions-runner.mjs
 
       - name: Remove private transfer workspace
