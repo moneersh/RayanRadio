@@ -67,9 +67,17 @@ Reviewed the 20-item on-screen checklist in [Ahmed Abd El Nasser Tech's SEO reel
 | 16 | mobile | Chrome device emulation checked at 390 by 844; navigation, hero and fixed player fit the viewport. |
 | 17 | HTTPS | HTTP and www variants redirect to canonical HTTPS; production returns HSTS. |
 | 18 | og:image | Default sharing PNG is 1200 by 630 and loads successfully; program sharing images are route-specific. |
-| 19 | browser console | No initial application exception observed; the mobile audit reproduced public radio-status API 503 responses, under investigation. |
+| 19 | browser console | Browser audit identified radio-status API 503 responses. Shared refreshes now retain their HTTP owner context; post-deployment serial, concurrent, expiry and canceled-request checks returned valid HTTP 200 responses. |
 | 20 | llms.txt | Generated, publicly accessible station/content index, updated with canonical program slugs. Optional for AI consumers. |
 
 The same local mobile Lighthouse run scored Accessibility 100, SEO 100 and Best Practices 81. Browser data was preserved during auditing. A deprecated StorageType.persistent warning came from Cloudflare's injected challenge-platform script, and the report also noted missing production source maps. Protections were not disabled and public source maps were not enabled to chase a score. Performance scores can vary by device, cache and network. Google's public PageSpeed endpoint returned a quota error, so real-user field metrics were not measured.
 
 Cloudflare's managed robots section currently restricts several assistant-fetch user agents independently of the origin file. That is a separate policy from public Googlebot/Bingbot access and from AI training agents. No crawler-security policy was changed in this audit. Google explicitly says [AI search does not require additional AI text files](https://developers.google.com/search/docs/appearance/ai-features); an llms.txt file does not guarantee indexing, ranking or AI citations.
+
+### Deployment verification
+
+The [frontend deployment](https://github.com/moneersh/RayanRadio/actions/runs/46269731418) completed successfully. Live checks passed all 28 canonical localized pages and all 16 retained numeric aliases. The old numbered pages return full content with the corresponding slug canonical; client navigation replaces the old URL while retaining language, query values and fragments.
+
+The console investigation located an unexpected Worker error at the shared radio-refresh await. Each newly created refresh now retains its request context through Cloudflare's documented waitUntil lifetime, while genuine provider failures still return 502 and cached results retain their freshness limits. The CMS fix passed 210 integration tests and was deployed as version 3d13d6f4-a8ee-4558-a6c6-b3c6478fe4c3, preserving existing variables and secrets.
+
+After deployment, two serial and three concurrent public status requests returned HTTP 200 with valid, fresh aggregate data. After a real 33-second cache expiry and a canceled caller, both subsequent normal requests returned HTTP 200 with an advanced observation timestamp. The precise production cancellation failure was not reproduced locally; the production recovery and post-deployment sequence were verified directly. Public staff and chairman feeds also remained available.
