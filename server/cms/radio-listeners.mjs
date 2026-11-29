@@ -188,7 +188,7 @@ export function createRadioListeners({ fetchImpl = globalThis.fetch, now = Date.
     } finally { clearTimer(timer); controller.abort(); }
   }
 
-  return async env => {
+  return async (env, context) => {
     const key = env?.MEDIACP_API_KEY;
     if (key === undefined || key === null || key === '') return empty('not_configured', 'api_key_required');
     if (typeof key !== 'string' || key.length > 512 || !/^[\x21-\x7e]+$/.test(key)) return empty('not_configured', 'invalid_api_key');
@@ -202,7 +202,11 @@ export function createRadioListeners({ fetchImpl = globalThis.fetch, now = Date.
       entries.set(id, entry);
     }
     if (usable(entry.snapshot, FRESH_MS)) return globalThis.structuredClone(entry.snapshot);
-    if (!entry.pending) entry.pending = load(key, entry).finally(() => { entry.pending = undefined; });
+    if (!entry.pending) {
+      entry.pending = load(key, entry).finally(() => { entry.pending = undefined; });
+      // Other requests can share this refresh after its first client disconnects.
+      context?.waitUntil?.(entry.pending.catch(() => {}));
+    }
     return globalThis.structuredClone(await entry.pending);
   };
 }

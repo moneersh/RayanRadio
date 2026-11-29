@@ -162,6 +162,69 @@ test('fresh caches coalesce, return isolated copies, expire at sixty seconds and
   assert.equal(keys.length, 3);
 });
 
+test('each shared listener refresh retains its owner context, while warm reads add no background work', async () => {
+  let now = Date.UTC(2026, 10, 22, 18);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let started;
+  const ready = new Promise(resolve => { started = resolve; });
+  let calls = 0;
+  const get = createRadioListeners({ logger: silent, now: () => now, fetchImpl: async () => {
+    calls++;
+    started();
+    await gate;
+    return json(page([row()]));
+  } });
+  const retained = [];
+  const owner = { waitUntil(promise) { assert.equal(this, owner); retained.push(promise); } };
+  const laterRetained = [];
+  const follower = { waitUntil(promise) { assert.equal(this, follower); laterRetained.push(promise); } };
+
+  const first = get(env, owner);
+  await ready;
+  assert.equal(retained.length, 1);
+  const second = get(env, follower);
+  release();
+  const [one, two] = await Promise.all([first, second]);
+  assert.deepEqual(one, two);
+  assert.deepEqual(await retained[0], one);
+  assert.equal(laterRetained.length, 0);
+  assert.equal(calls, 1);
+
+  await get(env, follower);
+  assert.equal(laterRetained.length, 0);
+  now += 60000;
+  await get(env, follower);
+  assert.equal(laterRetained.length, 1);
+  await laterRetained[0];
+  assert.equal(calls, 2);
+});
+
+test('retained listener failures settle safely, clear the shared refresh and preserve explicit unavailable reports', async () => {
+  let fails = true;
+  let calls = 0;
+  const get = createRadioListeners({ logger: silent, fetchImpl: async () => {
+    calls++;
+    if (fails) throw new Error('private-provider-detail');
+    return json(page([row()]));
+  } });
+  const retained = [];
+  const context = { waitUntil(promise) { assert.equal(this, context); retained.push(promise); } };
+  const failure = await get(env, context);
+  unavailable(failure);
+  assert.equal(failure.reason, 'provider_unavailable');
+  assert.equal(retained.length, 1);
+  assert.deepEqual(await retained[0], failure);
+
+  fails = false;
+  assert.equal((await get(env)).availability, 'available');
+  assert.equal(calls, 2);
+  assert.equal(retained.length, 1);
+  assert.equal((await get({}, context)).reason, 'api_key_required');
+  assert.equal(retained.length, 1);
+  assert.equal(calls, 2);
+});
+
 test('only complete sanitized snapshots younger than two minutes can survive a transient outage, without resetting their date', async () => {
   let now = Date.UTC(2026, 10, 22, 18);
   let fails = false;

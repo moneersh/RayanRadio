@@ -14,6 +14,7 @@ const snapshot = {
 
 function setup({ signedIn = true } = {}) {
   const calls = { auth: 0, listeners: 0, summary: 0 };
+  const contexts = [];
   const env = { MEDIACP_API_KEY: 'never-return-this-secret' };
   const worker = createCmsWorker({
     authenticate: async () => {
@@ -22,11 +23,11 @@ function setup({ signedIn = true } = {}) {
       return { email: 'rayanfm90.2@gmail.com', sub: 'manager' };
     },
     storeFactory: () => { throw new Error('Listener reporting must not use D1'); },
-    radioListeners: async received => { calls.listeners++; assert.equal(received, env); return snapshot; },
+    radioListeners: async (received, context) => { calls.listeners++; assert.equal(received, env); contexts.push(context); return snapshot; },
     radioStatus: async () => { calls.summary++; return { station: 'Rayan FM', currentListeners: 1 }; },
     logger: { error() {} },
   });
-  return { calls, request: (route = path, options = {}) => worker.fetch(new Request(origin + route, options), env) };
+  return { calls, contexts, request: (route = path, options = {}, context) => worker.fetch(new Request(origin + route, options), env, context) };
 }
 
 test('listener reports authenticate before reading configuration and remain private, same-origin and independent of D1', async () => {
@@ -41,6 +42,13 @@ test('listener reports authenticate before reading configuration and remain priv
   assert.deepEqual(await response.json(), snapshot);
   assert.equal(signedIn.calls.listeners, 1);
   assert.equal(signedIn.calls.summary, 0);
+});
+
+test('authenticated listener reports forward their current HTTP execution context', async () => {
+  const { request, contexts } = setup();
+  const context = { waitUntil() {} };
+  assert.equal((await request(path, {}, context)).status, 200);
+  assert.equal(contexts[0], context);
 });
 
 test('unsupported listener methods, queries, cross-site requests and public aliases cannot reach MediaCP', async () => {
