@@ -15,6 +15,7 @@ const snapshot = {
 
 function setup({ failure, signedIn = true } = {}) {
   const calls = { authenticate: 0, radio: 0 };
+  const contexts = [];
   const worker = createCmsWorker({
     authenticate: async () => {
       calls.authenticate++;
@@ -22,15 +23,16 @@ function setup({ failure, signedIn = true } = {}) {
       return { email: 'rayanfm90.2@gmail.com', sub: 'test-manager' };
     },
     storeFactory: () => { throw new Error('Radio must not access the staff database'); },
-    radioStatus: async () => {
+    radioStatus: async context => {
       calls.radio++;
+      contexts.push(context);
       if (failure) throw failure;
       return { ...snapshot };
     },
     logger: { error() {} },
   });
-  const request = (path = publicPath, options = {}) => worker.fetch(new Request(origin + path, options), {});
-  return { request, calls };
+  const request = (path = publicPath, options = {}, context) => worker.fetch(new Request(origin + path, options), {}, context);
+  return { request, calls, contexts };
 }
 
 test('public radio exposes only basic aggregate fields without authentication or D1', async () => {
@@ -47,6 +49,16 @@ test('public radio exposes only basic aggregate fields without authentication or
   });
   assert.equal(calls.authenticate, 0);
   assert.equal(calls.radio, 1);
+});
+
+test('public and authenticated radio summaries forward their current HTTP execution context', async () => {
+  const { request, contexts } = setup();
+  const publicContext = { waitUntil() {} };
+  const privateContext = { waitUntil() {} };
+  assert.equal((await request(publicPath, {}, publicContext)).status, 200);
+  assert.equal((await request(privatePath, {}, privateContext)).status, 200);
+  assert.equal(contexts[0], publicContext);
+  assert.equal(contexts[1], privateContext);
 });
 
 test('radio CORS, method and query boundaries prevent arbitrary upstream requests', async () => {

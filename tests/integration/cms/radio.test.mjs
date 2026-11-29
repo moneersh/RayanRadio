@@ -85,6 +85,55 @@ test('fresh snapshots are isolated copies cached for thirty seconds and concurre
   assert.equal((await context.read()).stale, false);
 });
 
+test('each shared refresh retains its owner with the native context receiver, while warm reads add no background work', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const context = fixture({ async fetchImpl() { await gate; return json(provider); } });
+  const retained = [];
+  const owner = { waitUntil(promise) { assert.equal(this, owner); retained.push(promise); } };
+  const laterRetained = [];
+  const follower = { waitUntil(promise) { assert.equal(this, follower); laterRetained.push(promise); } };
+
+  const first = context.read(owner);
+  const second = context.read(follower);
+  assert.equal(retained.length, 1);
+  assert.equal(laterRetained.length, 0);
+  release();
+  const [one, two] = await Promise.all([first, second]);
+  assert.deepEqual(one, two);
+  assert.deepEqual(await retained[0], one);
+  assert.equal(context.calls.length, 1);
+
+  await context.read(follower);
+  assert.equal(laterRetained.length, 0);
+  context.clock.value += 30000;
+  await context.read(follower);
+  assert.equal(laterRetained.length, 1);
+  await laterRetained[0];
+  assert.equal(context.calls.length, 2);
+});
+
+test('retained background failures settle safely while callers still receive the real provider error', async () => {
+  let fail = true;
+  const context = fixture({ fetchImpl() {
+    if (fail) throw new Error('private-provider-detail');
+    return json(provider);
+  } });
+  const retained = [];
+  const owner = { waitUntil(promise) { assert.equal(this, owner); retained.push(promise); } };
+  await assert.rejects(() => context.read(owner), unavailable);
+  assert.equal(retained.length, 1);
+  assert.equal(await retained[0], undefined);
+  assert.equal(context.calls.length, 1);
+  assert.equal(context.logs.join('').includes('private-provider-detail'), false);
+
+  // A failed refresh clears the shared promise and remains usable without an HTTP context.
+  fail = false;
+  assert.equal((await context.read()).stale, false);
+  assert.equal(retained.length, 1);
+  assert.equal(context.calls.length, 2);
+});
+
 test('Cache API shares sanitized snapshots across factories under an internal key with a bounded lifetime', async () => {
   const cache = memoryCache();
   const first = fixture({ cache });

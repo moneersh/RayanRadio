@@ -138,9 +138,14 @@ export function createRadioStatus({ fetchImpl = globalThis.fetch, now = Date.now
     } finally { clearTimeout(timer); controller.abort(); }
   }
 
-  return async () => {
+  return async context => {
     if (usable(memory, FRESH_MS)) return structuredClone(memory);
-    if (!pending) pending = load().finally(() => { pending = undefined; });
+    if (!pending) {
+      pending = load().finally(() => { pending = undefined; });
+      // Other requests can share this refresh after its first client disconnects.
+      // Retain its owner context, while preserving failures for awaiting callers.
+      context?.waitUntil?.(pending.catch(() => {}));
+    }
     return structuredClone(await pending);
   };
 }

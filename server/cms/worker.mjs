@@ -170,7 +170,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (url.search) throw new CmsError('invalid_query', 400);
           let status;
           try {
-            status = await radioStatus();
+            status = await radioStatus(context);
           } catch (error) {
             if (!(error instanceof CmsError)) {
               const name = ['TypeError', 'ReferenceError', 'DataCloneError', 'Error'].includes(error?.name) ? error.name : 'Unknown';
@@ -350,7 +350,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
             if (url.search) throw new CmsError('invalid_query', 400);
-            return respond(path.endsWith('/listeners') ? await radioListeners(env) : await radioStatus());
+            return respond(path.endsWith('/listeners') ? await radioListeners(env) : await radioStatus(context));
           }
           if (path === '/api/admin/analytics/website') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
