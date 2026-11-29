@@ -38,6 +38,15 @@ describe('listed program detail pages', () => {
       expect(wrapper.find('header').exists()).toBe(false);
       wrapper.unmount();
     });
+
+    it.each(programs)(`renders descriptive program slug $slug on a direct visit in ${locale}`, async program => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+      const wrapper = await setup(program.slug, locale);
+      await flushPromises();
+      expect(wrapper.get('h1').text()).toBe(locale === 'ar' ? program.title : program.titleEn);
+      expect(wrapper.get('.description-panel p').text()).toBe(locale === 'ar' ? program.description : program.descriptionEn);
+      wrapper.unmount();
+    });
   }
 
   it('starts the live stream from the listen button', async () => {

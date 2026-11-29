@@ -54,7 +54,7 @@ const route = useRoute();
 useSeo();
 const { locale, t } = useI18n();
 const programsStore = useProgramsStore();
-const program = computed(() => programsStore.programs.find(p => String(p.id) === String(route.params.id)) || null);
+const program = computed(() => programsStore.programs.find(p => String(p.id) === String(route.params.id) || p.slug === route.params.id) || null);
 
 onMounted(async () => {
   if (!programsStore.programs.length && !programsStore.loading) {

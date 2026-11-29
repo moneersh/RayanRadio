@@ -4,6 +4,8 @@ The production origin is `https://rayanfm.net`. Arabic is published at `/`; Engl
 
 `src/seo/site.ts` is the shared source for canonical URLs, metadata and JSON-LD. Station contact details and social links must match the public contact information. Program names, descriptions and images come from `src/data/programs.json`; only active programs appear in the sitemap.
 
+Program detail canonicals use the existing descriptive slug, for example `/programs/sabahak-ma-rama/` and `/en/programs/sabahak-ma-rama/`. Numeric links remain available as 16 full-content static aliases with the slug canonical; the client replaces those URLs while preserving language, query and fragment. Only canonical slug URLs appear in the sitemap, public directory links, structured data and `llms.txt`. These aliases are not HTTP 301 redirects on GitHub Pages.
+
 `src/seo/head.ts` supplies the same search, Open Graph, Twitter, canonical, language-alternate, and safely serialized JSON-LD output to the browser and static renderer. Search descriptions use the concise `seoDescription` / `seoDescriptionEn` program fields; full editorial descriptions remain visible on the page and in its `RadioSeries` data. Main pages have dedicated sharing titles and descriptions in their `ogTitle` / `ogDescription` translations.
 
 `SOCIAL_CHANNELS` in `src/seo/site.ts` records the station's existing Facebook, YouTube, Instagram, Telegram, and WhatsApp profiles. Active listening platforms and the direct audio URL come from the same `BroadcastingPlatforms.json` records used by Contact. The station's `sameAs`, `ContactPoint`, editorial-policy link, `BroadcastService` access channels and `AudioObject` describe those public destinations. Home and Programs identify their visible station-program directory as an `ItemList`; no consent-gated YouTube videos or channel statistics are invented in structured data. About identifies its actual mechanisms, institutional goals and editorial standards as page sections.
@@ -40,3 +42,34 @@ References:
 - https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap
 - https://developers.google.com/search/docs/appearance/ai-features
 - https://developers.openai.com/api/docs/bots
+
+## Reel checklist audit - November 29, 2026
+
+Reviewed the 20-item on-screen checklist in [Ahmed Abd El Nasser Tech's SEO reel](https://www.facebook.com/reel/1662579845420226) against source, generated HTML and the public site. The public crawl sampled all 28 localized sitemap pages and 36 same-origin assets. All returned HTTP 200; HTTP and www variants redirected to canonical HTTPS, and the missing-page response remained HTTP 404 with noindex.
+
+| # | Video checklist item | Evidence / result |
+| --- | --- | --- |
+| 1 | sitemap.xml | Build-generated sitemap covers every canonical active program and core page in Arabic and English. |
+| 2 | robots.txt | Public Google/Bing crawling allowed; sitemap advertised; API/admin areas excluded. Cloudflare adds its own managed bot policies. |
+| 3 | noindex | Indexable public pages allow indexing; unknown/error pages remain noindex and outside the sitemap. |
+| 4 | canonical | Shared metadata supplies one canonical and reciprocal language alternates; numeric program aliases canonicalize to descriptive slugs. |
+| 5 | title | Unique localized title verified on every public sitemap page. |
+| 6 | description | Unique localized description verified on every public sitemap page. |
+| 7 | one H1 | Generated-page checks require exactly one main H1. |
+| 8 | H1/H2/H3 hierarchy | Program Info is a styled paragraph before the program H1; generated pages check heading order and ascending skips. |
+| 9 | image alt | Every generated image has alt; decorative platform icons use empty alt and informative artwork retains a label. |
+| 10 | structured data | RadioStation, WebSite, broadcast/audio, program series, lists and breadcrumbs parse successfully and reflect visible content. No rich-result eligibility is assumed. |
+| 11 | internal linking | Server-rendered program directories expose all active programs; detail-page return links target the station directory. |
+| 12 | broken links | Public crawl found no broken internal page/fragment links; all 36 sampled images, CSS and JavaScript assets returned 200. |
+| 13 | descriptive slugs | Canonical program URLs now use existing word-based slugs; old numeric links remain supported. |
+| 14 | image optimization | Artwork uses reserved aspect ratios; fixed-size icons have dimensions; off-screen images use lazy loading and asynchronous decoding where appropriate. |
+| 15 | Core Web Vitals | Local mobile Lighthouse: Performance 97, LCP 1.9s, CLS 0, TBT 180ms. These are one lab run, not real-user field results. |
+| 16 | mobile | Chrome device emulation checked at 390 by 844; navigation, hero and fixed player fit the viewport. |
+| 17 | HTTPS | HTTP and www variants redirect to canonical HTTPS; production returns HSTS. |
+| 18 | og:image | Default sharing PNG is 1200 by 630 and loads successfully; program sharing images are route-specific. |
+| 19 | browser console | No initial application exception observed; the mobile audit reproduced public radio-status API 503 responses, under investigation. |
+| 20 | llms.txt | Generated, publicly accessible station/content index, updated with canonical program slugs. Optional for AI consumers. |
+
+The same local mobile Lighthouse run scored Accessibility 100, SEO 100 and Best Practices 81. Browser data was preserved during auditing. A deprecated StorageType.persistent warning came from Cloudflare's injected challenge-platform script, and the report also noted missing production source maps. Protections were not disabled and public source maps were not enabled to chase a score. Performance scores can vary by device, cache and network. Google's public PageSpeed endpoint returned a quota error, so real-user field metrics were not measured.
+
+Cloudflare's managed robots section currently restricts several assistant-fetch user agents independently of the origin file. That is a separate policy from public Googlebot/Bingbot access and from AI training agents. No crawler-security policy was changed in this audit. Google explicitly says [AI search does not require additional AI text files](https://developers.google.com/search/docs/appearance/ai-features); an llms.txt file does not guarantee indexing, ranking or AI citations.

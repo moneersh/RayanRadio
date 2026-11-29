@@ -150,6 +150,9 @@ onUnmounted(() => {
           v-if="artwork"
           :src="artwork"
           :alt="t('player.stationArtwork')"
+          width="56"
+          height="56"
+          decoding="async"
           @error="onArtworkError"
         >
         <svg

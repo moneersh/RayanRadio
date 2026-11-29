@@ -5,7 +5,7 @@
   >
     <div class="detail-container container mx-auto">
       <router-link
-        :to="localizedPath('/programs#programs', locale)"
+        :to="localizedPath('/programs#station-programs', locale)"
         class="back-link"
       >
         <svg
@@ -31,6 +31,7 @@
               v-if="!hasImageError"
               :src="getImagePath(program.image)"
               :alt="localizedTitle"
+              decoding="async"
               @error="hasImageError = true"
             >
             <img
@@ -38,10 +39,15 @@
               :src="logoUrl"
               alt="Rayan FM"
               class="fallback-logo"
+              width="557"
+              height="776"
+              decoding="async"
             >
           </div>
           <div class="program-facts">
-            <h2>{{ locale === 'ar' ? 'معلومات البرنامج' : 'Program Info' }}</h2>
+            <p class="program-facts-title">
+              {{ locale === 'ar' ? 'معلومات البرنامج' : 'Program Info' }}
+            </p>
             <dl>
               <div><dt>{{ locale === 'ar' ? 'الفئة' : 'Category' }}</dt><dd>{{ localizedCategory }}</dd></div>
               <div v-if="program.duration">
@@ -200,7 +206,7 @@ const playLive = async () => {
 .artwork-fallback { display: flex; align-items: center; justify-content: center; background: #fff; }
 .program-artwork .fallback-logo { width: 60%; height: 80%; object-fit: contain; }
 .program-facts { padding: 24px; border-top: 1px solid #DEE5F3; }
-.program-facts h2 { font-size: 17px; font-weight: 700; margin: 0 0 18px; }
+.program-facts-title { font-size: 17px; font-weight: 700; margin: 0 0 18px; }
 .program-facts dl { display: grid; gap: 14px; margin: 0; }
 .program-facts dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .program-facts dt { font-size: 13px; color: #4a5d82; }

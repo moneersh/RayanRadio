@@ -1,11 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
-import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms } from '../../src/seo/site';
+import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms, programPath, resolveProgram, localizedPath, indexablePaths } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { fetchPrerenderContent, latestContentDate } from '../../src/seo/prerender-content';
 import seed from '../../src/data/staff.json';
 import { render } from '../../src/entry-prerender';
 
 describe('shared search and social output', () => {
+  it('uses descriptive program URLs while preserving numeric links and their page metadata', () => {
+    expect(new Set(activePrograms.map(program => program.slug)).size).toBe(activePrograms.length);
+    for (const program of activePrograms) {
+      expect(program.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+      expect(resolveProgram(program.id)).toBe(program);
+      expect(resolveProgram(program.slug)).toBe(program);
+      expect(indexablePaths).toContain(programPath(program));
+      expect(indexablePaths).not.toContain(`/programs/${program.id}`);
+      for (const locale of ['ar', 'en'] as const) {
+        const descriptive = pageSeo(programPath(program), locale);
+        expect(pageSeo(`/programs/${program.id}`, locale)).toEqual(descriptive);
+        expect(descriptive.noindex).toBe(false);
+        expect(localizedPath(`/programs/${program.id}#schedule`, locale)).toBe(`${locale === 'en' ? '/en' : ''}${programPath(program)}/#schedule`);
+      }
+    }
+    expect(resolveProgram('missing')).toBeUndefined();
+  });
+
   it('keeps editorial sharing copy independent of the search snippet', () => {
     const page = {
       ...pageSeo('/', 'en'),

@@ -30,12 +30,12 @@ describe('reactive page metadata and language navigation', () => {
   it('updates canonical, title and structured data as programs and language change', async () => {
     const { wrapper, router, head } = await setup();
     const canonical = async () => (await head.resolveTags()).filter(tag => tag.tag === 'link' && tag.props.rel === 'canonical');
-    expect((await canonical())[0].props.href).toBe('https://rayanfm.net/programs/1/');
+    expect((await canonical())[0].props.href).toBe('https://rayanfm.net/programs/sabahak-ma-rama/');
     await router.push('/en/programs/2/');
     await nextTick();
     await flushPromises();
     expect((await canonical())).toHaveLength(1);
-    expect((await canonical())[0].props.href).toBe('https://rayanfm.net/en/programs/2/');
+    expect((await canonical())[0].props.href).toBe('https://rayanfm.net/en/programs/sameena-sotak/');
     const tags = await head.resolveTags();
     expect(tags.find(tag => tag.tag === 'title')?.textContent).toContain('We Heard Your Voice');
     const schema = tags.filter(tag => tag.tag === 'script' && tag.props.type === 'application/ld+json');
@@ -48,11 +48,11 @@ describe('reactive page metadata and language navigation', () => {
     const { wrapper, router } = await setup();
     await wrapper.get('.language-button').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/en/programs/1/');
+    expect(router.currentRoute.value.path).toBe('/en/programs/sabahak-ma-rama/');
     expect(wrapper.get('.brand').attributes('href')).toBe('/en/');
     await wrapper.get('.language-button').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/programs/1/');
+    expect(router.currentRoute.value.path).toBe('/programs/sabahak-ma-rama/');
     wrapper.unmount();
   });
 

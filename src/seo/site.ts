@@ -23,24 +23,41 @@ export const LISTENING_PLATFORMS = broadcastingPlatforms.platforms.filter(platfo
 export const LIVE_STREAM_URL = broadcastingPlatforms.platforms.find(platform => platform.id === 'local-shoutstream-player')!.url;
 export type SiteLocale = 'ar' | 'en';
 export const activePrograms = programs.filter(program => program.isActive);
-export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', ...activePrograms.map(program => `/programs/${program.id}`)];
+export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', ...activePrograms.map(programPath)];
+
+/** Human-readable program URLs stay independent of the data's internal IDs. */
+export function programPath(program: { slug: string }): string {
+  return `/programs/${program.slug}`;
+}
+
+/** Keep previously shared numeric program URLs usable during canonicalization. */
+export function resolveProgram(identifier: string) {
+  return activePrograms.find(program => program.id === identifier || program.slug === identifier);
+}
 
 export function basePath(path: string): string {
   const clean = path.split(/[?#]/)[0].replace(/^\/en(?=\/|$)/, '').replace(/\/+$/, '');
   return clean || '/';
 }
 
+function canonicalPath(path: string): string {
+  const clean = basePath(path);
+  const identifier = clean.match(/^\/programs\/([^/]+)$/)?.[1];
+  const program = identifier ? resolveProgram(identifier) : undefined;
+  return program ? programPath(program) : clean;
+}
+
 export function localizedPath(path: string, locale: string): string {
   const [pathname, hash] = path.split('#');
-  const base = basePath(pathname);
+  const base = canonicalPath(pathname);
   const result = `${locale === 'en' ? '/en' : ''}${base === '/' ? '/' : `${base}/`}`;
   return hash ? `${result}#${hash}` : result;
 }
 
 export function pageSeo(path: string, locale: SiteLocale) {
   const messages = locale === 'en' ? en : ar;
-  const clean = basePath(path);
-  const program = activePrograms.find(item => clean === `/programs/${item.id}`);
+  const clean = canonicalPath(path);
+  const program = activePrograms.find(item => clean === programPath(item));
   const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
   const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string; ogTitle?: string; ogDescription?: string } : null;
   const title = program ? `${locale === 'en' ? program.titleEn : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`;
@@ -126,7 +143,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
     graph.push({ '@type': 'ItemList', '@id': directoryId, name: messages.nav.programs,
       itemListElement: activePrograms.map((item, index) => ({ '@type': 'ListItem', position: index + 1,
         name: locale === 'en' ? item.titleEn : item.title,
-        url: SITE_URL + localizedPath(`/programs/${item.id}`, locale),
+        url: SITE_URL + localizedPath(programPath(item), locale),
       })),
     });
     if (clean === '/programs') webpage.mainEntity = { '@id': directoryId };

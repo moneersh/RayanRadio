@@ -12,6 +12,7 @@
         :src="getImagePath(program.image)"
         :alt="localizedTitle"
         loading="lazy"
+        decoding="async"
         @error="hasImageError = true"
       >
       <img
@@ -19,6 +20,10 @@
         :src="logoUrl"
         alt="Rayan FM"
         class="fallback-logo"
+        width="557"
+        height="776"
+        loading="lazy"
+        decoding="async"
       >
     </div>
     <div class="program-copy">

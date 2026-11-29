@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
-import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, activePrograms } from '../../src/seo/site';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
 import { STAFF_CMS_ORIGIN } from '../../src/utils/staffApi';
@@ -26,6 +26,7 @@ const server = await createServer({
   server: { middlewareMode: true, hmr: { server: middlewareServer } },
 });
 const urls: string[] = [];
+let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
 const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
 const committedUpdate = (route: string) => {
@@ -88,6 +89,15 @@ try {
       const directory = path.join(dist, routePath);
       await mkdir(directory, { recursive: true });
       await writeFile(path.join(directory, 'index.html'), html);
+      // GitHub Pages cannot issue custom HTTP redirects. Keep full crawlable
+      // legacy pages, with the descriptive URL as their shared canonical.
+      const program = activePrograms.find(item => route === programPath(item));
+      if (program) {
+        const aliasDirectory = path.join(dist, locale === 'en' ? 'en' : '', 'programs', program.id);
+        await mkdir(aliasDirectory, { recursive: true });
+        await writeFile(path.join(aliasDirectory, 'index.html'), html);
+        legacyAliases++;
+      }
       urls.push(`  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}</url>`);
     }
   }
@@ -95,7 +105,7 @@ try {
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`;
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);
 await writeFile('public/sitemap.xml', sitemap);
-const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/programs\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Official channels\n${SOCIAL_CHANNELS.map(channel => `- [${channel.name}](${channel.url})`).join('\n')}\n\n## Listen live\n- [Direct station stream](${LIVE_STREAM_URL})\n${LISTENING_PLATFORMS.map(platform => `- [${platform.nameEn}](${platform.url})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => `- [${program.titleEn} — ${program.title}](${SITE_URL + localizedPath(`/programs/${program.id}`, 'en')}): ${program.descriptionEn}`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
+const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/programs\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Official channels\n${SOCIAL_CHANNELS.map(channel => `- [${channel.name}](${channel.url})`).join('\n')}\n\n## Listen live\n- [Direct station stream](${LIVE_STREAM_URL})\n${LISTENING_PLATFORMS.map(platform => `- [${platform.nameEn}](${platform.url})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => `- [${program.titleEn} — ${program.title}](${SITE_URL + localizedPath(programPath(program), 'en')}): ${program.descriptionEn}`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
 await writeFile('public/llms.txt', llms);
 await writeFile(path.join(dist, 'llms.txt'), llms);
-process.stdout.write(`Rendered ${urls.length} public pages; generated sitemap.xml and llms.txt.\n`);
+process.stdout.write(`Rendered ${urls.length} canonical pages and ${legacyAliases} legacy aliases; generated sitemap.xml and llms.txt.\n`);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath } from '../../src/seo/site';
+import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath, programPath } from '../../src/seo/site';
 
 for (const locale of ['ar', 'en'] as const) {
   for (const route of indexablePaths) {
@@ -34,6 +34,14 @@ for (const locale of ['ar', 'en'] as const) {
       assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), expected.url);
       assert.equal(document.querySelectorAll('h1').length, 1);
       assert.ok((document.querySelector('main')?.textContent || '').length > 100);
+      const headings = [...document.querySelectorAll('main h1, main h2, main h3, main h4, main h5, main h6')];
+      assert.equal(headings[0]?.tagName, 'H1', 'The page heading must introduce the main content');
+      for (let index = 1; index < headings.length; index++) {
+        const previousLevel = Number(headings[index - 1].tagName.slice(1));
+        const currentLevel = Number(headings[index].tagName.slice(1));
+        assert.ok(currentLevel <= previousLevel + 1, `Heading level skipped before ${headings[index].textContent}`);
+      }
+      for (const image of document.querySelectorAll('img')) assert.ok(image.hasAttribute('alt'), `Image lacks alternative text: ${image.getAttribute('src')}`);
       assert.ok(!html.includes('/src/assets/'));
       for (const alternate of expected.alternates) assert.equal(document.querySelector(`link[hreflang="${alternate.hreflang}"]`)?.getAttribute('href'), alternate.href);
       const schema = JSON.parse(document.querySelector('script[type="application/ld+json"]')!.textContent!);
@@ -52,7 +60,7 @@ for (const locale of ['ar', 'en'] as const) {
         return readFileSync(asset, 'utf8');
       }).join('');
       for (const id of new Set(html.match(/data-v-[a-f0-9]+/g))) assert.ok(css.includes(id), `Missing production CSS for ${id}`);
-      const program = activePrograms.find(item => route === `/programs/${item.id}`);
+      const program = activePrograms.find(item => route === programPath(item));
       if (program) {
         assert.equal(document.querySelector('h1')?.textContent?.trim(), locale === 'en' ? program.titleEn : program.title);
         const series = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'RadioSeries');
@@ -83,7 +91,7 @@ for (const locale of ['ar', 'en'] as const) {
       const document = new JSDOM(readFileSync(path.join('dist', localizedPath(route, locale), 'index.html'), 'utf8')).window.document;
       const links = [...document.querySelectorAll('main a[href]')];
       for (const program of activePrograms) {
-        const href = localizedPath(`/programs/${program.id}`, locale);
+        const href = localizedPath(programPath(program), locale);
         const link = links.find(anchor => anchor.getAttribute('href') === href);
         assert.ok(link, `No crawlable link to ${href}`);
         assert.ok(link.textContent?.includes(locale === 'en' ? program.titleEn : program.title), `Missing descriptive anchor text for ${href}`);
@@ -100,12 +108,31 @@ test('sitemap covers all canonical pages and excludes errors and query duplicate
   assert.equal(new Set(locations).size, locations.length);
   for (const route of indexablePaths) for (const locale of ['ar', 'en']) assert.ok(locations.includes(SITE_URL + localizedPath(route, locale)));
   assert.ok(locations.every(item => !item!.includes('?') && !item!.includes('404')));
+  assert.ok(locations.every(item => !/\/programs\/\d+\//.test(item!)), 'Legacy numeric aliases must not be advertised as canonical pages');
 });
 
 test('canonical normalization and error indexing are explicit', () => {
-  assert.equal(pageSeo('/en/programs/1/?utm_source=test#top', 'en').url, `${SITE_URL}/en/programs/1/`);
+  assert.equal(pageSeo('/en/programs/1/?utm_source=test#top', 'en').url, `${SITE_URL}/en/programs/sabahak-ma-rama/`);
   assert.equal(pageSeo('/programs/missing', 'ar').noindex, true);
   assert.equal(pageSeo('/missing', 'en').noindex, true);
+});
+
+test('previously shared numeric URLs retain full content with their descriptive canonical', () => {
+  for (const locale of ['ar', 'en'] as const) for (const program of activePrograms) {
+    const alias = `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`;
+    const document = new JSDOM(readFileSync(path.join('dist', alias, 'index.html'), 'utf8')).window.document;
+    assert.equal(document.querySelector('h1')?.textContent?.trim(), locale === 'en' ? program.titleEn : program.title);
+    assert.ok(document.querySelector('main')?.textContent?.includes(locale === 'en' ? program.descriptionEn : program.description));
+    assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), SITE_URL + localizedPath(programPath(program), locale));
+    assert.ok(!/\bnoindex\b/.test(document.querySelector('meta[name="robots"]')?.getAttribute('content') || ''), 'Canonical aliases remain crawlable and indexable');
+  }
+});
+
+test('the optional AI-readable summary links to descriptive canonical program pages', () => {
+  const summary = readFileSync('dist/llms.txt', 'utf8');
+  assert.ok(summary.startsWith('# Rayan FM'));
+  for (const program of activePrograms) assert.ok(summary.includes(SITE_URL + localizedPath(programPath(program), 'en')));
+  assert.ok(!/\/programs\/\d+\//.test(summary));
 });
 
 test('search bots share public access restrictions and have a sitemap', () => {

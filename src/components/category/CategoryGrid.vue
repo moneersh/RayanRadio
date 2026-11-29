@@ -28,7 +28,10 @@
             <img
               :src="category.path"
               :alt="category.label"
+              width="1280"
+              height="1280"
               loading="lazy"
+              decoding="async"
             >
           </div>
           <h3>{{ category.label }}</h3>
