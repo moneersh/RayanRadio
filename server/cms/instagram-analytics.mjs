@@ -8,6 +8,7 @@ const REQUEST_MS = 4000;
 const LOAD_MS = 22000;
 const MAX_ENTRIES = 24;
 const MEDIA_LIMIT = 5;
+const ACCOUNT_INSIGHTS_MAX_MS = 30 * 86400000;
 const METRICS = { views: 'views', reach: 'reach', interactions: 'total_interactions', likes: 'likes', comments: 'comments', saves: 'saved', shares: 'shares' };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const id = value => typeof value === 'string' && /^[1-9]\d{0,24}$/.test(value);
@@ -232,9 +233,12 @@ export function createInstagramAnalytics({ fetchImpl = globalThis.fetch, now = D
         return { error: error instanceof CmsError ? error : failure('unavailable') };
       }
     };
-    const accountInsight = (source, metricType) => request(`${config.accountId}/insights`, {
-      metric: source, period: 'day', metric_type: metricType, since: window.sinceMs / 1000, until: window.untilMs / 1000,
-    });
+    const accountInsight = (source, metricType) => {
+      if (window.untilMs - window.sinceMs > ACCOUNT_INSIGHTS_MAX_MS) throw failure('unsupported_range');
+      return request(`${config.accountId}/insights`, {
+        metric: source, period: 'day', metric_type: metricType, since: window.sinceMs / 1000, until: window.untilMs / 1000,
+      });
+    };
 
     async function media(stories = false) {
       const base = { metricPeriod: 'lifetime', scope: stories ? 'current_stories_snapshot' : 'bounded_owned_media_sample', limit: MEDIA_LIMIT, hasMore: false };

@@ -105,8 +105,8 @@ test('missing or different Page linkage and a different account identity fail be
   assert.equal(other.calls.length, 2);
 });
 
-test('7/28/90-day queries use inclusive completed UTC dates and preserve provider totals instead of summing unique buckets', async () => {
-  for (const [range, days, startDate] of [['7d', 7, '2026-11-15'], ['28d', 28, '2026-10-25'], ['90d', 90, '2026-08-24']]) {
+test('7/28-day account queries use inclusive completed UTC dates and preserve provider totals instead of summing unique buckets', async () => {
+  for (const [range, days, startDate] of [['7d', 7, '2026-11-15'], ['28d', 28, '2026-10-25']]) {
     const context = fixture(), result = await context.report(env, { range });
     assert.deepEqual(result.period, { days, startDate, endDate: '2026-11-21', timeZone: 'UTC', providerTimeZone: null });
     const calls = context.calls.filter(({ url }) => url.pathname === `/v27.0/${accountId}/insights` && !url.searchParams.get('metric').endsWith('_demographics'));
@@ -115,6 +115,7 @@ test('7/28/90-day queries use inclusive completed UTC dates and preserve provide
       assert.equal(Number(url.searchParams.get('since')) * 1000, Date.parse(`${startDate}T00:00:00Z`));
       assert.equal(Number(url.searchParams.get('until')) * 1000, Date.parse('2026-11-21T23:59:59Z'));
       assert.equal(url.searchParams.get('period'), 'day');
+      assert.ok(Number(url.searchParams.get('until')) - Number(url.searchParams.get('since')) <= 2592000);
     }
     assert.equal(result.summary.followers.value, 500);
     assert.equal(result.summary.followers.period, 'current');
@@ -130,6 +131,34 @@ test('7/28/90-day queries use inclusive completed UTC dates and preserve provide
     assert.ok(calls.filter(({ url }) => url.searchParams.get('metric_type') === 'time_series').every(({ url }) => url.searchParams.get('metric') === 'reach'));
     assert.ok(calls.filter(({ url }) => url.searchParams.get('metric_type') === 'total_value').length === 4);
   }
+});
+
+test('90-day reports skip unsupported account windows while preserving independent account and content measurements', async () => {
+  const context = fixture(), result = await context.report(env, { range: '90d' });
+  assert.deepEqual(result.period, { days: 90, startDate: '2026-08-24', endDate: '2026-11-21', timeZone: 'UTC', providerTimeZone: null });
+  for (const key of ['views', 'reach', 'accountsEngaged', 'interactions']) {
+    assert.equal(result.summary[key].status, 'unavailable');
+    assert.equal(result.summary[key].value, null);
+    assert.equal(result.summary[key].reason, 'instagram_analytics_unsupported_range');
+    assert.equal(result.summary[key].period, 'requested_window');
+  }
+  assert.deepEqual(result.daily, { status: 'unavailable', reason: 'instagram_analytics_unsupported_range', items: [] });
+  assert.equal(result.summary.followers.value, 500);
+  assert.equal(result.summary.followers.period, 'current');
+  assert.equal(result.summary.profileViews.reason, 'read_metric_unverified');
+  assert.equal(result.media.items[0].metrics.views.value, 321);
+  assert.equal(result.stories.items[0].metrics.reach.value, 200);
+  for (const section of Object.values(result.audience)) {
+    assert.equal(section.status, 'available');
+    assert.equal(section.timeframe, 'this_month');
+    assert.equal(section.items[0].value, 100);
+  }
+  const insights = context.calls.filter(({ url }) => url.pathname === `/v27.0/${accountId}/insights`);
+  assert.equal(insights.length, 3, 'Only the independent audience demographic requests remain');
+  assert.ok(insights.every(({ url }) => url.searchParams.get('metric').endsWith('_demographics')
+    && url.searchParams.get('timeframe') === 'this_month' && !url.searchParams.has('since') && !url.searchParams.has('until')));
+  assert.equal(context.calls.some(({ url }) => url.searchParams.has('since') || url.searchParams.has('until')), false, 'No shorter account window is silently substituted');
+  assert.deepEqual(context.logs, []);
 });
 
 test('empty or denied metrics remain independently unavailable while explicit zeros stay real zeros', async () => {

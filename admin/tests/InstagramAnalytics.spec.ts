@@ -17,6 +17,7 @@ const media = (productType: InstagramMedia['productType'] = 'REELS'): InstagramM
 const audience = (source: string): InstagramAudience => ({ status: 'available', reason: null, source, period: 'lifetime', timeframe: 'this_month', breakdown: 'country', items: [{ label: 'JO', value: 100 }, { label: 'SY', value: 0 }] });
 function report(range: AnalyticsRange = '28d', views = 1120): InstagramReport {
   const days = Number(range.slice(0, -1));
+  const accountInsightsAvailable = days <= 30, reason = accountInsightsAvailable ? null : 'instagram_analytics_unsupported_range';
   const daily = Array.from({ length: days }, (_, index) => {
     const date = new Date(Date.UTC(2026, 10, 22) - (days - index) * 86400000).toISOString().slice(0, 10);
     return { date, endTime: `${date}T08:00:00+0000`, reach: 30 };
@@ -24,8 +25,8 @@ function report(range: AnalyticsRange = '28d', views = 1120): InstagramReport {
   return {
     account, page, graphVersion: 'v27.0', range,
     period: { days, startDate: daily[0].date, endDate: '2026-11-21', timeZone: 'UTC', providerTimeZone: null },
-    summary: { followers: metric(4500, 'followers_count', 'current'), views: metric(views, 'views'), reach: metric(80, 'reach'), accountsEngaged: metric(15, 'accounts_engaged'), interactions: metric(84, 'total_interactions'), profileViews: metric(null, 'profile_views', 'requested_window', 'read_metric_unverified') },
-    daily: { status: 'available', reason: null, items: daily },
+    summary: { followers: metric(4500, 'followers_count', 'current'), views: metric(accountInsightsAvailable ? views : null, 'views', 'requested_window', reason), reach: metric(accountInsightsAvailable ? 80 : null, 'reach', 'requested_window', reason), accountsEngaged: metric(accountInsightsAvailable ? 15 : null, 'accounts_engaged', 'requested_window', reason), interactions: metric(accountInsightsAvailable ? 84 : null, 'total_interactions', 'requested_window', reason), profileViews: metric(null, 'profile_views', 'requested_window', 'read_metric_unverified') },
+    daily: { status: accountInsightsAvailable ? 'available' : 'unavailable', reason, items: accountInsightsAvailable ? daily : [] },
     media: { status: 'available', reason: null, scope: 'bounded_owned_media_sample', metricPeriod: 'lifetime', limit: 5, hasMore: true, items: [media()] },
     stories: { status: 'available', reason: null, scope: 'current_stories_snapshot', metricPeriod: 'lifetime', limit: 5, hasMore: false, items: [media('STORY')] },
     audience: { followers: audience('follower_demographics'), reached: audience('reached_audience_demographics'), engaged: audience('engaged_audience_demographics') },
@@ -124,13 +125,36 @@ describe('Instagram analytics', () => {
     expect(reports()).toHaveLength(4);
   });
 
+  it('explains the 90-day account limit separately from unsupported metrics while retaining independent measurements', async () => {
+    const unsupportedMetric = report(); unsupportedMetric.summary.accountsEngaged = metric(null, 'accounts_engaged', 'requested_window', 'instagram_analytics_metric_unavailable');
+    reportReply = async url => json(url.includes('range=90d') ? report('90d') : unsupportedMetric);
+    const view = await open();
+    expect(view.get('[data-metric="accountsEngaged"] .ig-metric-note').text()).toContain('account, content type or current API version');
+    await periodButton('90 days').trigger('click'); await flushPromises();
+    expect(view.get('.ig-report-context').text()).toContain('90-day request window');
+    for (const key of ['views', 'reach', 'accountsEngaged', 'interactions']) {
+      expect(value(key)).toBe('—');
+      expect(view.get(`[data-metric="${key}"] .ig-metric-note`).text()).toContain('Meta limits account Insights to 30 days per request');
+      expect(view.get(`[data-metric="${key}"] .ig-metric-note`).text()).toContain('Choose 7 or 28 days');
+    }
+    expect(view.get('.ig-trends .ig-section-note').text()).toContain('Meta limits account Insights to 30 days per request');
+    expect(view.find('svg[role="img"]').exists()).toBe(false);
+    expect(value('followers')).toBe('4,500');
+    expect(view.get('[data-content="media"] tbody').text()).toContain('120');
+    expect(view.get('[data-content="stories"] tbody').text()).toContain('80');
+    expect(view.get('[data-audience="followers"] .ig-panel-heading p').text()).toContain('Last 30 days (Meta audience timeframe)');
+    expect(view.get('[data-audience="followers"] tbody').text()).toContain('100');
+    expect(view.find('.ig-error').exists()).toBe(false);
+    expect(view.emitted('auth-required')).toBeUndefined();
+  });
+
   it('aborts old range requests and ignores data arriving after a newer range succeeded', async () => {
     const view = await open(), seven = deferred(), ninety = deferred();
     reportReply = url => url.includes('range=7d') ? seven.promise : ninety.promise;
     await periodButton('7 days').trigger('click'); const signal = reports().at(-1)?.[1].signal as AbortSignal;
     await periodButton('90 days').trigger('click'); expect(signal.aborted).toBe(true);
     ninety.resolve(json(report('90d', 90))); await flushPromises(); seven.resolve(json(report('7d', 7))); await flushPromises();
-    expect(value('views')).toBe('90'); expect(view.get('.ig-report-context').text()).toContain('90-day request window'); expect(view.find('.ig-error').exists()).toBe(false);
+    expect(value('views')).toBe('—'); expect(view.get('.ig-report-context').text()).toContain('90-day request window'); expect(view.find('.ig-error').exists()).toBe(false);
   });
 
   it('retains the last successful report and its own dates when a newer range fails', async () => {

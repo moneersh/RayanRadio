@@ -143,6 +143,7 @@ export function instagramReason(reason: string | null | undefined): string {
     case 'insufficient_audience': case 'audience_threshold': case 'no_data_or_privacy_threshold': return 'Meta has not made this audience breakdown available. There may be insufficient data or privacy thresholds may apply.';
     case 'instagram_analytics_permission_denied': return 'The Instagram authorization does not have permission to read this measurement.';
     case 'instagram_analytics_metric_unavailable': return 'Meta does not provide this metric for the account, content type or current API version.';
+    case 'instagram_analytics_unsupported_range': return 'Meta limits account Insights to 30 days per request. Choose 7 or 28 days for account totals and daily reach.';
     case 'instagram_analytics_reconnect_required': return 'The Instagram authorization needs to be renewed.';
     case 'instagram_analytics_rate_limited': return 'Meta temporarily limited this report. Try again later.';
     default: return 'Meta could not provide this measurement. No zero value has been assumed.';

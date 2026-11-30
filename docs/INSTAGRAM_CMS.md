@@ -15,7 +15,7 @@ On November 22, 2026, the owner's Rayan FM Chrome profile opened Meta Business S
 | Connected Facebook Page | **Rayan FM 90.2**, `160133870515753` |
 | Existing developer app | **Rayan FM Analytics**, `4512653662283659` |
 
-This confirms the Page link and supports reusing the app. It does **not** establish API authorization: Instagram permissions, the separate User credential and live report verification are still pending. The working Facebook Page credential must remain unchanged.
+The Page link was established at that checkpoint. On November 29, 2026, the owner completed the separate Instagram authorization, and live CMS reporting was verified as recorded below. The Facebook Page credential remains separate.
 
 ## Read permissions and token type
 
@@ -70,7 +70,7 @@ An uncached report verifies the configured Page's `instagram_business_account` l
 
 ## Metric meaning
 
-The selected date window uses completed UTC request dates, ending yesterday, with Instagram's documented inclusive `since`/`until` inputs. Returned provider bucket end timestamps retain their offsets; the helper does not infer Meta's reporting timezone. A 90-day selector is a request, not a guarantee that every metric is retained or available. [Account Insights](https://developers.facebook.com/documentation/instagram-platform/api-reference/instagram-user/insights).
+The selected date window uses completed UTC request dates, ending yesterday, with Instagram's documented inclusive `since`/`until` inputs. Returned provider bucket end timestamps retain their offsets; the helper does not infer Meta's reporting timezone. The live provider limits account Insights requests to a span of 30 days. The 7-day and 28-day account reports work; a 90-day selection still supplies independent current followers, sampled media, current Stories and the separately labeled audience distributions. Its account totals and daily reach have an explicit unsupported-range reason. No 28-day total is relabeled as 90 days, and daily or chunked unique counts are never added into a longer-window audience total. [Account Insights](https://developers.facebook.com/documentation/instagram-platform/api-reference/instagram-user/insights).
 
 | Display | Source and interpretation |
 | --- | --- |
@@ -109,3 +109,29 @@ npm run cms:deploy
 Fixture tests establish parser, access and failure behavior, not live provider access. Verify the real Page link and Instagram username through the authorized API, inspect actual 7/28/90-day responses, and compare available fields with Meta Business Suite using the same metric definitions and provider periods. Verify current followers separately, direct reach totals without summing daily uniques, unavailable-vs-zero rendering, Story snapshot labels, demographic timeframe labels, cooldowns and the absence of credential values in outputs.
 
 Maintain the checkpoint above with actual authorization/report evidence. If authorization is pending, the CMS must show setup required rather than sample figures. Token expiry, missing permissions and a mismatched account remain distinct from a missing Google CMS session.
+
+## Live connection verification — November 29, 2026
+
+The owner authorized the existing **Rayan FM Analytics** app and approved extending the credential and storing it in the CMS Worker. Meta's live `/me/permissions` response confirmed `instagram_basic`, `instagram_manage_insights`, `pages_read_engagement`, `pages_show_list` and the default `public_profile` grant. The Page lookup returned **Rayan FM 90.2**, `160133870515753`, linked to Instagram account `17841471030277687`; the Instagram identity returned **@rayanfm.90.2**, **Rayan FM Syria**.
+
+Meta's own token debugger verified the extended credential as a valid **User** token for app `4512653662283659`, with those same read scopes. It reported **Expires: Never** and a separate finite data-access expiration of **February 27, 2027, 7:34 AM America/Denver** (`1803738857`, 14:34:17 UTC). This observed metadata takes precedence over an assumed 60-day token lifetime. Access remains revocable; review and renew the authorization before its actual data-access deadline. The CMS does not automatically renew Meta authorization.
+
+The credential was transferred directly from Meta's UI to the Cloudflare production **Secret** field. The dashboard displayed `INSTAGRAM_ACCESS_TOKEN` as **Value encrypted**, and a CLI secret-name inventory confirmed its presence alongside the existing secrets. No credential was printed, placed in source control, or substituted for `META_PAGE_ACCESS_TOKEN`. Cloudflare deployed secret version `548260d9-4db8-4c52-aaba-662be819e4b5`.
+
+The authenticated CMS displayed these live readings on November 29, around 7:40 AM America/Denver:
+
+| Measurement | 7-day request, November 22–28 | 28-day request, November 1–28 |
+| --- | ---: | ---: |
+| Current followers, independent of request dates | 12,413 | 12,413 |
+| Content views | 104,914 | 336,859 |
+| Accounts reached | 41,584 | 91,249 |
+| Accounts engaged | 4,578 | 10,961 |
+| Total interactions | 8,614 | 26,513 |
+
+The daily reach chart, two Reels in the returned bounded sample and all three audience-country tables populated. No current Story rows were returned. Profile views and earnings retained their documented unavailable states. These are observed snapshots, rather than fixed expected values for future refreshes or a completed Business Suite comparison.
+
+A direct 90-day account-reach request for August 31–November 28 returned Meta error `100`: **There cannot be more than 30 days (2592000 s) between since and until.** This establishes a request-span limit independently of Meta's documented 90-day retention. The CMS now identifies that range limitation explicitly and avoids the five rejected account-Insights requests; independent sections continue to load.
+
+A fresh Facebook report continued to identify the Page, current followers and sampled posts using the unchanged Page credential. Its core Page Insights returned empty measurements (`no_data`), rather than a provider permission error. That observation does not establish a Facebook authorization failure or successful availability of its missing Insights metrics; no Facebook permission or credential change was made during this Instagram setup.
+
+CMS version `1420bde5-87b2-4ab2-9d32-5c6932f8c524` deploys the reporting-span guard and explanation while retaining the installed secrets. All **214 CMS integration tests**, **221 CMS UI tests**, type checks, lint, the production build and Worker dry run passed. Post-deployment browser checks confirmed fresh 28-day metrics, the corrected 90-day limit message, and the populated dashboard. The current follower snapshot had advanced to **12,415** at about 7:46 AM America/Denver; the 28-day account totals above were unchanged.
