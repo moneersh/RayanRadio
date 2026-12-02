@@ -37,7 +37,7 @@
     "MESSENGER_PAGE_ID": "160133870515753",
     "MESSENGER_APP_ID": "1195285190109115",
     "MESSENGER_GRAPH_VERSION": "v27.0",
-    "MESSENGER_SEND_ENABLED": "false",
+    "MESSENGER_SEND_ENABLED": "true",
     "MESSENGER_DAILY_SEND_LIMIT": "200"
   }
   // Dedicated Messenger resources were provisioned in the station account.
