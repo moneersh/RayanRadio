@@ -5,6 +5,7 @@ import { translateStaffText } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
 import { createRadioListeners } from './radio-listeners.mjs';
+import { createRadioConnection } from './radio-connection.mjs';
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
@@ -123,6 +124,7 @@ function allowedOrigins(env) {
 
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioListeners = createRadioListeners({ logger }),
+  radioConnection = createRadioConnection(),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
   facebookComments = createFacebookComments({ logger }),
@@ -367,11 +369,20 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return respond(await instagramAnalytics(env, { range, refresh: query.get('refresh') === '1' }));
           }
           if (path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/')) {
-            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners'].includes(path)) throw new CmsError('not_found', 404);
-            if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners', '/api/admin/analytics/radio/connection'].includes(path)) throw new CmsError('not_found', 404);
+            const connecting = path.endsWith('/connection');
+            if (!(connecting ? ['GET', 'POST', 'DELETE'] : ['GET']).includes(request.method)) throw new CmsError('method_not_allowed', 405);
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
             if (url.search) throw new CmsError('invalid_query', 400);
+            if (connecting) {
+              if (request.method === 'GET') return respond(await radioConnection.status(env));
+              await assertMutation(request, identity, env);
+              const input = request.method === 'POST' ? await bodyJson(request, 4096) : null;
+              if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+              await storeFactory(env).consumeWriteRate(identity.email);
+              return respond(request.method === 'POST' ? await radioConnection.connect(env, input) : await radioConnection.disconnect(env));
+            }
             return respond(path.endsWith('/listeners') ? await radioListeners(env, context) : await radioStatus(context));
           }
           if (path === '/api/admin/analytics/website') {

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
+import { csrfToken } from '../../../server/cms/auth.mjs';
 
 const origin = 'https://admin.rayanfm.net';
 const path = '/api/admin/analytics/radio/listeners';
@@ -76,4 +77,63 @@ test('a missing MediaCP secret yields an actionable unavailable report without c
   assert.equal(report.reason, 'api_key_required');
   assert.equal(report.totalListeners, null);
   assert.deepEqual(report.countries, []);
+});
+
+test('connection state remains authenticated and private; credential mutations require same-origin CSRF and write-rate enforcement', async () => {
+  const identity = { email: 'rayanfm90.2@gmail.com', sub: 'manager', token: 'private-access-fixture' };
+  const env = { CMS_DB: {}, CMS_CSRF_SECRET: 'private-csrf-fixture-at-least-32-characters' };
+  const calls = [];
+  const state = { canConnect: true, connected: false, source: null, connectedAt: null, managedBy: null };
+  let signedIn = true;
+  const worker = createCmsWorker({
+    authenticate: async () => { if (!signedIn) throw new CmsError('sign_in_required', 401); return identity; },
+    radioConnection: {
+      async status() { calls.push('status'); return state; },
+      async connect(received, input) { assert.equal(received, env); calls.push('connect'); assert.deepEqual(input, { password: 'customer-private-fixture' }); return state; },
+      async disconnect(received) { assert.equal(received, env); calls.push('disconnect'); return state; },
+    },
+    storeFactory: () => ({ async consumeWriteRate(email) { assert.equal(email, identity.email); calls.push('rate'); } }),
+    logger: { error() {} },
+  });
+  const connectionPath = '/api/admin/analytics/radio/connection';
+  const request = (options = {}, query = '') => worker.fetch(new Request(origin + connectionPath + query, options), env);
+  signedIn = false;
+  for (const method of ['GET', 'POST', 'DELETE']) assert.equal((await request({ method })).status, 401);
+  assert.deepEqual(calls, []);
+  signedIn = true;
+  const get = await request();
+  assert.equal(get.status, 200);
+  assert.equal(get.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await get.json(), state);
+  for (const method of ['POST', 'DELETE']) {
+    assert.equal((await request({ method })).status, 403);
+    assert.equal((await request({ method, headers: { Origin: 'https://evil.example' } })).status, 403);
+  }
+  for (const method of ['PUT', 'PATCH', 'OPTIONS', 'HEAD']) assert.equal((await request({ method })).status, 405);
+  assert.equal((await request({}, '?url=https://evil.example')).status, 400);
+  assert.equal((await request({ headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.deepEqual(calls, ['status']);
+  const token = await csrfToken(identity, env);
+  const headers = { Origin: origin, 'Content-Type': 'application/json', 'X-CSRF-Token': token };
+  assert.equal((await request({ method: 'POST', headers, body: JSON.stringify({ password: 'customer-private-fixture' }) })).status, 200);
+  assert.equal((await request({ method: 'DELETE', headers })).status, 200);
+  assert.deepEqual(calls, ['status', 'rate', 'connect', 'rate', 'disconnect']);
+});
+
+test('provider credential rejection stays a 422 validation error, and rate rejection prevents upstream validation', async () => {
+  const identity = { email: 'rayanfm90.2@gmail.com', sub: 'manager', token: 'private-access-fixture' };
+  const env = { CMS_DB: {}, CMS_CSRF_SECRET: 'private-csrf-fixture-at-least-32-characters' };
+  let rates = 0;
+  let validations = 0;
+  const worker = createCmsWorker({ authenticate: async () => identity,
+    radioConnection: { async connect() { validations++; throw new CmsError('radio_credentials_rejected', 422); } },
+    storeFactory: () => ({ async consumeWriteRate() { if (++rates > 1) throw new CmsError('write_rate_limited', 429); } }), logger: { error() {} },
+  });
+  const headers = { Origin: origin, 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken(identity, env) };
+  const request = () => worker.fetch(new Request(origin + '/api/admin/analytics/radio/connection', { method: 'POST', headers, body: '{"password":"private-fixture"}' }), env);
+  const rejected = await request();
+  assert.equal(rejected.status, 422);
+  assert.deepEqual(await rejected.json(), { error: 'radio_credentials_rejected' });
+  assert.equal((await request()).status, 429);
+  assert.equal(validations, 1);
 });

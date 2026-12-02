@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRadioListeners, classifyRadioListener } from '../../../server/cms/radio-listeners.mjs';
+import { SHOUTCAST_LISTENERS_URL } from '../../../server/cms/radio-connection.mjs';
 
 const { Response, ReadableStream, TextEncoder, URL } = globalThis;
 const origin = 'https://broadcast.shoutstream.co.uk:2020/api/332/media-service/connections';
@@ -304,4 +305,105 @@ test('the bounded deadline covers stalled fetches and stalled response bodies wi
     assert.equal(signal.aborted, true);
     assert.equal(cleared, true);
   }
+});
+
+test('SHOUTcast uses its fixed private endpoint and offline numeric-host geography while discarding raw listener details', async () => {
+  const password = 'private-shoutcast-test-only';
+  const lookups = [];
+  const requests = [];
+  const logs = [];
+  const get = createRadioListeners({
+    logger: { error: value => logs.push(value) },
+    countryLookup: async () => ({ databaseDate: '2026-12-01', countryForAddress(address) {
+      lookups.push(address);
+      return address === '8.8.8.8' ? 'US' : address === '2001:4860:4860::8888' ? 'GB' : null;
+    } }),
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return json([
+        { hostname: '8.8.8.8', useragent: 'VLC/3.0 Windows', uid: 'private-uid', xff: '1.1.1.1', referer: 'https://private-referrer.example' },
+        { hostname: '2001:4860:4860::8888', useragent: 'TuneIn Radio Android', connecttime: 'private-time' },
+        { hostname: '8.8.8.8', useragent: 'VLC/3.0 Windows' },
+        { hostname: 'customer.example.com', xff: '8.8.8.8', useragent: '' },
+        { hostname: '999.1.2.3', xff: '8.8.8.8' },
+        { hostname: '127.0.0.1', useragent: 'unknown/private-player' },
+      ]);
+    },
+  });
+  const report = await get({ SHOUTCAST_SOURCE_PASSWORD: password });
+  assert.equal(report.source, 'shoutcast');
+  assert.equal(report.countrySource, 'dbip-lite');
+  assert.equal(report.countryDatabaseDate, '2026-12-01');
+  assert.equal(report.totalListeners, 6, 'multiple connections from one address remain distinct');
+  assert.deepEqual(report.countries, [{ code: 'US', name: 'United States', listeners: 2 }, { code: 'GB', name: 'United Kingdom', listeners: 1 }]);
+  assert.equal(report.unknownCountryListeners, 3);
+  assert.equal(report.unknownPlatformListeners, 3);
+  assert.equal(report.unknownDeviceListeners, 3);
+  assert.deepEqual(lookups, ['8.8.8.8', '2001:4860:4860::8888', '8.8.8.8', '127.0.0.1']);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, SHOUTCAST_LISTENERS_URL);
+  assert.equal(requests[0].options.method, 'GET');
+  assert.equal(requests[0].options.headers.Authorization, 'Basic ' + globalThis.btoa('admin:' + password));
+  assert.equal(requests[0].options.redirect, 'manual');
+  const serialized = JSON.stringify({ report, logs });
+  for (const value of [password, '8.8.8.8', '2001:4860', '127.0.0.1', 'private-uid', 'private-time', 'private-referrer', 'customer.example.com', 'VLC/3.0', 'unknown/private-player', 'xff', 'hostname', 'useragent']) assert.equal(serialized.includes(value), false, value);
+});
+
+test('MediaCP configuration takes precedence over SHOUTcast without loading geography or using fallback credentials', async () => {
+  let calls = 0;
+  const get = createRadioListeners({ logger: silent,
+    countryLookup: async () => { throw new Error('MediaCP must not need the offline database'); },
+    fetchImpl: async (url, options) => { calls++; assert.equal(url, origin + '?page=1'); assert.equal(options.headers.Authorization, 'Bearer ' + key); return json(page([row()])); },
+  });
+  assert.equal((await get({ ...env, SHOUTCAST_SOURCE_PASSWORD: 'private-fallback' })).source, 'mediacp');
+  assert.equal(calls, 1);
+});
+
+test('SHOUTcast snapshots respect empty, capacity, cache, credential rotation, rejection and offline-database failure boundaries', async () => {
+  let now = Date.parse('2026-12-02T00:00:00Z');
+  let body = [];
+  let status = 200;
+  let geoReady = true;
+  const calls = [];
+  const logs = [];
+  const get = createRadioListeners({ logger: { error: value => logs.push(value) }, now: () => now,
+    countryLookup: async () => {
+      if (!geoReady) throw new Error('private country database detail');
+      return { databaseDate: '2026-12-01', countryForAddress: () => null };
+    },
+    fetchImpl: async (url, options) => { calls.push({ url, header: options.headers.Authorization }); return json(body, status); },
+  });
+  const env = { SHOUTCAST_SOURCE_PASSWORD: 'private-shoutcast-one' };
+  const empty = await get(env);
+  assert.equal(empty.totalListeners, 0);
+  assert.equal(empty.unknownCountryListeners, 0);
+  await get(env);
+  assert.equal(calls.length, 1);
+  now += 60000;
+  body = Array.from({ length: 1000 }, () => ({ hostname: '192.0.2.1', useragent: 'VLC' }));
+  assert.equal((await get(env)).totalListeners, 1000);
+  assert.equal((await get({ SHOUTCAST_SOURCE_PASSWORD: 'private-shoutcast-two' })).totalListeners, 1000);
+  assert.equal(calls.length, 3);
+  now += 60000;
+  status = 403;
+  const revoked = await get(env);
+  unavailable(revoked);
+  assert.equal(revoked.reason, 'invalid_api_key');
+  assert.equal(revoked.source, 'shoutcast');
+  status = 200;
+  body.push(body[0]);
+  assert.equal((await get(env)).reason, 'capacity_exceeded');
+  body = [];
+  assert.equal((await get(env)).totalListeners, 0);
+  now += 60000;
+  geoReady = false;
+  const stale = await get(env);
+  assert.equal(stale.stale, true);
+  assert.equal(stale.reason, 'country_database_unavailable');
+  now += 60000;
+  const unavailableGeo = await get(env);
+  unavailable(unavailableGeo);
+  assert.equal(unavailableGeo.reason, 'country_database_unavailable');
+  assert.equal(unavailableGeo.countryDatabaseDate, null);
+  for (const value of ['private-shoutcast-one', 'private-shoutcast-two', '192.0.2.1', 'private country database detail']) assert.equal(JSON.stringify(logs).includes(value), false);
 });

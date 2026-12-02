@@ -126,7 +126,7 @@ const connections = (listeners: number) => `${formatCount(listeners)} ${listener
     <div class="country-table-scroll">
       <table class="country-table">
         <caption class="visually-hidden">
-          Listener connections by reported country
+          Listener connections by country
         </caption><thead>
           <tr>
             <th scope="col">

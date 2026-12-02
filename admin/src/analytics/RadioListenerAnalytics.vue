@@ -1,9 +1,22 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef } from 'vue';
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  shallowRef,
+} from 'vue';
 import { ApiError, request } from '../api';
 import ListenerWorldMap from './ListenerWorldMap.vue';
+import RadioListenerConnection from './RadioListenerConnection.vue';
 import { formatCount, formatTimestamp } from './report';
-import { parseRadioListeners, type RadioListenerReport } from './radioReport';
+import {
+  isRadioManagerSessionError,
+  parseRadioListeners,
+  type RadioListenerReport,
+} from './radioReport';
 
 const report = shallowRef<RadioListenerReport | null>(null);
 const loading = ref(false);
@@ -20,34 +33,76 @@ let controller: AbortController | undefined;
 let poll: number | undefined;
 let clock: number | undefined;
 const wait = computed(() => Math.max(0, Math.ceil((refreshAt.value - now.value) / 1000)));
-const available = computed(() => !authRequired.value && report.value?.availability === 'available' && Boolean(report.value.updatedAt) && now.value - Date.parse(report.value.updatedAt!) < 120000);
+const available = computed(
+  () =>
+    !authRequired.value &&
+    report.value?.availability === 'available' &&
+    Boolean(report.value.updatedAt) &&
+    now.value - Date.parse(report.value.updatedAt!) < 120000,
+);
 const stale = computed(() => available.value && (report.value?.stale || failed.value));
-const setup = computed(() => !authRequired.value && report.value?.availability === 'not_configured');
+const setup = computed(
+  () => !authRequired.value && report.value?.availability === 'not_configured',
+);
+const estimatedCountries = computed(() => report.value?.source === 'shoutcast');
 const reasonMessage = computed(() => {
   switch (report.value?.reason) {
-    case 'invalid_api_key': return 'The provider rejected the private listener connection. Ask the site owner to reconnect authorized API access.';
-    case 'provider_timeout': return 'The provider did not respond in time. This view will retry while it is open.';
-    case 'incomplete_snapshot': return 'The provider returned an incomplete connection list. No partial totals are shown.';
-    case 'capacity_exceeded': return 'The provider connection list exceeded the reporting limit. No partial totals are shown.';
-    default: return 'The provider could not supply a complete, valid listener snapshot. This view will retry while it is open.';
+    case 'invalid_api_key':
+      return 'The provider rejected the private listener connection. Ask the site owner to reconnect authorized API access.';
+    case 'provider_timeout':
+      return 'The provider did not respond in time. This view will retry while it is open.';
+    case 'incomplete_snapshot':
+      return 'The provider returned an incomplete connection list. No partial totals are shown.';
+    case 'capacity_exceeded':
+      return 'The provider connection list exceeded the reporting limit. No partial totals are shown.';
+    case 'country_database_unavailable':
+      return 'Country lookup data is unavailable. The site owner needs to restore it before listener locations can be shown.';
+    default:
+      return 'The provider could not supply a complete, valid listener snapshot. This view will retry while it is open.';
   }
 });
 const breakdowns = computed(() => [
-  { key: 'platforms', heading: 'Listening apps and players', note: 'Identified from player-specific user-agent hints. A generic browser cannot identify the website or directory used to listen.', rows: available.value ? report.value!.platforms : [], unknown: available.value ? report.value!.unknownPlatformListeners : null, unknownLabel: 'Unknown app or player' },
-  { key: 'devices', heading: 'Devices and operating systems', note: 'Identified from device and operating-system hints in the stream connection’s user-agent.', rows: available.value ? report.value!.devices : [], unknown: available.value ? report.value!.unknownDeviceListeners : null, unknownLabel: 'Unknown device' },
+  {
+    key: 'platforms',
+    heading: 'Listening apps and players',
+    note: 'Identified from player-specific user-agent hints. A generic browser cannot identify the website or directory used to listen.',
+    rows: available.value ? report.value!.platforms : [],
+    unknown: available.value ? report.value!.unknownPlatformListeners : null,
+    unknownLabel: 'Unknown app or player',
+  },
+  {
+    key: 'devices',
+    heading: 'Devices and operating systems',
+    note: 'Identified from device and operating-system hints in the stream connection’s user-agent.',
+    rows: available.value ? report.value!.devices : [],
+    unknown: available.value ? report.value!.unknownDeviceListeners : null,
+    unknownLabel: 'Unknown device',
+  },
 ]);
-const share = (listeners: number | null) => available.value && report.value?.totalListeners && listeners !== null ? `${Math.round(listeners / report.value.totalListeners * 100)}%` : '—';
+const share = (listeners: number | null) =>
+  available.value && report.value?.totalListeners && listeners !== null
+    ? `${Math.round((listeners / report.value.totalListeners) * 100)}%`
+    : '—';
 const canRun = () => mounted && active && !disposed && document.visibilityState !== 'hidden';
 
-function clearPoll() { if (poll !== undefined) window.clearTimeout(poll); poll = undefined; }
+function clearPoll() {
+  if (poll !== undefined) window.clearTimeout(poll);
+  poll = undefined;
+}
 function schedule() {
   clearPoll();
   if (!canRun() || loading.value || authRequired.value) return;
-  poll = window.setTimeout(() => { poll = undefined; void load(); }, Math.max(0, nextPollAt - Date.now()));
+  poll = window.setTimeout(
+    () => {
+      poll = undefined;
+      void load();
+    },
+    Math.max(0, nextPollAt - Date.now()),
+  );
 }
 async function load(manual = false) {
   now.value = Date.now();
-  if (!canRun() || loading.value || authRequired.value || manual && wait.value) return;
+  if (!canRun() || loading.value || authRequired.value || (manual && wait.value)) return;
   const id = ++sequence;
   controller?.abort();
   const current = new AbortController();
@@ -57,7 +112,9 @@ async function load(manual = false) {
   if (manual) refreshAt.value = nextPollAt;
   clearPoll();
   try {
-    const result = await request<unknown>('/api/admin/analytics/radio/listeners', { signal: current.signal });
+    const result = await request<unknown>('/api/admin/analytics/radio/listeners', {
+      signal: current.signal,
+    });
     const parsed = parseRadioListeners(result);
     if (!canRun() || id !== sequence || current.signal.aborted) return;
     report.value = parsed;
@@ -65,26 +122,81 @@ async function load(manual = false) {
   } catch (error) {
     if (!canRun() || id !== sequence || current.signal.aborted) return;
     failed.value = true;
-    if (error instanceof ApiError && [401, 403].includes(error.status)) { authRequired.value = true; report.value = null; }
+    if (isRadioManagerSessionError(error)) {
+      authRequired.value = true;
+      report.value = null;
+    }
     const retry = error instanceof ApiError ? error.retryAfterSeconds : undefined;
-    if (retry && retry <= 3600) { nextPollAt = Math.max(nextPollAt, Date.now() + retry * 1000); refreshAt.value = Math.max(refreshAt.value, nextPollAt); }
+    if (retry && retry <= 3600) {
+      nextPollAt = Math.max(nextPollAt, Date.now() + retry * 1000);
+      refreshAt.value = Math.max(refreshAt.value, nextPollAt);
+    }
   } finally {
-    if (id === sequence) { loading.value = false; now.value = Date.now(); schedule(); }
+    if (id === sequence) {
+      loading.value = false;
+      now.value = Date.now();
+      schedule();
+    }
   }
 }
-function suspend() { clearPoll(); if (clock !== undefined) window.clearInterval(clock); clock = undefined; sequence++; controller?.abort(); loading.value = false; }
+function connectionChanged() {
+  sequence++;
+  controller?.abort();
+  loading.value = false;
+  report.value = null;
+  failed.value = false;
+  refreshAt.value = 0;
+  nextPollAt = 0;
+  clearPoll();
+  if (canRun() && !authRequired.value) void load();
+}
+function connectionAuthRequired() {
+  authRequired.value = true;
+  report.value = null;
+  suspend();
+}
+function suspend() {
+  clearPoll();
+  if (clock !== undefined) window.clearInterval(clock);
+  clock = undefined;
+  sequence++;
+  controller?.abort();
+  loading.value = false;
+}
 function resume() {
   if (!canRun()) return;
   now.value = Date.now();
-  if (clock === undefined) clock = window.setInterval(() => { now.value = Date.now(); }, 1000);
+  if (clock === undefined)
+    clock = window.setInterval(() => {
+      now.value = Date.now();
+    }, 1000);
   if (loading.value || authRequired.value) return;
-  if (Date.now() >= nextPollAt) void load(); else schedule();
+  if (Date.now() >= nextPollAt) void load();
+  else schedule();
 }
-function visibilityChanged() { if (document.visibilityState === 'hidden') suspend(); else resume(); }
-onMounted(() => { mounted = true; document.addEventListener('visibilitychange', visibilityChanged); resume(); });
-onActivated(() => { active = true; resume(); });
-onDeactivated(() => { active = false; suspend(); });
-onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.removeEventListener('visibilitychange', visibilityChanged); });
+function visibilityChanged() {
+  if (document.visibilityState === 'hidden') suspend();
+  else resume();
+}
+onMounted(() => {
+  mounted = true;
+  document.addEventListener('visibilitychange', visibilityChanged);
+  resume();
+});
+onActivated(() => {
+  active = true;
+  resume();
+});
+onDeactivated(() => {
+  active = false;
+  suspend();
+});
+onBeforeUnmount(() => {
+  disposed = true;
+  mounted = false;
+  suspend();
+  document.removeEventListener('visibilitychange', visibilityChanged);
+});
 </script>
 
 <template>
@@ -97,10 +209,13 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       <div>
         <p class="listener-eyebrow">
           CURRENT AUDIENCE
-        </p><h2 id="radio-listeners-title">
+        </p>
+        <h2 id="radio-listeners-title">
           Where and how listeners connect
-        </h2><p>Country, app and device breakdowns from the radio provider’s current connection list.</p>
-      </div><button
+        </h2>
+        <p>Current stream connections grouped by country, listening app and device.</p>
+      </div>
+      <button
         class="listener-action"
         type="button"
         :disabled="loading || wait > 0 || authRequired"
@@ -110,14 +225,24 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       </button>
     </header>
     <p class="listener-refresh-note">
-      {{ wait ? `Listener refresh available in ${wait}s` : 'Listener breakdowns update every 60 seconds while open.' }}
+      {{
+        wait
+          ? `Listener refresh available in ${wait}s`
+          : 'Listener breakdowns update every 60 seconds while open.'
+      }}
     </p>
+    <RadioListenerConnection
+      @changed="connectionChanged"
+      @auth-required="connectionAuthRequired"
+    />
     <div
       v-if="authRequired"
       class="listener-notice"
       role="alert"
     >
-      <h3>Sign in to view listener details</h3><p>Your manager session needs verification.</p><a
+      <h3>Sign in to view listener details</h3>
+      <p>Your manager session needs verification.</p>
+      <a
         class="listener-action"
         href="/api/admin/login"
       >Continue with Google</a>
@@ -127,7 +252,15 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       class="listener-notice listener-setup"
       role="status"
     >
-      <h3>Connect private listener reporting</h3><p>{{ report?.reason === 'invalid_api_key' ? reasonMessage : 'The public stream feed provides totals, but does not include countries, listening apps or devices. The site owner needs to connect authorized private API access from Shoutstream to enable these reports.' }}</p><a
+      <h3>Connect private listener reporting</h3>
+      <p>
+        {{
+          report?.reason === 'invalid_api_key'
+            ? reasonMessage
+            : 'The public stream feed supplies totals only. Connect an authorized listener source above to add country, app and device breakdowns.'
+        }}
+      </p>
+      <a
         class="listener-action"
         href="https://broadcast.shoutstream.co.uk:2020"
         target="_blank"
@@ -139,7 +272,8 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       class="listener-notice"
       role="status"
     >
-      <h3>Listener breakdowns unavailable</h3><p>{{ reasonMessage }}</p>
+      <h3>Listener breakdowns unavailable</h3>
+      <p>{{ reasonMessage }}</p>
     </div>
     <p
       v-else-if="loading && !report"
@@ -153,12 +287,23 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       class="listener-notice listener-stale"
       role="status"
     >
-      <h3>Showing the last successful listener snapshot</h3><p>These breakdowns are not a current live reading. Last successful update: {{ formatTimestamp(report?.updatedAt ?? null) }}.</p>
+      <h3>Showing the last successful listener snapshot</h3>
+      <p>
+        These breakdowns are not a current live reading. Last successful update:
+        {{ formatTimestamp(report?.updatedAt ?? null) }}.
+      </p>
     </div>
     <div class="listener-overview">
-      <div><span>{{ stale ? 'Last known connections' : 'Connections in this snapshot' }}</span><strong data-listener-total>{{ available ? formatCount(report?.totalListeners) : '—' }}</strong></div><p v-if="available && report?.updatedAt">
-        {{ stale ? 'Last successful update' : 'Listener snapshot' }} <time :datetime="report.updatedAt">{{ formatTimestamp(report.updatedAt) }}</time>
-      </p><p v-else>
+      <div>
+        <span>{{ stale ? 'Last known connections' : 'Connections in this snapshot' }}</span><strong data-listener-total>{{
+          available ? formatCount(report?.totalListeners) : '—'
+        }}</strong>
+      </div>
+      <p v-if="available && report?.updatedAt">
+        {{ stale ? 'Last successful update' : 'Listener snapshot' }}
+        <time :datetime="report.updatedAt">{{ formatTimestamp(report.updatedAt) }}</time>
+      </p>
+      <p v-else>
         Waiting for an authorized provider snapshot.
       </p>
     </div>
@@ -169,9 +314,23 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       >
         <h3 id="listener-country-title">
           Listeners around the world
-        </h3><p class="listener-note">
-          Country reported by the provider. Unknown locations are counted separately.
-        </p><ListenerWorldMap
+        </h3>
+        <p class="listener-note">
+          {{
+            estimatedCountries
+              ? 'Approximate country estimated locally from the connection IP. Proxies and relays may obscure the location. Unknown locations are counted separately.'
+              : 'Country reported by the provider. Unknown locations are counted separately.'
+          }}
+          <template v-if="estimatedCountries">
+            <a
+              href="https://db-ip.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >IP Geolocation by DB-IP</a><span v-if="report?.countryDatabaseDate">
+              · DB-IP Lite database {{ report.countryDatabaseDate }}</span>.
+          </template>
+        </p>
+        <ListenerWorldMap
           :countries="available ? report!.countries : []"
           :total-listeners="available ? report!.totalListeners : null"
           :unknown-listeners="available ? report!.unknownCountryListeners : null"
@@ -187,9 +346,11 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
         >
           <h3 :id="`listener-${group.key}-title`">
             {{ group.heading }}
-          </h3><p class="listener-note">
+          </h3>
+          <p class="listener-note">
             {{ group.note }}
-          </p><ul
+          </p>
+          <ul
             v-if="available"
             class="listener-groups"
             :data-breakdown="group.key"
@@ -198,16 +359,27 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
               v-for="row in group.rows"
               :key="row.key"
             >
-              <div><span>{{ row.name }}</span><strong>{{ formatCount(row.listeners) }} <small>{{ share(row.listeners) }}</small></strong></div><div
+              <div>
+                <span>{{ row.name }}</span><strong>{{ formatCount(row.listeners) }}
+                  <small>{{ share(row.listeners) }}</small></strong>
+              </div>
+              <div
                 class="listener-bar"
                 aria-hidden="true"
               >
-                <span :style="{ width: share(row.listeners) === '—' ? '0%' : share(row.listeners) }" />
+                <span
+                  :style="{ width: share(row.listeners) === '—' ? '0%' : share(row.listeners) }"
+                />
               </div>
-            </li><li class="listener-unknown">
-              <div><span>{{ group.unknownLabel }}</span><strong>{{ formatCount(group.unknown) }} <small>{{ share(group.unknown) }}</small></strong></div>
             </li>
-          </ul><p
+            <li class="listener-unknown">
+              <div>
+                <span>{{ group.unknownLabel }}</span><strong>{{ formatCount(group.unknown) }}
+                  <small>{{ share(group.unknown) }}</small></strong>
+              </div>
+            </li>
+          </ul>
+          <p
             v-else
             class="listener-empty"
           >
@@ -217,7 +389,15 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       </div>
     </div>
     <p class="listener-source">
-      Source: Shoutstream / MediaCP current connections. These figures count connections, not unique people or website visits. Apps and devices are classified only when the connection’s user-agent identifies them; a web browser does not reveal whether someone came from Rayan FM, Radio Garden or another directory. Listener addresses and raw user-agents are not displayed or stored by this report.
+      Source:
+      {{
+        report?.source === 'shoutcast'
+          ? 'SHOUTcast current connections, with local DB-IP Lite country estimates'
+          : 'Shoutstream / MediaCP current connections'
+      }}. These figures count connections, not unique people or website visits. Apps and devices are
+      classified only when the connection’s user-agent identifies them; a web browser does not
+      reveal whether someone came from Rayan FM, Radio Garden or another directory. Listener
+      addresses and raw user-agents are not displayed or stored by this report.
     </p>
   </section>
 </template>

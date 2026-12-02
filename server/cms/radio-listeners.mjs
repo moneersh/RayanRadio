@@ -1,3 +1,6 @@
+import { createRadioConnection, readShoutcastConnections, validRadioPassword } from './radio-connection.mjs';
+import { loadRadioCountryLookup } from './radio-geo.mjs';
+
 const SOURCE = 'https://broadcast.shoutstream.co.uk:2020/api/332/media-service/connections';
 const FRESH_MS = 60000;
 const STALE_MS = 120000;
@@ -19,8 +22,8 @@ const safeInteger = value => {
   if (!Number.isSafeInteger(value) || value < 0) fail('invalid_response');
   return value;
 };
-const empty = (availability, reason) => ({
-  availability, reason, source: 'mediacp', updatedAt: null, stale: false, totalListeners: null,
+const empty = (availability, reason, source = 'mediacp') => ({
+  availability, reason, source, ...(source === 'shoutcast' ? { countrySource: 'dbip-lite', countryDatabaseDate: null } : {}), updatedAt: null, stale: false, totalListeners: null,
   countries: [], platforms: [], devices: [], unknownCountryListeners: null, unknownPlatformListeners: null, unknownDeviceListeners: null,
 });
 
@@ -143,33 +146,49 @@ async function jsonBody(response, signal) {
 
 /** Private current-connection aggregates only: no listener records or persistence. */
 export function createRadioListeners({ fetchImpl = globalThis.fetch, now = Date.now, logger = globalThis.console,
-  setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
+  setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout,
+  connection = createRadioConnection({ now }), countryLookup = loadRadioCountryLookup } = {}) {
   const entries = new Map();
   const usable = (snapshot, ageLimit) => snapshot && now() - Date.parse(snapshot.updatedAt) >= 0 && now() - Date.parse(snapshot.updatedAt) < ageLimit;
 
-  async function load(key, entry) {
+  async function load(source, key, entry, env) {
     const controller = new globalThis.AbortController();
     let timer;
     try {
       const operation = (async () => {
         const aggregate = { countries: new Map(), platforms: new Map(), devices: new Map(), count: 0, unknownCountryListeners: 0, unknownPlatformListeners: 0, unknownDeviceListeners: 0 };
-        let expected;
-        for (let number = 1; number <= (expected?.pages || 1); number++) {
-          const url = `${SOURCE}?page=${number}`;
-          const response = await fetchImpl(url, { method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${key}` }, credentials: 'omit', redirect: 'manual', signal: controller.signal });
-          if (response.status === 401 || response.status === 403) fail('invalid_api_key');
-          if (!response.ok) fail('provider_unavailable');
-          if (response.redirected || response.url && response.url !== url) fail('invalid_response');
-          const parsed = page(await jsonBody(response, controller.signal), number);
-          if (expected && (expected.pages !== parsed.pages || expected.total !== parsed.total)) fail('incomplete_snapshot');
-          expected ||= { pages: parsed.pages, total: parsed.total };
-          aggregatePage(parsed.rows, aggregate);
-          if (aggregate.count > expected.total) fail('incomplete_snapshot');
+        let countryDatabaseDate;
+        if (source === 'shoutcast') {
+          let lookup;
+          try { lookup = await countryLookup(env); }
+          catch { fail('country_database_unavailable'); }
+          if (typeof lookup?.countryForAddress !== 'function' || !/^\d{4}-\d{2}-\d{2}$/.test(lookup.databaseDate)) fail('country_database_unavailable');
+          countryDatabaseDate = lookup.databaseDate;
+          const rows = await readShoutcastConnections(key, { fetchImpl, signal: controller.signal });
+          for (const row of rows) {
+            // Offline numeric-address lookup only. Raw rows/addresses are not cached or returned.
+            const code = row.address ? lookup.countryForAddress(row.address) : null;
+            aggregatePage([{ country_code: code, agent: row.agent }], aggregate);
+          }
+        } else {
+          let expected;
+          for (let number = 1; number <= (expected?.pages || 1); number++) {
+            const url = `${SOURCE}?page=${number}`;
+            const response = await fetchImpl(url, { method: 'GET', headers: { Accept: 'application/json', Authorization: `Bearer ${key}` }, credentials: 'omit', redirect: 'manual', signal: controller.signal });
+            if (response.status === 401 || response.status === 403) fail('invalid_api_key');
+            if (!response.ok) fail('provider_unavailable');
+            if (response.redirected || response.url && response.url !== url) fail('invalid_response');
+            const parsed = page(await jsonBody(response, controller.signal), number);
+            if (expected && (expected.pages !== parsed.pages || expected.total !== parsed.total)) fail('incomplete_snapshot');
+            expected ||= { pages: parsed.pages, total: parsed.total };
+            aggregatePage(parsed.rows, aggregate);
+            if (aggregate.count > expected.total) fail('incomplete_snapshot');
+          }
+          if (aggregate.count !== expected.total) fail('incomplete_snapshot');
         }
-        if (aggregate.count !== expected.total) fail('incomplete_snapshot');
         const sorted = values => [...values.values()].sort((a, b) => b.listeners - a.listeners || a.name.localeCompare(b.name));
         return {
-          availability: 'available', reason: null, source: 'mediacp', updatedAt: new Date(now()).toISOString(), stale: false,
+          availability: 'available', reason: null, source, ...(source === 'shoutcast' ? { countrySource: 'dbip-lite', countryDatabaseDate } : {}), updatedAt: new Date(now()).toISOString(), stale: false,
           totalListeners: aggregate.count, countries: sorted(aggregate.countries), platforms: sorted(aggregate.platforms), devices: sorted(aggregate.devices),
           unknownCountryListeners: aggregate.unknownCountryListeners, unknownPlatformListeners: aggregate.unknownPlatformListeners, unknownDeviceListeners: aggregate.unknownDeviceListeners,
         };
@@ -180,20 +199,26 @@ export function createRadioListeners({ fetchImpl = globalThis.fetch, now = Date.
       entry.snapshot = snapshot;
       return snapshot;
     } catch (error) {
-      const reason = error instanceof ListenerError ? error.reason : 'provider_unavailable';
+      const shoutcastReasons = {
+        radio_credentials_rejected: 'invalid_api_key', radio_password_invalid: 'invalid_api_key',
+        radio_connection_invalid_response: 'invalid_response', radio_connection_capacity_exceeded: 'capacity_exceeded',
+        radio_connection_timeout: 'provider_timeout',
+      };
+      const reason = error instanceof ListenerError ? error.reason : Object.hasOwn(shoutcastReasons, error?.code) ? shoutcastReasons[error.code] : 'provider_unavailable';
       try { logger?.error?.(JSON.stringify({ event: 'cms_radio_listeners_failed', reason })); } catch { /* Diagnostics must never affect the report. */ }
       if (reason === 'invalid_api_key') entry.snapshot = undefined;
       if (usable(entry.snapshot, STALE_MS)) return { ...entry.snapshot, stale: true, reason };
-      return empty('unavailable', reason);
+      return empty('unavailable', reason, source);
     } finally { clearTimer(timer); controller.abort(); }
   }
 
   return async (env, context) => {
-    const key = env?.MEDIACP_API_KEY;
-    if (key === undefined || key === null || key === '') return empty('not_configured', 'api_key_required');
-    if (typeof key !== 'string' || key.length > 512 || !/^[\x21-\x7e]+$/.test(key)) return empty('not_configured', 'invalid_api_key');
+    const resolved = await connection.resolve(env);
+    if (!resolved) return empty('not_configured', 'api_key_required');
+    const { source, credential: key } = resolved;
+    if (source === 'shoutcast' ? !validRadioPassword(key) : typeof key !== 'string' || key.length > 512 || !/^[\x21-\x7e]+$/.test(key)) return empty('not_configured', 'invalid_api_key', source);
     // Only sanitized aggregates are cached; credentials are never serialized.
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', new globalThis.TextEncoder().encode(key));
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new globalThis.TextEncoder().encode(`${source}\n${key}`));
     const id = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
     let entry = entries.get(id);
     if (!entry) {
@@ -203,7 +228,7 @@ export function createRadioListeners({ fetchImpl = globalThis.fetch, now = Date.
     }
     if (usable(entry.snapshot, FRESH_MS)) return globalThis.structuredClone(entry.snapshot);
     if (!entry.pending) {
-      entry.pending = load(key, entry).finally(() => { entry.pending = undefined; });
+      entry.pending = load(source, key, entry, env).finally(() => { entry.pending = undefined; });
       // Other requests can share this refresh after its first client disconnects.
       context?.waitUntil?.(entry.pending.catch(() => {}));
     }

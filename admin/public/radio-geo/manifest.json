@@ -1,0 +1,34 @@
+{
+  "format": "rayan-country-boundaries",
+  "formatVersion": 1,
+  "databaseDate": "2026-12-01",
+  "edition": "2026-12",
+  "filename": "dbip-country-lite-2026-12.rgdb",
+  "bytes": 8401194,
+  "sha256": "797a5f46b1cc4ff79c6bf7f97c0ebc0efd4207b259b6391d228861e76861c3fa",
+  "source": {
+    "name": "DB-IP IP to Country Lite",
+    "download": "https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz",
+    "information": "https://db-ip.com/db/download/ip-to-country-lite",
+    "compressedBytes": 4507360,
+    "compressedSha256": "903c1c7f052b5a42683c5b81190b4017a1f6356de6950fe7ef6218960684792d",
+    "csvBytes": 31081833,
+    "csvSha256": "e6737dffa9fa0b5586ae25ccfebfd8fcc3d81bcc85e842735d414495a1c50fa0",
+    "vendorCsvMd5": "5e117aaaf41be5df502c02ca224088d0",
+    "vendorCsvSha1": "54e57bdfda449e0be2dc91c3331e1a6aa6f5d7ac",
+    "records": 711243
+  },
+  "license": {
+    "name": "Creative Commons Attribution 4.0 International",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "IP Geolocation by DB-IP",
+    "attributionUrl": "https://db-ip.com"
+  },
+  "conversion": {
+    "builder": "scripts/build-radio-geo.mjs",
+    "description": "Inclusive ranges converted to sorted start boundaries; adjacent identical ISO country regions merged; non-ISO country codes become unknown. No listener data included.",
+    "unknownSourceRows": 175,
+    "ipv4Boundaries": 366769,
+    "ipv6Boundaries": 344474
+  }
+}

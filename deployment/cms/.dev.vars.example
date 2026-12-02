@@ -32,3 +32,9 @@ INSTAGRAM_ACCESS_TOKEN=
 # Optional Shoutstream/MediaCP customer API key for current listener country,
 # app/player and device aggregates. Store production value as a Worker secret.
 MEDIACP_API_KEY=
+# Optional direct SHOUTcast listener reporting. The protected CMS connection
+# form can instead store the existing broadcaster/source password encrypted in D1.
+# Use the ordinary Password field for port 8078, stream 1.
+# The Admin Password, MediaCP account password and Google password are not needed.
+# Never store a real value in source or any VITE_ variable.
+SHOUTCAST_SOURCE_PASSWORD=

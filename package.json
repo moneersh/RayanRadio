@@ -67,6 +67,7 @@
     "contact:retry:local": "node scripts/contact/ops.mjs retry",
     "cms:ui:dev": "vite --config config/admin.vite.config.ts",
     "cms:build": "vite build --config config/admin.vite.config.ts",
+    "cms:radio:geo:build": "node scripts/build-radio-geo.mjs",
     "cms:worker:dev": "wrangler dev --config deployment/cms/wrangler.jsonc",
     "cms:worker:build": "npm run cms:build && wrangler deploy --dry-run --config deployment/cms/wrangler.jsonc",
     "cms:deploy": "npm run cms:build && wrangler deploy --config deployment/cms/wrangler.jsonc",
