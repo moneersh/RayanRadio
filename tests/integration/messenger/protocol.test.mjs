@@ -4,6 +4,7 @@ import { createMessengerWorker } from '../../../server/messenger/worker.mjs';
 import { createConversation } from '../../../server/messenger/conversation.mjs';
 import { normalizeEvents, verifySignature, verifyChallenge } from '../../../server/messenger/webhook.mjs';
 import { PAGE_ID, WINDOW_MS, configurationStatus } from '../../../server/messenger/config.mjs';
+import { MessengerError } from '../../../server/messenger/errors.mjs';
 
 const now = Date.parse('2026-12-02T17:00:00Z');
 const psid = '123456789';
@@ -61,6 +62,66 @@ test('invalid signatures never reach storage and durable ingestion survives queu
   assert.equal(calls.durable, 1);
   assert.equal(calls.queue, 1);
   assert.deepEqual(await response.json(), { received: true });
+});
+
+test('webhook HMAC and Page rejections log only fixed code/status metadata without private request data', async () => {
+  const logs = [];
+  let storageCalls = 0;
+  const worker = createMessengerWorker({ storeFactory() { storageCalls++; throw new Error('must not access'); }, now: () => now, logger: { error(value) { logs.push(JSON.parse(value)); } } });
+  const privateText = 'private-body-must-not-be-logged';
+  const privateHeader = 'private-header-must-not-be-logged';
+  const body = envelope(event({ message: { mid: 'private-mid-must-not-be-logged', text: privateText } }));
+  const valid = await signed(body);
+  const invalidSignature = 'sha256=' + '0'.repeat(64);
+  const make = (bytes, signature) => new Request('https://worker.example/webhooks/messenger', { method: 'POST', body: bytes,
+    headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signature, 'X-Private-Test': privateHeader } });
+  assert.equal((await worker.fetch(make(valid.bytes, invalidSignature), env)).status, 403);
+  const wrongPage = await signed({ ...body, entry: [{ ...body.entry[0], id: '999' }] });
+  assert.equal((await worker.fetch(make(wrongPage.bytes, wrongPage.signature), env)).status, 403);
+  assert.deepEqual(logs, [
+    { event: 'messenger_webhook_rejected', code: 'messenger_signature_invalid', status: 403 },
+    { event: 'messenger_webhook_rejected', code: 'messenger_page_mismatch', status: 403, pageEnvelope: 'other_page' },
+  ]);
+  assert.equal(storageCalls, 0);
+  const serialized = JSON.stringify(logs);
+  for (const privateValue of [privateText, privateHeader, psid, valid.signature, wrongPage.signature, invalidSignature, secret, 'worker.example']) assert.equal(serialized.includes(privateValue), false);
+});
+
+test('verified webhook rejection classifies only fixed Page envelope enums without logging IDs or payloads', async () => {
+  const privateText = 'private-envelope-body-must-not-be-logged';
+  const base = envelope(event({ message: { mid: 'private-event-id', text: privateText } }));
+  const cases = [
+    { body: { ...base, entry: [{ ...base.entry[0], id: 0 }] }, kind: 'fixture_zero', code: 'messenger_page_mismatch', status: 403 },
+    { body: { ...base, object: 'invalid' }, kind: 'intended_page', code: 'messenger_invalid_webhook', status: 400 },
+    { body: { ...base, entry: [base.entry[0], { ...base.entry[0], id: '0' }] }, kind: 'other_page', code: 'messenger_page_mismatch', status: 403 },
+    { body: { object: 'page', entry: null }, kind: 'invalid', code: 'messenger_invalid_webhook', status: 400 },
+  ];
+  for (const item of cases) {
+    const logs = [];
+    const worker = createMessengerWorker({ now: () => now, logger: { error(value) { logs.push(JSON.parse(value)); } }, storeFactory() { throw new Error('must not access'); } });
+    const { bytes, signature } = await signed(item.body);
+    const response = await worker.fetch(new Request('https://worker.example/webhooks/messenger', { method: 'POST', body: bytes,
+      headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signature, 'X-Private-Test': privateText } }), env);
+    assert.equal(response.status, item.status);
+    assert.deepEqual(logs, [{ event: 'messenger_webhook_rejected', code: item.code, status: item.status, pageEnvelope: item.kind }]);
+    const serialized = JSON.stringify(logs);
+    for (const value of [PAGE_ID, psid, privateText, signature, 'private-event-id', secret]) assert.equal(serialized.includes(value), false);
+  }
+});
+
+test('rejection diagnostics stay on POST webhooks and require an exact allowlisted error/status pair', async () => {
+  const logs = [];
+  let failure = new MessengerError('unlisted_private_error', 403);
+  const worker = createMessengerWorker({ storeFactory() { throw failure; }, now: () => now, logger: { error(value) { logs.push(JSON.parse(value)); } } });
+  assert.equal((await worker.fetch(new Request('https://worker.example/webhooks/messenger?hub.mode=subscribe&hub.verify_token=private-query-must-not-be-logged&hub.challenge=1'), env)).status, 403);
+  assert.equal((await worker.fetch(new Request('https://worker.example/internal/admin/contacts'), env)).status, 403);
+  assert.equal((await worker.fetch(new Request('https://worker.example/other', { method: 'POST' }), env)).status, 404);
+  const { bytes, signature } = await signed(envelope(event()));
+  const make = () => new Request('https://worker.example/webhooks/messenger', { method: 'POST', body: bytes, headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signature } });
+  assert.equal((await worker.fetch(make(), env)).status, 403);
+  failure = new MessengerError('signature_invalid', 400);
+  assert.equal((await worker.fetch(make(), env)).status, 400);
+  assert.deepEqual(logs, []);
 });
 
 test('webhook acknowledges after durable commit without waiting for a stalled queue', async () => {

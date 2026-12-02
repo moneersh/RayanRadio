@@ -325,9 +325,9 @@
   "privacy": {
     "title": "Privacy Policy",
     "subtitle": "How we handle your information",
-    "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, and the information you send to our team.",
+    "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, Messenger interactions, and the information you send to our team.",
     "lastUpdated": "Last updated",
-    "updateDate": "November 24, 2026",
+    "updateDate": "December 2, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Browsing, listening, and contacting us",
     "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
@@ -335,7 +335,7 @@
     "introduction": {
       "title": "About this policy",
       "content1": "Rayan FM 90.2 operates this website to share its broadcast and programs and respond to listeners, applicants, and people who need technical support.",
-      "content2": "This policy covers browsing and measurement data, external media, cookies and browser storage, inquiry records, service providers, retention, and privacy requests."
+      "content2": "This policy covers browsing and measurement data, external media, cookies and browser storage, inquiry records, Messenger preferences and automated replies, service providers, retention, and privacy requests."
     },
     "infoCollection": {
       "title": "Information we collect",
@@ -457,6 +457,17 @@
         "review": "The app owner will review your request, verify your authority where needed, and confirm the action taken or explain any limitation.",
         "revoke": "You can also revoke the app’s future authorized access by removing it from Facebook’s Apps and Websites or Business Integrations settings, as applicable.",
         "limits": "Removing the app or deleting data held by it does not automatically delete original Facebook content, your Facebook account, or all information retained by Meta. Use Meta’s own privacy controls for those records."
+      },
+      "messenger": {
+        "title": "Rayan FM Audience: Messenger data deletion",
+        "scope": "These instructions cover the station’s custom Messenger service, Rayan FM Audience. Writing STOP or «إلغاء الاشتراك» stops updates and clears topic choices; it does not erase the service’s records.",
+        "request": "To request deletion of the Messenger data we hold, email",
+        "subject": "Email subject:",
+        "identify": "Include the Rayan FM Page link, your Messenger profile link or name, and an approximate interaction date so we can locate the records. We may ask you to confirm control of the same Messenger account. Provide only the details needed for that check.",
+        "secrets": "Do not send passwords, login codes, access tokens, app secrets, or unrelated private conversation content.",
+        "review": "After verifying the request, the station can delete the contact, topic preferences, consent evidence, queued messages, and linked intake and delivery records, then confirm the result or explain any limitation. A staff deletion-action record can remain without your Messenger identifier.",
+        "marker": "For seven days after deletion, we retain a pseudonymous marker derived using a keyed HMAC hash, with the deletion time, to prevent older retried events from restoring the erased data. It contains no raw Messenger identifier and is removed during periodic cleanup after expiry. A later, fresh interaction can create a new contact record without the previous topic preferences.",
+        "limits": "Deleting our records does not delete the original Messenger conversation, your Facebook account, or records held by Meta. Use Meta’s own controls for those records."
       }
     },
     "children": {
@@ -488,6 +499,13 @@
       "content4": "You can choose Hide YouTube videos to close the player, hide the catalog, and stop further catalog requests until you choose Show YouTube videos again. This choice applies to the current page and does not erase data already received by YouTube. The catalog uses a server-held API key and does not request access to your Google or YouTube account. Contact the station with privacy questions or requests about metadata displayed here; removing data from our catalog does not delete the original content on YouTube.",
       "termsLink": "YouTube Terms of Service",
       "privacyLink": "Google Privacy Policy"
+    },
+    "messenger": {
+      "title": "Messenger preferences and automated replies",
+      "content1": "Rayan FM Audience is the station’s custom automated Messenger service. Meta delivers the messages and button interactions; Cloudflare Workers and D1 process and store the records needed to manage preferences and permitted replies.",
+      "content2": "These records include your Messenger identifier scoped to our Page (PSID), interaction times, topic choices, subscription and opt-out status, consent actions with their notice version and source, recognized commands and buttons, and outgoing message content, identifiers and processing status. We discard unrecognized free-form text before storage; this service does not keep a full conversation-history inbox.",
+      "content3": "Topic choices require confirmation and do not grant separate permission for paid marketing messages. Writing STOP or «إلغاء الاشتراك» stops updates and clears the topic choices. This unsubscribes you; deletion is a separate request under the Messenger instructions below.",
+      "content4": "Periodic cleanup removes processed or failed intake records once they are more than seven days old, and delivery-processing logs once they are more than 30 days old. Pending work remains until processed or deleted. Contact, preference, consent and outgoing-message history records have no automatic fixed deletion period and remain until removed."
     },
     "facebookComments": {
       "title": "Facebook listener comments",

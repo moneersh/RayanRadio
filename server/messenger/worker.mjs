@@ -7,6 +7,26 @@ import { MessengerError } from './errors.mjs';
 import { equalSecret, verifyChallenge, verifySignature, readLimitedBody, parseJson, normalizeEvents } from './webhook.mjs';
 
 const idPattern = /^[A-Za-z0-9_-]{1,100}$/;
+const webhookRejectionStatuses = Object.freeze({
+  messenger_invalid_query: 400,
+  messenger_not_configured: 503,
+  messenger_json_required: 415,
+  messenger_content_encoding_not_supported: 415,
+  messenger_request_too_large: 413,
+  messenger_body_required: 400,
+  messenger_signature_invalid: 403,
+  messenger_invalid_json: 400,
+  messenger_invalid_webhook: 400,
+  messenger_page_mismatch: 403,
+  messenger_too_many_events: 413,
+});
+function classifyPageEnvelope(body) {
+  const ids = Array.isArray(body?.entry) && body.entry.length && body.entry.length <= 100 ? body.entry.map(entry => ['string', 'number'].includes(typeof entry?.id) ? String(entry.id) : '') : null;
+  if (!ids || ids.some(id => !/^(?:0|[1-9]\d{0,29})$/.test(id))) return 'invalid';
+  if (ids.every(id => id === '0')) return 'fixture_zero';
+  if (ids.every(id => id === PAGE_ID)) return 'intended_page';
+  return 'other_page';
+}
 const limitationText = [
   'Ordinary replies and approved campaigns use a qualifying interaction within 24 hours.',
   'Topic selection is separate from paid Meta marketing permission. Paid sends are not implemented.',
@@ -114,8 +134,11 @@ export function createMessengerWorker({
     async fetch(request, env, context) {
       const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' };
       const respond = (data, status = 200) => new Response(JSON.stringify(data), { status, headers });
+      let webhookPost = false;
+      let pageEnvelope;
       try {
         const url = new URL(request.url);
+        webhookPost = url.pathname === '/webhooks/messenger' && request.method === 'POST';
         if (url.pathname === '/health' && request.method === 'GET' && !url.search) {
           const { sendEnabled, readiness } = configurationStatus(env);
           return respond({ ok: true, service: 'rayan-fm-messenger', sendEnabled, readiness });
@@ -128,7 +151,9 @@ export function createMessengerWorker({
           if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new MessengerError('json_required', 415);
           const bytes = await readLimitedBody(request);
           await verifySignature(bytes, request.headers.get('X-Hub-Signature-256'), env.MESSENGER_APP_SECRET);
-          const events = await normalizeEvents(parseJson(bytes), { now: now() });
+          const payload = parseJson(bytes);
+          pageEnvelope = classifyPageEnvelope(payload);
+          const events = await normalizeEvents(payload, { now: now() });
           if (events.length) {
             const result = await storeFactory(env).createInboxEvents(events);
             const task = wake(env, result.createdIds.map(id => ({ type: 'inbox', id })));
@@ -145,6 +170,9 @@ export function createMessengerWorker({
         }
         throw new MessengerError('not_found', 404);
       } catch (error) {
+        if (webhookPost && error instanceof MessengerError && webhookRejectionStatuses[error.code] === error.status) {
+          logger.error(JSON.stringify({ event: 'messenger_webhook_rejected', code: error.code, status: error.status, ...(pageEnvelope ? { pageEnvelope } : {}) }));
+        }
         if (/^messenger_[a-z0-9_]+$/.test(error?.code || '') && Number.isInteger(error.status) && error.status >= 400 && error.status <= 599) return respond({ error: error.code }, error.status);
         logger.error(JSON.stringify({ event: 'messenger_request_failed' }));
         return respond({ error: 'messenger_unavailable' }, 503);
