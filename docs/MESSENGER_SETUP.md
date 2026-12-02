@@ -1,6 +1,6 @@
 # Rayan FM Messenger — live pilot runbook
 
-Updated December 2, 2026. The **free Manychat pilot is live and its deployed scope is complete**: Arabic welcome, four topic confirmations, global unsubscribe and native Arabic/English subscribe commands. Paid campaigns, comment automation and a custom CMS integration are future work.
+Updated December 2, 2026. The **free Manychat pilot is live and its deployed scope is complete**: Arabic welcome, four topic confirmations, global unsubscribe and native Arabic/English subscribe commands. The separate [custom Cloudflare implementation](MESSENGER_CLOUDFLARE.md) and its CMS connection are deployed with dedicated Meta credentials, saved callback and app/Page subscriptions configured. Sending remains disabled while real signed-event intake, provider/public-access tests and production cutover are unverified. Manychat remains the live responder. Paid marketing and comment automation remain outside the live pilot.
 
 The [JSON reference](../deployment/messenger/manychat-flow.json) is human-readable, not a Manychat import or executable integration. Its `activation` section records the live pilot; the broader menu/flow sections are an expanded design, not a deployment inventory.
 
@@ -23,7 +23,7 @@ The [JSON reference](../deployment/messenger/manychat-flow.json) is human-readab
 | Plan | Free, displayed limit **25 contacts**. Earlier usage was **1/25**; it is not a final/current count |
 | Approval/blockers | Publication approved; no current blocker or further permission request |
 
-The station’s [Facebook reporting connection](FACEBOOK_CMS.md) is separate. No Messenger runtime, webhook, sender or management module was added to the repository’s CMS.
+The station’s [Facebook reporting connection](FACEBOOK_CMS.md) is separate. Manychat hosts this live pilot. The new repository-owned Messenger runtime and CMS management code have not replaced it in production.
 
 ## Preferences and unsubscribe
 
@@ -74,10 +74,10 @@ Manychat hosts the live automation; local file edits do not modify it. Preview f
 
 The JSON’s broader menus/flows are future design. The pilot does **not** implement `rayan_messenger_opted_out`, `rayan_pending_topic`, individual category removal, an edit-preferences menu or a running Default Reply. It uses four topic tags, native subscription status and the three fields above. Meta Business Suite’s instant reply was not modified.
 
-Comment automation, content notifications, broadcasts, delayed queues, Marketing Campaigns, Utility Message Templates, custom CMS API and Instagram/WhatsApp/Telegram distribution are unconfigured. A future comment pilot must use supported **Comment Reply** behavior and explicit Messenger interactions; comments alone do not subscribe users. [Comment guidance](https://help.manychat.com/en/articles/17742196-facebook-comments-trigger).
+For the Manychat pilot, comment automation, content notifications, broadcasts, delayed queues, Marketing Campaigns, Utility Message Templates, a custom CMS integration and Instagram/WhatsApp/Telegram distribution remain unconfigured. The separate Cloudflare CMS API is deployed with sending disabled, as described below. A future comment pilot must use supported **Comment Reply** behavior and explicit Messenger interactions; comments alone do not subscribe users. [Comment guidance](https://help.manychat.com/en/articles/17742196-facebook-comments-trigger).
 
 Marketing Campaigns and Utility Message Templates showed **Upgrade required**. No upgrade, payment, budget, paid consent or campaign was configured. Future sends require actual account/country eligibility, supported opt-in, approved budget/campaign and send-time checks. Ordinary automated sends stay within the permitted 24-hour window. Do not use human-agent allowances for automated updates or deprecated recurring notifications. [Messaging windows](https://help.manychat.com/en/articles/17742014-understanding-messaging-windows), [marketing setup](https://help.manychat.com/en/articles/17742225-marketing-messages-on-messenger), [Meta legacy notice](https://developers.facebook.com/docs/messenger-platform/marketing-messages/).
 
-Future CMS work needs separate implementation, durable consent/audit records, queue deduplication, editorial approval, appropriate permissions and signed HTTPS webhooks. Preserve administrator authentication and server-side credentials; an analytics token does not establish messaging permission. [Meta webhooks](https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks).
+The [custom Cloudflare service](MESSENGER_CLOUDFLARE.md) implements durable consent/audit records, queue deduplication, campaign approval and signed webhooks. Its Cloudflare resources and CMS connection are deployed; dedicated Meta app, private credentials, callback and exactly `messages` / `messaging_postbacks` app/Page subscriptions are configured. Internal status, callback verification and CMS browser checks passed. A real tester START has not yet produced verified custom intake; sending remains disabled while provider/public-release checks and responder cutover remain unfinished and separate from this pilot. No Manychat routing or flow changes were made by that deployment. An analytics token does not establish messaging permission. [Meta webhooks](https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks).
 
 Future validation is separate from the completed pilot: category removal/control-tag rules, fallback suppression, comment-entry consent, queued-send cancellation, send-time eligibility, duplicate publication events, unavailable paid delivery and channel-specific consent. Those cases have **not** passed merely because the free pilot is live.

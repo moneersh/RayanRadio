@@ -21,6 +21,7 @@
     "database_id": "c557e6d2-021b-4e74-8e2b-5a3b87411e3c",
     "migrations_dir": "./migrations"
   }],
+  "services": [{ "binding": "MESSENGER_SERVICE", "service": "rayan-fm-messenger-api" }],
   "ai": { "binding": "AI" },
   "dev": { "ip": "127.0.0.1", "port": 8789 },
   "observability": {

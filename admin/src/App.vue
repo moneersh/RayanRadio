@@ -5,6 +5,7 @@ import type { AdminSession } from './types';
 import EmployeeProfiles from './EmployeeProfiles.vue';
 import ChairmanMessage from './ChairmanMessage.vue';
 import FacebookComments from './FacebookComments.vue';
+import MessengerManagement from './MessengerManagement.vue';
 import WebsiteAnalytics from './analytics/WebsiteAnalytics.vue';
 import LiveRadioAnalytics from './analytics/LiveRadioAnalytics.vue';
 import YouTubeAnalytics from './analytics/YouTubeAnalytics.vue';
@@ -12,16 +13,17 @@ import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 import stationLogo from '../../src/assets/logos/logo.png';
 
-type Section = 'employees' | 'chairman' | 'comments' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
+type Section = 'employees' | 'chairman' | 'comments' | 'messenger' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
   : window.location.hash === '#/facebook-comments' ? 'comments'
+  : window.location.hash === '#/messenger' ? 'messenger'
   : window.location.hash === '#/analytics/instagram' ? 'instagram'
   : window.location.hash === '#/analytics/facebook' ? 'facebook'
   : window.location.hash === '#/analytics/youtube' ? 'youtube'
   : window.location.hash === '#/analytics/radio' ? 'radio'
   : window.location.hash === '#/analytics/website' ? 'website' : 'employees';
 const section = ref<Section>(readSection());
-const views = { employees: EmployeeProfiles, chairman: ChairmanMessage, comments: FacebookComments, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
+const views = { employees: EmployeeProfiles, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
 const currentView = computed(() => views[section.value]);
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
@@ -104,7 +106,7 @@ function readOAuthOutcome() {
   url.searchParams.delete('reason');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
-const scrollPositions: Record<Section, number> = { employees: 0, chairman: 0, comments: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
+const scrollPositions: Record<Section, number> = { employees: 0, chairman: 0, comments: 0, messenger: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
 const shell = ref<HTMLElement | null>(null);
 const navigation = ref<HTMLElement | null>(null);
 let navigationObserver: InstanceType<typeof window.ResizeObserver> | undefined;
@@ -137,7 +139,7 @@ const syncSection = () => activateSection(readSection());
 function navigate(next: Section, event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
-  const hash = next === 'employees' ? '#/employees' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : `#/analytics/${next}`;
+  const hash = next === 'employees' ? '#/employees' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : `#/analytics/${next}`;
   if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   activateSection(next);
 }
@@ -292,6 +294,11 @@ onBeforeUnmount(() => {
           :aria-current="section === 'comments' ? 'page' : undefined"
           @click="navigate('comments', $event)"
         >Facebook Comments</a>
+        <a
+          href="#/messenger"
+          :aria-current="section === 'messenger' ? 'page' : undefined"
+          @click="navigate('messenger', $event)"
+        >Messenger</a>
         <div class="cms-analytics-navigation">
           <span>Unified Analytics</span>
           <a

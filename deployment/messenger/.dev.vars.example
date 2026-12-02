@@ -1,0 +1,15 @@
+# Copy to deployment/messenger/.dev.vars for local development only.
+# Blank secrets deliberately leave protected routes/provider sends unavailable.
+# Use a separate Messenger Meta app; do not copy analytics or Manychat tokens.
+# Non-secret identity; must match the pinned custom app in server/messenger/config.mjs.
+MESSENGER_APP_ID="1195285190109115"
+MESSENGER_PAGE_ACCESS_TOKEN=""
+MESSENGER_APP_SECRET=""
+MESSENGER_VERIFY_TOKEN=""
+# Generate a new high-entropy value with at least 32 characters. The CMS proxy
+# must use the same value server-side; never place it in VITE_ variables.
+MESSENGER_ADMIN_SECRET=""
+
+# Local overrides remain non-sending unless deliberately changed for a test.
+MESSENGER_SEND_ENABLED="false"
+MESSENGER_DAILY_SEND_LIMIT="200"

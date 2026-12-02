@@ -9,6 +9,8 @@ The production frontend remains on GitHub Pages. Inquiry and YouTube backends ru
 
 The existing resource IDs, bindings, queues, recovery cron triggers, and public non-secret settings are declared in [contact configuration](../deployment/cloudflare/wrangler.jsonc) and [YouTube configuration](../deployment/youtube/wrangler.jsonc). Reuse these resources. An ordinary release does not create databases, replace IDs, recreate queues, or change DNS or the account plan.
 
+The separate [custom Messenger service](MESSENGER_CLOUDFLARE.md) is deployed at [rayan-fm-messenger-api.rayanfm902.workers.dev](https://rayan-fm-messenger-api.rayanfm902.workers.dev/health) with its dedicated D1 migration, work/dead-letter queues, one-minute Cron and CMS service binding. Its dedicated Meta app, all four private secrets, saved callback and two app/Page webhook fields are configured; internal status reports all readiness flags true. Sending remains disabled while real signed-event intake, provider/public-access tests and production cutover are unverified. Reuse its provisioned resources through the `messenger:*` commands; the contact/YouTube release helper does not deploy it. The live Page still uses Manychat. No paid plan change was made.
+
 ## Inspect before releasing
 
 Use Node.js 24+, run `npm ci`, and execute commands from the repository root:

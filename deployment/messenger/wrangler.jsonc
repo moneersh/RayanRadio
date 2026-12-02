@@ -1,0 +1,47 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "rayan-fm-messenger-api",
+  "account_id": "935ae780b38a3e9c6483c67a47bd08da",
+  "main": "../../server/messenger/worker.mjs",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["* * * * *"] },
+  "queues": {
+    "producers": [
+      { "binding": "MESSENGER_QUEUE", "queue": "rayan-fm-messenger-work" }
+    ],
+    "consumers": [
+      {
+        "queue": "rayan-fm-messenger-work",
+        "max_batch_size": 1,
+        "max_batch_timeout": 0,
+        "max_concurrency": 1,
+        "max_retries": 3,
+        "retry_delay": 30,
+        "dead_letter_queue": "rayan-fm-messenger-dead"
+      }
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "MESSENGER_DB",
+      "database_name": "rayan-fm-messenger",
+      "database_id": "81aaf14b-1e6c-4864-8efc-fb606f84448b",
+      "migrations_dir": "./migrations"
+    }
+  ],
+  "dev": { "ip": "127.0.0.1", "port": 8790 },
+  "vars": {
+    "MESSENGER_PAGE_ID": "160133870515753",
+    "MESSENGER_APP_ID": "1195285190109115",
+    "MESSENGER_GRAPH_VERSION": "v27.0",
+    "MESSENGER_SEND_ENABLED": "false",
+    "MESSENGER_DAILY_SEND_LIMIT": "200"
+  }
+  // Dedicated Messenger resources were provisioned in the station account.
+  // Install MESSENGER_PAGE_ACCESS_TOKEN, MESSENGER_APP_SECRET,
+  // MESSENGER_VERIFY_TOKEN and MESSENGER_ADMIN_SECRET with secret prompts.
+  // Keep sends disabled until Meta app, permissions and routing are verified.
+}

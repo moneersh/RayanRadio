@@ -8,6 +8,9 @@ import { request } from '../src/api';
 vi.mock('../src/FacebookComments.vue', () => ({
   default: { name: 'FacebookComments', template: '<main><h1>Facebook Comments</h1></main>' },
 }));
+vi.mock('../src/MessengerManagement.vue', () => ({
+  default: { name: 'MessengerManagement', template: '<main><h1>Messenger management</h1></main>' },
+}));
 
 vi.mock('../src/analytics/WebsiteAnalytics.vue', () => ({
   default: { name: 'WebsiteAnalytics', template: '<main><h1>Website Analytics</h1></main>' },
@@ -60,7 +63,7 @@ describe('CMS section navigation', () => {
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
   });
 
-  it.each(['#/employees', '#/chairman-message', '#/facebook-comments', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram'])('does not mount CMS navigation or content before the session check completes (%s)', async hash => {
+  it.each(['#/employees', '#/chairman-message', '#/facebook-comments', '#/messenger', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram'])('does not mount CMS navigation or content before the session check completes (%s)', async hash => {
     let finish!: (response: Response) => void;
     sessionReply = () => new Promise(resolve => { finish = resolve; });
     window.history.replaceState(null, '', `/${hash}`);
@@ -114,7 +117,7 @@ describe('CMS section navigation', () => {
   it('provides one global website and sign-out link in every authenticated section', async () => {
     wrapper = mount(App);
     await flushPromises();
-    for (const hash of ['#/employees', '#/chairman-message', '#/facebook-comments', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram']) {
+    for (const hash of ['#/employees', '#/chairman-message', '#/facebook-comments', '#/messenger', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram']) {
       await wrapper.get(`nav a[href="${hash}"]`).trigger('click');
       await flushPromises();
       const website = wrapper.get('.cms-account-actions a[href="https://rayanfm.net/about/"]');
@@ -259,6 +262,25 @@ describe('CMS section navigation', () => {
     expect(wrapper.get('#chairman-message-en').element).toHaveProperty('value', 'A private unsaved chairman draft.');
     expect(vi.mocked(fetch).mock.calls.filter(call => call[0] === '/api/admin/chairman-message')).toHaveLength(1);
     expect(window.confirm).not.toHaveBeenCalled();
+  });
+
+  it('opens Messenger independently and preserves the mounted employee draft when visiting it', async () => {
+    window.history.replaceState(null, '', '/#/messenger');
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Messenger');
+    onlySessionRequested();
+    await wrapper.get('nav a[href="#/employees"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('#name-en').setValue('Unsaved employee name');
+    const employeeInput = wrapper.get('#name-en').element;
+    await wrapper.get('nav a[href="#/messenger"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Messenger management');
+    await wrapper.get('nav a[href="#/employees"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('#name-en').element).toBe(employeeInput);
+    expect(wrapper.get('#name-en').element).toHaveProperty('value', 'Unsaved employee name');
   });
 
   it('opens the YouTube analytics deep link independently of staff loading', async () => {

@@ -9,6 +9,7 @@ import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
 import { createFacebookComments } from './facebook-comments.mjs';
+import { createMessengerAdminProxy } from './messenger.mjs';
 import { createInstagramAnalytics, instagramConfigurationStatus } from './instagram-analytics.mjs';
 import { chairmanInput, chairmanCommand, translatedChairmanInput } from './chairman.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
@@ -125,6 +126,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
   facebookComments = createFacebookComments({ logger }),
+  messengerAdmin = createMessengerAdminProxy(),
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
 } = {}) {
   return {
@@ -230,6 +232,26 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return new Response(null, { status: 302, headers });
           }
           if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (path === '/api/admin/messenger' || path.startsWith('/api/admin/messenger/')) {
+            headers.set('Cache-Control', 'private, no-store');
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            const endpoint = path.slice('/api/admin/messenger'.length);
+            const read = /^\/(status|connection|contacts|campaigns|templates|rules|audit)$/.test(endpoint) && request.method === 'GET';
+            const write = request.method === 'POST' && (endpoint === '/campaigns' || /^\/campaigns\/[A-Za-z0-9_-]{1,100}\/(preview|approve|pause|resume|cancel)$/.test(endpoint))
+              || request.method === 'PUT' && /^\/templates\/[A-Za-z0-9_-]{1,100}$/.test(endpoint)
+              || request.method === 'DELETE' && /^\/contacts\/[A-Za-z0-9_-]{1,100}$/.test(endpoint);
+            if (!read && !write) throw new CmsError('not_found', 404);
+            let forwarded = request;
+            if (write) {
+              await assertMutation(request, identity, env);
+              const body = await bodyJson(request);
+              if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+              await storeFactory(env).consumeWriteRate(identity.email);
+              forwarded = new Request(request, { body: JSON.stringify(body) });
+            }
+            return respond(await messengerAdmin(env, forwarded, { actor: identity.email }));
+          }
           if (path === '/api/admin/facebook-comments' || path.startsWith('/api/admin/facebook-comments/')) {
             headers.set('Cache-Control', 'private, no-store');
             const origin = request.headers.get('Origin');
