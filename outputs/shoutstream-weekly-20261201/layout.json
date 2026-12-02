@@ -1,0 +1,76 @@
+[
+  {
+    "name": "الجدول الأسبوعي",
+    "lang": "ar",
+    "sections": [
+      {
+        "title": "البرامج خلال الأسبوع",
+        "titleRow": 6,
+        "headerRow": 7,
+        "startRow": 8,
+        "endRow": 16
+      },
+      {
+        "title": "الدورة الموسيقية اليومية — فترات تقريبية",
+        "titleRow": 18,
+        "headerRow": 20,
+        "startRow": 21,
+        "endRow": 28
+      },
+      {
+        "title": "برامج ذُكرت دون أيام بث محددة",
+        "titleRow": 30,
+        "headerRow": 31,
+        "startRow": 32,
+        "endRow": 34
+      },
+      {
+        "title": "الإعلانات والفواصل — دون ساعات محددة",
+        "titleRow": 36,
+        "headerRow": 37,
+        "startRow": 38,
+        "endRow": 40
+      }
+    ],
+    "sourceTitleRow": 42,
+    "reviewRow": 46,
+    "lastRow": 46
+  },
+  {
+    "name": "Weekly Schedule",
+    "lang": "en",
+    "sections": [
+      {
+        "title": "Programs during the week",
+        "titleRow": 6,
+        "headerRow": 7,
+        "startRow": 8,
+        "endRow": 16
+      },
+      {
+        "title": "Daily music rotation — approximate periods",
+        "titleRow": 18,
+        "headerRow": 20,
+        "startRow": 21,
+        "endRow": 28
+      },
+      {
+        "title": "Programs mentioned without broadcast weekdays",
+        "titleRow": 30,
+        "headerRow": 31,
+        "startRow": 32,
+        "endRow": 34
+      },
+      {
+        "title": "Advertising and breaks — clock times unspecified",
+        "titleRow": 36,
+        "headerRow": 37,
+        "startRow": 38,
+        "endRow": 40
+      }
+    ],
+    "sourceTitleRow": 42,
+    "reviewRow": 46,
+    "lastRow": 46
+  }
+]

@@ -1,0 +1,392 @@
+{
+  "blueprintVersion": 1,
+  "name": "Rayan FM Messenger – التواصل الآلي مع الجمهور",
+  "kind": "human_reviewed_deployment_record_and_expanded_design",
+  "notice": "Human-readable reference, not a Manychat import, API payload or executable integration. activation records the live free pilot; expanded-design sections are not a deployment inventory.",
+  "preparedOn": "2026-12-02",
+  "scopeGuide": {
+    "deployedPilotReference": "activation",
+    "expandedDesignOnlySections": ["controlTags", "suggestedCustomFields", "menu", "controlDesign", "preferenceRemovalMenu", "triggers", "flows", "campaignRules", "releaseChecklist"],
+    "expandedDesignBoundary": "Separate opt-out control tag, pending-topic fields, individual preference removal, running Default Reply, comments and campaign automation are not deployed. Use activation for actual tags, fields, menu, native status and enabled triggers."
+  },
+  "activation": {
+    "status": "free_pilot_live_scope_complete",
+    "freePilotScopeComplete": true,
+    "currentBlockers": [],
+    "pageUrl": "https://www.facebook.com/RayanFMRadio",
+    "expectedPageId": "160133870515753",
+    "pageIdentitySource": "docs/FACEBOOK_CMS.md and user-supplied fb160133870515753 workspace displaying Rayan FM 90.2 with existing Messenger settings",
+    "manychatAccountVerified": true,
+    "manychatWorkspaceUrl": "https://app.manychat.com/fb160133870515753/dashboard",
+    "manychatDisplayName": "Rayan FM 90.2",
+    "browserCheckpoint": {
+      "nativeChromeAccessible": true,
+      "browserHostAvailable": false,
+      "messengerSettingsState": "full_configuration_existing_connection",
+      "messengerConnected": true,
+      "newConnectionGrantNeeded": false,
+      "permissionsGrantedByThisRun": false,
+      "draftAccountChangesMade": true,
+      "liveAutomationActivatedByThisRun": true,
+      "currentManychatRole": "Unknown",
+      "keyboardInputEnabledVisuallyVerified": true,
+      "keyboardInputSettingChanged": false,
+      "keyboardInputCorrection": "The accessibility label Disable keyboard input describes an action, not a disabled state. A disable confirmation was cancelled; the visual blue/on state remains enabled.",
+      "browserControlState": "available_after_user_confirmed_chrome_idle_and_sharing_off",
+      "browserProcedure": "Refresh the accessibility snapshot before each semantic action and scroll offscreen controls into view.",
+      "nativeControlRecoveredAfterTimeouts": true,
+      "userConfirmedReadyChromeIdleSharingOff": true,
+      "timingAccessBlockerResolved": true
+    },
+    "existingRepliesBeforeEditing": {
+      "welcomeMessageAssigned": false,
+      "defaultReplyAssigned": true,
+      "defaultReplyContentInspected": false,
+      "defaultReplyChooserStatus": "Service Stopped",
+      "defaultReplyActiveVerified": false
+    },
+    "welcomeFlow": {
+      "url": "https://app.manychat.com/fb160133870515753/automation/welcome/edit?channel=facebook",
+      "createdVia": "Create New Reply",
+      "textContent": "Arabic welcome, automated-conversation disclosure, topics, messaging-window and opt-out notice, and website",
+      "textSavedVerified": true,
+      "topicQuickReplies": ["الأخبار العاجلة", "البرامج والحلقات", "البث المباشر", "النشرة الأسبوعية"],
+      "allUnsubscribeQuickReplyConfigured": true,
+      "menuQuickReplyCount": 5,
+      "websiteUrlButton": "https://rayanfm.net",
+      "configuredTopicBranches": [
+        { "topic": "breaking_news", "tag": "breaking_news", "literalArabicConfirmation": true, "confirmQuickReply": "أوافق", "backQuickReply": "رجوع", "actions": ["Add Tag", "Set Messenger Opt-In", "Set rayan_preference_confirmed_at to actual action date/time", "Set rayan_preference_context"], "contextValue": "notice=rayan-messenger-preferences-2026-12-02;source=messenger_preferences;topic=breaking_news" },
+        { "topic": "episodes", "tag": "episodes", "literalArabicConfirmation": true, "confirmQuickReply": "أوافق", "backQuickReply": "رجوع", "actions": ["Add Tag", "Set Messenger Opt-In", "Set rayan_preference_confirmed_at to actual action date/time", "Set rayan_preference_context"], "contextValue": "notice=rayan-messenger-preferences-2026-12-02;source=messenger_preferences;topic=episodes" },
+        { "topic": "live", "tag": "live", "literalArabicConfirmation": true, "confirmQuickReply": "أوافق", "backQuickReply": "رجوع", "actions": ["Add Tag", "Set Messenger Opt-In", "Set rayan_preference_confirmed_at to actual action date/time", "Set rayan_preference_context"], "contextValue": "notice=rayan-messenger-preferences-2026-12-02;source=messenger_preferences;topic=live" },
+        { "topic": "weekly", "tag": "weekly", "literalArabicConfirmation": true, "confirmQuickReply": "أوافق", "backQuickReply": "رجوع", "actions": ["Add Tag", "Set Messenger Opt-In", "Set rayan_preference_confirmed_at to actual action date/time", "Set rayan_preference_context"], "contextValue": "notice=rayan-messenger-preferences-2026-12-02;source=messenger_preferences;topic=weekly" }
+      ],
+      "topicTagsCreatedVerifiedInActionUi": ["breaking_news", "episodes", "live", "weekly"],
+      "createdCustomFields": [
+        { "name": "rayan_preference_confirmed_at", "type": "Date & Time", "valueOperation": "Actual action date/time" },
+        { "name": "rayan_preference_context", "type": "Text" },
+        { "name": "rayan_opted_out_at", "type": "Date & Time", "valueOperation": "Actual action date/time" }
+      ],
+      "customFieldUpgradeRequired": false,
+      "consentMetadataScope": "Latest confirmation timestamp/context only; not a complete per-topic consent history.",
+      "unsubscribeBranch": {
+        "preAcknowledgementActions": ["Remove breaking_news tag", "Remove episodes tag", "Remove live tag", "Remove weekly tag", "Set rayan_opted_out_at to actual action date/time"],
+        "earlySetOptOutActionRemovedAndConfirmed": true,
+        "arabicAcknowledgementConfigured": true,
+        "postAcknowledgementNode": { "name": "Finalize unsubscribe", "action": "Set Messenger Opt-Out", "endsFlow": true }
+      },
+      "sharedConfirmation": "Preference-saved text with a quick reply back to the welcome",
+      "actualSubscriberSelectionsTested": true,
+      "marketingPermissionBoundary": "Draft Set Messenger Opt-In actions do not establish blanket or paid marketing consent.",
+      "previewAttempts": {
+        "widgetAccessProcedure": "Reload -> Flow Builder -> In Manychat",
+        "visibleTestWidgetObserved": true,
+        "widgetPathsPassed": ["All four literal topic prompts", "All four agreement-to-saved acknowledgements", "Menu return paths", "News cancellation using رجوع", "All-unsubscribe acknowledgement"],
+        "widgetExecutesActions": false,
+        "widgetActionWritesVerified": false,
+        "facebookPreviewRequested": true,
+        "facebookPreviewSentToastObserved": true,
+        "generatedMessengerPreviewLinkOpened": true,
+        "customWelcomeDeliveredInTesterThread": true,
+        "deliveredControlsVerified": ["Website button", "Four topic quick replies", "All-unsubscribe quick reply"],
+        "conversationLeftAiAgentModeObserved": true,
+        "deliveryProofObserved": true
+      },
+      "realActionVerification": {
+        "newsCancelReturnedMenu": true,
+        "noTopicTagsAfterCancellationVerified": true,
+        "topicConfirmationsExecuted": ["breaking_news", "episodes", "live", "weekly"],
+        "profileRefreshedBeforeVerification": true,
+        "allFourTopicTagsSimultaneouslyVerified": true,
+        "actualConfirmationDateTimeStoredVerified": true,
+        "fourTopicTestContextStoredVerified": "notice=rayan-messenger-preferences-2026-12-02;source=messenger_preferences;topic=weekly",
+        "globalUnsubscribeRequested": true,
+        "originalUnsubscribeClearedTagsStatusAndTimestamp": true,
+        "originalAcknowledgementDelivered": false,
+        "originalAcknowledgementIssue": "Set Messenger Opt-Out preceded the acknowledgement.",
+        "weeklyExplicitOptInThenUnsubscribeRetested": true,
+        "finalUnsubscribeTagClearingVerified": true,
+        "finalUnsubscribeStatusVerified": true,
+        "finalNativeStatus": "Unsubscribed",
+        "finalUnsubscribeTimestampVerified": true,
+        "finalUnsubscribeAcknowledgementVerified": true,
+        "priorConfirmationContextAndTimeRetained": true
+      },
+      "currentWelcomeBehavioralTestsPassed": true,
+      "remainingSetup": [],
+      "allExpandedDesignFlowsImplemented": false,
+      "complete": true,
+      "setLive": true,
+      "liveToastObserved": true,
+      "savedAfterPublishingVerified": true,
+      "sendsTested": true
+    },
+    "nativeOptOutAutomation": {
+      "url": "https://app.manychat.com/fb160133870515753/automation/system-keywords/facebook/unsubscribe/edit",
+      "configuredCleanupActions": ["Remove breaking_news tag", "Remove episodes tag", "Remove live tag", "Remove weekly tag", "Set rayan_opted_out_at to actual action date/time"],
+      "messagesLocalizedIntoArabic": 2,
+      "subscribeButtonLocalizedIntoArabic": true,
+      "arabicTrigger": { "match": "Message is", "phrases": ["إلغاء الاشتراك", "الغاء الاشتراك", "توقف", "إلغاء", "الغاء"], "createdInEditor": true, "liveStatusVerified": true, "enabled": true },
+      "nativeAcknowledgementAndStateWritesAwaitFinalCommandTests": false,
+      "resubscribeNextNode": { "type": "Start Another Automation", "configured": true, "target": "Welcome Message", "path": "Explicit Subscribe button -> Set Messenger Opt-In -> Successfully Subscribed message -> Start Another Automation", "automaticAfterStop": false },
+      "updateClicked": true,
+      "liveVersionUpdatedToastObserved": true,
+      "savedVerified": true,
+      "publishedBehaviorVerified": true
+    },
+    "liveDeliveryDiagnostic": {
+      "initialIncomingDiagnosticInteractionCount": 1,
+      "manychatInboxReceivedInteraction": true,
+      "metaBusinessAiResponseObservedBeforeRoutingChange": true,
+      "incomingReadVerified": true,
+      "customOutboundDeliveryVerified": true,
+      "testerIdentityAndMessageContentsStored": false
+    },
+    "conversationRoutingCheckpoint": {
+      "pageId": "160133870515753",
+      "businessId": "1990638468124733",
+      "partnerApp": { "name": "Manychat", "id": "532160876956612" },
+      "accessAllConversations": true,
+      "takeControlOfConversations": true,
+      "takeControlOfConversationsWithYourBusinessAgent": true,
+      "controlSwitchesAlreadyOnWhenReopened": true,
+      "explicitApprovalForBothControlPermissions": "approved_by_user_continue",
+      "togglesChanged": false,
+      "controlDialogSavedByThisRun": false,
+      "controlDialogSaveDisabledOnReopen": true,
+      "defaultRoutingPrevious": "Inbox in Meta Business Suite",
+      "defaultRoutingCurrent": "Manychat",
+      "defaultRoutingSaved": true,
+      "defaultRoutingRereadVerified": true,
+      "socialOrLinkOverridesPresent": false
+    },
+    "nativeOptInAutomation": {
+      "arabicBodyUpdated": true,
+      "startAutomationTarget": "Welcome Message",
+      "updateSucceeded": true,
+      "savedVerified": true,
+      "arabicTrigger": { "match": "Message is", "phrases": ["اشتراك", "الاشتراك", "اشترك"], "creationToastObserved": true, "enabledVerified": true, "enabledAccessibilityEvidence": "Turn off this trigger, Value 1" },
+      "publishedBehaviorVerified": true
+    },
+    "fixedStartStopRulesRetained": true,
+    "nativeWelcomeGetStartedTrigger": {
+      "initialVisualDisabledBadgeVerified": true,
+      "initialAccessibilityActionLabelWasMisleading": true,
+      "visualSwitch": "blue_right",
+      "greenCardWithoutDisabledBadgeVerified": true,
+      "accessibilityLabel": "Enable the Welcome Message",
+      "accessibilityValue": 1,
+      "enabled": true,
+      "stateResolved": true,
+      "initialToggleRejectionSupersededByReadOnlyVisualEvidence": true,
+      "sameCheckboxEnableSucceeded": true,
+      "switchChanged": true,
+      "savedVerified": true,
+      "enabledPersistedAfterReloadAndReopen": true,
+      "freshAccountFirstTimeEndToEndTestPerformed": false,
+      "investigationPending": false
+    },
+    "publicationApproval": {
+      "finalActivationApproval": "Granted by user: Publish and activate",
+      "approvedScope": "Tested Welcome and native Arabic subscribe/unsubscribe",
+      "welcomeSetLiveSucceeded": true,
+      "nativeOptInUpdateSucceeded": true,
+      "nativeOptOutUpdateSucceeded": true
+    },
+    "planCheckpoint": {
+      "plan": "Free",
+      "contactsUsedAtEarlierObservation": 1,
+      "currentContactUsage": null,
+      "contactCountObservation": "Earlier display only, not a final/current usage count.",
+      "contactLimitDisplayed": 25,
+      "marketingCampaigns": "upgrade_required",
+      "utilityMessageTemplates": "upgrade_required",
+      "upgradeOrPaymentActionTaken": false
+    },
+    "marketingEligibilityVerified": false,
+    "approvedBudget": null,
+    "publicTriggersEnabled": true,
+    "publicTriggersEnabledScope": "Get Started and native subscribe/unsubscribe keyword rules; comment trigger remains unconfigured.",
+    "campaignDeliveryEnabled": false,
+    "commentPilotConfigured": false,
+    "futureOptionalWork": ["Fresh-account first-time Get Started end-to-end test", "Expanded preference controls and durable consent history", "Separately scoped comment automation", "Eligible approved paid campaigns", "Custom CMS/API integration"],
+    "conversationControlApprovalRemainsGranted": true,
+    "repeatConversationControlApprovalRequired": false,
+    "repeatActivationApprovalRequiredForApprovedScope": false,
+    "finalPublishedCommandTestsCompleted": true,
+    "publishedCommandValidation": {
+      "startDeliveredArabicOptInAndPublishedWelcome": true,
+      "newsConfirmationStoredTagAndFreshTimeContext": true,
+      "stopDeliveredNativeArabicAcknowledgementAndResubscribeButton": true,
+      "stopClearedTagsAndStoredUnsubscribedAndOptOutTime": true,
+      "arabicSubscribeDeliveredOptInAndWelcome": true,
+      "programConfirmationStoredEpisodesAndFreshTimeContext": true,
+      "longArabicUnsubscribeClearedTagsAndStoredUnsubscribed": true,
+      "longArabicUnsubscribeSpecificNativeRouteAssumed": false,
+      "tawaqafVerifiedNativeArabicAcknowledgement": true,
+      "explicitResubscribeButtonDeliveredArabicSuccessAndWelcome": true,
+      "stopDidNotAutomaticallyRestartWelcome": true,
+      "finalNativeStatus": "Unsubscribed",
+      "finalTopicTagsEmptyVerified": true,
+      "finalOptOutFieldDisplayedLocalMinute": "2026-12-02 10:11 America/Denver",
+      "testerIdentifiersChatBodiesAndPrivatePreviewReferencesStored": false
+    },
+    "paidFeatureLimitation": "Marketing Campaigns and Utility Message Templates require an upgrade; paid eligibility and budget remain unverified.",
+    "intendedInitialState": "The free pilot is live and its scope is complete: published Welcome, four topic confirmations, global unsubscribe, native Arabic/English commands and persisted enabled Get Started configuration. Real preview and published command/action tests passed. Fresh-account first-time Get Started end-to-end was not performed. Expanded design, comments, paid campaigns and custom CMS/API remain unimplemented."
+  },
+  "website": "https://rayanfm.net/",
+  "topics": [
+    { "id": "breaking_news", "tag": "breaking_news", "labelAr": "الأخبار العاجلة", "proposedFrequency": "When necessary" },
+    { "id": "episodes", "tag": "episodes", "labelAr": "البرامج والحلقات الجديدة", "buttonAr": "البرامج والحلقات", "proposedFrequency": "After an approved episode is published" },
+    { "id": "live", "tag": "live", "labelAr": "البث المباشر", "proposedFrequency": "Before selected broadcasts" },
+    { "id": "weekly", "tag": "weekly", "labelAr": "النشرة الأسبوعية", "proposedFrequency": "Once a week" }
+  ],
+  "controlTags": { "optedOut": "rayan_messenger_opted_out" },
+  "suggestedCustomFields": [
+    { "name": "rayan_pending_topic", "type": "text", "purpose": "Selected topic awaiting explicit confirmation; selection alone does not apply a topic tag." },
+    { "name": "rayan_preference_notice_version", "type": "text", "valueOnConfirmation": "rayan-messenger-preferences-2026-12-02" },
+    { "name": "rayan_preference_confirmed_at", "type": "date_or_text", "purpose": "Actual confirmation time using a supported Manychat action or approved integration, never the setup date." },
+    { "name": "rayan_preference_source", "type": "text", "purpose": "Record get_started, preferences_keyword, default_reply, or comment_entry as applicable." },
+    { "name": "rayan_opted_out_at", "type": "date_or_text", "purpose": "Actual unsubscribe time; preserve separately from subsequent preference confirmations." }
+  ],
+  "messages": {
+    "automationDisclosureAr": "هذه محادثة آلية من ريان FM 💙",
+    "welcomeAr": "أهلاً وسهلاً بكم في ريان FM 90.2 💙\n\nنغمة على كل وتر\n\nيسعدنا انضمامكم إلى عائلة ريان للإعلام الرقمي.\n\nيمكنكم الاشتراك لتصلكم آخر الأخبار والبرامج والحلقات الجديدة ومواعيد البث المباشر عبر الماسنجر.\n\nاختاروا نوع المحتوى الذي ترغبون بمتابعته:\n\n🔹 الأخبار العاجلة\n🔹 البرامج والحلقات الجديدة\n🔹 البث المباشر\n🔹 النشرة الأسبوعية\n\nيمكنكم إلغاء الاشتراك في أي وقت.\n\nزوروا موقعنا الرسمي:\nhttps://rayanfm.net/",
+    "preferenceNoticeAr": "اختيار الفئة يحفظ تفضيلاتكم لدى ريان FM بعد التأكيد. إرسال التحديثات يخضع لقواعد الماسنجر، وقد يطلب منكم Meta إذناً منفصلاً لاستلام الرسائل التسويقية. يمكنكم إلغاء الاشتراك في أي وقت بكتابة «إلغاء الاشتراك» أو STOP.",
+    "confirmTopicAr": "هل توافقون على حفظ اهتمامكم بفئة «{{topic_label_ar}}» واستلام التحديثات المسموح بها عبر الماسنجر؟",
+    "confirmedAr": "تم حفظ اختياركم: {{topic_label_ar}} 💙\nيمكنكم اختيار فئة أخرى أو إلغاء الاشتراك في أي وقت. قد يلزم إذن منفصل من Meta لإرسال تحديثات خارج مدة المحادثة المسموح بها.",
+    "cancelledAr": "لم يتم تغيير تفضيلاتكم. يمكنكم اختيار فئة أخرى.",
+    "unsubscribeAr": "تم إلغاء اشتراككم في تحديثات ريان FM عبر الماسنجر وإزالة جميع فئات المتابعة. يمكنكم العودة باختيار فئة وتأكيد الاشتراك من جديد. 💙",
+    "commentEntryAr": "أهلاً بكم في ريان FM 💙\nاضغطوا «اختيار المحتوى» لفتح قائمة التفضيلات. هذا الرد وحده لا يشترك بكم في التحديثات.",
+    "defaultReplyAr": "أهلاً بكم في ريان FM 💙\nيمكنكم زيارة https://rayanfm.net/ أو كتابة «اشتراك» لاختيار المحتوى، أو «إلغاء الاشتراك» لإيقاف التحديثات."
+  },
+  "copyPlaceholders": {
+    "{{topic_label_ar}}": "Editorial placeholder only, not verified Manychat template syntax. Build four literal confirmation branches and replace it with that topic's labelAr before publishing."
+  },
+  "menu": [
+    { "titleAr": "الأخبار العاجلة", "action": "select_topic", "topic": "breaking_news" },
+    { "titleAr": "البرامج والحلقات", "action": "select_topic", "topic": "episodes" },
+    { "titleAr": "البث المباشر", "action": "select_topic", "topic": "live" },
+    { "titleAr": "النشرة الأسبوعية", "action": "select_topic", "topic": "weekly" },
+    { "titleAr": "زيارة الموقع", "controlType": "web_url_button", "action": "open_url", "url": "https://rayanfm.net/" },
+    { "titleAr": "تعديل التفضيلات", "action": "manage_preferences" },
+    { "titleAr": "إلغاء الاشتراك", "action": "unsubscribe_all" }
+  ],
+  "controlDesign": {
+    "topicControls": "Text quick replies or postback buttons supported by the selected message block; use menu titles with at most 20 characters.",
+    "websiteControl": "A real web_url button to https://rayanfm.net/, not a text quick reply expected to open a browser.",
+    "menuRendering": "Send the website action in its own message with one URL button, then a text message with the six remaining menu actions as text quick replies. Render preferenceRemovalMenu as six text quick replies. Do not put all menu actions in one button-template card.",
+    "quickReplyMaximum": 13,
+    "repeatedTopicSelection": "Add the selected topic idempotently; do not toggle an existing tag off on a repeated tap."
+  },
+  "preferenceRemovalMenu": [
+    { "titleAr": "إيقاف الأخبار", "action": "remove_topic", "topic": "breaking_news" },
+    { "titleAr": "إيقاف الحلقات", "action": "remove_topic", "topic": "episodes" },
+    { "titleAr": "إيقاف البث", "action": "remove_topic", "topic": "live" },
+    { "titleAr": "إيقاف النشرة", "action": "remove_topic", "topic": "weekly" },
+    { "titleAr": "إلغاء الاشتراك", "action": "unsubscribe_all" },
+    { "titleAr": "رجوع", "action": "preferences" }
+  ],
+  "triggers": [
+    {
+      "id": "unsubscribe_keywords",
+      "priority": 1,
+      "type": "keyword_message_is",
+      "keywords": ["STOP", "stop", "UNSUBSCRIBE", "unsubscribe", "إلغاء الاشتراك", "الغاء الاشتراك", "إلغاء", "الغاء", "توقف"],
+      "flow": "unsubscribe_all",
+      "setupNote": "Place exact-match unsubscribe rules before broader rules; verify actual matching and priority in Manychat. Do not interpret an unsubscribe as a new subscription."
+    },
+    {
+      "id": "preferences_keywords",
+      "priority": 2,
+      "type": "keyword_message_is",
+      "keywords": ["اشتراك", "الاشتراك", "تفضيلات", "START", "start", "SUBSCRIBE", "subscribe"],
+      "flow": "preferences",
+      "setupNote": "Opening preferences does not remove the opted-out control tag."
+    },
+    { "id": "get_started", "type": "messenger_welcome_message", "flow": "welcome", "setupNote": "Starts after Get Started, not after merely following the Page or opening its profile." },
+    {
+      "id": "incoming_fallback",
+      "type": "messenger_default_reply",
+      "flow": "default_reply",
+      "frequency": "at_most_once_per_24_hours",
+      "setupNote": "For unmatched incoming messages; suppress this fallback when rayan_messenger_opted_out is present. Explicit subscribe/unsubscribe keywords remain available."
+    },
+    {
+      "id": "comment_pilot",
+      "type": "facebook_comments",
+      "enabled": false,
+      "scope": "one_selected_supported_original_page_post",
+      "keywords": ["اشتراك"],
+      "flow": "comment_entry",
+      "setupNote": "Mark the first private message as Comment Reply. Do not add a topic tag from the comment. Continue only after the person intentionally interacts with the Messenger entry prompt. Existing comments are not imported."
+    }
+  ],
+  "flows": {
+    "welcome": { "steps": ["Send automationDisclosureAr and welcomeAr within the permitted conversation window", "Continue to preferences"] },
+    "preferences": { "steps": ["Show preferenceNoticeAr", "Show menu", "Do not apply topic tags or clear opted-out status yet"] },
+    "select_topic": { "steps": ["Set rayan_pending_topic to the selected valid topic", "Send confirmTopicAr using that topic label", "Offer أوافق mapped to confirm_topic and رجوع mapped to cancel_selection"] },
+    "confirm_topic": {
+      "steps": [
+        "Validate rayan_pending_topic belongs to the four topic IDs",
+        "Add only the pending topic tag; retain any other previously confirmed topic tags",
+        "Remove rayan_messenger_opted_out only after this explicit confirmation",
+        "Record preference notice version, actual confirmation time and entry source in supported fields or an approved audit integration",
+        "Send the selected branch's confirmedAr with its literal Arabic topic label",
+        "Clear rayan_pending_topic",
+        "Offer preferences again"
+      ],
+      "permissionBoundary": "Records Rayan FM content preferences only. It must not set a Meta marketing permission flag or invent a Meta subscription token."
+    },
+    "cancel_selection": { "steps": ["Clear rayan_pending_topic", "Keep existing topics and opted-out status unchanged", "Send cancelledAr and return to menu"] },
+    "manage_preferences": { "steps": ["Show current topic preferences using supported conditions", "Show preferenceRemovalMenu without changing subscription state"] },
+    "remove_topic": { "steps": ["Remove only the specified valid topic tag idempotently", "Cancel applicable category notification sequences using supported controls", "Record the actual change time through the supported consent/audit mechanism", "Keep other categories and the opted-out control tag unchanged", "Confirm the removed category; all future sends must still check current category and opt-out state"] },
+    "unsubscribe_all": {
+      "steps": [
+        "Add rayan_messenger_opted_out immediately",
+        "Remove all four topic tags: breaking_news, episodes, live, weekly",
+        "Clear rayan_pending_topic",
+        "Record actual unsubscribe time",
+        "Stop or remove this contact from all Rayan FM notification sequences and queued automation paths using the supported Manychat controls",
+        "Send one unsubscribeAr acknowledgement within the allowed window before the terminal native opt-out action",
+        "Remove applicable Messenger List subscriptions through supported platform controls; verify this separately from removing tags",
+        "Set Messenger Opt-Out as the terminal native action and end; never restart Welcome automatically after unsubscribe"
+      ],
+      "orderingRule": "Every delayed or campaign send must recheck the opted-out control tag immediately before delivery; a previously selected audience cannot override an unsubscribe."
+    },
+    "default_reply": { "steps": ["If opted-out tag exists, stop without a fallback reply", "Otherwise send defaultReplyAr within the allowed window"] },
+    "comment_entry": { "steps": ["Send commentEntryAr as the supported first private Comment Reply", "Offer اختيار المحتوى mapped to preferences", "Apply no preference or marketing consent before the required explicit interactions"] }
+  },
+  "campaignRules": {
+    "initialStatus": "disabled",
+    "recipientChecks": [
+      "Relevant topic tag is present",
+      "rayan_messenger_opted_out is absent",
+      "Approved current content and destination URL are present",
+      "Send step uses an actually permitted platform delivery route at send time"
+    ],
+    "ordinaryAutomations": "Keep within Meta's standard 24-hour window; a topic tag does not extend that window.",
+    "paidMarketing": "Configure only after actual Manychat/Meta eligibility, required asset permissions, supported platform opt-in, explicit budget and campaign approval. Use the actual approved marketing campaign in the send step.",
+    "budget": null,
+    "disallowedAssumptions": ["Page followers are subscribers", "A Page comment alone grants recurring consent", "A preference tag is Meta marketing permission", "A read-only analytics token can send Messenger messages", "An old recurring-notification token is a current paid integration"]
+  },
+  "releaseChecklist": [
+    "Verify exact Page and authorized owner access",
+    "Build all flows as inactive drafts",
+    "Confirm unsubscribe exclusions on every campaign and delayed send path",
+    "Preview with an authorized tester and run docs/MESSENGER_SETUP.md test matrix",
+    "Record previous Meta Business Suite automation settings and avoid overlapping responders during handoff",
+    "Activate only the tested welcome/keyword/default triggers; keep comment pilot and campaigns off until separately tested",
+    "Verify production behavior and store results without credentials or private message bodies"
+  ],
+  "sources": {
+    "connect": "https://help.manychat.com/en/articles/17742190-how-to-connect-facebook-to-manychat",
+    "welcome": "https://help.manychat.com/en/articles/17742066-welcome-message-in-manychat",
+    "defaultReply": "https://help.manychat.com/en/articles/17742069-default-reply-in-manychat",
+    "keywords": "https://help.manychat.com/en/articles/17742064-how-to-use-keywords-trigger-in-manychat",
+    "comments": "https://help.manychat.com/en/articles/17742196-facebook-comments-trigger",
+    "messagingWindows": "https://help.manychat.com/en/articles/17742014-understanding-messaging-windows",
+    "marketing": "https://help.manychat.com/en/articles/17742225-marketing-messages-on-messenger",
+    "responderConflicts": "https://help.manychat.com/en/articles/17741968-manychat-is-sending-wrong-messages",
+    "metaWebhooks": "https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks"
+  }
+}

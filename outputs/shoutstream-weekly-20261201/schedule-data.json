@@ -1,0 +1,538 @@
+[
+  {
+    "name": "الجدول الأسبوعي",
+    "lang": "ar",
+    "title": "ريان FM 90.2 — جدول البث الأسبوعي",
+    "timezone": "جميع الأوقات بتوقيت سوريا (Asia/Damascus). جدول متكرر دون أسبوع مؤرّخ.",
+    "legend": "الوقت الفارغ = غير مذكور أو غير محسوم. الملاحظات تبيّن التقريب والتعارض؛ لا يُملأ وقت مجهول بالتخمين.",
+    "headers": [
+      "اليوم / الفترة",
+      "البداية",
+      "النهاية",
+      "البرنامج / المحتوى",
+      "المقدّم / ملاحظات الإنتاج",
+      "التوضيح وما يحتاج تأكيدًا",
+      "مرجع التسجيل"
+    ],
+    "sections": [
+      {
+        "title": "البرامج خلال الأسبوع",
+        "rows": [
+          [
+            "السبت",
+            0.4166666666666667,
+            null,
+            "البرنامج الصباحي",
+            "المقدّم غير مذكور",
+            "يوميًا ما عدا الجمعة. النهاية غير واضحة في R3؛ ورد سابقًا تقدير نحو 11:30–12:00 في R1.",
+            "R3 00:09–00:20\nR1 01:37–01:45"
+          ],
+          [
+            "الأحد",
+            0.4166666666666667,
+            null,
+            "البرنامج الصباحي",
+            "المقدّم غير مذكور",
+            "وقت البداية واضح؛ وقت النهاية يحتاج تأكيدًا.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "الاثنين",
+            0.4166666666666667,
+            null,
+            "البرنامج الصباحي",
+            "المقدّم غير مذكور",
+            "وقت البداية واضح؛ وقت النهاية يحتاج تأكيدًا.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "الثلاثاء",
+            0.4166666666666667,
+            null,
+            "البرنامج الصباحي",
+            "المقدّم غير مذكور",
+            "وقت البداية واضح؛ وقت النهاية يحتاج تأكيدًا.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "الثلاثاء",
+            "«واحدة»؟",
+            null,
+            "البرنامج القانوني",
+            "يُسجَّل أثناء البث؛ المقدّم غير مذكور",
+            "موعد مبدئي: «أعتقد الساعة واحدة». لم تُحدَّد صباحًا أم مساءً. وصف البث المباشر غير واضح، فلا يُجزم به.",
+            "R3 00:21–00:31"
+          ],
+          [
+            "الأربعاء",
+            0.4166666666666667,
+            null,
+            "البرنامج الصباحي",
+            "المقدّم غير مذكور",
+            "وقت البداية واضح؛ وقت النهاية يحتاج تأكيدًا.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "الأربعاء",
+            0.7916666666666666,
+            null,
+            "إعادة البرنامج القانوني",
+            "نفس التسجيل؛ مونتاج عند الحاجة",
+            "الساعة السابعة مساءً واضحة. تُحذف الأخطاء أو المقاطع المزعجة عند الحاجة قبل الإعادة. مدة الحلقة غير مذكورة.",
+            "R3 00:27–00:40"
+          ],
+          [
+            "الخميس",
+            0.4166666666666667,
+            null,
+            "البرنامج الصباحي",
+            "المقدّم غير مذكور",
+            "وقت البداية واضح؛ وقت النهاية يحتاج تأكيدًا.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "الجمعة",
+            null,
+            null,
+            "لا يُبث البرنامج الصباحي",
+            "—",
+            "الجمعة مستثناة من الصباحي فقط. لا يعني ذلك توقف بث الإذاعة؛ لا توجد برامج خاصة بالجمعة محددة في التسجيلات.",
+            "R3 00:16–00:20"
+          ]
+        ]
+      },
+      {
+        "title": "الدورة الموسيقية اليومية — فترات تقريبية",
+        "intro": "دورة من 10 أيام، بقائمة مختلفة كل 24 ساعة. ليست قائمة أسبوعية ثابتة؛ المواعيد قيد المراجعة والتعديل.",
+        "rows": [
+          [
+            "ليل / فجر",
+            null,
+            0.25,
+            "فيروزيات",
+            "قائمة موسيقية",
+            "ذُكرت بداية نحو 01:00 ثم نحو 02:00 ليلًا، والنهاية نحو 06:00 صباحًا. البداية تقريبية وغير محسومة.",
+            "R1 01:01–01:33"
+          ],
+          [
+            "الصباح",
+            0.25,
+            null,
+            "فيروزيات قبل الصباحي",
+            "قائمة موسيقية",
+            "وُصفت فترة من السادسة حتى الصباحي، مع ذكر التاسعة والعاشرة بصورة مترددة. حدود هذه الفترة تحتاج تأكيدًا؛ لا يُستنتج موعد خاص بالجمعة.",
+            "R1 01:01–01:33"
+          ],
+          [
+            "بعد الصباحي",
+            0.5,
+            0.5833333333333334,
+            "لبنانيات ومنوّعات",
+            "قائمة موسيقية",
+            "نحو 12:00–14:00؛ فترة تقريبية وليست ساعة بث معتمدة. لم يُشرح الفاصل قبل 12:00.",
+            "R1 01:34–01:57"
+          ],
+          [
+            "بعد الظهر",
+            null,
+            0.6666666666666666,
+            "أغاني الجبل والتراث",
+            "تراث السويداء والأردن وفلسطين",
+            "ورد 14:00–16:00 أو 13:00–16:00 تقريبًا. البديل الثاني يتداخل مع اللبنانيات؛ يلزم حسم بداية الفترة.",
+            "R1 01:57–02:18"
+          ],
+          [
+            "بعد الجبلية",
+            null,
+            null,
+            "طرب حديث",
+            "قائمة موسيقية؛ لا مقدّم مذكور",
+            "يأتي بعد فترة الجبلية، حتى «نحو السادسة». المساء مرجّح من ترتيب الفقرات، لكنه غير معتمد كتوقيت نهائي.",
+            "R1 02:18–02:53"
+          ],
+          [
+            "المساء",
+            null,
+            null,
+            "فيروزيات المساء",
+            "قائمة موسيقية",
+            "بعد الطرب الحديث، لمدة ساعة ونصف إلى ساعتين. تقليصها إلى ساعة اقتراح، وليس تغييرًا مؤكدًا.",
+            "R1 02:53–03:11"
+          ],
+          [
+            "بعد فيروز المساء",
+            null,
+            null,
+            "أغاني خليجية",
+            "قائمة موسيقية",
+            "المدة ساعتان. ذُكر في R2 «من 8 إلى 10» دون صباحًا/مساءً؛ لا يُثبَّت 20:00–22:00. المدة والتوقيت قابلان للتغيير.",
+            "R1 03:06–03:18\nR2 00:37–01:03"
+          ],
+          [
+            "بعد الخليجي",
+            null,
+            null,
+            "طرب قديم",
+            "قائمة موسيقية",
+            "يأتي بعد الخليجي. ذُكرت «واحدة» ضمن عبارة نهاية غير واضحة؛ لا يُثبَّت وقت انتهاء محدد.",
+            "R1 03:17–03:31"
+          ]
+        ]
+      },
+      {
+        "title": "برامج ذُكرت دون أيام بث محددة",
+        "rows": [
+          [
+            "اليوم غير مذكور",
+            0.7916666666666666,
+            null,
+            "اسم مسموع: «عنقيد نبطي»؟",
+            "المقدّم غير مذكور",
+            "ذُكر مثالًا لإدراج برنامج عند 19:00؛ لا يوجد يوم محدد ولا دليل على أنه يومي. كتابة الاسم تحتاج تأكيدًا.",
+            "R1 03:58–04:09"
+          ],
+          [
+            "اليوم غير مذكور",
+            null,
+            null,
+            "صوت السويداء",
+            "إنتاج مسجّل / إدراج ضمن البث",
+            "مذكور بين البرامج المنتجة والمنشورة على يوتيوب. أيام وساعات البث غير مذكورة.",
+            "R1 04:10–04:28"
+          ],
+          [
+            "اليوم غير مذكور",
+            null,
+            null,
+            "ربابة أبو طلال",
+            "أبو طلال مذكور مع البرنامج؛ الدور غير موضح",
+            "مذكور بين البرامج المنتجة. أيام وساعات البث غير مذكورة؛ لا يُفترض أنه اسم مقدّم مؤكد.",
+            "R1 04:11–04:28"
+          ]
+        ]
+      },
+      {
+        "title": "الإعلانات والفواصل — دون ساعات محددة",
+        "rows": [
+          [
+            "يوميًا",
+            null,
+            null,
+            "الإعلانات",
+            "خمس فترات يوميًا",
+            "موزعة بعيدًا عن البرامج. ساعات الفترات الخمس غير مذكورة، فلا تُنشأ لها أوقات.",
+            "R2 00:00–00:32"
+          ],
+          [
+            "بين المجموعات",
+            null,
+            null,
+            "فواصل / بروموهات الإذاعة / إعلانات",
+            "فواصل بين الفقرات",
+            "تُدرج بين المجموعات الموسيقية؛ لم تُذكر مدد أو ساعات ثابتة.",
+            "R1 03:34–03:54"
+          ],
+          [
+            "بعد الأغاني",
+            null,
+            null,
+            "هوية الإذاعة الصوتية (لوجو)",
+            "بعد كل أغنية حاليًا",
+            "التكثيف مبدئي بسبب العودة إلى البث. لا يُفترض أنه نظام دائم.",
+            "R2 00:32–00:40"
+          ]
+        ]
+      }
+    ],
+    "sourceTitle": "التسجيلات والمراجعة",
+    "sources": [
+      [
+        "R1",
+        "WhatsApp Audio 2026-11-30 at 11.29.48.opus",
+        "04:45",
+        "وصف الدورة الموسيقية والفواصل وأمثلة البرامج."
+      ],
+      [
+        "R2",
+        "WhatsApp Audio 2026-11-30 at 11.54.40.opus",
+        "02:29",
+        "المواعيد متغيرة؛ خمس فترات إعلانية؛ الهوية الصوتية بعد الأغاني."
+      ],
+      [
+        "R3",
+        "WhatsApp Audio 2026-11-30 at 23.57.32.opus",
+        "00:43",
+        "الصباحي باستثناء الجمعة؛ القانوني وإعادته. نهاية الصباحي غير واضحة."
+      ]
+    ],
+    "review": "رُوجعت المقاطع عدة مرات بتفريغ محلي. المراجع هي الزمن المنقضي في التسجيل؛ بقي الغموض موضحًا."
+  },
+  {
+    "name": "Weekly Schedule",
+    "lang": "en",
+    "title": "Rayan FM 90.2 — Weekly Broadcasting Schedule",
+    "timezone": "All times are Syria time (Asia/Damascus). Recurring schedule; no dated week is specified.",
+    "legend": "Blank time = not stated or unresolved. Notes preserve approximations and conflicts; unknown times are not guessed.",
+    "headers": [
+      "Day / period",
+      "Start",
+      "End",
+      "Program / content",
+      "Presenter / production notes",
+      "Clarification / confirmation needed",
+      "Audio reference"
+    ],
+    "sections": [
+      {
+        "title": "Programs during the week",
+        "rows": [
+          [
+            "Saturday",
+            0.4166666666666667,
+            null,
+            "Morning show",
+            "Presenter not stated",
+            "Daily except Friday. R3 end time is unclear; R1 earlier estimates the end at about 11:30–12:00.",
+            "R3 00:09–00:20\nR1 01:37–01:45"
+          ],
+          [
+            "Sunday",
+            0.4166666666666667,
+            null,
+            "Morning show",
+            "Presenter not stated",
+            "Start time is clear; end time needs confirmation.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "Monday",
+            0.4166666666666667,
+            null,
+            "Morning show",
+            "Presenter not stated",
+            "Start time is clear; end time needs confirmation.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "Tuesday",
+            0.4166666666666667,
+            null,
+            "Morning show",
+            "Presenter not stated",
+            "Start time is clear; end time needs confirmation.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "Tuesday",
+            "“One”?",
+            null,
+            "Legal program",
+            "Recorded during airing; presenter not stated",
+            "Tentative: “I think at one o’clock.” AM/PM is not stated. The wording about live broadcasting is unclear.",
+            "R3 00:21–00:31"
+          ],
+          [
+            "Wednesday",
+            0.4166666666666667,
+            null,
+            "Morning show",
+            "Presenter not stated",
+            "Start time is clear; end time needs confirmation.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "Wednesday",
+            0.7916666666666666,
+            null,
+            "Legal program repeat",
+            "Same recording; edit if needed",
+            "Seven in the evening is clear. Errors or troublesome sections may be edited before the repeat. Episode duration is not stated.",
+            "R3 00:27–00:40"
+          ],
+          [
+            "Thursday",
+            0.4166666666666667,
+            null,
+            "Morning show",
+            "Presenter not stated",
+            "Start time is clear; end time needs confirmation.",
+            "R3 00:09–00:20"
+          ],
+          [
+            "Friday",
+            null,
+            null,
+            "No morning show",
+            "—",
+            "Friday is excluded only from the morning show. This does not mean the station is off air; no Friday-specific programs are supplied.",
+            "R3 00:16–00:20"
+          ]
+        ]
+      },
+      {
+        "title": "Daily music rotation — approximate periods",
+        "intro": "A 10-day rotation with different playlist content every 24 hours. This is not a fixed weekly lineup; timings remain under review.",
+        "rows": [
+          [
+            "Night / dawn",
+            null,
+            0.25,
+            "Fairuz selections",
+            "Music playlist",
+            "Start described as about 01:00, then about 02:00 at night; end about 06:00. The approximate start remains unresolved.",
+            "R1 01:01–01:33"
+          ],
+          [
+            "Morning",
+            0.25,
+            null,
+            "Fairuz before the morning show",
+            "Music playlist",
+            "A period from six until the morning show is described, with hesitant references to nine and ten. Boundaries need confirmation; no Friday-specific time is inferred.",
+            "R1 01:01–01:33"
+          ],
+          [
+            "After morning show",
+            0.5,
+            0.5833333333333334,
+            "Lebanese songs and variety",
+            "Music playlist",
+            "About 12:00–14:00; approximate rather than an approved fixed slot. The gap before 12:00 is not explained.",
+            "R1 01:34–01:57"
+          ],
+          [
+            "Afternoon",
+            null,
+            0.6666666666666666,
+            "Mountain and heritage songs",
+            "Suwayda, Jordanian and Palestinian heritage",
+            "About 14:00–16:00 OR 13:00–16:00. The second option overlaps Lebanese songs; the start needs resolution.",
+            "R1 01:57–02:18"
+          ],
+          [
+            "After mountain songs",
+            null,
+            null,
+            "Modern tarab",
+            "Music playlist; presenter not stated",
+            "Follows mountain songs until “around six.” Evening is suggested by the sequence, but no final clock time is established.",
+            "R1 02:18–02:53"
+          ],
+          [
+            "Evening",
+            null,
+            null,
+            "Evening Fairuz selections",
+            "Music playlist",
+            "After modern tarab, lasting 1½–2 hours. Reducing this to one hour is a proposal, not a confirmed change.",
+            "R1 02:53–03:11"
+          ],
+          [
+            "After evening Fairuz",
+            null,
+            null,
+            "Gulf songs",
+            "Music playlist",
+            "Two hours. R2 says “8 to 10” without AM/PM; 20:00–22:00 is not treated as confirmed. Duration and timing may change.",
+            "R1 03:06–03:18\nR2 00:37–01:03"
+          ],
+          [
+            "After Gulf songs",
+            null,
+            null,
+            "Classic tarab",
+            "Music playlist",
+            "Follows Gulf songs. “One” occurs in an unclear ending phrase; no fixed end time is assigned.",
+            "R1 03:17–03:31"
+          ]
+        ]
+      },
+      {
+        "title": "Programs mentioned without broadcast weekdays",
+        "rows": [
+          [
+            "Day not stated",
+            0.7916666666666666,
+            null,
+            "Heard as “Anqeed Nabati” (عنقيد نبطي)?",
+            "Presenter not stated",
+            "Given as an example of a 19:00 program insert. No weekday or daily recurrence is supplied. Exact title spelling needs confirmation.",
+            "R1 03:58–04:09"
+          ],
+          [
+            "Day not stated",
+            null,
+            null,
+            "Voice of Suwayda",
+            "Produced recording / broadcast insert",
+            "Named among produced programs uploaded to YouTube. Broadcast days and times are not supplied.",
+            "R1 04:10–04:28"
+          ],
+          [
+            "Day not stated",
+            null,
+            null,
+            "Rababah Abu Talal",
+            "Abu Talal is mentioned with the program; role unspecified",
+            "Named among produced programs. Days and times are not supplied; Abu Talal is not assumed to be a confirmed presenter.",
+            "R1 04:11–04:28"
+          ]
+        ]
+      },
+      {
+        "title": "Advertising and breaks — clock times unspecified",
+        "rows": [
+          [
+            "Daily",
+            null,
+            null,
+            "Advertising",
+            "Five periods per day",
+            "Placed away from programs. The five clock times are not supplied and are left unassigned.",
+            "R2 00:00–00:32"
+          ],
+          [
+            "Between blocks",
+            null,
+            null,
+            "Station promos / breaks / advertising",
+            "Breaks between segments",
+            "Inserted between music blocks. No fixed durations or clock times are given.",
+            "R1 03:34–03:54"
+          ],
+          [
+            "After songs",
+            null,
+            null,
+            "Station audio ID (logo)",
+            "Currently after every song",
+            "Initially increased because the station has returned to air. This is not assumed to be permanent.",
+            "R2 00:32–00:40"
+          ]
+        ]
+      }
+    ],
+    "sourceTitle": "Recordings and review",
+    "sources": [
+      [
+        "R1",
+        "WhatsApp Audio 2026-11-30 at 11.29.48.opus",
+        "04:45",
+        "Music rotation, breaks and example programs."
+      ],
+      [
+        "R2",
+        "WhatsApp Audio 2026-11-30 at 11.54.40.opus",
+        "02:29",
+        "Variable timings; five advertising periods; station IDs after songs."
+      ],
+      [
+        "R3",
+        "WhatsApp Audio 2026-11-30 at 23.57.32.opus",
+        "00:43",
+        "Morning show except Friday; legal program and repeat. Morning end is unclear."
+      ]
+    ],
+    "review": "Repeated local transcription checks were used. References show elapsed recording time. Unresolved details remain marked."
+  }
+]

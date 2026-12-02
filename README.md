@@ -123,6 +123,8 @@ The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day 
 
 **Facebook Comments** collects the station's own Page comments for CMS approval. The homepage's **Listener Voices** section rotates six approved anonymous excerpts and hides expired or removed content. [Connection, moderation and webhook setup](docs/FACEBOOK_COMMENTS.md) explains the additional Meta permissions and initial ten-comment test.
 
+The [Messenger runbook](docs/MESSENGER_SETUP.md) records the live free pilot in Manychat: Arabic welcome, four confirmed topic tags, global unsubscribe and Arabic/English subscribe commands. Real delivery and stored actions were tested. This account-hosted automation adds no Messenger runtime to the CMS; paid campaigns, comment automation and a custom CMS integration remain future work.
+
 The frontend is configured for GitHub Pages. The [Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` and can also be started manually. It checks the configured contact and YouTube backends, builds the site, verifies generated metadata, and uploads `dist/`. Its manual inputs select public API origins; changing an origin requires rebuilding because Vite embeds it in the frontend.
 
 The separate [backend workflow](.github/workflows/deploy-backends.yml) releases the contact Worker, YouTube Worker, or both through a manual run. It tests and builds before checking existing resources and migration history. Pending migrations stop the release unless explicitly selected for application. It reuses the existing D1 databases, queues, and Worker secrets in the station's Cloudflare account. See the [Cloudflare runbook](docs/CLOUDFLARE.md) for the release order, token permissions, and rollback procedure.
