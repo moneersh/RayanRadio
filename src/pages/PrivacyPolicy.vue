@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("privacy.lastUpdated") }}:
-              <time datetime="2026-11-24">{{
+              <time datetime="2026-12-02">{{
                 t("privacy.updateDate")
               }}</time></span>
           </p>
@@ -352,6 +352,31 @@
               <p>{{ t("privacy.rights.meta.revoke") }}</p>
               <p>{{ t("privacy.rights.meta.limits") }}</p>
             </div>
+            <div
+              id="messenger-data-deletion"
+              class="meta-deletion-instructions"
+              aria-labelledby="messenger-data-deletion-title"
+            >
+              <h3 id="messenger-data-deletion-title">
+                {{ t("privacy.rights.messenger.title") }}
+              </h3>
+              <p>{{ t("privacy.rights.messenger.scope") }}</p>
+              <p>
+                {{ t("privacy.rights.messenger.request") }}
+                <a :href="messengerDeletionEmail"><bdi dir="ltr">rayanfm90.2@gmail.com</bdi></a>.
+              </p>
+              <p>
+                {{ t("privacy.rights.messenger.subject") }}
+                <bdi dir="ltr">Rayan FM Messenger Data Deletion</bdi>
+              </p>
+              <ul class="policy-list">
+                <li>{{ t("privacy.rights.messenger.identify") }}</li>
+                <li>{{ t("privacy.rights.messenger.secrets") }}</li>
+              </ul>
+              <p>{{ t("privacy.rights.messenger.review") }}</p>
+              <p>{{ t("privacy.rights.messenger.marker") }}</p>
+              <p>{{ t("privacy.rights.messenger.limits") }}</p>
+            </div>
           </template>
 
           <template v-else-if="section.key === 'contact'">
@@ -422,6 +447,7 @@ import { useRandomBackground } from "../composables/useRandomBackground";
 const { t, locale } = useI18n();
 const { currentBackground } = useRandomBackground();
 const metaDeletionEmail = "mailto:rayanfm90.2@gmail.com?subject=" + encodeURIComponent("Rayan FM Analytics Data Deletion");
+const messengerDeletionEmail = "mailto:rayanfm90.2@gmail.com?subject=" + encodeURIComponent("Rayan FM Messenger Data Deletion");
 useSeo();
 
 const sections = [
@@ -442,6 +468,7 @@ const sections = [
   },
   { id: "privacy-youtube", key: "youtube", paragraphs: [] },
   { id: "privacy-facebook-comments", key: "facebookComments", paragraphs: ["content1", "content2"] },
+  { id: "privacy-messenger", key: "messenger", paragraphs: ["content1", "content2", "content3", "content4"] },
   {
     id: "privacy-retention",
     key: "retention",
@@ -581,6 +608,9 @@ const sectionNumber = (index: number) => numbers.value.format(index + 1);
 .privacy-contact-details div:first-child dd {
   font-size: 18px;
   font-weight: 700;
+}
+#messenger-data-deletion {
+  scroll-margin-top: 110px;
 }
 @media (max-width: 767px) {
   .collection-grid {
