@@ -5,6 +5,7 @@ import LiveRadioAnalytics from '../src/analytics/LiveRadioAnalytics.vue';
 import type { RadioAnalyticsReport } from '../src/analytics/radioReport';
 
 vi.mock('../src/analytics/RadioListenerAnalytics.vue', () => ({ default: { template: '<section>Private listener breakdown</section>' } }));
+vi.mock('../src/analytics/RadioListenerVisibility.vue', () => ({ default: { name: 'RadioListenerVisibility', template: '<section>Website listener count visibility</section>' } }));
 
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const snapshot = (changes: Partial<RadioAnalyticsReport> = {}): RadioAnalyticsReport => ({
@@ -49,6 +50,15 @@ describe('live radio analytics', () => {
   async function open() { wrapper = mount(LiveRadioAnalytics); await flushPromises(); return wrapper; }
   async function advance(milliseconds: number) { await vi.advanceTimersByTimeAsync(milliseconds); await flushPromises(); }
   async function visibility(value: boolean) { hidden = value; document.dispatchEvent(new Event('visibilitychange')); await flushPromises(); }
+
+  it('keeps website visibility controls alongside private metrics and forwards session loss', async () => {
+    const view = await open();
+    const control = view.getComponent({ name: 'RadioListenerVisibility' });
+    expect(control.text()).toContain('Website listener count visibility');
+    expect(metric('currentListeners')).toBe('12');
+    control.vm.$emit('auth-required');
+    expect(view.emitted('auth-required')).toHaveLength(1);
+  });
 
   it('starts with unavailable figures and renders only the protected stream snapshot', async () => {
     const pending = deferred();

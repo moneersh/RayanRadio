@@ -13,7 +13,7 @@ const snapshot = {
   updatedAt: '2026-11-22T12:00:00.000Z', stale: false,
 };
 
-function setup({ failure, signedIn = true } = {}) {
+function setup({ failure, signedIn = true, listenersVisible = false } = {}) {
   const calls = { authenticate: 0, radio: 0 };
   const contexts = [];
   const worker = createCmsWorker({
@@ -23,6 +23,7 @@ function setup({ failure, signedIn = true } = {}) {
       return { email: 'rayanfm90.2@gmail.com', sub: 'test-manager' };
     },
     storeFactory: () => { throw new Error('Radio must not access the staff database'); },
+    radioVisibility: { visible: async () => listenersVisible },
     radioStatus: async context => {
       calls.radio++;
       contexts.push(context);
@@ -35,7 +36,7 @@ function setup({ failure, signedIn = true } = {}) {
   return { request, calls, contexts };
 }
 
-test('public radio exposes only basic aggregate fields without authentication or D1', async () => {
+test('public radio hides listener counts by default while retaining station and playback metadata', async () => {
   const { request, calls } = setup({ signedIn: false });
   const response = await request(publicPath, { headers: { Origin: 'https://rayanfm.net' } });
   assert.equal(response.status, 200);
@@ -44,11 +45,18 @@ test('public radio exposes only basic aggregate fields without authentication or
   assert.equal(response.headers.get('Vary'), 'Origin');
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(await response.json(), {
-    station: 'Rayan FM', online: true, currentListeners: 0, currentSong: null,
+    station: 'Rayan FM', online: true, currentListeners: null, currentSong: null,
     updatedAt: snapshot.updatedAt, stale: false,
   });
   assert.equal(calls.authenticate, 0);
   assert.equal(calls.radio, 1);
+});
+
+test('a saved visible setting exposes genuine zero while admin summaries always retain the full counts', async () => {
+  const visible = setup({ listenersVisible: true, signedIn: false });
+  assert.equal((await (await visible.request()).json()).currentListeners, 0);
+  const hidden = setup();
+  assert.equal((await (await hidden.request(privatePath)).json()).currentListeners, 0);
 });
 
 test('public and authenticated radio summaries forward their current HTTP execution context', async () => {

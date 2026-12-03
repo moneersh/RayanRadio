@@ -4,6 +4,7 @@ import { ApiError, request } from '../api';
 import { formatCount, formatTimestamp } from './report';
 import { formatUptime, hasStationMismatch, parseRadioReport, type RadioAnalyticsReport } from './radioReport';
 import RadioListenerAnalytics from './RadioListenerAnalytics.vue';
+import RadioListenerVisibility from './RadioListenerVisibility.vue';
 
 const emit = defineEmits<{ (event: 'auth-required'): void; (event: 'loaded'): void }>();
 const report = shallowRef<RadioAnalyticsReport | null>(null);
@@ -208,6 +209,8 @@ onBeforeUnmount(() => {
         <p>These figures are not a current live reading. Last successful stream update: <time :datetime="report.updatedAt">{{ formatTimestamp(report.updatedAt) }}</time>.</p>
       </div>
     </div>
+    <RadioListenerVisibility @auth-required="emit('auth-required')" />
+
     <div class="lr-context">
       <div
         class="lr-status"

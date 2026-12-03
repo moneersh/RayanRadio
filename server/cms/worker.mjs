@@ -6,6 +6,7 @@ import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
 import { createRadioListeners } from './radio-listeners.mjs';
 import { createRadioConnection } from './radio-connection.mjs';
+import { createRadioVisibility } from './radio-visibility.mjs';
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
@@ -124,7 +125,7 @@ function allowedOrigins(env) {
 
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioListeners = createRadioListeners({ logger }),
-  radioConnection = createRadioConnection(),
+  radioConnection = createRadioConnection(), radioVisibility = createRadioVisibility(),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
   facebookComments = createFacebookComments({ logger }),
@@ -190,7 +191,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           }
           if (!status || typeof status !== 'object') throw new CmsError('radio_unavailable', 502);
           return respond({
-            station: status.station, online: status.online, currentListeners: status.currentListeners,
+            station: status.station, online: status.online, currentListeners: await radioVisibility.visible(env) ? status.currentListeners : null,
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
           });
         }
@@ -370,12 +371,24 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return respond(await instagramAnalytics(env, { range, refresh: query.get('refresh') === '1' }));
           }
           if (path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/')) {
-            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners', '/api/admin/analytics/radio/connection'].includes(path)) throw new CmsError('not_found', 404);
+            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners', '/api/admin/analytics/radio/connection', '/api/admin/analytics/radio/visibility'].includes(path)) throw new CmsError('not_found', 404);
             const connecting = path.endsWith('/connection');
-            if (!(connecting ? ['GET', 'POST', 'DELETE'] : ['GET']).includes(request.method)) throw new CmsError('method_not_allowed', 405);
+            const visibility = path.endsWith('/visibility');
+            if (!(visibility ? ['GET', 'PUT'] : connecting ? ['GET', 'POST', 'DELETE'] : ['GET']).includes(request.method)) throw new CmsError('method_not_allowed', 405);
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
             if (url.search) throw new CmsError('invalid_query', 400);
+            if (visibility) {
+              if (request.method === 'GET') return respond(await radioVisibility.status(env));
+              await assertMutation(request, identity, env);
+              const input = await bodyJson(request, 1024);
+              if (!object(input) || Object.keys(input).some(key => !['listenersVisible', 'revision'].includes(key))
+                || typeof input.listenersVisible !== 'boolean') throw new CmsError('radio_visibility_invalid_settings', 400);
+              revision(input.revision);
+              if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+              await storeFactory(env).consumeWriteRate(identity.email);
+              return respond(await radioVisibility.update(env, input, identity.email));
+            }
             if (connecting) {
               if (request.method === 'GET') return respond(await radioConnection.status(env));
               await assertMutation(request, identity, env);

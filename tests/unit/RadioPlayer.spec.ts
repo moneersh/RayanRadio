@@ -79,8 +79,10 @@ afterEach(() => {
 
 describe('native radio player', () => {
   it('does not start audio or create a Web Audio context when the page or metadata loads', async () => {
-    setup();
+    const { player } = setup();
+    expect(player.find('.player-listener-count').exists()).toBe(false);
     await flushPromises();
+    expect(player.find('.player-listener-count').exists()).toBe(false);
     expect(RadioAudio.instances).toHaveLength(0);
     expect(window.AudioContext).not.toHaveBeenCalled();
     expect(requestAnimationFrame).not.toHaveBeenCalled();
@@ -371,6 +373,7 @@ describe('native radio player', () => {
     expect(player.get('.player-title').text()).toBe('Public song');
     expect(player.get('.player-listener-count').text()).toBe('0');
     expect(player.get('.player-connection').text()).toBe('On air');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('On air · 0 listeners');
     expect(store.currentTrack?.title).toBe(en.player.liveStream);
     await store.playLiveStream();
     i18n.global.locale.value = 'ar';
@@ -379,9 +382,56 @@ describe('native radio player', () => {
     expect(player.get('.player-connection').text()).toBe('مباشر');
     expect(player.get('.player-listener-count').text()).toBe('٠');
     expect(player.get('.player-live-stats').text()).toContain('مستمع');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('مباشر · ٠ مستمع');
     expect(player.get('.player-title').text()).toBe('Public song');
     expect(RadioAudio.instances).toHaveLength(1);
     expect(store.isPlaying).toBe(true);
+  });
+
+  it('omits hidden listener counts from English and Arabic text and tooltips while retaining radio status and song', async () => {
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url.endsWith('/api/radio/status')
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: null, currentSong: 'Public song', updatedAt: new Date().toISOString(), stale: false }) }
+      : { ok: true, text: async () => '{}' }));
+    const { player, store, i18n } = setup();
+    await flushPromises();
+    for (const [locale, status] of [['en', 'On air'], ['ar', 'مباشر']] as const) {
+      i18n.global.locale.value = locale;
+      await flushPromises();
+      expect(player.find('.player-listener-count').exists()).toBe(false);
+      expect(player.get('.player-live-stats').text()).toBe(status);
+      expect(player.get('.player-live-stats').attributes('title')).toBe(status);
+      expect(player.get('.player-live-stats').find('[aria-hidden="true"]').exists()).toBe(false);
+      expect(player.get('.player-title').text()).toBe('Public song');
+    }
+    await store.playLiveStream();
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances).toHaveLength(1);
+  });
+
+  it('applies website visibility changes on the next public poll without interrupting playback', async () => {
+    let currentListeners: number | null = 7;
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url.endsWith('/api/radio/status')
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners, currentSong: 'Public song', updatedAt: new Date().toISOString(), stale: false }) }
+      : { ok: true, text: async () => '{}' }));
+    const { player, store } = setup();
+    await flushPromises();
+    await store.playLiveStream();
+    expect(player.get('.player-listener-count').text()).toBe('7');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('On air · 7 listeners');
+    currentListeners = null;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(player.find('.player-listener-count').exists()).toBe(false);
+    expect(player.get('.player-live-stats').text()).toBe('On air');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('On air');
+    expect(player.get('.player-title').text()).toBe('Public song');
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances).toHaveLength(1);
+    currentListeners = 0;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(player.get('.player-listener-count').text()).toBe('0');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('On air · 0 listeners');
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances).toHaveLength(1);
   });
 
   it('preserves actual playback metadata and playback when the public stats request later fails', async () => {
@@ -400,8 +450,10 @@ describe('native radio player', () => {
     expect(player.get('.player-listener-count').text()).toBe('12');
     unavailable = true;
     await vi.advanceTimersByTimeAsync(30000);
-    expect(player.get('.player-listener-count').text()).toBe('—');
+    expect(player.find('.player-listener-count').exists()).toBe(false);
     expect(player.get('.player-connection').text()).toBe('Unavailable');
+    expect(player.get('.player-live-stats').text()).toBe('Unavailable');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('Unavailable');
     expect(player.get('.player-title').text()).toBe('Live song');
     expect(player.get('.player-artist').text()).toBe('Live artist');
     expect(store.isPlaying).toBe(true);

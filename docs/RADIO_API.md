@@ -18,16 +18,23 @@ On November 22 the existing `/stream` mount's AutoDJ **Stream Name** was changed
 
 | Endpoint | Access | Response |
 | --- | --- | --- |
-| `https://admin.rayanfm.net/api/radio/status` | Public, website CORS allowlist | Station branding, online status, current listeners, current song, observation timestamp and stale flag |
+| `https://admin.rayanfm.net/api/radio/status` | Public, website CORS allowlist | Station branding, online status, current listeners only when enabled in the CMS, current song, observation timestamp and stale flag |
 | `/api/admin/analytics/radio` | Existing Google-only Cloudflare Access and Worker JWT validation | The same observation plus available peak/unique/capacity, bitrate/uptime, directory status and provider-reported station title |
 | `/api/admin/analytics/radio/listeners` | The same manager authentication, same-origin GET, private response | Current country, app/player and device aggregates, coverage counts and connection availability |
 | `/api/admin/analytics/radio/connection` | The same manager authentication; same-origin GET/POST/DELETE; CSRF required for mutations | Connection status; validate/save an encrypted SHOUTcast password or disconnect its saved CMS connection |
+| `/api/admin/analytics/radio/visibility` | The same manager authentication; same-origin GET/PUT; CSRF required for PUT | Saved public listener-count visibility, revision and last-updated timestamp |
 
 The public website remains on GitHub Pages and calls the existing Cloudflare origin, as the staff feed does. GitHub Pages cannot execute a new `/api/radio/status` route on `rayanfm.net`; a same-origin URL would require separate routing/DNS work. No public-domain routing change is needed for this integration.
 
 Summary and listener-report endpoints accept GET without query parameters. Public preflight permits GET and Accept from the configured website origins; credentials are omitted. Private endpoints require same-origin access and return `Cache-Control: private, no-store`. Connection mutations also require a fresh manager-session CSRF token and consume the existing CMS write allowance. Unknown fields or query parameters cannot change the upstream URL, port or stream ID. Staff, media, website analytics and Google login retain their existing boundaries.
 
 The public status connector fetches only the fixed public SHOUTcast summary. The separate protected listener connector uses either a server-side MediaCP customer key or the existing SHOUTcast broadcaster/source password, returning aggregates only. The CMS connection form validates the SHOUTcast password with fixed read-only HTTPS requests before encrypting it in D1 with AES-GCM and the existing `CMS_OAUTH_ENCRYPTION_KEY`. Credentials, AuthHash, listener addresses, source addresses, raw user agents, raw upstream bodies and provider response headers never enter report responses or logs. No Google reporting credential is needed for these stream statistics.
+
+## Public listener-count visibility
+
+The **Show listener count on website** switch in [Live radio](https://admin.rayanfm.net/#/analytics/radio) controls the public player. Counts are hidden by default; administrators always retain the complete private report. Migration `0010_radio_visibility.sql` adds the saved setting, its revision and latest editor/time metadata. PUT accepts exactly `{ "listenersVisible": true, "revision": 1 }`, uses the existing write limit, and rejects a stale revision with HTTP 409.
+
+The public endpoint returns `currentListeners: null` while hidden or if the visibility setting cannot be read. The player removes the count, its label and tooltip text while retaining stream status, song information and audio controls. A visible real zero still renders as zero. Visibility is read independently of the cached stream snapshot, and open website pages reflect a change on their next status refresh (normally within 30 seconds). Apply the migration before deploying the CMS Worker, and publish the public player update through the existing GitHub Pages workflow.
 
 ## Countries, listening platforms and devices
 

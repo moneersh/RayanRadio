@@ -39,11 +39,14 @@ const radioLabels = computed(() => locale.value === "ar"
 const connectionLabel = computed(() => !radioStatus.value ? radioLabels.value.unavailable
   : radioStatus.value.stale ? radioLabels.value.stale
     : radioStatus.value.online ? radioLabels.value.online : radioLabels.value.offline);
+const listenerCountVisible = computed(() => typeof radioStatus.value?.currentListeners === "number");
 const listenerCount = computed(() => {
   const count = radioStatus.value?.stale ? null : radioStatus.value?.currentListeners;
   return count === null || count === undefined ? "—" : new Intl.NumberFormat(locale.value === "ar" ? "ar-u-nu-arab" : "en").format(count);
 });
-const radioStatusText = computed(() => `${connectionLabel.value} · ${listenerCount.value} ${radioLabels.value.listeners}`);
+const radioStatusText = computed(() => listenerCountVisible.value
+  ? `${connectionLabel.value} · ${listenerCount.value} ${radioLabels.value.listeners}`
+  : connectionLabel.value);
 let controller: ReturnType<typeof createShoutstreamPlayer> | null = null;
 let mediaSession: ReturnType<typeof createRadioMediaSession> | null = null;
 let resizeObserver: InstanceType<typeof window.ResizeObserver> | null = null;
@@ -245,9 +248,11 @@ onUnmounted(() => {
           :title="radioStatusText"
         >
           <span class="player-connection">{{ connectionLabel }}</span>
-          <span aria-hidden="true"> · </span>
-          <bdi class="player-listener-count">{{ listenerCount }}</bdi>
-          {{ radioLabels.listeners }}
+          <template v-if="listenerCountVisible">
+            <span aria-hidden="true"> · </span>
+            <bdi class="player-listener-count">{{ listenerCount }}</bdi>
+            {{ radioLabels.listeners }}
+          </template>
         </p>
       </div>
 
