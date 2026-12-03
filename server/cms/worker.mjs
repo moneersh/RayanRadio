@@ -482,6 +482,11 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         const response = await env.ASSETS.fetch(request);
         const assetHeaders = new Headers(response.headers);
         for (const [key, value] of headers) assetHeaders.set(key, value);
+        if (assetHeaders.get('Content-Type')?.split(';')[0].trim().toLowerCase() === 'text/html') {
+          // Cloudflare reads this header nonce and applies it to its injected bot-detection scripts.
+          const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+          assetHeaders.set('Content-Security-Policy', csp.replace("script-src 'self'", `script-src 'self' 'nonce-${nonce}'`));
+        }
         return new Response(response.body, { status: response.status, headers: assetHeaders });
       } catch (error) {
         if (error instanceof CmsError) {

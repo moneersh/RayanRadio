@@ -98,6 +98,8 @@ Check that the anonymous public response is `message: null` until approved publi
 
 Cloudflare Access protects production editing. The Worker independently verifies the Access token's signature, trusted issuer, application audience, expiry, and exact approved email. It rejects an unverified email header. Every write also requires the same browser origin and a session-bound CSRF token. There is no development authentication bypass in the production Worker.
 
+HTML responses include a fresh, cryptographically random CSP nonce in the `script-src` response header. [Cloudflare JavaScript Detections](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/#if-you-have-a-content-security-policy-csp) reads that nonce and applies it to its injected scripts. This allows bot detection to run without `unsafe-inline` or a fixed script hash. The CMS bundle stays on the same origin, HTML responses retain `Cache-Control: no-store`, and API/non-HTML responses retain their existing CSP.
+
 The self-hosted Cloudflare Access application protects **admin.rayanfm.net/api/admin** and its child paths:
 
 1. Zero Trust Free is enabled in the station Cloudflare account. Its team domain is `https://wild-truth-d022.cloudflareaccess.com`. The owner approved Google-only CMS access setup on November 20, 2026.
