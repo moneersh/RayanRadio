@@ -202,7 +202,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         <a
           v-if="phase === 'forbidden'"
           class="text-link entry-switch"
-          href="/cdn-cgi/access/logout"
+          href="/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fadmin.rayanfm.net%2F"
         >Sign out of the current account</a>
       </template>
     </main>

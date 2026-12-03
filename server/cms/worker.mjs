@@ -226,10 +226,11 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           const imageBytes = Array.isArray(picture.bytes) ? Uint8Array.from(picture.bytes) : picture.bytes;
           return new Response(request.method === 'HEAD' ? null : imageBytes, { status: 200, headers });
         }
-        if (path.startsWith('/api/admin/')) {
+        if (path === '/api/admin' || path.startsWith('/api/admin/')) {
           if (path.startsWith('/api/admin/analytics/')) headers.set('Cache-Control', 'private, no-store');
           const identity = await authenticate(request, env);
-          if (path === '/api/admin/login' && request.method === 'GET') {
+          if (['/api/admin', '/api/admin/', '/api/admin/login'].includes(path)) {
+            if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
             headers.set('Location', '/');
             return new Response(null, { status: 302, headers });
           }

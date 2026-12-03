@@ -301,7 +301,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
         <a
           v-if="phase === 'forbidden'"
           class="text-link entry-switch"
-          href="/cdn-cgi/access/logout"
+          href="/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fadmin.rayanfm.net%2F"
         >Sign out of the current account</a>
         <p class="entry-note">
           Only approved managers can access editing tools. The public website has a separate, read-only staff feed.

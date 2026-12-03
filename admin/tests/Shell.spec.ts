@@ -30,6 +30,16 @@ vi.mock('../src/analytics/InstagramAnalytics.vue', () => ({
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const approvedSession = () => json({ email: 'rayanfm90.2@gmail.com', csrfToken: 'test-only-csrf' });
+const cmsRoot = 'https://admin.rayanfm.net/';
+const logoutSelector = 'a[href^="/cdn-cgi/access/logout"]';
+function expectLogoutDestination(href: string | undefined) {
+  expect(href).toBeTruthy();
+  const url = new URL(href!, cmsRoot);
+  expect(url.origin).toBe(new URL(cmsRoot).origin);
+  expect(url.pathname).toBe('/cdn-cgi/access/logout');
+  expect([...url.searchParams]).toEqual([['returnTo', cmsRoot]]);
+  expect(url.hash).toBe('');
+}
 const profile = {
   id: 'manager-test', nameEn: 'Rama Abdul Kareem', nameAr: 'راما عبد الكريم',
   positionEn: 'Program Host', positionAr: 'مقدمة برامج', image: '',
@@ -93,8 +103,25 @@ describe('CMS section navigation', () => {
     expect(wrapper.find('.cms-navigation').exists()).toBe(false);
     expect(wrapper.find('.cms-section').exists()).toBe(false);
     expect(wrapper.get('.cms-login a[href="/api/admin/login"]').text()).toBe('Continue with Google');
+    const accountSwitch = wrapper.findAll(`.cms-login ${logoutSelector}`);
+    expect(accountSwitch).toHaveLength(status === 401 ? 0 : 1);
+    if (accountSwitch.length) {
+      expect(accountSwitch[0].text()).toBe('Use another account');
+      expectLogoutDestination(accountSwitch[0].attributes('href'));
+    }
     expect(wrapper.text()).not.toContain('rayanfm90.2@gmail.com');
     expect(wrapper.text()).not.toContain('A home for your team');
+    onlySessionRequested();
+  });
+
+  it.each([
+    { name: 'employee', component: EmployeeProfiles },
+    { name: 'chairman', component: ChairmanMessage },
+  ])('returns the standalone $name account-switch link to the CMS sign-in screen', async ({ component }) => {
+    sessionReply = async () => json({ error: 'access_denied' }, 403);
+    wrapper = mount(component);
+    await flushPromises();
+    expectLogoutDestination(wrapper.get('.entry-switch').attributes('href'));
     onlySessionRequested();
   });
 
@@ -125,15 +152,18 @@ describe('CMS section navigation', () => {
       expect(website.attributes('target')).toBe('_blank');
       expect(website.attributes('rel')).toContain('noopener');
       expect(website.attributes('rel')).toContain('noreferrer');
-      expect(wrapper.findAll('a[href="/cdn-cgi/access/logout"]')).toHaveLength(1);
-      expect(wrapper.get('.cms-account-actions a[href="/cdn-cgi/access/logout"]').text()).toBe('Sign out');
+      expect(wrapper.findAll(logoutSelector)).toHaveLength(1);
+      const signOut = wrapper.get(`.cms-account-actions ${logoutSelector}`);
+      expect(signOut.text()).toBe('Sign out');
+      expectLogoutDestination(signOut.attributes('href'));
     }
   });
 
   it('removes the entire authenticated shell as soon as sign out is selected', async () => {
     wrapper = mount(App);
     await flushPromises();
-    const link = wrapper.get('.cms-account-actions a[href="/cdn-cgi/access/logout"]');
+    const link = wrapper.get(`.cms-account-actions ${logoutSelector}`);
+    expectLogoutDestination(link.attributes('href'));
     link.element.addEventListener('click', event => event.preventDefault(), { once: true });
     await link.trigger('click');
     await flushPromises();

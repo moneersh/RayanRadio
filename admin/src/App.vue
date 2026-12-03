@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
         >Continue with Google</a>
         <a
           v-if="authPhase === 'forbidden'"
-          href="/cdn-cgi/access/logout"
+          href="/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fadmin.rayanfm.net%2F"
           class="text-link"
         >Use another account</a>
       </div>
@@ -272,7 +272,7 @@ onBeforeUnmount(() => {
             rel="noopener noreferrer"
           >View website</a>
           <a
-            href="/cdn-cgi/access/logout"
+            href="/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fadmin.rayanfm.net%2F"
             class="cms-sign-out"
             @click="hideWorkspace()"
           >Sign out</a>
