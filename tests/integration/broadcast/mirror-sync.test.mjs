@@ -226,6 +226,38 @@ test('dry-run is read-only and new Approved IDs are ingested only once under the
   } finally { await h.close(); }
 });
 
+test('switching Approved intake to media root preserves the existing baseline and retirement ledger', async () => {
+  const h = await harness();
+  try {
+    await h.initialize();
+    const marker = h.maps.ftp.get('.rayan-sync-access').data.toString();
+    h.config.destinationDirectory = '';
+    const target = 'Music/General/new.mp3';
+    h.add('approved', target, Buffer.from('New root approved recording'));
+    const imported = await h.apply();
+    assert.equal(imported.status, 'complete');
+    assert.equal(imported.approvedIngested.length, 1);
+    assert.ok(h.maps.drive.has(target));
+    const mirrored = await h.apply();
+    assert.equal(mirrored.status, 'complete');
+    assert.ok(h.maps.ftp.has(target));
+    assert.equal(h.maps.drive.has('RayanFM_Synced/' + target), false);
+    assert.equal(h.maps.ftp.has('RayanFM_Synced/' + target), false);
+    assert.equal(h.maps.ftp.get('.rayan-sync-access').data.toString(), marker, 'Intake prefix is not a new media account scope');
+    assert.ok(h.maps.drive.has(track), 'The configuration switch does not move or delete existing media');
+    h.maps.drive.delete(target);
+    const retired = await h.apply();
+    assert.equal(retired.removed.length, 1);
+    assert.equal(h.maps.ftp.has(target), false);
+    const idle = await h.apply();
+    assert.equal(idle.approvedIngested.length, 0);
+    assert.equal(h.maps.drive.has(target), false);
+    assert.equal(h.maps.ftp.has(target), false);
+    assert.ok([...h.maps.drive.keys()].some(p => p.startsWith('.rayan-sync/recovery/') && p.endsWith('.mp3')));
+    await assert.rejects(h.initialize(), /mirror_already_initialized/);
+  } finally { await h.close(); }
+});
+
 test('an interrupted post-delete journal commit resumes without repeating deletion or resurrecting Approved material', async () => {
   const h = await harness();
   try {

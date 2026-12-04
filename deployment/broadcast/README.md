@@ -1,8 +1,40 @@
 # Tracked Google Drive ↔ MediaCP mirror
 
-This deployment manages the Rayan FM service **332** audio library. The production pair is [06_MediaCP_Library](https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV) in Google Drive and the complete MediaCP FTP media root. Relative paths are preserved. Drive 06_MediaCP_Library/intro/example.mp3 corresponds to MediaCP intro/example.mp3.
+This deployment manages the Rayan FM service **332** audio library. The production pair is [06_MediaCP_Library](https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV) in Google Drive and the complete MediaCP FTP media root. Relative paths are preserved. The reviewed root layout maps Drive `06_MediaCP_Library/Music/Fairuz/example.mp3` to MediaCP `Music/Fairuz/example.mp3`.
 
-## Operational status — December 3, 2026
+## Root layout migration prepared December 3 2026
+
+**Pending live verification.** The deployment template now sets `destinationDirectory` to an empty string, preparing new Approved intake directly into the reviewed root categories. This change does not itself move media, reconnect playlists, restore missing audio or activate genre/programme events. The four main branches have been moved to the Drive production root; the MediaCP migration, populated General Rotation recovery and playlist reconnection still require verification. Scheduled synchronization is paused with `BROADCAST_SYNC_ENABLED=false` during this work. Retain the existing checkpoint, intake ledger, recovery data and access markers.
+
+The target folders directly under Media Tracks **Home** are:
+
+```text
+Music/
+  General/
+  Fairuz/
+  Lebanese_Variety/
+  Mountain_Heritage/
+  Modern_Tarab/
+  Gulf/
+  Classic_Tarab/
+Recorded_Programs/
+  Morning_Show/
+  Legal_Current/
+  Sawt_Al_Suwayda/
+  Rababah_Abu_Talal/
+  Anqeed_Nabati_UNCONFIRMED/
+Advertisements/
+Jingles/
+  Station_IDs/
+```
+
+The existing music playlist IDs are General Rotation **1818**, Fairuz **1832**, Lebanese Variety **1833**, Mountain Heritage **1834**, Modern Tarab **1835**, Gulf **1836** and Classic Tarab **1837**. Recorded programme IDs **1838–1842** correspond in order to the five programme folders above. Advertisements is playlist **1843**; Station IDs is jingle rule **241**. Exact names, target paths and pending status are in [playlist-mappings.csv](templates/playlist-mappings.csv).
+
+The saved **5–11 December 2026** calendar uses **Asia/Damascus** and contains **147 occurrences** from 27 rules. Every occurrence is configured to select playlist **1818** as backup; the genre/programme labels are intended targets, not activated audio assignments. Reconnecting folders does not change those event selections. Recover and verify playable General Rotation audio before retiring its old source. Keep category/programme/ad playlists out of General Rotation until deliberately needed; use one-pass playback for recorded programmes and ads when activating their events.
+
+Before deployment and resuming scheduled work, finish or reconcile any pending transaction, review a fresh dry run, verify root paths and playable backup audio in MediaCP, and reconnect every playlist plus rule 241 to its exact target folder. A direct move of a tracked Drive file after its old FTP copy was deleted can produce `delete_vs_rename`; recover by making verified new-ID copies at the intended root path and reviewing the resulting plan. Do not reinitialize tracking or purge retained recovery copies. Resume the recurring gate only after the reviewed apply and subsequent comparison converge without conflicts or unexpected operations.
+
+## Earlier operating checks — December 3, 2026
 
 The live explicit-FTPS handshake on port **2121** passed with certificate and hostname verification enabled. The current server certificate is valid through **February 27, 2027**. An initial authenticated [dry run 47266895074](https://github.com/moneersh/RayanRadio/actions/runs/47266895074) read checkpoint revision **10** and found **13 planned operations** without conflicts or deferred work. The [diagnostic dry run 47267591864](https://github.com/moneersh/RayanRadio/actions/runs/47267591864) confirmed that all 13 were missing-folder creations, with zero file copies, removals, moves or directory removals.
 
@@ -12,7 +44,7 @@ A subsequent [diagnostic comparison 47271434827](https://github.com/moneersh/Ray
 
 [Final read-only comparison 47272321900](https://github.com/moneersh/RayanRadio/actions/runs/47272321900) passed at **05:15:31 UTC on December 4** (**22:15:31 America/Denver on December 3**), confirming checkpoint revision **12** with **zero pending operations, deferred work, planned transfer bytes or conflicts**. FTP usage remained **106,222,025 bytes**, with no storage warning. The authenticated apply verified an FTP-to-Drive recovery transfer before removal, and the follow-up comparison confirmed convergence.
 
-The workflow and all existing mirror/apply gates are enabled, while initialization remains disabled. [Scheduled run 47110016134](https://github.com/moneersh/RayanRadio/actions/runs/47110016134) successfully completed normal apply on December 3 at 12:54 UTC with no pending operations at that observation. Scheduled-run history has been irregular despite the enabled 15-minute trigger. The cadence is now offset to minutes **7, 22, 37 and 52** each hour to avoid the busiest shared scheduling times; GitHub still does not guarantee exact timing and can delay or drop queued scheduled jobs. [GitHub scheduling guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+At these earlier checks the workflow and mirror/apply gates were enabled, while initialization remained disabled. [Scheduled run 47110016134](https://github.com/moneersh/RayanRadio/actions/runs/47110016134) successfully completed normal apply on December 3 at 12:54 UTC with no pending operations at that observation. Scheduled-run history has been irregular despite the enabled 15-minute trigger. The configured cadence is offset to minutes **7, 22, 37 and 52** each hour to avoid the busiest shared scheduling times; GitHub still does not guarantee exact timing and can delay or drop queued scheduled jobs. Scheduled execution is currently paused for the root migration described above. [GitHub scheduling guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
 
 ## Original activation evidence — November 28, 2026
 
@@ -49,7 +81,9 @@ The managed scope is eligible MP3/AAC audio and its directory structure. Shortcu
 
 The original [Approved folder](https://drive.google.com/drive/folders/1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l) remains a separate editorial intake area. Its existing categories are unchanged.
 
-A new eligible Approved Drive file ID is submitted once into the production pair under RayanFM_Synced/<Approved-relative-path>. The durable ledger remembers that ID even after the production recording is moved, renamed or retired. The reader does not alter the original Approved file, and an old Approved original cannot recreate a production path that the mirror removed.
+A new eligible Approved Drive file ID is submitted once into the production pair at its reviewed category-relative path, for example `Music/Fairuz/episode.mp3`, when the prepared root configuration is deployed. `destinationDirectory: ""` selects this layout; the legacy `RayanFM_Synced` value remains supported for older deployments. `mediaRoot`, remote identities and the paired Drive root are unchanged. The durable ledger remembers the file ID even after the production recording is moved, renamed or retired. The reader does not alter the original Approved file, and an old consumed original cannot recreate a production path that the mirror removed.
+
+In root mode, new Approved audio must be under the exact schedule folders listed above, including `Jingles/Station_IDs`. Old `Music/Morning`, `Daytime`, `Evening`, `Night`, `Recorded_Programs/Interviews`, `Cultural_Programs`, `News` and broad `Jingles` paths are not new-intake targets and cannot recreate removed categories. Place a newly approved recording in its intended reviewed category. Existing consumed Approved IDs stay consumed; moving or editing an old original is not a resubmission.
 
 At the first tracked baseline, **all existing eligible Approved IDs are marked consumed**, including items whose original target no longer exists. This avoids republishing material from before tracking existed. If an unpublished pre-cutover item should be introduced later, explicitly make a new Approved copy with a new Drive file ID, or add finalized material directly to 06_MediaCP_Library.
 
@@ -106,7 +140,7 @@ The workflow is [Approved broadcast media copy](../../.github/workflows/broadcas
 | BROADCAST_MIRROR_REQUIRED | true; prevents falling back to the old copy-only behavior after migration |
 | BROADCAST_MIRROR_INITIALIZE_ALLOWED | false; closed after successful baseline initialization |
 | BROADCAST_SYNC_APPLY_ENABLED | true; permits checked manual and scheduled mutations |
-| BROADCAST_SYNC_ENABLED | true; enables the recurring 15-minute workflow (minutes 7, 22, 37 and 52) |
+| BROADCAST_SYNC_ENABLED | false while the root migration is pending; the configured 15-minute trigger remains at minutes 7, 22, 37 and 52 |
 
 The required-mode latch is intentional. If mirror mode or the library connection is missing while BROADCAST_MIRROR_REQUIRED is true, the cloud job fails before it can fall back to a copy-only queue and restore retired material.
 
@@ -181,4 +215,4 @@ Historical copy-only evidence: [full original library copy](https://github.com/m
 
 To refresh that folder, manually run **Refresh broadcast setup documents** on main and select publish. It builds the setup ZIP, START_HERE.txt, VERSION.txt and the proposal from the selected committed revision, then verifies their uploaded sizes and MD5 hashes. Its destination is fixed to the handover folder, and its existing station OAuth connection remains in encrypted GitHub Actions secrets. VERSION.txt records the package's source commit. This publisher has a separate manual workflow and no recurring trigger.
 
-The CSV templates retain their roles: media-inventory.csv records editorial rights/review metadata; schedule-template.csv has no invented program events; playlist-mappings.csv lists planned playlists. MediaCP's reviewed program-calendar timezone is **Asia/Dubai**. Transfer automation does not publish those program plans.
+The CSV files retain distinct roles: media-inventory.csv records editorial rights/review metadata; schedule-template.csv is a blank planning template; playlist-mappings.csv records the existing playlist/rule IDs, root-path targets and pending reconnection/activation state. The current saved programme calendar uses **Asia/Damascus**. Older activation evidence above records earlier snapshots and does not certify the pending root migration. Transfer automation does not publish programme events.

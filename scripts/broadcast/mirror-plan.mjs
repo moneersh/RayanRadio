@@ -1,5 +1,5 @@
 // Pure, checkpoint-based planning. This module never runs tools or changes files.
-import { safeRelativePath } from './sync.mjs';
+import { safeRelativePath, approvedDestinationDirectory, approvedMediaPath, approvedTargetPath } from './sync.mjs';
 
 const fail = code => { throw new Error(code); };
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -66,6 +66,7 @@ function settings(config) {
   if (!record(config) || config.serviceId !== 332 || typeof config.libraryFolderId !== 'string'
     || !/^[A-Za-z0-9_-]{10,200}$/.test(config.libraryFolderId)) fail('invalid_mirror_config');
   safeRelativePath(config.mediaRoot, { empty: true, absolute: true });
+  approvedDestinationDirectory(config.destinationDirectory);
   for (const field of ['minimumAgeSeconds', 'maximumFileBytes', 'maximumRunBytes', 'maximumFilesPerRun']) if (!integer(config[field]) || !config[field]) fail('invalid_mirror_budget');
   if (config.minimumAgeSeconds < 300 || config.maximumFileBytes > config.maximumRunBytes || config.maximumFilesPerRun > 100) fail('invalid_mirror_budget');
   return config;
@@ -162,7 +163,7 @@ const expected = file => ({ size: file.size, md5: file.md5, ...(file.id ? { id: 
 const oldExpected = (file, side) => ({ size: file.size, md5: file.md5, ...(side === 'drive' ? { id: file.driveId } : {}), modified: side === 'drive' ? file.driveModTime : file.ftpModTime });
 const ready = (file, config, now) => file.size === 0 ? 'empty_audio' : file.modified <= 0 ? 'source_modification_time_unavailable'
   : file.modified > now - config.minimumAgeSeconds * 1000 ? 'waiting_for_stable_source' : file.size > config.maximumFileBytes ? 'file_exceeds_batch_budget' : null;
-const approvedPath = value => /^(?:Music\/(?:Morning|Daytime|Evening|Night)|Recorded_Programs\/(?:Interviews|Cultural_Programs|News)|Jingles|Advertisements)\/.+/.test(value) && isMirrorAudioPath(value);
+const approvedPath = (value, config) => approvedMediaPath(value, { root: config?.destinationDirectory === '' }) && isMirrorAudioPath(value);
 
 /** Plan against the last committed common tree, never infer deletions without a baseline. */
 export function planMirror(config, state, driveFiles, ftpFiles, driveDirs = [], ftpDirs = [], { now = Date.now() } = {}) {
@@ -336,8 +337,8 @@ export function planApprovedIngest(state, approvedItems, driveFiles, { now = Dat
   let transferBytes = 0;
   for (const file of [...approved.values()].sort(compare)) {
     if (consumedIds.has(file.id)) { skipped.push({ path: file.path, reason: 'approved_already_consumed' }); continue; }
-    if (!approvedPath(file.path)) { skipped.push({ path: file.path, reason: 'not_approved_category' }); continue; }
-    const targetPath = `RayanFM_Synced/${file.path}`, target = drive.get(key(targetPath));
+    if (!approvedPath(file.path, config)) { skipped.push({ path: file.path, reason: 'not_approved_category' }); continue; }
+    const targetPath = approvedTargetPath(config, file.path), target = drive.get(key(targetPath));
     if (target) {
       if (target.path === targetPath && same(target, file)) consumed.push({ id: file.id, path: file.path, md5: file.md5 });
       else conflicts.push({ path: targetPath, reason: 'approved_destination_conflict' });

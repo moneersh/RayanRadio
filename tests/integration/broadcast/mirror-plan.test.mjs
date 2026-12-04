@@ -219,6 +219,48 @@ test('cutover seeds unmatched existing Approved IDs without republishing materia
   assert.equal(original.path, 'Jingles/pre-cutover.mp3', 'The planner must not mutate the intake original');
 });
 
+test('root intake preserves the existing checkpoint and consumed IDs while admitting the reviewed schedule folders', () => {
+  const old = file('Jingles/station.mp3', 'original', { id: 'consumed-approved' });
+  const library = { ...old, path: 'RayanFM_Synced/Jingles/station.mp3', id: 'existing-library' };
+  const state = buildMirrorBaseline(config(), [library], [ftp(library)], [], [], [old]);
+  const before = structuredClone(state), root = config({ destinationDirectory: '' });
+  assert.equal(validateMirrorState(state, root), state, 'Changing the intake target does not change the paired library scope');
+  const paths = [
+    ...['General', 'Fairuz', 'Lebanese_Variety', 'Mountain_Heritage', 'Modern_Tarab', 'Gulf', 'Classic_Tarab'].map(name => `Music/${name}/track.mp3`),
+    ...['Morning_Show', 'Legal_Current', 'Sawt_Al_Suwayda', 'Rababah_Abu_Talal', 'Anqeed_Nabati_UNCONFIRMED'].map(name => `Recorded_Programs/${name}/episode.aac`),
+    'Jingles/Station_IDs/identifier.mp3', 'Advertisements/spot.mp3',
+  ];
+  const originals = paths.map(path => file(path));
+  const value = planApprovedIngest(state, [{ ...old, path: 'Jingles/Station_IDs/renamed.mp3', md5: digest('edited') }, ...originals], [library], { now, config: root });
+  assert.deepEqual(value.operations.map(op => op.path).sort(), [...paths].sort());
+  assert.ok(value.operations.every(op => op.path === op.sourcePath && op.sourceSide === 'approved' && op.side === 'drive'));
+  assert.deepEqual(value.skipped, [{ path: 'Jingles/Station_IDs/renamed.mp3', reason: 'approved_already_consumed' }]);
+  assert.deepEqual(state, before, 'Planning root intake must not modify tracking or the consumed ledger');
+  const next = reconcileMirrorState(root, state, [library, ...originals], [ftp(library), ...originals.map(ftp)], [], [], value.consumed);
+  assert.equal(next.revision, state.revision + 1);
+  assert.equal(next.files.some(item => item.path === library.path), true);
+  assert.equal(next.approved.length, state.approved.length + originals.length);
+  assert.deepEqual(next.approved.find(item => item.id === old.id), state.approved[0]);
+});
+
+test('root intake still consumes matching content once and fails closed on collisions and invalid target scopes', () => {
+  const root = config({ destinationDirectory: '' }), original = file('Music/General/current.mp3');
+  const present = planApprovedIngest(base(), [original], [{ ...original, id: 'library-id' }], { now, config: root });
+  assert.deepEqual(present.operations, []);
+  assert.deepEqual(present.consumed, [{ id: original.id, path: original.path, md5: original.md5 }]);
+  const collision = planApprovedIngest(base(), [original], [file(original.path, 'different-content')], { now, config: root });
+  assert.deepEqual(collision.operations, []);
+  assert.deepEqual(collision.consumed, []);
+  assert.equal(collision.conflicts[0].reason, 'approved_destination_conflict');
+  for (const destinationDirectory of [null, '.', '/', '../', 'Music', 'unreviewed', 'RayanFM_Synced/child']) {
+    assert.throws(() => planApprovedIngest(base(), [], [], { now, config: config({ destinationDirectory }) }), /invalid_destination_scope/);
+  }
+  const unreviewed = planApprovedIngest(base(), [file('Music/Other/a.mp3'), file('Recorded_Programs/Other/a.mp3'), file('Jingles/Station_IDs/.private.mp3'), file('Music/Morning/old-layout.mp3'), file('Recorded_Programs/Interviews/old-layout.mp3'), file('Jingles/full-song.mp3')], [], { now, config: root });
+  assert.deepEqual(unreviewed.operations, []);
+  assert.deepEqual(unreviewed.consumed, []);
+  assert.equal(unreviewed.skipped.length, 5, 'Obsolete folders cannot be recreated by new intake after the root migration');
+});
+
 test('Approved intake ignores non-categories and waits for stable files under its shared budget', () => {
   const value = planApprovedIngest(base(), [file('root.mp3'), file('Jingles/new.mp3', 'new', { modified: now - 1000 }), file('Jingles/a.mp3'), file('Jingles/b.mp3')], [], { now, config: config({ maximumFilesPerRun: 1 }) });
   assert.equal(value.operations.length, 1);
