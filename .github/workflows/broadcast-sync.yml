@@ -7,12 +7,14 @@ on:
       - 'scripts/broadcast/**'
       - 'deployment/broadcast/**'
       - 'tests/integration/broadcast/**'
+      - 'shared/broadcast-monitor.mjs'
   pull_request:
     paths:
       - '.github/workflows/broadcast-sync.yml'
       - 'scripts/broadcast/**'
       - 'deployment/broadcast/**'
       - 'tests/integration/broadcast/**'
+      - 'shared/broadcast-monitor.mjs'
   workflow_dispatch:
     inputs:
       mode:
@@ -58,6 +60,14 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BROADCAST_SYNC_ENABLED == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 50
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BROADCAST_MONITOR_ENABLED: 'true'
+      BROADCAST_MIRROR_ENABLED: ${{ vars.BROADCAST_MIRROR_ENABLED }}
+      BROADCAST_REQUESTED_MODE: ${{ inputs.mode }}
+      BROADCAST_SYNC_APPLY_ENABLED: ${{ vars.BROADCAST_SYNC_APPLY_ENABLED }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -69,7 +79,12 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Report transfer setup
+        continue-on-error: true
+        run: node scripts/broadcast/monitor.mjs start
+
       - name: Install audio probe and pinned Rclone
+        # Reporting starts before tools are installed so setup failures are visible.
         shell: bash
         run: |
           set -euo pipefail
@@ -112,9 +127,17 @@ jobs:
           BROADCAST_MIRROR_INITIALIZE_ALLOWED: ${{ vars.BROADCAST_MIRROR_INITIALIZE_ALLOWED }}
         run: node scripts/broadcast/actions-runner.mjs
 
+      - name: Finalize transfer report
+        if: always()
+        continue-on-error: true
+        env:
+          BROADCAST_MONITOR_JOB_STATUS: ${{ job.status }}
+        run: node scripts/broadcast/monitor.mjs finalize
+
       - name: Remove private transfer workspace
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           rm -rf -- "$RUNNER_TEMP/rayan-broadcast-private"
+          node scripts/broadcast/monitor.mjs clean

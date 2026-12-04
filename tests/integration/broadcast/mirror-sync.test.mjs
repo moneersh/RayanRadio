@@ -128,6 +128,65 @@ test('explicit initialization verifies hashes, creates access markers and durabl
   } finally { await h.close(); }
 });
 
+test('optional observer reports queued operations, verified work and durable journal progress without sharing mutable plan objects', async () => {
+  const h = await harness();
+  const events = [];
+  try {
+    await h.initialize();
+    h.add('drive', 'Music/new.mp3');
+    const result = await h.apply({ observe: async event => {
+      events.push(structuredClone(event));
+      if (event.operation) event.operation.path = 'PRIVATE_OBSERVER_REWRITE.mp3';
+      if (event.plan?.operations) event.plan.operations.length = 0;
+    } });
+    assert.equal(result.status, 'complete');
+    assert.equal(h.maps.ftp.has('Music/new.mp3'), true);
+    assert.equal(h.maps.ftp.has('PRIVATE_OBSERVER_REWRITE.mp3'), false);
+    const planned = events.findIndex(event => event.kind === 'plan' && event.plan.operations.some(operation => operation.path === 'Music/new.mp3'));
+    const started = events.findIndex(event => event.kind === 'operation-start' && event.operation.path === 'Music/new.mp3');
+    const verified = events.findIndex(event => event.kind === 'operation-verified' && event.operation.path === 'Music/new.mp3');
+    assert.ok(planned >= 0 && started > planned && verified > started);
+    assert.ok(events.slice(verified + 1).some(event => event.kind === 'journal-saved'));
+    assert.equal(events.at(-1).kind, 'finished');
+    assert.equal(events.at(-1).checkpointRevision, result.checkpointRevision);
+    assert.equal(events.at(-1).status, 'complete');
+  } finally { await h.close(); }
+});
+
+test('throwing and stalled observers cannot fail synchronization or alter its checked commands', async () => {
+  const h = await harness();
+  try {
+    await h.initialize();
+    h.add('drive', 'Music/first.mp3');
+    assert.equal((await h.apply({ observe: () => { throw new Error('PRIVATE_MONITOR_FAILURE'); } })).status, 'complete');
+    h.add('drive', 'Music/second.mp3');
+    let stalled = false;
+    const began = Date.now();
+    assert.equal((await h.apply({ observe: () => { if (!stalled) { stalled = true; return new Promise(() => {}); } } })).status, 'complete');
+    assert.ok(Date.now() - began < 1500, 'A never-settling observer has a bounded delay');
+    assert.ok(h.maps.ftp.has('Music/first.mp3') && h.maps.ftp.has('Music/second.mp3'));
+  } finally { await h.close(); }
+});
+
+test('dry-run observers never claim planned tasks were verified and failed copies emit failure before the terminal event', async () => {
+  const h = await harness({ corruptStage: true });
+  try {
+    await h.initialize();
+    h.add('drive', 'Music/new.mp3');
+    const dry = [];
+    await h.apply({ apply: false, observe: event => dry.push(event) });
+    assert.ok(dry.some(event => event.kind === 'plan'));
+    assert.equal(dry.some(event => event.kind === 'operation-verified'), false);
+    const events = [];
+    await assert.rejects(h.apply({ observe: event => events.push(event) }), /mirror_staged_source_changed/);
+    const start = events.findIndex(event => event.kind === 'operation-start' && event.operation.path === 'Music/new.mp3');
+    const failure = events.findIndex(event => event.kind === 'failure');
+    assert.ok(start >= 0 && failure > start);
+    assert.equal(events.some(event => event.kind === 'operation-verified' && event.operation.path === 'Music/new.mp3'), false);
+    assert.equal(events.at(-1).status, 'failed');
+  } finally { await h.close(); }
+});
+
 test('normal sync refuses missing, corrupt or mismatched checkpoints and access markers without active mutations', async () => {
   const h = await harness();
   try {
@@ -269,6 +328,11 @@ test('an interrupted post-delete journal commit resumes without repeating deleti
     const pointer = JSON.parse(h.maps.drive.get('.rayan-sync/HEAD.json').data.toString());
     assert.ok(pointer.pending?.file, 'Checkpoint retains the durable pre-operation journal');
     assert.ok(h.maps.drive.has('.rayan-sync/' + pointer.pending.file));
+    const journalEvents = [];
+    const mutations = h.mutations();
+    await h.apply({ apply: false, observe: event => journalEvents.push(event) });
+    assert.equal(journalEvents.find(event => event.kind === 'plan').scanned, false);
+    assert.equal(h.mutations(), mutations);
     const resumed = await h.apply(); assert.equal(resumed.status, 'complete'); assert.equal(resumed.resumingJournal, true);
     assert.equal(h.calls.filter(c => c.args[0] === 'deletefile' && c.args[1] === 'ftp:' + track).length, 1);
     assert.equal(h.maps.drive.has(track), false); assert.equal(h.maps.ftp.has(track), false);
