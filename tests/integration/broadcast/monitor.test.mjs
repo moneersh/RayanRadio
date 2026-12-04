@@ -25,6 +25,8 @@ function receiver(now = () => clock) {
     assert.equal(url, BROADCAST_MONITOR_ENDPOINT);
     assert.equal(options.method, 'POST');
     assert.match(options.headers.Authorization, /^Bearer header\./);
+    assert.equal(options.headers['User-Agent'], 'RayanFM-BroadcastSync/1.0 (+https://github.com/moneersh/RayanRadio)');
+    assert.equal(/Mozilla|Chrome|Safari|Firefox/i.test(options.headers['User-Agent']), false);
     const body = JSON.parse(options.body);
     posts.push(validateBroadcastSnapshot(body));
     assert.ok(Buffer.byteLength(options.body) <= 128 * 1024);
@@ -34,7 +36,7 @@ function receiver(now = () => clock) {
 }
 const operation = (index = 0) => ({ type: 'copy', side: 'ftp', sourceSide: 'drive', path: `Music/recording-${index}.mp3`, size: 123, expected: { secret: 'PRIVATE_EXPECTED' }, md5: 'PRIVATE_HASH', sourcePath: 'PRIVATE_RAW_SOURCE' });
 function assertPublicDelivery(value) {
-  assert.deepEqual(Object.keys(value).sort(), ['enabled', 'status', 'stage', 'code', 'httpStatus', 'attemptedSnapshots', 'deliveredSnapshots', 'lastSequence', 'receiverAccepted', 'receiverCode', 'cacheStatus', 'oidcRequestUrlPresent', 'oidcRequestTokenPresent', 'tokenTtlSeconds', 'tokenLifetimeSeconds', 'tokenClaimMatches'].sort());
+  assert.deepEqual(Object.keys(value).sort(), ['enabled', 'status', 'stage', 'code', 'httpStatus', 'attemptedSnapshots', 'deliveredSnapshots', 'lastSequence', 'receiverAccepted', 'receiverCode', 'receiverContentType', 'receiverChallenge', 'cacheStatus', 'oidcRequestUrlPresent', 'oidcRequestTokenPresent', 'tokenTtlSeconds', 'tokenLifetimeSeconds', 'tokenClaimMatches'].sort());
   assert.ok(Object.values(value.tokenClaimMatches).every(match => match === null || typeof match === 'boolean'));
   const json = JSON.stringify(value);
   for (const privateValue of ['PRIVATE_', 'Music/recording', BROADCAST_MONITOR_ENDPOINT, BROADCAST_REPOSITORY, 'header.']) assert.equal(json.includes(privateValue), false);
@@ -87,6 +89,26 @@ test('claim diagnostics expose only fixed pin-match booleans and bounded token l
   assert.equal(result.status, 'failed');
   result.tokenClaimMatches.workflow = false;
   assert.equal(monitor.delivery().tokenClaimMatches.workflow, true, 'Returned diagnostic objects cannot mutate publisher state');
+});
+
+test('receiver diagnostics expose only content-type category and exact Cloudflare challenge flag', async () => {
+  for (const sample of [
+    { headers: { 'Content-Type': 'Application/Json; charset=UTF-8' }, type: 'json', challenge: false },
+    { headers: { 'Content-Type': 'text/html; charset=UTF-8', 'cf-mitigated': 'challenge' }, type: 'html', challenge: true },
+    { headers: { 'Content-Type': 'application/xhtml+xml' }, type: 'html', challenge: false },
+    { headers: { 'Content-Type': 'application/problem+json' }, type: 'json', challenge: false },
+    { headers: { 'Content-Type': 'PRIVATE_CONTENT_TYPE', 'cf-mitigated': 'PRIVATE_HEADER' }, type: 'other', challenge: false },
+  ]) {
+    const monitor = createBroadcastMonitor({ env: envFor(), now: () => clock, fetchImpl: async url => new URL(url).hostname === 'vstoken.actions.githubusercontent.com'
+      ? Response.json({ value: jwt(clock + 300_000) }) : new Response('PRIVATE_BODY', { status: 403, headers: sample.headers }) });
+    const delivery = await monitor.start({ heartbeat: false });
+    monitor.close();
+    assertPublicDelivery(delivery);
+    assert.equal(delivery.receiverContentType, sample.type);
+    assert.equal(delivery.receiverChallenge, sample.challenge);
+    assert.equal(delivery.receiverCode, null);
+    assert.equal(delivery.code, 'receiver_http');
+  }
 });
 
 test('snapshot and network deadlines report fixed diagnostic stages while monitoring remains isolated', async () => {
@@ -221,6 +243,35 @@ test('a saved pending-journal plan is visible without claiming a fresh library i
   assert.equal(received.posts.at(-1).counts.queued, 1);
   assert.equal(received.posts.at(-1).scanAt, null);
   assert.equal(received.posts.at(-1).counts.verified, 0);
+});
+
+test('the first unavailable source remains waiting or blocked after inventory failure without inventing a scan or losing verified work', async () => {
+  for (const status of ['waiting', 'blocked']) {
+    const received = receiver();
+    const monitor = createBroadcastMonitor({ env: envFor(), ...received, now: () => clock });
+    await monitor.start();
+    await monitor.observe({ kind: 'operation-verified', phase: 'copy', operation: operation(1) });
+    await monitor.observe({ kind: 'source-unavailable', phase: 'inventory', operation: {
+      path: 'Music/PRIVATE_WAITING_RECORDING.mp3', size: 123, side: 'ftp', sourceSide: null, raw: 'PRIVATE_RAW_METADATA',
+    }, status, reason: status === 'waiting' ? 'waiting_for_stability' : 'PRIVATE_UNKNOWN_REASON' });
+    await monitor.observe({ kind: 'failure', phase: 'inventory' });
+    const delivery = await monitor.finish({ status: 'failed' }, new Error('mirror_source_not_stable_or_oversized'));
+    const last = received.posts.at(-1);
+    assert.equal(last.status, 'failed');
+    assert.equal(last.scanAt, null);
+    assert.equal(last.counts.total, 2);
+    assert.equal(last.counts.verified, 1);
+    assert.equal(last.counts[status], 1);
+    assert.equal(last.counts.failed, 0, 'A guarded source is not a failed physical transfer');
+    const item = last.items.find(item => item.type === status);
+    assert.equal(item.path, 'Music/PRIVATE_WAITING_RECORDING.mp3');
+    assert.equal(item.side, 'ftp');
+    assert.equal(item.sourceSide, null);
+    assert.equal(item.reason, status === 'waiting' ? 'waiting_for_stability' : 'unknown');
+    assert.equal(JSON.stringify(last).includes('PRIVATE_RAW_METADATA'), false);
+    assert.equal(JSON.stringify(last).includes('PRIVATE_UNKNOWN_REASON'), false);
+    assertPublicDelivery(delivery);
+  }
 });
 
 test('heartbeat updates receipt snapshots without inventing progress and refreshes short-lived OIDC tokens', async () => {

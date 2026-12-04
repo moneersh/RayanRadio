@@ -252,7 +252,14 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       const old = previous.get(file.path);
       if (!forceHashes && !forceHashPaths.includes(file.path) && old && old.size === file.size && old.ftpModTime === file.modified) file.md5 = old.md5;
       else {
-        if (!forceHashPaths.includes(file.path) && (file.size < 1 || file.size > config.maximumFileBytes || file.modified <= 0 || file.modified > now() - config.minimumAgeSeconds * 1000)) fail('mirror_source_not_stable_or_oversized');
+        if (!forceHashPaths.includes(file.path) && (file.size < 1 || file.size > config.maximumFileBytes || file.modified <= 0 || file.modified > now() - config.minimumAgeSeconds * 1000)) {
+          // Surface the first existing guard failure without hashing, retrying or
+          // changing the fail-fast policy. Only recent, otherwise valid sources wait.
+          const waiting = file.size >= 1 && file.size <= config.maximumFileBytes && file.modified > 0;
+          await notify('source-unavailable', { operation: { path: file.path, size: file.size, side: 'ftp', sourceSide: null },
+            status: waiting ? 'waiting' : 'blocked', reason: waiting ? 'waiting_for_stability' : 'unknown' });
+          fail('mirror_source_not_stable_or_oversized');
+        }
         unknown.push(file);
       }
     }

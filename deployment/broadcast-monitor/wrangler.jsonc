@@ -1,0 +1,21 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "rayan-fm-broadcast-monitor",
+  "account_id": "935ae780b38a3e9c6483c67a47bd08da",
+  "main": "../../server/broadcast-monitor/worker.mjs",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{
+    "binding": "CMS_DB",
+    "database_name": "rayan-fm-cms",
+    "database_id": "c557e6d2-021b-4e74-8e2b-5a3b87411e3c",
+    "migrations_dir": "../cms/migrations"
+  }],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}
