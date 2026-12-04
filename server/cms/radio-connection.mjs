@@ -2,9 +2,11 @@ import { CmsError } from './errors.mjs';
 import { loadRadioCountryLookup } from './radio-geo.mjs';
 
 const { AbortController, TextDecoder, TextEncoder, atob, btoa, crypto } = globalThis;
-export const SHOUTCAST_LISTENERS_URL = 'https://broadcast.shoutstream.co.uk:8078/admin.cgi?sid=1&mode=viewjson&page=3';
-export const SHOUTCAST_SUMMARY_URL = 'https://broadcast.shoutstream.co.uk:8078/admin.cgi?sid=1&mode=viewjson';
-const AAD = `rayan-cms:radio:shoutcast:admin-password:v1:${SHOUTCAST_LISTENERS_URL}`;
+// The owner approved HTTP for these fixed reads: this DNAS build cannot serve authenticated admin JSON over HTTPS.
+export const SHOUTCAST_LISTENERS_URL = 'http://broadcast.shoutstream.co.uk:8078/admin.cgi?sid=1&mode=viewjson&page=3';
+export const SHOUTCAST_SUMMARY_URL = 'http://broadcast.shoutstream.co.uk:8078/admin.cgi?sid=1&mode=viewjson';
+// Preserve the original v1 encryption context when changing the request transport.
+const AAD = 'rayan-cms:radio:shoutcast:admin-password:v1:https://broadcast.shoutstream.co.uk:8078/admin.cgi?sid=1&mode=viewjson&page=3';
 const DEADLINE_MS = 8000;
 const BODY_LIMIT = 2 * 1024 * 1024;
 const MAX_CONNECTIONS = 1000;

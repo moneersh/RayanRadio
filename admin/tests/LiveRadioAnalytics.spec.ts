@@ -6,6 +6,7 @@ import type { RadioAnalyticsReport } from '../src/analytics/radioReport';
 
 vi.mock('../src/analytics/RadioListenerAnalytics.vue', () => ({ default: { template: '<section>Private listener breakdown</section>' } }));
 vi.mock('../src/analytics/RadioListenerVisibility.vue', () => ({ default: { name: 'RadioListenerVisibility', template: '<section>Website listener count visibility</section>' } }));
+vi.mock('../src/analytics/RadioBroadcastSchedule.vue', () => ({ default: { name: 'RadioBroadcastSchedule', template: '<section>Broadcast schedule</section>' } }));
 
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const snapshot = (changes: Partial<RadioAnalyticsReport> = {}): RadioAnalyticsReport => ({
@@ -57,6 +58,16 @@ describe('live radio analytics', () => {
     expect(control.text()).toContain('Website listener count visibility');
     expect(metric('currentListeners')).toBe('12');
     control.vm.$emit('auth-required');
+    expect(view.emitted('auth-required')).toHaveLength(1);
+  });
+
+  it('keeps the broadcast schedule alongside live metrics and forwards schedule session loss', async () => {
+    const view = await open();
+    const schedule = view.getComponent({ name: 'RadioBroadcastSchedule' });
+    expect(schedule.text()).toContain('Broadcast schedule');
+    expect(metric('currentListeners')).toBe('12');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    schedule.vm.$emit('auth-required');
     expect(view.emitted('auth-required')).toHaveLength(1);
   });
 

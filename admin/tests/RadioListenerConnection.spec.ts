@@ -80,12 +80,16 @@ describe('direct listener connection', () => {
     expect(view.get('input').attributes('type')).toBe('password');
     expect(view.get('input').attributes('autocomplete')).toBe('off');
     expect(view.get('input').attributes('name')).toBe('radio-broadcaster-password');
-    expect(view.get('label[for="radio-broadcaster-password"]').text()).toBe('SHOUTcast broadcaster password');
-    expect(view.text()).toContain('broadcast.shoutstream.co.uk:8078, stream 1');
+    expect(view.get('label[for="radio-broadcaster-password"]').text()).toBe('SHOUTcast service password');
+    expect(view.text()).toContain('http://broadcast.shoutstream.co.uk:8078/admin.cgi, stream 1');
     expect(view.text()).toContain('service 332 → Configure → General');
     expect(view.text()).toContain('ordinary Password field');
+    expect(view.text()).toContain('field as the SHOUTcast reporting credential.');
+    expect(view.text()).toContain('The MediaCP account sign-in password is separate from this service password.');
     expect(view.text()).toContain('can broadcast audio');
     expect(view.text()).toContain('fixed, read-only listener requests');
+    expect(view.text()).toContain('stored encrypted in the CMS');
+    expect(view.get('.radio-connection-transport[role="note"]').text()).toContain('The password and returned connection data travel unencrypted between the CMS and the station server.');
     expect(view.text()).not.toContain('administrator password');
     expect(view.html()).not.toContain('server-must-not-echo');
     expect(fetcher.mock.calls[0]).toEqual([
@@ -178,7 +182,7 @@ describe('direct listener connection', () => {
   });
 
   it.each([
-    [422, 'radio_credentials_rejected', 'rejected that broadcaster password'],
+    [422, 'radio_credentials_rejected', 'rejected that service password'],
     [503, 'radio_country_database_unavailable', 'local country lookup database is unavailable'],
     [
       502,
@@ -186,7 +190,7 @@ describe('direct listener connection', () => {
       'more connections than this report can safely process',
     ],
     [504, 'radio_connection_timeout', 'did not respond in time'],
-    [403, 'radio_connection_unavailable', 'could not be confirmed'],
+    [403, 'radio_connection_unavailable', 'fixed HTTP SHOUTcast listener reporting endpoint'],
   ])(
     'clears failed credentials and distinguishes source failure %s/%s from manager sign-in',
     async (code, error, message) => {
@@ -203,6 +207,41 @@ describe('direct listener connection', () => {
       expect(view.emitted('changed')).toBeUndefined();
     },
   );
+
+  it('explains unavailable reporting access without replacing a saved connection or retaining the attempted password', async () => {
+    status = connected();
+    mutation.mockResolvedValueOnce(json({
+      error: 'radio_connection_unavailable',
+      message: 'private upstream response',
+    }, 502));
+    const view = await open();
+    expect(view.find('form').exists()).toBe(false);
+    expect(view.get('.radio-connection-transport').text()).toContain('HTTP reporting:');
+    expect(view.get('.radio-connection-transport').text()).toContain('travel unencrypted');
+    await view
+      .findAll('button')
+      .find((button) => button.text() === 'Update saved password')!
+      .trigger('click');
+    await submit('private-attempted-password');
+
+    const message = view.get('[role="alert"]').text();
+    expect(message).toContain('fixed HTTP SHOUTcast listener reporting endpoint');
+    expect(message).toContain('Ask Shoutstream to check HTTP listener reporting for service 332');
+    expect(message).toContain('Any saved connection has been kept');
+    expect(view.text()).toContain('SHOUTcast connected');
+    expect((view.get('input').element as HTMLInputElement).value).toBe('');
+    expect(view.html()).not.toContain('private-attempted-password');
+    expect(view.html()).not.toContain('private upstream response');
+    expect(view.text()).not.toContain('Listener reporting connected.');
+    expect(view.find('a[href="/api/admin/login"]').exists()).toBe(false);
+    expect(view.emitted('changed')).toBeUndefined();
+    expect(view.emitted('auth-required')).toBeUndefined();
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual([
+      endpoint,
+      '/api/admin/session',
+      endpoint,
+    ]);
+  });
 
   it('does not attempt a mutation when the fresh manager session is invalid', async () => {
     session.mockResolvedValueOnce(json({ error: 'sign_in_required' }, 401));
@@ -251,6 +290,7 @@ describe('direct listener connection', () => {
     expect(view.findAll('button').some((button) => button.text().includes('Disconnect'))).toBe(
       false,
     );
+    expect(view.find('.radio-connection-transport').exists()).toBe(false);
   });
 
   it('strips unexpected status fields and rejects malformed connection status', () => {

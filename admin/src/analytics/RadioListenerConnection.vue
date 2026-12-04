@@ -43,11 +43,13 @@ function failureMessage(value: unknown): string {
   if (value instanceof ApiError) {
     switch (value.code) {
       case 'radio_credentials_rejected':
-        return 'SHOUTcast rejected that broadcaster password. Check the ordinary Password field in service 332 → Configure → General and try again. The saved connection was not replaced.';
+        return 'SHOUTcast rejected that service password. Check the ordinary Password field in service 332 → Configure → General and try again. The saved connection was not replaced.';
       case 'radio_password_invalid':
-        return 'Enter the SHOUTcast broadcaster password from service 332 → Configure → General and try again.';
+        return 'Enter the SHOUTcast service password from service 332 → Configure → General and try again.';
       case 'radio_connection_timeout':
         return 'The radio server did not respond in time. Try connecting again.';
+      case 'radio_connection_unavailable':
+        return 'The CMS could not reach the fixed HTTP SHOUTcast listener reporting endpoint. Ask Shoutstream to check HTTP listener reporting for service 332. Any saved connection has been kept.';
       case 'radio_connection_invalid_response':
         return 'The radio server did not return a valid listener connection. The saved connection was not replaced.';
       case 'radio_country_database_unavailable':
@@ -242,22 +244,32 @@ onBeforeUnmount(() => {
       <p v-if="!connection.canConnect && !connection.connected">
         The server is not ready to save a listener connection. Ask the site owner to finish setup.
       </p>
+      <p
+        v-if="connection.source !== 'mediacp'"
+        class="radio-connection-transport"
+        role="note"
+      >
+        <strong>HTTP reporting:</strong> The password and returned connection data travel
+        unencrypted between the CMS and the station server.
+      </p>
       <form
         v-if="showForm"
         class="radio-connection-form"
         @submit.prevent="mutate('POST')"
       >
         <p>
-          Connect directly to the station’s SHOUTcast server at broadcast.shoutstream.co.uk:8078,
-          stream 1. In Shoutstream, open service 332 → Configure → General and use the ordinary
-          <strong>Password</strong> field.
+          Connect to the station’s fixed HTTP SHOUTcast reporting endpoint at
+          http://broadcast.shoutstream.co.uk:8078/admin.cgi, stream 1. In Shoutstream, open
+          service 332 → Configure → General and use the ordinary <strong>Password</strong>
+          field as the SHOUTcast reporting credential. The MediaCP account sign-in password
+          is separate from this service password.
         </p>
         <p>
-          This broadcaster credential can broadcast audio to the stream. The CMS uses it only for
+          This service credential can broadcast audio to the stream. The CMS uses it only for
           fixed, read-only listener requests; it does not change or restart the stream. The
-          validated password is encrypted on the server and is never displayed again.
+          validated password is stored encrypted in the CMS and is never displayed again.
         </p>
-        <label for="radio-broadcaster-password">SHOUTcast broadcaster password</label>
+        <label for="radio-broadcaster-password">SHOUTcast service password</label>
         <input
           id="radio-broadcaster-password"
           v-model="password"
@@ -398,6 +410,13 @@ onBeforeUnmount(() => {
 }
 .radio-connection-error {
   color: #97382c;
+}
+.radio-connection .radio-connection-transport {
+  padding: 10px 12px;
+  border-left: 3px solid #b6873c;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: #805c27;
 }
 @media (max-width: 700px) {
   .radio-connection {

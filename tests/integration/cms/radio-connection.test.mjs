@@ -48,7 +48,10 @@ test('an ordinary source password accepted by the fixed listener read and ready 
   assert.deepEqual(status, { canConnect: true, connected: true, source: 'shoutcast', connectedAt: '2026-12-02T10:00:00.000Z', managedBy: 'cms' });
   assert.equal(f.requests.length, 1);
   assert.equal(f.requests[0].url, SHOUTCAST_LISTENERS_URL);
-  assert.equal(new URL(f.requests[0].url).protocol, 'https:');
+  assert.equal(new URL(f.requests[0].url).protocol, 'http:');
+  assert.equal(new URL(f.requests[0].url).host, 'broadcast.shoutstream.co.uk:8078');
+  assert.equal(new URL(f.requests[0].url).pathname, '/admin.cgi');
+  assert.equal(new URL(f.requests[0].url).searchParams.get('sid'), '1');
   assert.equal(new URL(f.requests[0].url).username, '');
   assert.equal(new URL(f.requests[0].url).password, '');
   assert.equal(f.requests[0].url.includes(password), false);
@@ -81,6 +84,10 @@ test('source-password access falls back only from 401/403 to the fixed full-summ
     assert.equal((await f.client.connect(f.env, { password })).connected, true);
     assert.deepEqual(f.requests.map(request => request.url), [SHOUTCAST_LISTENERS_URL, SHOUTCAST_SUMMARY_URL]);
     for (const request of f.requests) {
+      assert.equal(new URL(request.url).protocol, 'http:');
+      assert.equal(new URL(request.url).host, 'broadcast.shoutstream.co.uk:8078');
+      assert.equal(new URL(request.url).pathname, '/admin.cgi');
+      assert.equal(new URL(request.url).searchParams.get('sid'), '1');
       assert.equal(request.init.headers.Authorization, 'Basic ' + btoa('admin:' + password));
       assert.equal(request.init.method, 'GET');
       assert.equal(request.init.redirect, 'manual');
@@ -146,6 +153,23 @@ test('saved secrets are bound to the pinned connection AAD and encryption key, a
   assert.equal((await f.client.status({ ...f.env, CMS_OAUTH_ENCRYPTION_KEY: 'B'.repeat(43) })).connected, false);
   f.sqlite.prepare("UPDATE cms_radio_connections SET password_encrypted=?").run('v1.' + nonce + '.' + 'A'.repeat(cipher.length));
   assert.deepEqual(await f.client.status(f.env), { canConnect: true, connected: false, source: null, connectedAt: null, managedBy: null });
+});
+
+test('HTTP reporting retains the original v1 encryption context for previously saved credentials', async () => {
+  const f = fixture();
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(32), 'AES-GCM', false, ['encrypt']);
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const priorContext = 'rayan-cms:radio:shoutcast:admin-password:v1:https://broadcast.shoutstream.co.uk:8078/admin.cgi?sid=1&mode=viewjson&page=3';
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: new TextEncoder().encode(priorContext) }, key, new TextEncoder().encode(password));
+  const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const savedAt = Date.parse('2026-12-02T09:00:00Z');
+  f.sqlite.prepare("INSERT INTO cms_radio_connections(id,password_encrypted,connected_at,updated_at) VALUES('shoutcast',?,?,?)")
+    .run(`v1.${encode(nonce)}.${encode(encrypted)}`, savedAt, savedAt);
+  const resolved = await f.client.resolve(f.env);
+  assert.equal(resolved.credential, password);
+  assert.equal(resolved.managedBy, 'cms');
+  assert.equal(resolved.connectedAt, '2026-12-02T09:00:00.000Z');
+  assert.equal(f.requests.length, 0, 'reading stored metadata never contacts the HTTP endpoint');
 });
 
 test('invalid input, rejected credentials, malformed lists, and missing geography never save or replace a credential', async () => {
