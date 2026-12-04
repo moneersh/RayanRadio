@@ -199,6 +199,59 @@ test('file stability, size and shared run limits defer complete groups without r
   assert.deepEqual(new Set(limits.deferred.map(item => item.reason)), new Set(['file_exceeds_batch_budget', 'source_modification_time_unavailable', 'empty_audio']));
 });
 
+test('renames and deletions consume the recovery byte budget in either direction without counting active copies', () => {
+  const old = [file('old-a.mp3'), file('old-b.mp3')], state = base(old);
+  const renamed = old.map(item => ({ ...item, path: item.path.replace('old-', 'new-') }));
+  const limits = config({ maximumFileBytes: 150, maximumRunBytes: 150 });
+  for (const [drive, remote, type] of [
+    [renamed, old.map(ftp), 'move'],
+    [old, renamed.map(ftp), 'move'],
+    [[], old.map(ftp), 'remove'],
+    [old, [], 'remove'],
+  ]) {
+    const value = plan(state, drive, remote, { config: limits });
+    assert.equal(filesOnly(value).length, 1);
+    assert.equal(filesOnly(value)[0].type, type);
+    assert.equal(value.recoveryBytes, 100);
+    assert.equal(value.transferBytes, 0);
+    assert.equal(value.transferFiles, 0);
+    assert.equal(value.deferred.filter(item => item.reason === 'run_budget').length, 1);
+  }
+});
+
+test('recovery and active copies share one cumulative allowance while replacement groups remain atomic', () => {
+  const old = file('old.mp3'), state = base([old]), changed = { ...old, md5: digest('edited'), size: 101 };
+  const tooSmall = config({ maximumFileBytes: 150, maximumRunBytes: 200 });
+  const deferred = plan(state, [changed], [ftp(old)], { config: tooSmall });
+  assert.deepEqual(filesOnly(deferred), []);
+  assert.deepEqual(deferred.deferred, [{ path: old.path, reason: 'run_budget', action: 'replace' }]);
+  assert.equal(deferred.transferBytes, 0);
+  assert.equal(deferred.recoveryBytes, 0);
+  const exact = plan(state, [changed], [ftp(old)], { config: config({ maximumFileBytes: 150, maximumRunBytes: 201 }) });
+  assert.deepEqual(filesOnly(exact).map(item => item.type), ['remove', 'copy']);
+  assert.equal(exact.transferBytes, 101);
+  assert.equal(exact.recoveryBytes, 100);
+  assert.equal(exact.deferred.length, 0);
+
+  const addition = file('add-first.mp3');
+  const mixed = plan(state, [addition], [ftp(old)], { config: config({ maximumFileBytes: 150, maximumRunBytes: 150 }) });
+  assert.deepEqual(filesOnly(mixed).map(item => item.type), ['copy']);
+  assert.equal(mixed.transferBytes, 100);
+  assert.equal(mixed.recoveryBytes, 0);
+  assert.equal(mixed.deferred.some(item => item.action === 'delete' && item.reason === 'run_budget'), true);
+});
+
+test('ambiguous relocation groups account for merged recovery copies before selecting complete groups', () => {
+  const old = [file('old-a.mp3', 'same'), file('old-b.mp3', 'same')], state = base(old);
+  const remote = [ftp(file('new-c.mp3', 'same')), ftp(file('new-d.mp3', 'same'))];
+  const value = plan(state, old, remote, { config: config({ maximumFileBytes: 150, maximumRunBytes: 300 }) });
+  assert.deepEqual(filesOnly(value).map(item => item.type), ['copy', 'remove']);
+  assert.equal(new Set(filesOnly(value).map(item => item.group)).size, 1);
+  assert.equal(value.transferBytes, 100);
+  assert.equal(value.recoveryBytes, 100);
+  assert.equal(value.deferred.filter(item => item.action === 'rename' && item.reason === 'run_budget').length, 1);
+});
+
 test('folder contents and empty directories mirror without recursive purges or removing unmanaged content', () => {
   const audio = file('Old/a.mp3'), state = base([audio], [{ path: 'Old', id: 'dir-old' }, { path: 'Empty', id: 'dir-empty' }]);
   const moved = { ...audio, path: 'New/a.mp3' };
