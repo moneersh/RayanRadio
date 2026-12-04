@@ -562,6 +562,13 @@ test('mirror planned operation counts use a fixed allowlist without exposing pat
     mirrorPlannedMoveOperations: 3,
     mirrorPlannedMkdirOperations: 4,
     mirrorPlannedRmdirOperations: 5,
+    mirrorPlannedRemoveFromDriveOperations: 0,
+    mirrorPlannedRemoveFromMediaCPOperations: 0,
+    mirrorPlannedRmdirFromDriveOperations: 0,
+    mirrorPlannedRmdirFromMediaCPOperations: 0,
+    mirrorPlannedDeleteOperations: 0,
+    mirrorPlannedRenameOperations: 0,
+    mirrorPlannedReplaceOperations: 0,
   };
   const operations = Object.entries({ copy: 2, remove: 1, move: 3, mkdir: 4, rmdir: 5 })
     .flatMap(([type, count]) => Array.from({ length: count }, () => ({ type, path: 'PRIVATE_RECORDING.mp3', from: 'PRIVATE_SOURCE.mp3', credentials: 'PRIVATE_TOKEN' })));
@@ -578,6 +585,44 @@ test('mirror planned operation counts use a fixed allowlist without exposing pat
     assert.deepEqual(counts(missing), Object.fromEntries(Object.keys(expected).map(key => [key, null])));
   }
   assert.deepEqual(counts(cloudSummary({ mirrorSync: mirrorReport() })), Object.fromEntries(Object.keys(expected).map(key => [key, 0])));
+});
+
+test('mirror pending removals expose strict side and action operation counts without private details', () => {
+  const operations = [
+    { type: 'remove', side: 'drive', action: 'delete' },
+    { type: 'remove', side: 'ftp', action: 'replace' },
+    { type: 'remove', side: 'ftp', action: 'rename' },
+    { type: 'rmdir', side: 'drive', action: 'directory' },
+    { type: 'rmdir', side: 'ftp', action: 'directory' },
+    { type: 'rmdir', side: 'ftp', action: 'directory' },
+    { type: 'copy', side: 'ftp', action: 'replace' },
+    { type: 'move', side: 'drive', action: 'rename' },
+    { type: 'remove', side: 'Drive', action: 'Delete' },
+    { type: 'rmdir', side: ['drive'], action: ['rename'] },
+    { type: ['remove'], side: 'drive', action: ['delete'] },
+    { type: 'REMOVE', side: 'drive', action: 'REPLACE' },
+    { type: 'PRIVATE_TYPE', side: 'PRIVATE_SIDE', action: 'PRIVATE_ACTION' },
+  ].map(operation => ({ ...operation, path: 'PRIVATE_RECORDING.mp3', from: 'PRIVATE_SOURCE.mp3', credentials: 'PRIVATE_TOKEN', group: 'PRIVATE_GROUP' }));
+  operations.push(null, 'PRIVATE_OPERATION', 1, {});
+  const expected = {
+    mirrorPlannedRemoveFromDriveOperations: 1,
+    mirrorPlannedRemoveFromMediaCPOperations: 2,
+    mirrorPlannedRmdirFromDriveOperations: 1,
+    mirrorPlannedRmdirFromMediaCPOperations: 2,
+    mirrorPlannedDeleteOperations: 1,
+    mirrorPlannedRenameOperations: 2,
+    mirrorPlannedReplaceOperations: 2,
+  };
+  const summary = cloudSummary({ status: 'dry-run-complete', mode: 'dry-run', mirrorSync: mirrorReport({
+    plan: { operations, ...Object.fromEntries(Object.keys(expected).map(key => [key, 'PRIVATE_OVERRIDE'])) },
+  }) });
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map(key => [key, summary[key]])), expected);
+  // Actions count operations, including both halves of a replacement, rather than groups or only removals.
+  assert.equal(summary.mirrorPlannedCopyOperations, 1);
+  assert.equal(summary.mirrorPlannedRemoveOperations, 4);
+  assert.equal(summary.mirrorPlannedRmdirOperations, 4);
+  assert.equal(summary.mirrorPlannedOperations, operations.length);
+  assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
 });
 
 test('conflicting or malformed mirror results fail the job with preserved aggregate progress and cleanup', async () => {

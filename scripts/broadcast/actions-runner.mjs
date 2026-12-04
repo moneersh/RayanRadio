@@ -52,6 +52,8 @@ const mirrorModes = Object.freeze(['initialize', 'apply', 'dry-run', 'verify-mir
 const arrayCount = value => Array.isArray(value) ? value.length : null;
 const sideCount = (value, side) => Array.isArray(value) ? value.filter(item => item?.side === side).length : null;
 const operationCount = (value, type) => Array.isArray(value) ? value.filter(item => item?.type === type).length : null;
+const operationSideCount = (value, type, side) => Array.isArray(value) ? value.filter(item => item?.type === type && item?.side === side).length : null;
+const actionCount = (value, action) => Array.isArray(value) ? value.filter(item => item?.action === action).length : null;
 
 /** Only aggregate, allowlisted mirror fields may leave the private worker. */
 function mirrorSummary(report) {
@@ -75,6 +77,13 @@ function mirrorSummary(report) {
     mirrorPlannedMoveOperations: operationCount(report?.plan?.operations, 'move'),
     mirrorPlannedMkdirOperations: operationCount(report?.plan?.operations, 'mkdir'),
     mirrorPlannedRmdirOperations: operationCount(report?.plan?.operations, 'rmdir'),
+    mirrorPlannedRemoveFromDriveOperations: operationSideCount(report?.plan?.operations, 'remove', 'drive'),
+    mirrorPlannedRemoveFromMediaCPOperations: operationSideCount(report?.plan?.operations, 'remove', 'ftp'),
+    mirrorPlannedRmdirFromDriveOperations: operationSideCount(report?.plan?.operations, 'rmdir', 'drive'),
+    mirrorPlannedRmdirFromMediaCPOperations: operationSideCount(report?.plan?.operations, 'rmdir', 'ftp'),
+    mirrorPlannedDeleteOperations: actionCount(report?.plan?.operations, 'delete'),
+    mirrorPlannedRenameOperations: actionCount(report?.plan?.operations, 'rename'),
+    mirrorPlannedReplaceOperations: actionCount(report?.plan?.operations, 'replace'),
     mirrorDeferredOperations: arrayCount(report?.plan?.deferred),
     mirrorTransferFiles: finiteCount(report?.plan?.transferFiles),
     mirrorTransferBytes: finiteCount(report?.plan?.transferBytes),
