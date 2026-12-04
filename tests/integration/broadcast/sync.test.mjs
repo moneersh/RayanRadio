@@ -43,6 +43,35 @@ test('plans only stable approved MP3/AAC with case-insensitive extensions, never
   assert.equal(plan.skipped.filter(file => file.reason === 'not_eligible_audio').length, 6);
 });
 
+test('root intake maps reviewed schedule categories without a wrapper or changing the media account scope', () => {
+  const paths = [
+    ...['General', 'Fairuz', 'Lebanese_Variety', 'Mountain_Heritage', 'Modern_Tarab', 'Gulf', 'Classic_Tarab'].map(name => `Music/${name}/track.mp3`),
+    ...['Morning_Show', 'Legal_Current', 'Sawt_Al_Suwayda', 'Rababah_Abu_Talal', 'Anqeed_Nabati_UNCONFIRMED'].map(name => `Recorded_Programs/${name}/episode.aac`),
+    'Jingles/Station_IDs/station.mp3', 'Advertisements/spot.mp3',
+  ];
+  const root = config({ destinationDirectory: '' });
+  assert.equal(validateConfig(root).mediaRoot, '');
+  const plan = planTransfers(root, paths.map(relative => item(relative)), [], now);
+  assert.equal(plan.selected.length, paths.length);
+  assert.deepEqual(plan.selected.map(file => file.target).sort(), [...paths].sort());
+  assert.ok(plan.selected.every(file => file.target === file.path));
+  assert.equal(planTransfers(config(), [item(paths[0])], [], now).selected[0].target, `RayanFM_Synced/${paths[0]}`, 'Existing wrapper configuration remains compatible');
+  const occupied = planTransfers(root, [item(paths[0])], [item(paths[0])], now);
+  assert.equal(occupied.selected.length, 0);
+  assert.equal(occupied.skipped[0].reason, 'existing_path_unverified');
+});
+
+test('root intake retains the category and path restrictions', () => {
+  const rejected = ['Music/Unreviewed/track.mp3', 'Recorded_Programs/Other/episode.mp3', 'root.mp3', 'Jingles/Station_IDs/.private.mp3', 'Jingles/Station_IDs/station.rayan-partial.mp3', 'Music/Fairuz/clip.wav', 'Music/Morning/old-layout.mp3', 'Recorded_Programs/Interviews/old-layout.mp3', 'Jingles/full-song.mp3'];
+  const plan = planTransfers(config({ destinationDirectory: '' }), rejected.map(relative => item(relative)), [], now);
+  assert.deepEqual(plan.selected, []);
+  assert.equal(plan.skipped.length, rejected.length);
+  assert.equal(planTransfers(config(), rejected.slice(-3).map(relative => item(relative)), [], now).selected.length, 3, 'Legacy folders remain valid only for wrapper intake');
+  for (const destinationDirectory of [undefined, null, '.', '/', '../', 'Music', 'another-wrapper', 'RayanFM_Synced/child']) {
+    assert.throws(() => validateConfig(config({ destinationDirectory })), /invalid_destination_scope/);
+  }
+});
+
 test('capacity includes legacy and non-audio files outside the synchronized folder and preserves the reserve', () => {
   const legacy = [item('Ziad RAHBANI/music.mp3', 8_800_000_000), item('intro/open.mp3', 100_000_000), item('ondemand/notes.bin', 50_000_000)];
   const exact = planTransfers(config(), [item('Jingles/new.mp3', 50_000_000)], legacy, now);

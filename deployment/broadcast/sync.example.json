@@ -9,7 +9,7 @@
   "destinationProtocol": "ftps",
   "destinationCaFile": "/etc/rayan-broadcast/shoutstream-ca.pem",
   "mediaRoot": "",
-  "destinationDirectory": "RayanFM_Synced",
+  "destinationDirectory": "",
   "inventoryRootVerified": false,
   "quotaBytes": 10000000000,
   "reserveBytes": 1000000000,

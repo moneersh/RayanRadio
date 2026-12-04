@@ -27,6 +27,27 @@ export function safeRelativePath(value, { empty = false, absolute = false, allow
   return value;
 }
 
+/** Intake may use the original wrapper or the reviewed category folders at media root. */
+export function approvedDestinationDirectory(value = 'RayanFM_Synced') {
+  if (value !== '' && value !== 'RayanFM_Synced') fail('invalid_destination_scope');
+  return value;
+}
+
+const temporaryPath = value => value.split('/').some(part => part.startsWith('.') || /(?:^~|\.(?:tmp|temp|partial|part|upload|incomplete|rayan-partial)(?:\.|$))/i.test(part));
+const scheduledCategory = /^(?:Music\/(?:General|Fairuz|Lebanese_Variety|Mountain_Heritage|Modern_Tarab|Gulf|Classic_Tarab)|Recorded_Programs\/(?:Morning_Show|Legal_Current|Sawt_Al_Suwayda|Rababah_Abu_Talal|Anqeed_Nabati_UNCONFIRMED)|Jingles\/Station_IDs|Advertisements)\/.+/;
+const legacyCategory = /^(?:Music\/(?:Morning|Daytime|Evening|Night)|Recorded_Programs\/(?:Interviews|Cultural_Programs|News)|Jingles|Advertisements)\/.+/;
+export function approvedMediaPath(value, { root = false } = {}) {
+  safeRelativePath(value, { allowHidden: true });
+  return (scheduledCategory.test(value) || !root && legacyCategory.test(value))
+    && /\.(?:mp3|aac)$/i.test(value) && !temporaryPath(value);
+}
+
+export function approvedTargetPath(config, relative) {
+  safeRelativePath(relative);
+  const directory = approvedDestinationDirectory(config.destinationDirectory);
+  return directory ? `${directory}/${relative}` : relative;
+}
+
 export function validateConfig(value) {
   if (!record(value) || Object.keys(value).some(field => !allowedConfig.has(field))) fail('invalid_sync_config');
   if (value.version !== 1 || value.serviceId !== 332) fail('wrong_broadcast_service');
@@ -36,7 +57,8 @@ export function validateConfig(value) {
   if (!['ftps', 'sftp'].includes(value.destinationProtocol) || !Number.isInteger(value.destinationPort) || value.destinationPort < 1 || value.destinationPort > 65535 || [2020, 8078].includes(value.destinationPort)) fail('secure_transfer_endpoint_required');
   if (value.destinationCaFile !== undefined && (value.destinationProtocol !== 'ftps' || typeof value.destinationCaFile !== 'string' || !path.isAbsolute(value.destinationCaFile) || /[\u0000-\u001f\u007f]/u.test(value.destinationCaFile))) fail('invalid_destination_ca_file');
   safeRelativePath(value.mediaRoot, { empty: true, absolute: true });
-  if (value.destinationDirectory !== 'RayanFM_Synced' || typeof value.inventoryRootVerified !== 'boolean') fail('invalid_destination_scope');
+  if (value.destinationDirectory === undefined || typeof value.inventoryRootVerified !== 'boolean') fail('invalid_destination_scope');
+  approvedDestinationDirectory(value.destinationDirectory);
   if (!safeInteger(value.quotaBytes) || value.quotaBytes > MAX_STORAGE_BYTES || !safeInteger(value.reserveBytes) || value.reserveBytes < MIN_RESERVE_BYTES || value.reserveBytes >= value.quotaBytes) fail('invalid_storage_budget');
   if (!Number.isInteger(value.minimumAgeSeconds) || value.minimumAgeSeconds < 300 || value.minimumAgeSeconds > 86400) fail('invalid_stability_window');
   if (!safeInteger(value.maximumFileBytes) || value.maximumFileBytes < 1 || !safeInteger(value.maximumRunBytes) || value.maximumRunBytes < value.maximumFileBytes || value.maximumRunBytes > value.quotaBytes - value.reserveBytes) fail('invalid_transfer_budget');
@@ -118,9 +140,6 @@ export function libraryInventoryEvidence(rootDirectories, files) {
     expectedRootsPresent: Object.fromEntries(EXPECTED_LIBRARY_ROOTS.map(name => [name, directories.has(key(name))])),
   };
 }
-const approvedPath = value => /^(?:Music\/(?:Morning|Daytime|Evening|Night)|Recorded_Programs\/(?:Interviews|Cultural_Programs|News)|Jingles|Advertisements)\/.+/.test(value) && /\.(?:mp3|aac)$/i.test(value);
-const temporaryPath = value => value.split('/').some(part => part.startsWith('.') || /(?:^~|\.(?:tmp|temp|partial|part|upload|incomplete)(?:\.|$))/i.test(part));
-
 export function planTransfers(config, sourceItems, destinationItems, now = Date.now()) {
   validateConfig(config);
   const { used, files } = storageUsage(destinationItems);
@@ -135,10 +154,10 @@ export function planTransfers(config, sourceItems, destinationItems, now = Date.
   for (const file of sources) {
     if (seen.has(key(file.path))) fail('ambiguous_drive_paths');
     seen.add(key(file.path));
-    if (!approvedPath(file.path) || temporaryPath(file.path) || file.size === 0) { skipped.push({ path: file.path, reason: 'not_eligible_audio' }); continue; }
+    if (!approvedMediaPath(file.path, { root: config.destinationDirectory === '' }) || file.size === 0) { skipped.push({ path: file.path, reason: 'not_eligible_audio' }); continue; }
     if (file.modified > now - config.minimumAgeSeconds * 1000) { skipped.push({ path: file.path, reason: 'waiting_for_stable_source' }); continue; }
     if (file.size > config.maximumFileBytes) { skipped.push({ path: file.path, reason: 'file_exceeds_batch_budget' }); continue; }
-    const target = `${config.destinationDirectory}/${file.path}`;
+    const target = approvedTargetPath(config, file.path);
     const existing = destination.get(key(target));
     if (existing) {
       skipped.push({ path: file.path, reason: existing.size !== file.size || existing.md5 && file.md5 && existing.md5 !== file.md5 ? 'existing_path_conflict' : existing.md5 && file.md5 ? 'already_present' : 'existing_path_unverified' });

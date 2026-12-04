@@ -1,14 +1,62 @@
 RAYAN FM 90.2 — TRACKED BROADCAST LIBRARY MIRROR
 دليل تنظيم مكتبة البث
-Configuration update: November 28, 2026
+Configuration update: December 3, 2026
 
-OPERATIONAL STATUS
+ROOT LAYOUT MIGRATION — PREPARED AND PENDING VERIFICATION
+The template now uses destinationDirectory="" for new Approved intake at media root.
+This prepares the configuration; it does not prove MediaCP folders or playlist links are updated.
+The four branches have moved to the Drive production root. MediaCP migration, recovery of
+playable General Rotation audio and playlist reconnection are still pending verification.
+BROADCAST_SYNC_ENABLED=false pauses scheduled synchronization during this work.
+Do not reset the existing checkpoint/ledger or delete the access markers and recovery data.
+
+TARGET MEDIA TRACKS HOME
+Music: General, Fairuz, Lebanese_Variety, Mountain_Heritage, Modern_Tarab, Gulf, Classic_Tarab.
+Recorded_Programs: Morning_Show, Legal_Current, Sawt_Al_Suwayda, Rababah_Abu_Talal,
+Anqeed_Nabati_UNCONFIRMED.
+Advertisements: approved current spots.
+Jingles/Station_IDs: short station IDs only.
+There is no RayanFM_Synced wrapper in the reviewed target layout.
+
+EXISTING PLAYLISTS AND ACTUAL CALENDAR SOURCE
+Music/General -> Rayan - General Rotation (24-7), 1818.
+Music/Fairuz -> Rayan - Fairuz, 1832.
+Music/Lebanese_Variety -> Rayan - Lebanese Variety, 1833.
+Music/Mountain_Heritage -> Rayan - Mountain Heritage, 1834.
+Music/Modern_Tarab -> Rayan - Modern Tarab, 1835.
+Music/Gulf -> Rayan - Gulf, 1836.
+Music/Classic_Tarab -> Rayan - Classic Tarab, 1837.
+Recorded_Programs/Morning_Show -> Rayan - Morning Show, 1838.
+Recorded_Programs/Legal_Current -> Rayan - Legal Current, 1839.
+Recorded_Programs/Sawt_Al_Suwayda -> Rayan - Voice of Suwayda, 1840.
+Recorded_Programs/Rababah_Abu_Talal -> Rayan - Rababah Abu Talal, 1841.
+Recorded_Programs/Anqeed_Nabati_UNCONFIRMED -> Rayan - Anqeed Nabati (confirm title), 1842.
+Advertisements -> Rayan - Advertisements, 1843.
+Jingles/Station_IDs -> Rayan - Station IDs after each song, jingle rule 241.
+
+The saved calendar is 5-11 December 2026, Asia/Damascus: 27 rules, 147 occurrences.
+ALL occurrences are configured to select playlist 1818 as BACKUP. Genre/programme titles
+are intended targets; their audio has not been activated. Folder reconnection alone does not
+change event selections. Verify populated General Rotation before removing an old source.
+For recorded programmes/ads, select the correct populated list and one-pass event playback.
+The uncertain Anqeed Nabati title and provisional programme hours still need confirmation.
+
+BEFORE RESUMING
+Finish or reconcile pending transactions. Review a fresh dry run; verify MediaCP root folders,
+playable backup audio, all playlist links and rule 241. If FTP removed an old tracked path,
+moving the same Drive file ID elsewhere can cause delete_vs_rename. Use verified new-ID
+copies at the intended root path, retain originals until checked, and review the resulting plan.
+Do not reinitialize tracking. Complete a reviewed apply and a conflict-free follow-up comparison
+before resuming the recurring gate. This document does not claim that cutover is complete.
+
+HISTORICAL ACTIVATION EVIDENCE — NOVEMBER 28, 2026
 The prior two-way copy system passed its copy, playback and repeat checks.
 The new tracked mirror adds deletions, moves, renames and one-sided content updates.
 Baseline run 46142562432 passed and saved checkpoint revision 1.
 It copied one missing FTP recording from Drive (7,435,412 bytes), with no deletions.
 The verified FTP snapshot held 21 audio files plus a 169-byte access marker: 113,657,437 bytes total.
-The mirror acceptance run passed 116 cloud tests; the full suite now passes 123 tests. Apply and the recurring 15-minute schedule are enabled.
+The mirror acceptance run passed 116 cloud tests; the full suite at activation passed 123 tests.
+Apply and the recurring 15-minute schedule were enabled at that activation checkpoint.
 Initialization is disabled; keep the existing baseline and tracking intact.
 Live verification run 46145241662 passed 17 checks at 13:02:16 UTC on November 28, 2026:
 two copies (one each direction), four moves including two renames, one deletion initiated in
@@ -28,8 +76,8 @@ https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV
 MediaCP: the full FTP media root of service 332
 https://broadcast.shoutstream.co.uk:2020/controller/Media/332
 
-Keep relative paths identical. Drive 06_MediaCP_Library/intro/new.mp3 corresponds to
-MediaCP intro/new.mp3. Do not create an extra 06_MediaCP_Library folder in MediaCP.
+Keep relative paths identical. Drive 06_MediaCP_Library/Music/Fairuz/new.mp3 corresponds to
+MediaCP Music/Fairuz/new.mp3. Do not create an extra 06_MediaCP_Library folder in MediaCP.
 
 WHAT MIRRORS
 - Add finalized MP3/AAC audio in either library: it copies to the other side.
@@ -40,15 +88,20 @@ WHAT MIRRORS
 - Case-only file-name changes use a protected temporary step. Case-only parent-directory name changes
   are held as conflicts for review rather than risking duplicate trees.
 
-New or changed recordings must be unchanged for five minutes. The active recurring interval is
-15 minutes; GitHub can delay execution. A five-minute recurring schedule has not been enabled.
+New or changed recordings must be unchanged for five minutes. The configured recurring interval is
+15 minutes, currently paused for migration; GitHub can delay execution after it resumes.
 
 Moving or removing material can affect MediaCP playlist references. The mirror does not update
 playlists or program events. Review those references before changing media used on air.
 
 APPROVED IS A ONE-TIME SUBMISSION FEED
 03_Approved_for_Broadcast retains its Music, Recorded_Programs, Jingles and Advertisements categories.
-A new eligible Drive file ID enters the production pair once under RayanFM_Synced.
+A new eligible Drive file ID enters once at its category-relative path in the prepared root layout,
+for example Music/Fairuz/new.mp3. New files must use the reviewed target folders listed above.
+Root mode excludes obsolete Morning/Daytime/Evening/Night, Interviews/Cultural_Programs/News and
+broad Jingles intake paths so these do not recreate removed categories. Use Jingles/Station_IDs.
+The legacy destinationDirectory=RayanFM_Synced setting remains supported for older deployments.
+The mediaRoot, remote identities, checkpoint scope and production Drive folder are unchanged.
 Its original Approved file is left untouched, and its ID remains in a durable ledger after retirement.
 An old Approved original will not recreate a deleted or moved production path.
 
@@ -110,7 +163,7 @@ BROADCAST_MIRROR_ENABLED=true
 BROADCAST_MIRROR_REQUIRED=true
 BROADCAST_MIRROR_INITIALIZE_ALLOWED=false after successful baseline initialization
 BROADCAST_SYNC_APPLY_ENABLED=true for checked manual and scheduled mutations
-BROADCAST_SYNC_ENABLED=true for the recurring */15 workflow
+BROADCAST_SYNC_ENABLED=false during root migration; configured trigger minutes 7,22,37,52
 
 The required-mode latch prevents returning to the old copy-only behavior. Keep mirror-enabled
 and mirror-required true after activation. To pause future changes, disable scheduled/apply gates
@@ -140,8 +193,9 @@ The reviewed official supplemental CA chain is scoped to FTP; Google retains nor
 Never disable TLS verification. Listener port 8078 and admin port 2020 are not FTP transfer ports.
 
 The mirror does not create playlists, change General Rotation, interrupt DJs or schedule shows.
-The reviewed MediaCP program-calendar timezone is Asia/Dubai. Program plans and the CMS broadcasting
-dashboard remain separate work. Review playlist dependencies when moving or retiring used recordings.
+The saved MediaCP program-calendar timezone is Asia/Damascus. Its existing occurrences still select
+General Rotation backup until separately reassigned. Review playlist dependencies when moving or
+retiring used recordings. Folder synchronization does not activate programmes or ads.
 
 Do not run the legacy Linux copy-only timer or standalone sync.mjs alongside the tracked cloud mirror:
 those tools do not consult the intake ledger and could restore retired paths.
