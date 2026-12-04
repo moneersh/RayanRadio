@@ -4,6 +4,8 @@
 /dist-ssr/
 /dist-admin/
 /build/
+/outputs/rayan-fm-operating-guide/
+/outputs/shoutstream-weekly-20261205/
 *.tsbuildinfo
 /auto-imports.d.ts
 /components.d.ts
