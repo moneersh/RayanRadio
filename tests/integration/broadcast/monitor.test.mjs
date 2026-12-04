@@ -245,6 +245,36 @@ test('a saved pending-journal plan is visible without claiming a fresh library i
   assert.equal(received.posts.at(-1).counts.verified, 0);
 });
 
+test('cooperative budget yield replaces queued work with waiting rows while preserving verified work and the last scan', async () => {
+  let currentTime = clock;
+  const received = receiver(() => currentTime);
+  const monitor = createBroadcastMonitor({ env: envFor(), ...received, now: () => currentTime });
+  const completed = operation(1), remaining = operation(2);
+  await monitor.start({ heartbeat: false });
+  await monitor.observe({ kind: 'plan', phase: 'planning', plan: { operations: [completed, remaining], conflicts: [], deferred: [] } });
+  await monitor.observe({ kind: 'operation-start', phase: 'copy', operation: completed });
+  await monitor.observe({ kind: 'operation-verified', phase: 'copy', operation: completed });
+  await monitor.flush();
+  const scannedAt = received.posts.at(-1).scanAt;
+  assert.equal(received.posts.at(-1).counts.queued, 1);
+
+  currentTime += 60_000;
+  await monitor.observe({ kind: 'plan', phase: 'journal', scanned: false,
+    plan: { operations: [], conflicts: [], deferred: [{ ...remaining, reason: 'run_budget' }] } });
+  await monitor.finish({ status: 'deferred-run-budget', checkpointRevision: 12 });
+  const last = received.posts.at(-1);
+  assert.equal(last.status, 'complete');
+  assert.equal(last.error, null);
+  assert.equal(last.phase, 'complete');
+  assert.equal(last.checkpointRevision, 12);
+  assert.equal(last.scanAt, scannedAt);
+  assert.deepEqual(last.counts, { total: 2, queued: 0, running: 0, verified: 1, failed: 0, blocked: 0, waiting: 1 });
+  assert.equal(last.items.find(item => item.path === completed.path).status, 'verified');
+  const waiting = last.items.find(item => item.path === remaining.path);
+  assert.equal(waiting.status, 'waiting');
+  assert.equal(waiting.reason, 'run_budget');
+});
+
 test('the first unavailable source remains waiting or blocked after inventory failure without inventing a scan or losing verified work', async () => {
   for (const status of ['waiting', 'blocked']) {
     const received = receiver();
