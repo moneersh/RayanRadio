@@ -1,0 +1,72 @@
+name: Download selected broadcast music
+
+on:
+  workflow_dispatch:
+    inputs:
+      category:
+        description: Download the reviewed production music category without changing Drive or MediaCP
+        type: choice
+        required: true
+        options:
+          - Fairuz
+          - Modern_Tarab
+          - Mountain_Heritage
+          - Gulf
+          - Lebanese_Variety
+          - Classic_Tarab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rayan-broadcast-category-download
+  cancel-in-progress: false
+
+jobs:
+  download:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Verify read-only download policies
+        run: node --test tests/integration/broadcast/category-download.test.mjs
+      - name: Install pinned Rclone
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools_dir="$RUNNER_TEMP/rayan-broadcast-tools"
+          mkdir -p "$tools_dir"
+          archive="$tools_dir/rclone-v1.73.1-linux-amd64.zip"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --connect-timeout 20 --max-time 120 --retry 2 --retry-delay 2 \
+            --output "$archive" \
+            'https://downloads.rclone.org/v1.73.1/rclone-v1.73.1-linux-amd64.zip'
+          printf '%s  %s\n' 'e9bad0be2ed85128e0d977bf36c165dd474a705ea950d18e1005cef98119407b' "$archive" | sha256sum --check --status
+          unzip -q "$archive" -d "$tools_dir"
+          install -m 0755 "$tools_dir/rclone-v1.73.1-linux-amd64/rclone" "$tools_dir/rclone"
+      - name: Download and verify the selected category
+        env:
+          BROADCAST_DOWNLOAD_CATEGORY: ${{ inputs.category }}
+          BROADCAST_DRIVE_LIBRARY_OAUTH: ${{ secrets.BROADCAST_DRIVE_LIBRARY_OAUTH }}
+        run: node scripts/broadcast/category-download.mjs
+      - name: Upload verified music and receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: broadcast-music-${{ inputs.category }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/rayan-category-download/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          include-hidden-files: false
+      - name: Remove local music and private configuration
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/rayan-category-private" "$RUNNER_TEMP/rayan-category-download"
