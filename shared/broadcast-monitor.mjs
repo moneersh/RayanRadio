@@ -1,5 +1,5 @@
 /** The only metadata permitted to cross the private broadcast-monitor boundary. */
-export const BROADCAST_MONITOR_ENDPOINT = 'https://admin.rayanfm.net/api/internal/broadcast-sync/report';
+export const BROADCAST_MONITOR_ENDPOINT = 'https://rayan-fm-broadcast-monitor.rayanfm902.workers.dev/api/internal/broadcast-sync/report';
 export const BROADCAST_REPOSITORY = 'moneersh/RayanRadio';
 export const BROADCAST_REPOSITORY_ID = '1448766914';
 export const BROADCAST_WORKFLOW_REF = `${BROADCAST_REPOSITORY}/.github/workflows/broadcast-sync.yml@refs/heads/main`;

@@ -402,14 +402,30 @@ test('a restored initiating path prevents counterpart deletion after recovery ba
 });
 
 test('oversized or still-changing FTP audio is blocked before reading payloads or making active changes', async () => {
-  const h = await harness();
-  try {
-    await h.initialize(); h.add('ftp', 'oversized.mp3', audio, { sizeOverride: 8_000_000_000 });
-    const before = h.calls.length, mutations = h.mutations();
-    await assert.rejects(h.apply(), /mirror_source_not_stable_or_oversized/);
-    assert.equal(h.calls.slice(before).some(c => c.args[0] === 'hashsum' || c.args[0] === 'copyto'), false);
-    assert.equal(h.mutations(), mutations);
-  } finally { await h.close(); }
+  for (const sample of [
+    { overrides: { modified: clock - 299_999 }, status: 'waiting', reason: 'waiting_for_stability' },
+    { overrides: { sizeOverride: 8_000_000_000 }, status: 'blocked', reason: 'unknown' },
+    { payload: Buffer.alloc(0), status: 'blocked', reason: 'unknown' },
+    { overrides: { modified: 0 }, status: 'blocked', reason: 'unknown' },
+    { overrides: { sizeOverride: 500_000_001, modified: clock - 1 }, status: 'blocked', reason: 'unknown' },
+  ]) {
+    const h = await harness();
+    try {
+      await h.initialize();
+      const file = h.add('ftp', 'Music/first.mp3', sample.payload ?? audio, sample.overrides);
+      h.add('ftp', 'Music/second.mp3', audio, { modified: clock - 1 });
+      const before = h.calls.length, mutations = h.mutations(), events = [];
+      await assert.rejects(h.apply({ observe: event => events.push(event) }), /mirror_source_not_stable_or_oversized/);
+      assert.equal(h.calls.slice(before).some(c => c.args[0] === 'hashsum' || c.args[0] === 'copyto'), false);
+      assert.equal(h.mutations(), mutations);
+      const unavailable = events.filter(event => event.kind === 'source-unavailable');
+      assert.equal(unavailable.length, 1, 'Only the first fail-fast blocker is reported');
+      assert.deepEqual(unavailable[0].operation, { path: 'Music/first.mp3', size: file.sizeOverride ?? file.data.length, side: 'ftp', sourceSide: null });
+      assert.equal(unavailable[0].status, sample.status);
+      assert.equal(unavailable[0].reason, sample.reason);
+      assert.equal(events.at(-1).status, 'failed');
+    } finally { await h.close(); }
+  }
 });
 
 test('case-only filename renames use a recoverable private hop and retain Drive file identity', async () => {

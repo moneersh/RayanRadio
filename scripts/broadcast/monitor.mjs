@@ -11,11 +11,12 @@ const SIDES = new Set(['drive', 'ftp']);
 // GitHub supplies regional token URLs. Pin its controlled Actions domain,
 // never an arbitrary host, URL override or redirect target.
 const TOKEN_HOST_SUFFIX = '.actions.githubusercontent.com';
+const RECEIVER_USER_AGENT = 'RayanFM-BroadcastSync/1.0 (+https://github.com/moneersh/RayanRadio)';
 const MAX_BODY = 128 * 1024;
 const CLAIM_NAMES = ['issuer', 'audience', 'repository', 'repositoryId', 'workflow', 'ref', 'event', 'runner', 'runId', 'attempt'];
 const RECEIVER_CODES = new Set(['broadcast_monitor_auth_required', 'broadcast_monitor_auth_invalid', 'broadcast_monitor_invalid_snapshot', 'broadcast_monitor_run_mismatch', 'broadcast_monitor_storage_unavailable', 'broadcast_monitor_sequence_conflict', 'cms_storage_not_configured']);
 const emptyDelivery = (enabled, code = null) => ({ enabled, status: enabled ? 'pending' : 'disabled', stage: enabled ? 'idle' : 'disabled', code, httpStatus: null,
-  attemptedSnapshots: 0, deliveredSnapshots: 0, lastSequence: null, receiverAccepted: null, receiverCode: null, cacheStatus: 'disabled', oidcRequestUrlPresent: null, oidcRequestTokenPresent: null, tokenTtlSeconds: null, tokenLifetimeSeconds: null,
+  attemptedSnapshots: 0, deliveredSnapshots: 0, lastSequence: null, receiverAccepted: null, receiverCode: null, receiverContentType: null, receiverChallenge: null, cacheStatus: 'disabled', oidcRequestUrlPresent: null, oidcRequestTokenPresent: null, tokenTtlSeconds: null, tokenLifetimeSeconds: null,
   tokenClaimMatches: Object.fromEntries(CLAIM_NAMES.map(name => [name, null])) });
 const disabledMonitor = code => {
   const delivery = () => emptyDelivery(false, code);
@@ -124,7 +125,7 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
     let timer, stage = 'oidc_endpoint', code = null, httpStatus = null, timedOut = false;
     diagnostic.attemptedSnapshots++;
     diagnostic.lastSequence = snapshot.sequence;
-    Object.assign(diagnostic, { status: 'pending', stage, code: null, httpStatus: null, receiverAccepted: null, receiverCode: null });
+    Object.assign(diagnostic, { status: 'pending', stage, code: null, httpStatus: null, receiverAccepted: null, receiverCode: null, receiverContentType: null, receiverChallenge: null });
     const reject = value => { code = value; throw new Error('monitor_delivery_failed'); };
     const operation = async () => {
       if (!token || now() >= tokenUntil) {
@@ -163,9 +164,13 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
       if (controller.signal.aborted) return;
       stage = 'receiver_request'; httpStatus = null;
       const response = await fetchImpl(BROADCAST_MONITOR_ENDPOINT, { method: 'POST', redirect: 'error', signal: controller.signal,
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(snapshot) });
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': RECEIVER_USER_AGENT }, body: JSON.stringify(snapshot) });
       if (controller.signal.aborted) return;
       stage = 'receiver_response'; httpStatus = Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : null;
+      const contentType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+      diagnostic.receiverContentType = contentType === 'application/json' || contentType.endsWith('+json') ? 'json'
+        : ['text/html', 'application/xhtml+xml'].includes(contentType) ? 'html' : 'other';
+      diagnostic.receiverChallenge = response.headers.get('cf-mitigated') === 'challenge';
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) { token = null; tokenUntil = 0; }
         // Only a recognized machine error code may leave the response parser.
@@ -256,6 +261,10 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
         if (next.size > 500_000) return;
         records = next;
         if (event.scanned !== false) state.scanAt = iso(now());
+      } else if (event.kind === 'source-unavailable' && ['waiting', 'blocked'].includes(event.status)) {
+        const record = entry(event.operation, event.status, event.status === 'waiting' && event.reason === 'waiting_for_stability' ? 'waiting_for_stability' : 'unknown');
+        if (record) records.set(record.id, record);
+        // This guard interrupts inventory validation; it is not a completed scan.
       } else if (event.kind === 'operation-start' || event.kind === 'operation-verified') {
         const record = entry(event.operation, event.kind === 'operation-start' ? 'running' : 'verified');
         if (record) { records.set(record.id, record); currentId = record.status === 'running' ? record.id : null; }
