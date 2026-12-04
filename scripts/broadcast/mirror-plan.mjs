@@ -220,6 +220,10 @@ export function planMirror(config, state, driveFiles, ftpFiles, driveDirs = [], 
     } else if (movedDrive && movedFtp.length === 0) {
       conflict(old.path, 'delete_vs_rename'); conflict(movedDrive.path, 'delete_vs_rename');
     } else if (!movedDrive && movedFtp.length === 1) {
+      // A new Drive copy may already be mirrored after the old identity retired.
+      // Accept only the exact common path and verified content, not a one-sided rename.
+      const replacement = current.drive.get(key(movedFtp[0].path));
+      if (replacement?.path === movedFtp[0].path && same(replacement, movedFtp[0])) continue;
       conflict(old.path, 'delete_vs_rename'); conflict(movedFtp[0].path, 'delete_vs_rename');
     } else if (movedDrive && movedFtp.length > 1) {
       for (const path of [old.path, movedDrive.path, ...movedFtp.map(file => file.path)]) conflict(path, 'rename_identity_ambiguous');

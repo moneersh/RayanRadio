@@ -23,7 +23,7 @@ async function harness(options = {}) {
   await writeFile(config.rcloneConfig, `[approved]\ntype = drive\nscope = drive.readonly\nroot_folder_id = ${config.approvedFolderId}\n[ftp]\ntype = ftp\nhost = ${config.destinationHost}\nport = 2121\nexplicit_tls = true\ntls = false\nno_check_certificate = false\n[library]\ntype = drive\nscope = drive\nroot_folder_id = ${config.libraryFolderId}\nclient_id = 123456-test.apps.googleusercontent.com\nclient_secret = PRIVATE_CLIENT_TEST_VALUE\ntoken = {"refresh_token":"PRIVATE_REFRESH_TEST_VALUE"}\n`, { mode: 0o600 });
   const maps = { drive: new Map(), ftp: new Map(), approved: new Map() };
   const dirs = { drive: new Map(), ftp: new Map(), approved: new Map() };
-  let sequence = 0, failAfterActiveMutation = false, failNextHead = false, restoreDuringBackup = false, writes = 0, activeMutations = 0;
+  let sequence = 0, failAfterActiveMutation = false, failNextHead = false, failNextCheckpoint = false, restoreDuringBackup = false, writes = 0, activeMutations = 0;
   const calls = [];
   const sideOf = remote => remote.startsWith('library:') ? 'drive' : remote.startsWith('ftp:') ? 'ftp' : remote.startsWith('approved:') ? 'approved' : null;
   const relative = remote => remote.slice(remote.indexOf(':') + 1);
@@ -86,6 +86,7 @@ async function harness(options = {}) {
       const destination = relative(args[2]);
       if (args.includes('--ignore-existing') && maps[targetSide].has(destination)) return '';
       if (destination === '.rayan-sync/HEAD.json' && failNextHead) { failNextHead = false; throw new Error('Provider PRIVATE_REFRESH_TEST_VALUE failure'); }
+      if (destination === '.rayan-sync/HEAD.json' && failNextCheckpoint && JSON.parse(payload.toString()).pending === null) { failNextCheckpoint = false; throw new Error('Provider checkpoint failure'); }
       add(targetSide, destination, payload, { modified: targetSide === 'ftp' ? Math.floor(oldTime / 1000) * 1000 : oldTime }); writes++;
       if (!destination.startsWith('.rayan-sync')) { activeMutations++; if (failAfterActiveMutation) { failAfterActiveMutation = false; failNextHead = true; } }
       if (restoreDuringBackup && destination.startsWith('.rayan-sync/recovery/') && destination.endsWith('.mp3')) { restoreDuringBackup = false; add('drive', track); }
@@ -103,6 +104,7 @@ async function harness(options = {}) {
     throw new Error('Unexpected mocked mirror command');
   };
   return { config, maps, dirs, calls, add, move, run, writes: () => writes, mutations: () => activeMutations, armCommitFailure: () => { failAfterActiveMutation = true; },
+    armCheckpointFailure: () => { failNextCheckpoint = true; },
     restoreAtBackup: () => { restoreDuringBackup = true; },
     initialize: () => runMirrorSync(config, { initialize: true, run, now: () => clock }),
     apply: overrides => runMirrorSync(config, { apply: true, run, now: () => clock, ...overrides }),
@@ -271,6 +273,43 @@ test('an interrupted post-delete journal commit resumes without repeating deleti
     assert.equal(h.calls.filter(c => c.args[0] === 'deletefile' && c.args[1] === 'ftp:' + track).length, 1);
     assert.equal(h.maps.drive.has(track), false); assert.equal(h.maps.ftp.has(track), false);
     assert.ok([...h.maps.drive.keys()].some(p => p.startsWith('.rayan-sync/recovery/') && p.endsWith('.mp3')));
+  } finally { await h.close(); }
+});
+
+test('a completed new-ID copy resumes its journal and commits convergence without recopying or restoring retired paths', async () => {
+  const h = await harness({ config: { destinationDirectory: '' } });
+  try {
+    await h.initialize();
+    const beforePointer = JSON.parse(h.maps.drive.get('.rayan-sync/HEAD.json').data.toString());
+    const beforeManifest = JSON.parse(h.maps.drive.get('.rayan-sync/' + beforePointer.file).data.toString()).manifest;
+    const target = 'Music/General/Copy of station.mp3', replacement = h.add('drive', target);
+    assert.notEqual(replacement.id, beforeManifest.files[0].driveId);
+    h.maps.drive.delete(track); h.maps.ftp.delete(track); h.armCheckpointFailure();
+    await assert.rejects(h.apply(), /mirror_sync_failed/);
+    const pendingPointer = JSON.parse(h.maps.drive.get('.rayan-sync/HEAD.json').data.toString());
+    const journal = JSON.parse(h.maps.drive.get('.rayan-sync/' + pendingPointer.pending.file).data.toString());
+    assert.equal(pendingPointer.revision, beforePointer.revision);
+    assert.equal(journal.completed, journal.operations.length, 'Every operation is durably recorded before checkpoint publication fails');
+    assert.equal(h.maps.ftp.has(target), true);
+    const mutations = h.mutations();
+    const resumed = await h.apply();
+    assert.equal(resumed.status, 'complete');
+    assert.equal(resumed.resumingJournal, true);
+    assert.deepEqual(resumed.conflicts, []);
+    assert.equal(h.mutations(), mutations, 'Resume must only finish the checkpoint, without repeating active operations');
+    const pointer = JSON.parse(h.maps.drive.get('.rayan-sync/HEAD.json').data.toString());
+    const manifest = JSON.parse(h.maps.drive.get('.rayan-sync/' + pointer.file).data.toString()).manifest;
+    assert.equal(pointer.pending, null);
+    assert.equal(pointer.revision, beforePointer.revision + 1);
+    assert.deepEqual(manifest.files.map(item => [item.path, item.driveId]), [[target, replacement.id]]);
+    assert.deepEqual(manifest.approved, beforeManifest.approved);
+    assert.equal(h.maps.drive.has(track), false); assert.equal(h.maps.ftp.has(track), false);
+    assert.equal(h.calls.filter(c => c.args[0] === 'copyto' && c.args[2] === 'ftp:' + target).length, 1);
+    const idle = await h.apply();
+    assert.equal(idle.status, 'complete');
+    assert.deepEqual(idle.plan.operations, []);
+    assert.deepEqual(idle.conflicts, []);
+    assert.equal(h.mutations(), mutations);
   } finally { await h.close(); }
 });
 
