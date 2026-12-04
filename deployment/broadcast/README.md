@@ -4,7 +4,9 @@ This deployment manages the Rayan FM service **332** audio library. The producti
 
 ## Operational status — December 3, 2026
 
-The live explicit-FTPS handshake on port **2121** passed with certificate and hostname verification enabled. The current server certificate is valid through **February 27, 2027**. A fresh authenticated [dry run 47266895074](https://github.com/moneersh/RayanRadio/actions/runs/47266895074) completed successfully, read checkpoint revision **10**, and found **13 planned operations**, no conflicts, no deferred work and no planned audio-transfer bytes. The operation types are checked before applying that plan; a successful read-only check is not a claim that pending operations have been applied.
+The live explicit-FTPS handshake on port **2121** passed with certificate and hostname verification enabled. The current server certificate is valid through **February 27, 2027**. An initial authenticated [dry run 47266895074](https://github.com/moneersh/RayanRadio/actions/runs/47266895074) read checkpoint revision **10** and found **13 planned operations** without conflicts or deferred work. The [diagnostic dry run 47267591864](https://github.com/moneersh/RayanRadio/actions/runs/47267591864) confirmed that all 13 were missing-folder creations, with zero file copies, removals, moves or directory removals.
+
+[Checked apply 47267922847](https://github.com/moneersh/RayanRadio/actions/runs/47267922847) completed successfully at **04:48:27 UTC on December 4** (December 3 in America/Denver), synchronized the 13 missing directories and saved **checkpoint revision 11**. Existing audio files were unchanged, FTP usage remained **113,657,437 bytes**, and no conflict or storage warning was reported. The run summary now exposes fixed operation-type totals while retaining private recording paths and credentials on the runner. All **124 broadcast tests** pass locally and in the updated cloud workflow.
 
 The workflow and all existing mirror/apply gates are enabled, while initialization remains disabled. [Scheduled run 47110016134](https://github.com/moneersh/RayanRadio/actions/runs/47110016134) successfully completed normal apply on December 3 at 12:54 UTC with no pending operations at that observation. Scheduled-run history has been irregular despite the enabled 15-minute trigger. The cadence is now offset to minutes **7, 22, 37 and 52** each hour to avoid the busiest shared scheduling times; GitHub still does not guarantee exact timing and can delay or drop queued scheduled jobs. [GitHub scheduling guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
 
@@ -88,7 +90,7 @@ One automated writer is allowed. The workflow concurrency group and private run 
 
 ## Current cloud configuration
 
-The workflow is [Approved broadcast media copy](../../.github/workflows/broadcast-sync.yml), running Node.js 24 on GitHub-hosted Ubuntu. It installs FFprobe from Ubuntu's official packages and Rclone **1.73.1** from its official archive, pinned to SHA-256 e9bad0be2ed85128e0d977bf36c165dd474a705ea950d18e1005cef98119407b.
+The workflow is [Approved broadcast media copy](../../.github/workflows/broadcast-sync.yml), running Node.js 24 on GitHub-hosted Ubuntu. It uses installed FFmpeg/FFprobe and unzip when available, with a bounded fallback to Ubuntu's official packages. APT update/install each have a 180-second timeout and 10-second kill grace. Rclone **1.73.1** still comes from its official HTTPS archive, pinned to SHA-256 e9bad0be2ed85128e0d977bf36c165dd474a705ea950d18e1005cef98119407b. Each download attempt has a 20-second connection timeout and 120-second total timeout, with at most two retries.
 
 | Setting | Role / current state |
 | --- | --- |
@@ -148,6 +150,8 @@ Manual CLI equivalents use the same checked workflow:
 Choose initialize only during the controlled migration. A missing or damaged baseline after activation requires operator recovery, not a new initialize run.
 
 GitHub requests the active recurring job every 15 minutes and may delay it. The copy schedule is not the MediaCP program calendar. The workflow's 50-minute timeout and each mirror invocation's 35-minute deadline bound stalled jobs. Pushes and pull requests run isolated tests only and cannot start a media mutation.
+
+Normal apply can take several minutes even for a batch of empty folders. Each operation rechecks access markers and source intent, then saves and reads back journal/checkpoint progress. These checks use fresh Rclone sessions. Detailed per-file progress stays private, so a quiet transfer step is not by itself evidence of failure; use the final aggregate result and a subsequent dry run to confirm convergence.
 
 ## Monitoring, conflicts and restoration
 
