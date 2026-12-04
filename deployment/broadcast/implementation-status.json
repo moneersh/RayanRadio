@@ -78,9 +78,9 @@
   },
   "mediacp": {
     "serviceId": 332,
-    "timezone": "Asia/Dubai",
-    "storageDisplayed": "85.67 MB / 10 GB at the full-library comparison",
-    "activeSourceObserved": "ONLINE DJ",
+    "timezone": "Asia/Damascus",
+    "storageDisplayed": "85.67 MB / 10 GB; full FTP comparison verified 85,667,626 bytes including the 169-byte marker",
+    "activeSourceObserved": "24/7 AutoDJ on air, playing a restored Topic track at 09:23:49 Asia/Damascus",
     "createdFolderCount": 12,
     "createdPaths": [
       "RayanFM_Synced",
@@ -162,6 +162,23 @@
       "includedAccessMarkerBytes": 169,
       "baselineChecksumVerification": "All tracked active audio matched by size and MD5",
       "checkpointRevision": 10
+    },
+    "currentGeneralRotation": {
+      "playlistId": 1818,
+      "folder": "/Music/General",
+      "indexedTrackCount": 17,
+      "durationDisplayed": "01:11:26",
+      "shuffled": true,
+      "weight": 5,
+      "enabled": true,
+      "onAirRestoredTrackObserved": true,
+      "latestPlaybackObservation": {
+        "time": "09:23:49",
+        "timeZone": "Asia/Damascus",
+        "source": "24/7 AutoDJ",
+        "track": "Restored Topic track",
+        "listenersDisplayed": 40
+      }
     }
   },
   "transfer": {
@@ -178,7 +195,7 @@
       "BROADCAST_FTP_PASSWORD",
       "BROADCAST_DRIVE_LIBRARY_OAUTH"
     ],
-    "cloudRunner": "GitHub Actions tracked mirror enabled on the requested 15-minute schedule; observed scheduled executions are irregular, so exact timing is not guaranteed",
+    "cloudRunner": "GitHub Actions tracked mirror; automatic scheduled execution resumed after successful checkpoint-13 recovery and fresh full comparison. The requested 15-minute cadence is subject to GitHub scheduling delays.",
     "authenticatedDryRun": {
       "status": "dry-run-complete",
       "url": "https://github.com/moneersh/RayanRadio/actions/runs/46112933016",
@@ -407,17 +424,18 @@
     }
   },
   "validation": {
-    "isolatedBroadcastingTestsPassed": 125,
-    "cloudBroadcastingTestsPassed": 125,
+    "isolatedBroadcastingTestsPassed": 133,
+    "cloudBroadcastingTestsPassed": 133,
     "liveMirrorChecksPassed": 17,
     "documentPublisherTestsPassed": 7,
-    "latestCloudVerificationUrl": "https://github.com/moneersh/RayanRadio/actions/runs/47271427376",
-    "latestCloudVerificationCommit": "585f1d0",
+    "latestCloudVerificationUrl": "https://github.com/moneersh/RayanRadio/pull/3/checks",
     "historicalCloudVerification": {
       "url": "https://github.com/moneersh/RayanRadio/actions/runs/46148812145",
       "broadcastingTestsPassed": 123
     },
-    "mirrorAcceptanceCloudTestsPassed": 116
+    "mirrorAcceptanceCloudTestsPassed": 116,
+    "latestCloudVerificationPullRequest": 3,
+    "latestCloudVerificationSource": "Root operator confirmed all 133 broadcast tests passed in PR 3 CI before merge; exact tested CI head is not asserted here"
   },
   "latestHealthVerification": {
     "verifiedDate": "2026-12-03",
@@ -571,5 +589,363 @@
     "allSizesVerified": true,
     "allMd5Verified": true,
     "existingIdsPreserved": true
+  },
+  "rootMigration": {
+    "status": "complete",
+    "stage": "root_migration_complete_automatic_mirror_resumed",
+    "verifiedDate": "2026-12-03",
+    "timeZone": "America/Denver",
+    "serviceId": 332,
+    "currentBroadcastTimezone": "Asia/Damascus",
+    "sourceCommit": "df679cd7c8e6b03007f4003342b6d42ca1cb9c7c",
+    "mergedPullRequest": "https://github.com/moneersh/RayanRadio/pull/3",
+    "destinationDirectory": "",
+    "mediaRoot": "",
+    "contentRoots": [
+      "Music",
+      "Recorded_Programs",
+      "Advertisements",
+      "Jingles"
+    ],
+    "requiredMediaCPRootFoldersCreated": true,
+    "driveBranchesAtProductionRootVerified": true,
+    "obsoleteMediaCPRootsCleanup": "verified_home_contains_exactly_four_content_roots",
+    "playlistConnectionsVerified": 14,
+    "connectionVerification": "Independently read back in the MediaCP interface by the root operator",
+    "connections": [
+      {
+        "playlistId": 1818,
+        "type": "General Rotation",
+        "name": "Rayan - General Rotation (24-7)",
+        "folder": "Music/General",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1832,
+        "type": "Scheduled playlist",
+        "name": "Rayan - Fairuz",
+        "folder": "Music/Fairuz",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1833,
+        "type": "Scheduled playlist",
+        "name": "Rayan - Lebanese Variety",
+        "folder": "Music/Lebanese_Variety",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1834,
+        "type": "Scheduled playlist",
+        "name": "Rayan - Mountain Heritage",
+        "folder": "Music/Mountain_Heritage",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1835,
+        "type": "Scheduled playlist",
+        "name": "Rayan - Modern Tarab",
+        "folder": "Music/Modern_Tarab",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1836,
+        "type": "Scheduled playlist",
+        "name": "Rayan - Gulf",
+        "folder": "Music/Gulf",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1837,
+        "type": "Scheduled playlist",
+        "name": "Rayan - Classic Tarab",
+        "folder": "Music/Classic_Tarab",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1838,
+        "type": "Scheduled programme",
+        "name": "Rayan - Morning Show",
+        "folder": "Recorded_Programs/Morning_Show",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1839,
+        "type": "Scheduled programme",
+        "name": "Rayan - Legal Current",
+        "folder": "Recorded_Programs/Legal_Current",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1840,
+        "type": "Scheduled programme",
+        "name": "Rayan - Voice of Suwayda",
+        "folder": "Recorded_Programs/Sawt_Al_Suwayda",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1841,
+        "type": "Scheduled programme",
+        "name": "Rayan - Rababah Abu Talal",
+        "folder": "Recorded_Programs/Rababah_Abu_Talal",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1842,
+        "type": "Scheduled programme",
+        "name": "Rayan - Anqeed Nabati (confirm title)",
+        "folder": "Recorded_Programs/Anqeed_Nabati_UNCONFIRMED",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 1843,
+        "type": "Scheduled advertisement playlist",
+        "name": "Rayan - Advertisements",
+        "folder": "Advertisements",
+        "rootConnectionVerified": true
+      },
+      {
+        "playlistId": 241,
+        "type": "Jingle interval rule",
+        "name": "Rayan - Station IDs after each song",
+        "folder": "Jingles/Station_IDs",
+        "rootConnectionVerified": true
+      }
+    ],
+    "generalRotation": {
+      "playlistId": 1818,
+      "folder": "Music/General",
+      "driveCopiesPrepared": 17,
+      "driveFolderId": "1Ynv0jLMomN9fUdQ_7ZPtJNhJ4VM3NdGI",
+      "mediaCPAudioRestorationVerified": true,
+      "mediaCPFinalTrackCount": 17,
+      "mediaCPFinalDuration": "01:11:26",
+      "onAirPlaybackVerified": true,
+      "playbackVerificationScope": "Restored Da Capo playback was observed earlier and a restored Topic track at 09:23:49 Asia/Damascus; all 17 tracks are indexed, not individually auditioned",
+      "playlistFolderReadback": "/Music/General",
+      "shuffled": true,
+      "weight": 5,
+      "generalRotationEnabled": true,
+      "initiallyUnlistedFilesImportedThroughMediaCP": 4,
+      "verificationSource": "Root operator independently read the MediaCP folder, playlist path, track count, duration and playback status"
+    },
+    "partialTransferObservation": {
+      "rootStorageDisplayed": "9.59 MB",
+      "musicFolderDurationDisplayed": "00:10:22",
+      "interpretation": "Partial transfer only; not evidence that all 17 recordings are restored or playable"
+    },
+    "applyRun": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47276009807",
+      "attempt": 2,
+      "lastReportedStatus": "failed",
+      "successVerified": false,
+      "verificationSource": "Root operator read aggregate workflow evidence; copies finished but final checkpoint publication did not complete",
+      "copiedFiles": 17,
+      "copiedBytes": 85667457,
+      "movedFiles": 0,
+      "deletedFiles": 0,
+      "usedBytes": 85667626,
+      "failureClass": "mirror_concurrent_conflict",
+      "conflicts": 34
+    },
+    "scheduler": {
+      "BROADCAST_SYNC_ENABLED": "true",
+      "scheduledExecutionPaused": false,
+      "resumptionVerified": true,
+      "verification": "Root operator restored and independently read back the gate after recovery and full comparison",
+      "cron": "7,22,37,52 * * * *",
+      "cadenceMinutesRequested": 15,
+      "exactTimingGuaranteed": false,
+      "scheduledExecutionObservedAfterResumption": false,
+      "verifiedRepositoryVariables": {
+        "BROADCAST_SYNC_ENABLED": "true",
+        "BROADCAST_LIBRARY_SYNC_ENABLED": "true",
+        "BROADCAST_MEDIA_ROOT_VERIFIED": "true",
+        "BROADCAST_SYNC_APPLY_ENABLED": "true",
+        "BROADCAST_MIRROR_ENABLED": "true",
+        "BROADCAST_MIRROR_REQUIRED": "true",
+        "BROADCAST_MIRROR_INITIALIZE_ALLOWED": "false"
+      }
+    },
+    "calendar": {
+      "timezone": "Asia/Damascus",
+      "startDate": "2026-12-05",
+      "endDate": "2026-12-11",
+      "rules": 27,
+      "occurrences": 147,
+      "allOccurrencePlaylistId": 1818,
+      "source": "General Rotation backup",
+      "genreProgrammeAndAdAudioActivated": false,
+      "genreAndProgrammeFoldersEmpty": true,
+      "contentActivationStatus": "Approved genre/programme audio and deliberate event reassignment remain pending; all 147 saved occurrences keep General backup 1818"
+    },
+    "validation": {
+      "localBroadcastingTestsPassed": 133,
+      "source": "Root operator report: full suite passed locally with approved callback checks and in PR 3 CI before merge",
+      "liveRootAudioVerificationPending": false,
+      "cloudBroadcastingTestsPassed": 133,
+      "liveJournalRecoveryVerificationPending": false,
+      "liveFreshInventoryComparisonPending": false,
+      "liveJournalRecoveryVerified": true,
+      "liveFreshInventoryComparisonVerified": true
+    },
+    "historicalSnapshotValues": {
+      "previousRecordedMediaCPTimezone": "Asia/Dubai",
+      "previousRecordedIsolatedBroadcastingTestsPassed": 125,
+      "previousRecordedScheduledCopyEnabled": true,
+      "note": "Existing baseline/liveAcceptance/finalNormalIdle/latestHealthVerification and pre-final snapshots are retained as historical evidence; rootMigration records the completed root migration",
+      "preConvergenceFixValidation": {
+        "isolatedBroadcastingTestsPassed": 130,
+        "cloudBroadcastingTestsPassed": 125,
+        "liveMirrorChecksPassed": 17,
+        "documentPublisherTestsPassed": 7,
+        "latestCloudVerificationUrl": "https://github.com/moneersh/RayanRadio/actions/runs/47271427376",
+        "latestCloudVerificationCommit": "585f1d0",
+        "historicalCloudVerification": {
+          "url": "https://github.com/moneersh/RayanRadio/actions/runs/46148812145",
+          "broadcastingTestsPassed": 123
+        },
+        "mirrorAcceptanceCloudTestsPassed": 116
+      },
+      "previousRootMigrationStage": "root_connections_verified_audio_restoration_pending",
+      "rootIntakeConfiguration": {
+        "sourceCommit": "f2d288453e1f7705d897a6beaf3914946075375d",
+        "mergedPullRequest": "https://github.com/moneersh/RayanRadio/pull/2"
+      },
+      "previousRecordedMediaCPStorageDisplayed": "85.67 MB / 10 GB at the full-library comparison",
+      "previousRecordedActiveSourceObserved": "ONLINE DJ",
+      "preFinalRecoverySnapshot": {
+        "stage": "audio_restored_journal_recovery_pending",
+        "scheduler": {
+          "BROADCAST_SYNC_ENABLED": "false",
+          "scheduledExecutionPaused": true,
+          "resumptionVerified": false
+        },
+        "pendingJournal": {
+          "checkpointRevision": 12,
+          "operationsCompleted": true,
+          "checkpointCommitVerified": false,
+          "controlFilesPreserved": true
+        },
+        "recoveryApplyRun": {
+          "url": "https://github.com/moneersh/RayanRadio/actions/runs/47280290666",
+          "lastReportedStatus": "queued",
+          "purpose": "Finish the existing completed journal with the merged convergence correction",
+          "successVerified": false,
+          "checkpointAdvancementVerified": false
+        },
+        "postRecoveryComparison": {
+          "status": "pending",
+          "freshInventoryVerified": false,
+          "converged": false,
+          "note": "Dry run 47277414718 returned early for the pending journal with null usedBytes; zero reported operations was not clean-inventory evidence"
+        },
+        "verifiedMediaCPObservation": {
+          "rootStorageDisplayed": "85.67 MB",
+          "musicFolderDurationDisplayed": "01:11:26",
+          "playlist1818DurationDisplayed": "01:11:26",
+          "generalFolderIndexedTrackCount": 17,
+          "mirrorInventoryComparisonVerified": false,
+          "interpretation": "MediaCP indexing and backup playback are verified; this does not certify checkpoint recovery or mirror convergence"
+        }
+      }
+    },
+    "controlDataPolicy": "Retain the existing checkpoint, intake ledger, journals, recovery data and access markers; do not reinitialize",
+    "verifiedMediaCPObservation": {
+      "rootStorageDisplayed": "85.67 MB",
+      "musicFolderDurationDisplayed": "01:11:26",
+      "playlist1818DurationDisplayed": "01:11:26",
+      "generalFolderIndexedTrackCount": 17,
+      "mirrorInventoryComparisonVerified": true,
+      "interpretation": "All 17 backup tracks are indexed, restored-track playback was observed, and the subsequent full mirror comparison verified convergence",
+      "homeRootRows": [
+        "Advertisements",
+        "Jingles",
+        "Music",
+        "Recorded_Programs"
+      ],
+      "homeRootRowsExactlyMatchTarget": true,
+      "observedTime": "09:23:49",
+      "timeZone": "Asia/Damascus",
+      "onAirSource": "24/7 AutoDJ",
+      "restoredTrackObserved": "Topic track",
+      "listenersDisplayed": 40
+    },
+    "convergenceFix": {
+      "mergedPullRequest": "https://github.com/moneersh/RayanRadio/pull/3",
+      "mergedCommit": "df679cd7c8e6b03007f4003342b6d42ca1cb9c7c",
+      "scope": "Only a unique new FTP candidate with an exact same-path, same-size, same-MD5 current Drive copy and no surviving old Drive ID bypasses the stale rename-versus-delete conflict",
+      "journalValidationPreserved": true,
+      "unresolvedRenameDeleteSafeguardsPreserved": true,
+      "regressionCoverage": "Matched new-ID convergence; missing/hash/size/case/path mismatches; divergent and ambiguous renames; fully completed pending-journal resume without repeating active mutations"
+    },
+    "pendingJournal": {
+      "checkpointRevision": 13,
+      "operationsCompleted": true,
+      "checkpointCommitVerified": true,
+      "controlFilesPreserved": true,
+      "present": false,
+      "resolvedByRun": "https://github.com/moneersh/RayanRadio/actions/runs/47280290666"
+    },
+    "recoveryApplyRun": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47280290666",
+      "lastReportedStatus": "success",
+      "purpose": "Finish the existing completed journal with the merged convergence correction",
+      "successVerified": true,
+      "checkpointAdvancementVerified": true,
+      "checkpointRevision": 13,
+      "usedBytes": 85667626,
+      "activeFileOperations": 0,
+      "conflicts": 0
+    },
+    "postRecoveryComparison": {
+      "status": "success",
+      "freshInventoryVerified": true,
+      "converged": true,
+      "note": "Successful full inventory after journal recovery; non-null usage and zero operations/conflicts/deferred work verify convergence. Earlier dry run 47277414718 was only a pending-journal early return.",
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47280761382",
+      "checkpointRevision": 13,
+      "plannedOperations": 0,
+      "conflicts": 0,
+      "deferredOperations": 0,
+      "usedBytes": 85667626,
+      "pendingJournalEarlyReturn": false
+    },
+    "operatingArtifacts": {
+      "nativeBilingualGuideUpdated": true,
+      "backupTrackCount": 17,
+      "backupDuration": "01:11:26",
+      "pdfUpdated": true,
+      "pdfPages": 16,
+      "pdfVisualQA": "PASS",
+      "pdfSha256": "4d76f9427066b978ffd360d4f96ee162dadd0cbff8ced09c9e3a63c3953e9c41",
+      "nativeSheetVerified": true,
+      "approvedSheetContentEdits": 6,
+      "unexpectedSheetContentEdits": 0,
+      "sheetFormattingDifferences": 0,
+      "sheetVerificationReport": "outputs/rayan-fm-operating-guide-root/final-sheet-verification.json"
+    },
+    "archiveMove": {
+      "sourceFolderId": "1TF-29bBuvrMZYEJhtoaRJT62dzTkZ4gF",
+      "destinationParentId": "1i7trrvZ9jHjQxq9vwu7Ka55kz_d-hpne",
+      "destinationContainerId": "1d4M9bbxevHHLem_m9JvpXJTLZQTRQn8-",
+      "containerName": "- RAYAN ((FM)) -",
+      "movedFolderCount": 8,
+      "originalFolderIdsPreserved": true,
+      "sourceEmptyVerified": true,
+      "movedFolderIds": [
+        "1He77dDQK10xjFU3xlt3NbUkkfgN8RLLN",
+        "1APHnsmWBRiyY3sISGgd0Hu7BuzVxsDBN",
+        "1bpeQPzfgKgxrRkQx9VMR_TWA4FONnADv",
+        "1tHksnpoBdx__sxzXVXu3_PTRmdLesOcL",
+        "1IAq7cEM9QXLJSBvnccAWNsQuVPoMOnt2",
+        "1sR0Xr7n92py_WvPUjwacFRpd47ulemFW",
+        "1Psa1OV41r97xZZDQ1414RABn5ow3L8jY",
+        "1tEpiid-ZFYteoXVdm7lF6E8dztRao89x"
+      ],
+      "verification": "Drive native UI move receipt and independent destination readback",
+      "activeMirrorScopeChanged": false,
+      "verificationReport": "outputs/rayan-fm-operating-guide-root/archive-move-verification.json"
+    }
   }
 }
