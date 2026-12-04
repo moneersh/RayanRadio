@@ -150,6 +150,45 @@ test('concurrent rename-versus-delete and divergent renames preserve both sides 
   assert.deepEqual(agreed.conflicts, []);
 });
 
+test('a retired baseline accepts a verified new-ID copy already converged at the same new path', () => {
+  const old = file('Ziad RAHBANI/original.mp3', 'recording'), approved = file('Jingles/original.mp3', 'recording', { id: 'consumed-approved' });
+  const state = base([old], [], [approved]), before = structuredClone(state);
+  const replacement = { ...old, path: 'Music/General/Copy of original.mp3', id: 'new-drive-copy' };
+  const value = plan(state, [replacement], [ftp(replacement)]);
+  assert.deepEqual(value.conflicts, []);
+  assert.deepEqual(value.operations, []);
+  assert.deepEqual(state, before, 'Planning must not change the baseline or consumed ledger');
+  const next = reconcileMirrorState(config(), state, [replacement], [ftp(replacement)]);
+  assert.equal(next.revision, state.revision + 1);
+  assert.deepEqual(next.files.map(item => [item.path, item.driveId]), [[replacement.path, replacement.id]]);
+  assert.deepEqual(next.approved, state.approved);
+  assert.equal(next.files.some(item => item.path === old.path || item.driveId === old.id), false);
+});
+
+test('retired-path convergence requires an exact counterpart and does not waive surviving-ID rename conflicts', () => {
+  const old = file('original.mp3', 'recording'), state = base([old]);
+  const replacement = { ...old, path: 'Music/General/copy.mp3', id: 'new-drive-copy' }, remote = ftp(replacement);
+  const unresolved = [
+    [],
+    [{ ...replacement, md5: digest('different-content') }],
+    [{ ...replacement, size: replacement.size + 1 }],
+    [{ ...replacement, path: 'Music/General/Copy.mp3' }],
+    [{ ...replacement, path: 'Music/General/other.mp3' }],
+  ];
+  for (const drive of unresolved) {
+    const value = plan(state, drive, [remote]);
+    assert.ok(value.conflicts.some(item => item.path === old.path && item.reason === 'delete_vs_rename'));
+    assert.equal(filesOnly(value).some(operation => [old.path, remote.path].includes(operation.path)), false);
+  }
+  const survivingIdentity = { ...old, path: 'renamed-by-drive.mp3' };
+  const divergent = plan(state, [replacement, survivingIdentity], [remote]);
+  assert.ok(divergent.conflicts.some(item => item.reason === 'simultaneous_renames'));
+  assert.deepEqual(filesOnly(divergent), []);
+  const ambiguous = plan(state, [survivingIdentity], [remote, ftp({ ...replacement, path: 'another-copy.mp3' })]);
+  assert.ok(ambiguous.conflicts.some(item => item.reason === 'rename_identity_ambiguous'));
+  assert.deepEqual(filesOnly(ambiguous), []);
+});
+
 test('file stability, size and shared run limits defer complete groups without retiring their old versions', () => {
   const old = file('old.mp3'), state = base([old]);
   const value = plan(state, [file('add-first.mp3'), { ...old, path: 'new.mp3', md5: digest('changed') }], [ftp(old)], { config: config({ maximumFilesPerRun: 1 }) });
