@@ -7,6 +7,7 @@ import type { RadioAnalyticsReport } from '../src/analytics/radioReport';
 vi.mock('../src/analytics/RadioListenerAnalytics.vue', () => ({ default: { template: '<section>Private listener breakdown</section>' } }));
 vi.mock('../src/analytics/RadioListenerVisibility.vue', () => ({ default: { name: 'RadioListenerVisibility', template: '<section>Website listener count visibility</section>' } }));
 vi.mock('../src/analytics/RadioBroadcastSchedule.vue', () => ({ default: { name: 'RadioBroadcastSchedule', template: '<section>Broadcast schedule</section>' } }));
+vi.mock('../src/analytics/RadioTransferMonitor.vue', () => ({ default: { name: 'RadioTransferMonitor', template: '<section>Transfer monitor</section>' } }));
 
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const snapshot = (changes: Partial<RadioAnalyticsReport> = {}): RadioAnalyticsReport => ({
@@ -68,6 +69,16 @@ describe('live radio analytics', () => {
     expect(metric('currentListeners')).toBe('12');
     expect(fetcher).toHaveBeenCalledTimes(1);
     schedule.vm.$emit('auth-required');
+    expect(view.emitted('auth-required')).toHaveLength(1);
+  });
+
+  it('keeps transfer monitoring alongside live metrics and forwards monitor session loss', async () => {
+    const view = await open();
+    const monitor = view.getComponent({ name: 'RadioTransferMonitor' });
+    expect(monitor.text()).toContain('Transfer monitor');
+    expect(metric('currentListeners')).toBe('12');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    monitor.vm.$emit('auth-required');
     expect(view.emitted('auth-required')).toHaveLength(1);
   });
 

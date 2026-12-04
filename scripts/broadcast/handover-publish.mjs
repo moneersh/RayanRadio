@@ -30,7 +30,7 @@ const FAILURE_CODES = new Set([
 ]);
 const failureCode = error => FAILURE_CODES.has(error?.message) ? error.message : 'handover_publish_failed';
 const DEPLOYMENT_FILES = new Set([
-  'README.md', 'START_HERE.txt', 'implementation-status.json', 'rayan-broadcast-sync.service',
+  'README.md', 'START_HERE.txt', 'TRANSFER_MONITOR.md', 'implementation-status.json', 'rayan-broadcast-sync.service',
   'rayan-broadcast-sync.timer', 'rclone.example.conf', 'sync.example.json',
   'public-ca/chain-metadata.json', 'public-ca/letsencrypt-yr2-chain.pem',
   'templates/media-inventory.csv', 'templates/playlist-mappings.csv', 'templates/schedule-template.csv',
@@ -39,7 +39,7 @@ const DEPLOYMENT_FILES = new Set([
 /** No credentials, arbitrary workflows, audio, environment files or untracked files enter the package. */
 export function isHandoverPackageFile(relative) {
   if (typeof relative !== 'string' || relative.includes('\\') || relative.split('/').some(part => !part || part === '.' || part === '..')) return false;
-  return relative === PROPOSAL
+  return relative === PROPOSAL || relative === 'shared/broadcast-monitor.mjs'
     || ['.github/workflows/broadcast-sync.yml', '.github/workflows/broadcast-handover.yml'].includes(relative)
     || /^scripts\/broadcast\/[A-Za-z0-9][A-Za-z0-9_-]*\.mjs$/.test(relative)
     || /^tests\/integration\/broadcast\/[A-Za-z0-9][A-Za-z0-9_-]*\.test\.mjs$/.test(relative)
@@ -89,8 +89,8 @@ export async function runHandoverPublish(env = process.env, {
     const tool = (file, args) => run(file, args, { signal: controller.signal });
     const git = args => tool('/usr/bin/git', ['-C', repositoryRoot, ...args]);
     if ((await git(['rev-parse', 'HEAD'])).trim() !== sourceCommit) fail('handover_checkout_commit_mismatch');
-    const paths = (await git(['ls-tree', '-r', '--name-only', sourceCommit, '--', '.github/workflows/broadcast-sync.yml', '.github/workflows/broadcast-handover.yml', 'deployment/broadcast', 'scripts/broadcast', 'tests/integration/broadcast', PROPOSAL])).split(/\r?\n/).filter(isHandoverPackageFile);
-    if (paths.length > 250 || new Set(paths).size !== paths.length || [PROPOSAL, 'deployment/broadcast/START_HERE.txt', 'deployment/broadcast/implementation-status.json', '.github/workflows/broadcast-sync.yml', '.github/workflows/broadcast-handover.yml'].some(relative => !paths.includes(relative))) fail('handover_package_sources_missing');
+    const paths = (await git(['ls-tree', '-r', '--name-only', sourceCommit, '--', '.github/workflows/broadcast-sync.yml', '.github/workflows/broadcast-handover.yml', 'deployment/broadcast', 'scripts/broadcast', 'tests/integration/broadcast', 'shared/broadcast-monitor.mjs', PROPOSAL])).split(/\r?\n/).filter(isHandoverPackageFile);
+    if (paths.length > 250 || new Set(paths).size !== paths.length || [PROPOSAL, 'deployment/broadcast/START_HERE.txt', 'deployment/broadcast/implementation-status.json', 'shared/broadcast-monitor.mjs', '.github/workflows/broadcast-sync.yml', '.github/workflows/broadcast-handover.yml'].some(relative => !paths.includes(relative))) fail('handover_package_sources_missing');
     const packageDirectory = path.join(privateDirectory, 'package');
     const outputsDirectory = path.join(privateDirectory, 'outputs');
     await mkdir(packageDirectory, { mode: 0o700 });

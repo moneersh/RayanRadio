@@ -170,7 +170,7 @@ function validateJournal(journal, config) {
   return journal;
 }
 
-export async function runMirrorSync(config, { apply = false, initialize = false, run = executeTool, now = () => Date.now(), allowedMutationPrefix } = {}) {
+export async function runMirrorSync(config, { apply = false, initialize = false, run = executeTool, now = () => Date.now(), allowedMutationPrefix, observe } = {}) {
   validateLibraryConfig(config);
   if (allowedMutationPrefix !== undefined) safeRelativePath(allowedMutationPrefix);
   const transport = validateLibraryRemote(await privateOwnedFile(config.rcloneConfig), config);
@@ -193,6 +193,17 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
   let phase = 'preflight', checkpoint, journal;
   let report = { serviceId: 332, runId, mode: initialize ? 'initialize' : apply ? 'apply' : 'dry-run', status: 'running', initialized: false, checkpointRevision: null,
     copied: [], moved: [], removed: [], recovered: [], approvedIngested: [], conflicts: [], plan: { operations: [], conflicts: [], deferred: [], skipped: [], transferFiles: 0, transferBytes: 0 }, startedAt: new Date(now()).toISOString() };
+  const notify = async (kind, detail = {}) => {
+    if (typeof observe !== 'function') return;
+    let timer;
+    try {
+      const event = structuredClone({ kind, phase, checkpointRevision: report.checkpointRevision, usedBytes: report.usedBytes, storageWarning: report.storageWarning, ...detail });
+      await Promise.race([Promise.resolve().then(() => observe(event)),
+        new Promise(resolve => { timer = setTimeout(resolve, 100); })]);
+    } catch { /* Optional observers cannot stop or change media synchronization. */ }
+    finally { clearTimeout(timer); }
+  };
+  const setPhase = async value => { if (phase !== value) { phase = value; await notify('phase'); } };
   const requirePrefix = operations => {
     if (!allowedMutationPrefix) return;
     const permitted = p => p === allowedMutationPrefix || p.startsWith(allowedMutationPrefix + '/');
@@ -300,7 +311,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     } finally { await rm(directory, { recursive: true, force: true }); }
   };
   const backup = async (op, activePath, transaction) => {
-    phase = 'backup';
+    await setPhase('backup');
     const relative = `${MIRROR_CONTROL_DIRECTORY}/recovery/${transaction.id}/${op.side}/${activePath}`;
     await copyVerified(op.side, activePath, 'drive', relative, op.expected || { size: op.size, md5: op.md5 }, { audio: false, recovery: true });
     if (!report.recovered.some(item => item.side === op.side && item.path === activePath)) report.recovered.push({ side: op.side, path: activePath, bytes: op.size });
@@ -321,7 +332,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     await checkAccess();
     await checkIntent(op);
     if (op.type === 'move' && op.caseOnly) {
-      phase = 'move';
+      await setPhase('move');
       const temporary = `${MIRROR_CONTROL_DIRECTORY}/move-stage/${transaction.id}/${digest(op.from + '\n' + op.path)}${path.extname(op.path)}`;
       let staged = await tools.statFile(op.side, temporary);
       const active = await tools.listInventory(op.side);
@@ -346,21 +357,21 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       return;
     }
     if (op.type === 'mkdir') {
-      phase = 'directory';
+      await setPhase('directory');
       const current = await tools.statFile(op.side, op.path);
       if (current && !current.directory) fail('mirror_directory_path_conflict');
       if (!current) await tools.command(op.side, ['mkdir', tools.file(op.side, op.path)]);
       return;
     }
     if (op.type === 'rmdir') {
-      phase = 'directory';
+      await setPhase('directory');
       if (!await tools.statFile(op.side, op.path)) return;
       // rmdir refuses nonempty directories; there is deliberately no purge fallback.
       await tools.command(op.side, ['rmdir', tools.file(op.side, op.path)]);
       return;
     }
     if (op.type === 'copy') {
-      phase = 'copy';
+      await setPhase('copy');
       await copyVerified(op.sourceSide, op.sourcePath, op.side, op.path, op.sourceExpected || { size: op.size, md5: op.md5 });
       report.copied.push({ side: op.side, path: op.path, bytes: op.size, verified: 'md5' });
       if (op.sourceSide === 'approved') report.approvedIngested.push({ path: op.path, bytes: op.size });
@@ -378,12 +389,12 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     await checkIntent(op);
     await checkAccess();
     if (op.type === 'remove') {
-      phase = 'remove';
+      await setPhase('remove');
       await tools.command(op.side, ['deletefile', tools.file(op.side, op.path), ...(op.side === 'drive' ? ['--drive-use-trash=true'] : [])]);
       if (await tools.statFile(op.side, op.path)) fail('mirror_removal_verification_failed');
       report.removed.push({ side: op.side, path: op.path, bytes: op.size });
     } else {
-      phase = 'move';
+      await setPhase('move');
       if (op.sourceSide && op.sourcePath) await expectedMatches(op.sourceSide, op.sourcePath, op.sourceExpected || { size: op.size, md5: op.md5 }, { strong: op.sourceSide === 'ftp' });
       const target = await tools.statFile(op.side, op.path);
       if (target) fail('mirror_move_destination_exists');
@@ -395,7 +406,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     }
   };
   const saveJournal = async value => {
-    phase = 'journal'; validateJournal(value, config);
+    await setPhase('journal'); validateJournal(value, config);
     const name = `journals/${value.id}/${value.completed}-${randomUUID()}.json`, body = JSON.stringify(value);
     await tools.writeControl(name, body, { immutable: true });
     const pointer = { ...checkpoint.pointer, pending: { id: value.id, file: name, sha256: digest(body) } };
@@ -427,7 +438,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     }
     const reconciled = reconcileMirrorState(config, checkpoint.manifest, current.drive.files, current.ftp.files, current.drive.directories, current.ftp.directories, value.consumed);
     const manifest = value.kind === 'approved' ? { ...reconciled, files: checkpoint.manifest.files, directories: checkpoint.manifest.directories } : reconciled;
-    phase = 'commit';
+    await setPhase('commit');
     await saveCheckpoint(manifest, value.id);
     journal = null;
   };
@@ -440,9 +451,12 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       fail('mirror_journal_checkpoint_conflict');
     }
     for (let index = value.completed; index < value.operations.length; index++) {
+      await notify('operation-start', { operation: value.operations[index] });
       await applyOperation(value.operations[index], value);
+      await notify('operation-verified', { operation: value.operations[index] });
       value = { ...value, completed: index + 1 };
       await saveJournal(value);
+      await notify('journal-saved');
     }
     await finishJournal(value);
   };
@@ -454,12 +468,13 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     await executeJournal(value);
   };
   try {
+    await notify('phase');
     const version = await run(config.rcloneBinary, ['version'], { signal: controller.signal });
     if (!/^rclone v1\.(?:7[3-9]|[89]\d|\d{3,})\./m.test(version)) fail('mirror_rclone_1_73_required');
-    phase = 'checkpoint'; checkpoint = await readCheckpoint();
+    await setPhase('checkpoint'); checkpoint = await readCheckpoint();
     if (initialize) {
       if (checkpoint) fail('mirror_already_initialized');
-      phase = 'initialize';
+      await setPhase('initialize');
       const current = await snapshot(null, { forceHashes: true });
       if (current.ftp.usedBytes + config.reserveBytes > config.quotaBytes) fail('storage_budget_exceeded');
       const byDrive = new Map(current.drive.files.filter(item => isMirrorAudioPath(item.path)).map(item => [canonical(item.path), item]));
@@ -475,7 +490,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
             size: source.size, md5: source.md5, sourceExpected: { size: source.size, md5: source.md5, modified: source.modified, ...(drive ? { id: source.id } : {}) } });
         }
       }
-      if (report.conflicts.length) fail('mirror_initialize_conflict');
+      if (report.conflicts.length) { await notify('plan', { plan: { operations: [], conflicts: report.conflicts, deferred: [] } }); fail('mirror_initialize_conflict'); }
       missing.sort((a, b) => a.path.localeCompare(b.path, 'en'));
       let initializationBytes = 0;
       const selected = [], deferred = [];
@@ -487,8 +502,16 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       requirePrefix(selected);
       report.plan = { operations: selected, conflicts: [], skipped: [], deferred, transferFiles: selected.length, transferBytes: initializationBytes };
       const dirs = new Map([...current.drive.directories, ...current.ftp.directories].map(item => [item.path, item]));
+      const directoryPlan = [];
       for (const relative of [...dirs.keys()].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))) {
-        for (const side of ['drive', 'ftp']) if (!(side === 'drive' ? current.drive.directories : current.ftp.directories).some(item => item.path === relative)) await tools.command(side, ['mkdir', tools.file(side, relative)]);
+        for (const side of ['drive', 'ftp']) if (!(side === 'drive' ? current.drive.directories : current.ftp.directories).some(item => item.path === relative)) directoryPlan.push({ type: 'mkdir', side, path: relative });
+      }
+      await notify('plan', { plan: { ...report.plan, operations: [...directoryPlan, ...selected] } });
+      for (const operation of directoryPlan) {
+        await setPhase('directory');
+        await notify('operation-start', { operation });
+        await tools.command(operation.side, ['mkdir', tools.file(operation.side, operation.path)]);
+        await notify('operation-verified', { operation });
       }
       const expectedMarker = markerBody(config);
       for (const side of ['drive', 'ftp']) {
@@ -498,8 +521,11 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       }
       await checkAccess();
       for (const op of selected) {
+        await setPhase('copy');
+        await notify('operation-start', { operation: op });
         await copyVerified(op.sourceSide, op.sourcePath, op.side, op.path, op.sourceExpected);
         report.copied.push({ side: op.side, path: op.path, bytes: op.size, verified: 'md5' });
+        await notify('operation-verified', { operation: op });
       }
       if (deferred.length) fail('mirror_initialize_deferred');
       const [final, approved] = await Promise.all([snapshot(null, { forceHashes: true, forceHashPaths: selected.filter(op => op.side === 'ftp').map(op => op.path) }), tools.listInventory('approved')]);
@@ -509,7 +535,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     }
     if (!checkpoint) fail('mirror_baseline_required');
     report.initialized = true; report.checkpointRevision = checkpoint.manifest.revision;
-    phase = 'access'; await checkAccess();
+    await setPhase('access'); await checkAccess();
     if (checkpoint.pointer.pending) {
       const pendingText = await tools.readControl(checkpoint.pointer.pending.file);
       if (digest(pendingText) !== checkpoint.pointer.pending.sha256) fail('mirror_journal_hash_mismatch');
@@ -521,29 +547,32 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       report.plan.operations = journal.operations.slice(journal.completed);
       report.plan.transferFiles = report.plan.operations.filter(op => op.type === 'copy').length;
       report.plan.transferBytes = report.plan.operations.filter(op => op.type === 'copy').reduce((total, op) => total + op.size, 0);
+      await notify('plan', { plan: report.plan, scanned: false });
       if (!apply) { report.status = 'dry-run-complete'; return report; }
       await executeJournal(journal);
       // A resumed transaction already owns its original run allowance. Start a new
       // intake/mirror batch on the next run instead of spending the budget twice.
       report.status = 'complete'; report.checkpointRevision = checkpoint.manifest.revision; return report;
     }
-    phase = 'inventory';
+    await setPhase('inventory');
     let current = await snapshot(checkpoint.manifest);
     const approved = await tools.listInventory('approved');
     const beforeIngest = planMirror(config, checkpoint.manifest, current.drive.files, current.ftp.files, current.drive.directories, current.ftp.directories, { now: now() });
-    if (beforeIngest.conflicts.length) { report.conflicts = beforeIngest.conflicts; report.plan = beforeIngest; report.status = 'conflicts'; return report; }
+    if (beforeIngest.conflicts.length) { report.conflicts = beforeIngest.conflicts; report.plan = beforeIngest; await notify('plan', { plan: report.plan }); report.status = 'conflicts'; return report; }
     const ingest = planApprovedIngest(checkpoint.manifest, approved.files, current.drive.files, { now: now(), config });
-    if (ingest.conflicts.length) { report.conflicts = ingest.conflicts; report.status = 'conflicts'; return report; }
+    if (ingest.conflicts.length) { report.conflicts = ingest.conflicts; await notify('plan', { plan: { ...ingest, operations: [...beforeIngest.operations, ...ingest.operations] } }); report.status = 'conflicts'; return report; }
     requirePrefix(ingest.operations);
     const overlapping = ingest.operations.find(op => beforeIngest.operations.some(other => !['mkdir', 'rmdir'].includes(other.type) && (other.path === op.path || other.from === op.path)));
-    if (overlapping) { report.conflicts = [{ path: overlapping.path, reason: 'approved_vs_mirror_change' }]; report.status = 'conflicts'; return report; }
-    phase = 'approved';
+    if (overlapping) { report.conflicts = [{ path: overlapping.path, reason: 'approved_vs_mirror_change' }]; await notify('plan', { plan: { operations: [], conflicts: report.conflicts, deferred: [] } }); report.status = 'conflicts'; return report; }
+    await notify('plan', { plan: { operations: [...ingest.operations, ...beforeIngest.operations], conflicts: [], deferred: [...ingest.deferred, ...beforeIngest.deferred] } });
+    await setPhase('approved');
     if (apply && (ingest.operations.length || ingest.consumed.length)) { await executePlan(ingest.operations, ingest.consumed, 'approved'); current = await snapshot(checkpoint.manifest); }
-    phase = 'planning';
+    await setPhase('planning');
     const remainingFiles = config.maximumFilesPerRun - ingest.affectedFiles;
     const remainingBytes = config.maximumRunBytes - ingest.transferBytes;
     if (!remainingFiles || !remainingBytes) {
       report.plan = { ...ingest, deferred: [...ingest.deferred, { reason: 'mirror_waiting_for_run_budget' }] };
+      await notify('plan', { plan: report.plan });
       report.status = apply ? 'complete' : 'dry-run-complete'; return report;
     }
     const mirrorConfig = { ...config, maximumFilesPerRun: remainingFiles || config.maximumFilesPerRun, maximumRunBytes: remainingBytes || config.maximumRunBytes, maximumFileBytes: Math.min(config.maximumFileBytes, remainingBytes || config.maximumRunBytes) };
@@ -551,6 +580,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     report.plan = { ...plan, operations: [...ingest.operations, ...plan.operations], transferFiles: ingest.transferFiles + plan.transferFiles, transferBytes: ingest.transferBytes + plan.transferBytes,
       deferred: [...ingest.deferred, ...plan.deferred], skipped: [...ingest.skipped, ...plan.skipped] };
     report.conflicts = plan.conflicts;
+    await notify('plan', { plan: report.plan });
     if (!apply) {
       report.plan.approvedPendingFiles = ingest.operations.length;
       report.status = plan.conflicts.length ? 'conflicts' : 'dry-run-complete'; return report;
@@ -569,9 +599,11 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     report.failureClass = TOOL_FAILURE_CLASSES.includes(error.failureClass) ? error.failureClass : 'unknown';
     report.failureHints = Array.isArray(error.failureHints) ? TOOL_FAILURE_HINTS.filter(hint => error.failureHints.includes(hint)) : [];
     report.failureExitCode = Number.isInteger(error.failureExitCode) && error.failureExitCode >= 0 && error.failureExitCode <= 255 ? error.failureExitCode : null;
+    await notify('failure');
     throw Object.assign(new Error(report.error), { report });
   } finally {
     clearTimeout(deadline); report.finishedAt = new Date(now()).toISOString();
+    await notify('finished', { status: report.status });
     try { await writeFile(path.join(config.stateDirectory, 'mirror-last-run.json'), JSON.stringify(report, null, 2) + '\n', { mode: 0o600 }); }
     finally { await rm(lock, { recursive: true, force: true }); }
   }

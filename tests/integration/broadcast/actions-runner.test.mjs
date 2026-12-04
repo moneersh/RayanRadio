@@ -484,6 +484,29 @@ test('the tracked mirror exclusively owns Approved ingestion and library mutatio
   }
 });
 
+test('cloud runner forwards the optional observer to normal and fixture mirror engines without logging private events', async () => {
+  for (const mode of ['apply', 'verify-mirror']) {
+    const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-observer-'));
+    const events = [];
+    const observe = event => events.push(event);
+    let engineCalls = 0;
+    const mirrorSync = async (_config, options) => {
+      engineCalls++;
+      assert.equal(options.observe, observe);
+      await options.observe({ kind: 'operation-start', operation: { path: 'PRIVATE_RECORDING.mp3' } });
+      return mirrorReport();
+    };
+    try {
+      const report = await runCloudSync({ env: mirrorEnv({ RUNNER_TEMP: folder, BROADCAST_REQUESTED_MODE: mode, BROADCAST_SYNC_APPLY_ENABLED: 'true' }),
+        findFfprobe: () => '/usr/bin/ffprobe', observe, mirrorSync,
+        mirrorVerify: async (config, options) => { assert.equal(options.observe, observe); return options.mirror(config, { apply: true }); } });
+      assert.equal(engineCalls, 1);
+      assert.equal(events.length, 1);
+      assert.equal(JSON.stringify(cloudSummary(report)).includes('PRIVATE_'), false);
+    } finally { await rm(folder, { recursive: true, force: true }); }
+  }
+});
+
 test('missing tracking state never falls back to the old copy queues and failed mirrors clean private data', async () => {
   const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-missing-state-'));
   let oldCalls = 0, mirrorCalls = 0;

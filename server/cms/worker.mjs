@@ -8,6 +8,7 @@ import { createRadioListeners } from './radio-listeners.mjs';
 import { createRadioConnection } from './radio-connection.mjs';
 import { createRadioVisibility } from './radio-visibility.mjs';
 import { createRadioSchedule } from './radio-schedule.mjs';
+import { createBroadcastMonitor, parseBroadcastRunQuery } from './broadcast-monitor.mjs';
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
@@ -127,6 +128,7 @@ function allowedOrigins(env) {
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioListeners = createRadioListeners({ logger }),
   radioConnection = createRadioConnection(), radioVisibility = createRadioVisibility(), radioSchedule = createRadioSchedule({ logger }),
+  broadcastMonitor = createBroadcastMonitor(),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
   facebookComments = createFacebookComments({ logger }),
@@ -147,6 +149,12 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === '/api/internal/broadcast-sync/report') {
+          if (request.method !== 'POST') throw new CmsError('method_not_allowed', 405);
+          if (url.search) throw new CmsError('invalid_query', 400);
+          const identity = await broadcastMonitor.authenticate(request);
+          return respond(await broadcastMonitor.ingest(env, await bodyJson(request, 128 * 1024), identity));
+        }
         if (path === '/api/webhooks/facebook') {
           if (request.method === 'GET') {
             headers.set('Content-Type', 'text/plain; charset=utf-8');
@@ -372,12 +380,13 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return respond(await instagramAnalytics(env, { range, refresh: query.get('refresh') === '1' }));
           }
           if (path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/')) {
-            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners', '/api/admin/analytics/radio/connection', '/api/admin/analytics/radio/visibility', '/api/admin/analytics/radio/schedule'].includes(path)) throw new CmsError('not_found', 404);
+            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners', '/api/admin/analytics/radio/connection', '/api/admin/analytics/radio/visibility', '/api/admin/analytics/radio/schedule', '/api/admin/analytics/radio/transfers'].includes(path)) throw new CmsError('not_found', 404);
             const connecting = path.endsWith('/connection');
             const visibility = path.endsWith('/visibility');
             if (!(visibility ? ['GET', 'PUT'] : connecting ? ['GET', 'POST', 'DELETE'] : ['GET']).includes(request.method)) throw new CmsError('method_not_allowed', 405);
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (path.endsWith('/transfers')) return respond(await broadcastMonitor.read(env, parseBroadcastRunQuery(url.searchParams)));
             if (path.endsWith('/schedule')) {
               const query = url.searchParams;
               if ([...query.keys()].some(key => key !== 'date') || query.getAll('date').length !== 1

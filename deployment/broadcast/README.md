@@ -1,5 +1,7 @@
 # Tracked Google Drive ↔ MediaCP mirror
 
+For the private CMS queue, progress and recent results view, see [Transfer monitor](TRANSFER_MONITOR.md).
+
 This deployment manages the Rayan FM service **332** audio library. The production pair is [06_MediaCP_Library](https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV) in Google Drive and the complete MediaCP FTP media root. Relative paths are preserved. The reviewed root layout maps Drive `06_MediaCP_Library/Music/Fairuz/example.mp3` to MediaCP `Music/Fairuz/example.mp3`.
 
 ## Root layout migration completed December 3 2026

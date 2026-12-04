@@ -9,6 +9,7 @@ import { buildCredentialConfig, runPrivateTool } from './credentials.mjs';
 import { buildLibraryRemoteConfig } from './drive-oauth.mjs';
 import { runLibrarySync, validateLibraryConfig, validateLibraryRemote, LIBRARY_FAILURE_PHASES } from './library-sync.mjs';
 import { runMirrorSync, MIRROR_FAILURE_PHASES } from './mirror-sync.mjs';
+import { createBroadcastMonitor } from './monitor.mjs';
 
 const fail = code => { throw new Error(code); };
 const enabled = value => value === 'true';
@@ -205,7 +206,7 @@ export function cloudSummary(report, error) {
   };
 }
 
-export async function runCloudSync({ env = process.env, sync = runSync, librarySync = runLibrarySync, mirrorSync = runMirrorSync, mirrorVerify = async (config, options) => (await import('./mirror-live-test.mjs')).runMirrorLiveTest(config, options), credentialRun = runPrivateTool, findFfprobe = () => execFileSync('which', ['ffprobe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } = {}) {
+export async function runCloudSync({ env = process.env, sync = runSync, librarySync = runLibrarySync, mirrorSync = runMirrorSync, mirrorVerify = async (config, options) => (await import('./mirror-live-test.mjs')).runMirrorLiveTest(config, options), observe, credentialRun = runPrivateTool, findFfprobe = () => execFileSync('which', ['ffprobe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } = {}) {
   const mode = cloudRunMode(env);
   const mirror = mirrorEnabled(env);
   // Validate the optional write connection before starting either queue.
@@ -257,7 +258,8 @@ export async function runCloudSync({ env = process.env, sync = runSync, libraryS
         // The tracked engine owns Approved ingestion and the library as one transaction.
         // Running the old copy queues here could restore intentionally removed media.
         const action = mode === 'verify-mirror' ? mirrorVerify : mirrorSync;
-        const report = await action(libraryConfig, { apply: ['apply', 'verify-mirror'].includes(mode), initialize: mode === 'initialize' });
+        const report = await action(libraryConfig, { apply: ['apply', 'verify-mirror'].includes(mode), initialize: mode === 'initialize', ...(observe ? { observe } : {}),
+          ...(observe && mode === 'verify-mirror' ? { mirror: (config, options) => mirrorSync(config, { ...options, observe }) } : {}) });
         if (!report || !mirrorStatuses.includes(report.status)) throw Object.assign(new Error('invalid_mirror_report'), { report });
         if (report.status === 'conflicts') throw Object.assign(new Error('mirror_conflicts'), { report });
         if (report.status === 'failed') throw Object.assign(new Error('mirror_failed'), { report });
@@ -290,8 +292,11 @@ export async function runCloudSync({ env = process.env, sync = runSync, libraryS
 
 async function main() {
   let report, failure;
-  try { report = await runCloudSync(); }
+  const monitor = createBroadcastMonitor();
+  await monitor.start();
+  try { report = await runCloudSync({ observe: monitor.observe }); }
   catch (error) { failure = error; report = error.report; }
+  await monitor.finish(report, failure);
   const summary = cloudSummary(report, failure);
   console.log(JSON.stringify(summary));
   if (process.env.GITHUB_STEP_SUMMARY && path.isAbsolute(process.env.GITHUB_STEP_SUMMARY)) {
