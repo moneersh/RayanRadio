@@ -293,10 +293,10 @@ export async function runCloudSync({ env = process.env, sync = runSync, libraryS
 async function main() {
   let report, failure;
   const monitor = createBroadcastMonitor();
-  await monitor.start();
+  console.log(JSON.stringify({ broadcastMonitorDelivery: { event: 'engine-start', ...await monitor.start() } }));
   try { report = await runCloudSync({ observe: monitor.observe }); }
   catch (error) { failure = error; report = error.report; }
-  await monitor.finish(report, failure);
+  console.log(JSON.stringify({ broadcastMonitorDelivery: { event: 'engine-finish', ...await monitor.finish(report, failure) } }));
   const summary = cloudSummary(report, failure);
   console.log(JSON.stringify(summary));
   if (process.env.GITHUB_STEP_SUMMARY && path.isAbsolute(process.env.GITHUB_STEP_SUMMARY)) {

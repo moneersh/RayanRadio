@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { BROADCAST_MONITOR_ENDPOINT, PHASES, FAILURE_CLASSES, isSafeBroadcastPath as safePath, validateBroadcastSnapshot } from '../../shared/broadcast-monitor.mjs';
+import { BROADCAST_MONITOR_ENDPOINT, BROADCAST_REPOSITORY, BROADCAST_REPOSITORY_ID, BROADCAST_WORKFLOW_REF, PHASES, FAILURE_CLASSES, isSafeBroadcastPath as safePath, validateBroadcastSnapshot } from '../../shared/broadcast-monitor.mjs';
 
 const TERMINAL = new Set(['complete', 'failed', 'conflicts']);
 const TYPES = new Set(['copy', 'move', 'remove', 'mkdir', 'rmdir']);
@@ -12,7 +12,15 @@ const SIDES = new Set(['drive', 'ftp']);
 // never an arbitrary host, URL override or redirect target.
 const TOKEN_HOST_SUFFIX = '.actions.githubusercontent.com';
 const MAX_BODY = 128 * 1024;
-const NOOP = Object.freeze({ start: async () => {}, observe: async () => {}, finish: async () => {}, finalizeJob: async () => {}, close: () => {}, flush: async () => {} });
+const CLAIM_NAMES = ['issuer', 'audience', 'repository', 'repositoryId', 'workflow', 'ref', 'event', 'runner', 'runId', 'attempt'];
+const RECEIVER_CODES = new Set(['broadcast_monitor_auth_required', 'broadcast_monitor_auth_invalid', 'broadcast_monitor_invalid_snapshot', 'broadcast_monitor_run_mismatch', 'broadcast_monitor_storage_unavailable', 'broadcast_monitor_sequence_conflict', 'cms_storage_not_configured']);
+const emptyDelivery = (enabled, code = null) => ({ enabled, status: enabled ? 'pending' : 'disabled', stage: enabled ? 'idle' : 'disabled', code, httpStatus: null,
+  attemptedSnapshots: 0, deliveredSnapshots: 0, lastSequence: null, receiverAccepted: null, receiverCode: null, cacheStatus: 'disabled', oidcRequestUrlPresent: null, oidcRequestTokenPresent: null, tokenTtlSeconds: null, tokenLifetimeSeconds: null,
+  tokenClaimMatches: Object.fromEntries(CLAIM_NAMES.map(name => [name, null])) });
+const disabledMonitor = code => {
+  const delivery = () => emptyDelivery(false, code);
+  return { start: async () => delivery(), observe: async () => {}, finish: async () => delivery(), finalizeJob: async () => delivery(), close: () => {}, flush: async () => delivery(), delivery };
+};
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const iso = value => new Date(value).toISOString();
 const idFor = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32);
@@ -21,13 +29,20 @@ const reasonFor = value => /conflict|simultaneous|ambiguous|delete_vs|rename_ide
     : /budget/.test(value || '') ? 'run_budget' : /not_eligible|unsupported/.test(value || '') ? 'unsupported_file'
       : /source.*changed/.test(value || '') ? 'source_changed' : /destination.*changed/.test(value || '') ? 'destination_changed' : 'unknown';
 
-function identity(env) {
-  if (env.BROADCAST_MONITOR_ENABLED !== 'true' || env.BROADCAST_MIRROR_ENABLED !== 'true' || env.GITHUB_REPOSITORY !== 'moneersh/RayanRadio'
-    || env.GITHUB_REF !== 'refs/heads/main' || !['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)
-    || !/^\d{1,20}$/.test(env.GITHUB_RUN_ID || '') || !/^[1-9]\d{0,3}$/.test(env.GITHUB_RUN_ATTEMPT || '')
-    || Number(env.GITHUB_RUN_ATTEMPT) > 1000) return null;
+function disabledReason(env) {
+  if (env.BROADCAST_MONITOR_ENABLED !== 'true') return 'disabled_opt_in';
+  if (env.BROADCAST_MIRROR_ENABLED !== 'true') return 'disabled_mirror';
+  if (env.GITHUB_REPOSITORY !== BROADCAST_REPOSITORY) return 'disabled_repository';
+  if (env.GITHUB_REF !== 'refs/heads/main') return 'disabled_ref';
+  if (!['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)) return 'disabled_event';
+  if (!/^\d{1,20}$/.test(env.GITHUB_RUN_ID || '')) return 'disabled_run';
+  if (!/^[1-9]\d{0,3}$/.test(env.GITHUB_RUN_ATTEMPT || '') || Number(env.GITHUB_RUN_ATTEMPT) > 1000) return 'disabled_attempt';
   const mode = env.GITHUB_EVENT_NAME === 'schedule' ? env.BROADCAST_SYNC_APPLY_ENABLED === 'true' ? 'apply' : 'dry-run' : env.BROADCAST_REQUESTED_MODE || 'dry-run';
-  if (!['apply', 'dry-run', 'initialize', 'verify-mirror'].includes(mode)) return null;
+  return ['apply', 'dry-run', 'initialize', 'verify-mirror'].includes(mode) ? null : 'disabled_mode';
+}
+function identity(env) {
+  if (disabledReason(env)) return null;
+  const mode = env.GITHUB_EVENT_NAME === 'schedule' ? env.BROADCAST_SYNC_APPLY_ENABLED === 'true' ? 'apply' : 'dry-run' : env.BROADCAST_REQUESTED_MODE || 'dry-run';
   return { runId: env.GITHUB_RUN_ID, attempt: Number(env.GITHUB_RUN_ATTEMPT), mode };
 }
 
@@ -63,10 +78,17 @@ async function boundedJson(response, limit, signal) {
 }
 
 /** Monitoring owns no transfer credentials and never writes to the media libraries. */
-export function createBroadcastMonitor({ env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), requestTimeoutMs = 3000, flushTimeoutMs = 5000, heartbeatMs = 20_000, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
+export function createBroadcastMonitor({ env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), requestTimeoutMs = 8000, flushTimeoutMs = 10000, heartbeatMs = 20_000, setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
   const run = identity(env);
-  if (!run || typeof fetchImpl !== 'function') return NOOP;
+  if (!run || typeof fetchImpl !== 'function') return disabledMonitor(disabledReason(env) || 'fetch_unavailable');
   const cache = monitorCachePath(env);
+  const diagnostic = emptyDelivery(true);
+  diagnostic.cacheStatus = cache ? 'missing' : 'disabled';
+  diagnostic.oidcRequestUrlPresent = typeof env.ACTIONS_ID_TOKEN_REQUEST_URL === 'string' && env.ACTIONS_ID_TOKEN_REQUEST_URL.length > 0;
+  diagnostic.oidcRequestTokenPresent = typeof env.ACTIONS_ID_TOKEN_REQUEST_TOKEN === 'string' && env.ACTIONS_ID_TOKEN_REQUEST_TOKEN.length > 0;
+  // Every value below is constructed locally from a fixed enum, number or boolean.
+  // Neither exceptions nor provider-controlled strings enter the public report.
+  const delivery = () => ({ ...diagnostic, tokenClaimMatches: { ...diagnostic.tokenClaimMatches } });
   let state = { version: 1, serviceId: 332, ...run, sequence: 0, status: 'starting', phase: 'setup', startedAt: iso(now()), updatedAt: iso(now()), finishedAt: null,
     scanAt: null, checkpointRevision: null, counts: { total: 0, queued: 0, running: 0, verified: 0, failed: 0, blocked: 0, waiting: 0 }, items: [], truncated: false, error: null, storage: { usedBytes: null, warning: null } };
   let records = new Map(), pending = null, draining = null, heartbeat = null, stopped = false, token = null, tokenUntil = 0, activeController = null;
@@ -78,13 +100,14 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
     if (!cache) return;
     try {
       const info = await lstat(cache);
-      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_BODY || (info.mode & 0o077) !== 0 || typeof process.getuid === 'function' && info.uid !== process.getuid()) return;
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_BODY || (info.mode & 0o077) !== 0 || typeof process.getuid === 'function' && info.uid !== process.getuid()) { diagnostic.cacheStatus = 'invalid'; return; }
       const previous = validateBroadcastSnapshot(JSON.parse(await readFile(cache, 'utf8')));
-      if (previous.runId === run.runId && previous.attempt === run.attempt && previous.mode === run.mode) state = previous;
+      if (previous.runId === run.runId && previous.attempt === run.attempt && previous.mode === run.mode) { state = previous; diagnostic.cacheStatus = 'restored'; }
+      else diagnostic.cacheStatus = 'invalid';
       // Cache restores totals even when details were truncated. Engine plan events
       // replace these rows; the always finalizer preserves the snapshot verbatim.
       records = new Map(state.items.map(item => [item.id, { status: item.status, item }]));
-    } catch { /* Cache or monitoring availability never changes a media operation. */ }
+    } catch (error) { diagnostic.cacheStatus = error?.code === 'ENOENT' ? 'missing' : 'invalid'; }
   };
   const persist = async snapshot => {
     if (!cache) return;
@@ -92,34 +115,76 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
     try {
       await writeFile(temporary, JSON.stringify(snapshot), { mode: 0o600, flag: 'wx' });
       await rename(temporary, cache);
+      diagnostic.cacheStatus = 'written';
     } finally { await rm(temporary, { force: true }).catch(() => {}); }
   };
   const transmit = async snapshot => {
     const controller = new AbortController();
     activeController = controller;
-    let timer;
+    let timer, stage = 'oidc_endpoint', code = null, httpStatus = null, timedOut = false;
+    diagnostic.attemptedSnapshots++;
+    diagnostic.lastSequence = snapshot.sequence;
+    Object.assign(diagnostic, { status: 'pending', stage, code: null, httpStatus: null, receiverAccepted: null, receiverCode: null });
+    const reject = value => { code = value; throw new Error('monitor_delivery_failed'); };
     const operation = async () => {
       if (!token || now() >= tokenUntil) {
-        const url = githubTokenRequestUrl(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+        let url;
+        try { url = githubTokenRequestUrl(env.ACTIONS_ID_TOKEN_REQUEST_URL); }
+        catch { reject('token_endpoint_invalid'); }
         const requestToken = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-        if (typeof requestToken !== 'string' || !requestToken || requestToken.length > 32768 || /[\r\n]/.test(requestToken)) throw new Error('monitor_token_unavailable');
+        if (typeof requestToken !== 'string' || !requestToken || requestToken.length > 32768 || /[\r\n]/.test(requestToken)) reject('request_token_unavailable');
+        stage = 'oidc_request';
         const response = await fetchImpl(url.href, { method: 'GET', redirect: 'error', signal: controller.signal, headers: { Authorization: `Bearer ${requestToken}`, Accept: 'application/json' } });
-        const result = await boundedJson(response, 32768, controller.signal);
-        if (typeof result.value !== 'string' || result.value.length > 16384 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(result.value)) throw new Error('monitor_token_invalid');
-        const claims = JSON.parse(Buffer.from(result.value.split('.')[1], 'base64url').toString('utf8'));
-        if (!Number.isSafeInteger(claims.exp) || claims.exp * 1000 <= now() + 60_000) throw new Error('monitor_token_expired');
+        if (controller.signal.aborted) return;
+        httpStatus = Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : null;
+        stage = 'oidc_response';
+        if (!response.ok) { await response.body?.cancel().catch(() => {}); reject('oidc_http'); }
+        let result;
+        try { result = await boundedJson(response, 32768, controller.signal); }
+        catch { reject('oidc_response_invalid'); }
+        if (controller.signal.aborted) return;
+        stage = 'token_validation';
+        if (!result || typeof result.value !== 'string' || result.value.length > 16384 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(result.value)) reject('token_invalid');
+        let claims;
+        try { claims = JSON.parse(Buffer.from(result.value.split('.')[1], 'base64url').toString('utf8')); }
+        catch { reject('token_invalid'); }
+        if (!claims || typeof claims !== 'object' || Array.isArray(claims)) reject('token_invalid');
+        const boundedSeconds = value => Number.isFinite(value) ? Math.max(0, Math.min(86400, Math.floor(value))) : null;
+        diagnostic.tokenTtlSeconds = boundedSeconds(claims.exp - now() / 1000);
+        diagnostic.tokenLifetimeSeconds = boundedSeconds(claims.exp - claims.iat);
+        diagnostic.tokenClaimMatches = { issuer: claims.iss === 'https://token.actions.githubusercontent.com', audience: claims.aud === BROADCAST_MONITOR_ENDPOINT,
+          repository: claims.repository === BROADCAST_REPOSITORY, repositoryId: claims.repository_id === BROADCAST_REPOSITORY_ID,
+          workflow: claims.workflow_ref === BROADCAST_WORKFLOW_REF, ref: claims.ref === 'refs/heads/main', event: claims.event_name === env.GITHUB_EVENT_NAME,
+          runner: claims.runner_environment === 'github-hosted', runId: claims.run_id === run.runId, attempt: claims.run_attempt === String(run.attempt) };
+        if (!Number.isSafeInteger(claims.exp) || claims.exp * 1000 <= now() + 60_000) reject('token_expired');
         token = result.value;
         tokenUntil = Math.min(claims.exp * 1000 - 60_000, now() + 9 * 60_000);
       }
       if (controller.signal.aborted) return;
+      stage = 'receiver_request'; httpStatus = null;
       const response = await fetchImpl(BROADCAST_MONITOR_ENDPOINT, { method: 'POST', redirect: 'error', signal: controller.signal,
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(snapshot) });
-      await response.body?.cancel().catch(() => {});
-      if (!response.ok) { if (response.status === 401 || response.status === 403) { token = null; tokenUntil = 0; } throw new Error('monitor_publish_unavailable'); }
+      if (controller.signal.aborted) return;
+      stage = 'receiver_response'; httpStatus = Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : null;
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) { token = null; tokenUntil = 0; }
+        // Only a recognized machine error code may leave the response parser.
+        try { const body = await boundedJson({ ok: true, headers: response.headers, body: response.body }, 4096, controller.signal); if (RECEIVER_CODES.has(body?.error)) diagnostic.receiverCode = body.error; }
+        catch { /* Raw receiver bodies are never logged or retained. */ }
+        reject('receiver_http');
+      }
+      let acknowledgment;
+      try { acknowledgment = await boundedJson(response, 4096, controller.signal); }
+      catch { reject('receiver_response_invalid'); }
+      if (controller.signal.aborted) return;
+      if (!acknowledgment || typeof acknowledgment.accepted !== 'boolean') reject('receiver_response_invalid');
+      diagnostic.receiverAccepted = acknowledgment.accepted;
+      diagnostic.deliveredSnapshots++;
+      Object.assign(diagnostic, { status: 'delivered', stage, code: null, httpStatus });
     };
     try {
-      await Promise.race([operation(), new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('monitor_timeout')); }, requestTimeoutMs); })]);
-    } catch { /* Deliberately no provider response, token or private path logging. */ }
+      await Promise.race([operation(), new Promise((_, fail) => { timer = setTimeout(() => { timedOut = true; controller.abort(); fail(new Error('monitor_timeout')); }, requestTimeoutMs); })]);
+    } catch { if (!stopped) Object.assign(diagnostic, { status: 'failed', stage, code: timedOut ? 'request_timeout' : code || 'network_error', httpStatus }); }
     finally { clearTimeout(timer); if (activeController === controller) activeController = null; }
   };
   const drain = () => {
@@ -128,7 +193,7 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
       while (pending && !stopped) {
         const snapshot = pending;
         pending = null;
-        await persist(snapshot).catch(() => {});
+        await persist(snapshot).catch(() => { diagnostic.cacheStatus = 'failed'; });
         if (!stopped) await transmit(snapshot);
       }
     })().catch(() => {}).finally(() => { draining = null; if (pending && !stopped) drain(); });
@@ -145,7 +210,7 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
       snapshot.truncated = snapshot.items.length < snapshot.counts.total;
       pending = snapshot; // A slow receiver retains one latest snapshot, never an unbounded queue.
       drain();
-    } catch { /* Invalid display data cannot affect synchronization. */ }
+    } catch { Object.assign(diagnostic, { status: 'failed', stage: 'snapshot', code: 'snapshot_invalid', httpStatus: null, lastSequence: state.sequence }); }
   };
   const refreshCounts = () => {
     const counts = { total: 0, queued: 0, running: 0, verified: 0, failed: 0, blocked: 0, waiting: 0 };
@@ -209,22 +274,23 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
   const close = () => { stopped = true; if (heartbeat) clearIntervalFn(heartbeat); heartbeat = null; activeController?.abort(); };
   const flush = async () => {
     let timer;
-    try { await Promise.race([(async () => { while (draining) await draining; })(), new Promise(resolve => { timer = setTimeout(resolve, flushTimeoutMs); })]); }
+    try { await Promise.race([(async () => { while (draining) await draining; })(), new Promise(resolve => { timer = setTimeout(() => { Object.assign(diagnostic, { status: 'failed', stage: 'flush', code: 'flush_timeout' }); resolve(); }, flushTimeoutMs); })]); }
     finally { clearTimeout(timer); }
+    return delivery();
   };
   const start = async ({ heartbeat: keepAlive = true } = {}) => {
     await restore();
-    if (TERMINAL.has(state.status)) return;
+    if (TERMINAL.has(state.status)) return delivery();
     publish();
     if (keepAlive && !heartbeat) {
       heartbeat = setIntervalFn(() => { if (!TERMINAL.has(state.status)) publish(); }, heartbeatMs);
       heartbeat?.unref?.();
     }
-    await flush();
+    return flush();
   };
   const finish = async (report, failure) => {
     try {
-      if (TERMINAL.has(state.status)) return;
+      if (TERMINAL.has(state.status)) return delivery();
       const mirror = report?.mirrorSync || report;
       metadata(mirror || {});
       state.status = failure ? mirror?.status === 'conflicts' ? 'conflicts' : 'failed' : mirror?.status === 'conflicts' ? 'conflicts' : 'complete';
@@ -236,6 +302,7 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
       await flush();
     } catch { /* Never turn reporting failure into a failed media run. */ }
     finally { close(); }
+    return delivery();
   };
   const finalizeJob = async jobStatus => {
     try {
@@ -246,7 +313,7 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
         pending = validateBroadcastSnapshot(state);
         drain();
         await flush();
-        return;
+        return delivery();
       }
       state.status = 'failed';
       state.finishedAt = iso(now());
@@ -256,15 +323,16 @@ export function createBroadcastMonitor({ env = process.env, fetchImpl = globalTh
       await flush();
     } catch { /* Job cleanup must remain available without the receiver. */ }
     finally { close(); }
+    return delivery();
   };
-  return { start, observe, finish, finalizeJob, close, flush };
+  return { start, observe, finish, finalizeJob, close, flush, delivery };
 }
 
 async function main() {
   const command = process.argv[2];
   if (command === 'clean') { const cache = monitorCachePath(process.env); if (cache) await rm(cache, { force: true }); return; }
   const monitor = createBroadcastMonitor();
-  if (command === 'start') { await monitor.start({ heartbeat: false }); monitor.close(); }
-  else if (command === 'finalize') await monitor.finalizeJob(process.env.BROADCAST_MONITOR_JOB_STATUS);
+  if (command === 'start') { const delivery = await monitor.start({ heartbeat: false }); monitor.close(); console.log(JSON.stringify({ broadcastMonitorDelivery: { event: 'setup', ...delivery } })); }
+  else if (command === 'finalize') { const delivery = await monitor.finalizeJob(process.env.BROADCAST_MONITOR_JOB_STATUS); console.log(JSON.stringify({ broadcastMonitorDelivery: { event: 'finalize', ...delivery } })); }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main().catch(() => {});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main().catch(() => { console.log(JSON.stringify({ broadcastMonitorDelivery: { event: 'internal', ...emptyDelivery(true), status: 'failed', stage: 'idle', code: 'monitor_internal' } })); });
