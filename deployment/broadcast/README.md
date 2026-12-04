@@ -2,11 +2,17 @@
 
 This deployment manages the Rayan FM service **332** audio library. The production pair is [06_MediaCP_Library](https://drive.google.com/drive/folders/19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV) in Google Drive and the complete MediaCP FTP media root. Relative paths are preserved. Drive 06_MediaCP_Library/intro/example.mp3 corresponds to MediaCP intro/example.mp3.
 
-## Operational status — November 28, 2026
+## Operational status — December 3, 2026
+
+The live explicit-FTPS handshake on port **2121** passed with certificate and hostname verification enabled. The current server certificate is valid through **February 27, 2027**. A fresh authenticated [dry run 47266895074](https://github.com/moneersh/RayanRadio/actions/runs/47266895074) completed successfully, read checkpoint revision **10**, and found **13 planned operations**, no conflicts, no deferred work and no planned audio-transfer bytes. The operation types are checked before applying that plan; a successful read-only check is not a claim that pending operations have been applied.
+
+The workflow and all existing mirror/apply gates are enabled, while initialization remains disabled. [Scheduled run 47110016134](https://github.com/moneersh/RayanRadio/actions/runs/47110016134) successfully completed normal apply on December 3 at 12:54 UTC with no pending operations at that observation. Scheduled-run history has been irregular despite the enabled 15-minute trigger. The cadence is now offset to minutes **7, 22, 37 and 52** each hour to avoid the busiest shared scheduling times; GitHub still does not guarantee exact timing and can delay or drop queued scheduled jobs. [GitHub scheduling guidance](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+
+## Original activation evidence — November 28, 2026
 
 The tracked baseline completed successfully in [run 46142562432](https://github.com/moneersh/RayanRadio/actions/runs/46142562432), saving **checkpoint revision 1**. Initialization aligned one missing FTP recording from Drive, copying **7,435,412 bytes**, with **no deletions**. The verified FTP tree held **21 audio files**, plus the **169-byte access marker**, for **113,657,437 bytes total (113.66 MB decimal)**. This is a recorded snapshot, not a live inventory.
 
-The tracked mirror is **active**, including deletions, moves, renames and one-sided content updates. **Apply and the recurring 15-minute schedule are enabled; the initialization gate is closed.** All **123 automated tests** pass, including seven document-publisher policy checks. The final cloud variables were read back at **13:06:15 UTC on November 28, 2026 (06:06 America/Denver)**. Check [implementation-status.json](implementation-status.json) for the recorded activation evidence. The first scheduled run after activation has not yet been observed; the production apply and idle checks below were manual workflow runs.
+The tracked mirror was activated for deletions, moves, renames and one-sided content updates. **Apply and the recurring 15-minute schedule were enabled; the initialization gate was closed.** All **123 automated tests** passed, including seven document-publisher policy checks. The activation variables were read back at **13:06:15 UTC on November 28, 2026 (06:06 America/Denver)**. Check [implementation-status.json](implementation-status.json) for the recorded activation evidence. At that checkpoint the first scheduled run had not yet been observed; later scheduled-run evidence is recorded above.
 
 [Live verification run 46145241662](https://github.com/moneersh/RayanRadio/actions/runs/46145241662) passed **17 checks** at **13:02:16 UTC on November 28, 2026**. Generated test audio verified two copies (one each direction), four moves including two renames, one deletion initiated in each library, and six verified recovery copies. There were no conflicts. All active test fixtures were cleaned up, and the harness's final idle pass performed no actions or restoration. Existing station recordings were not disposable test material.
 
@@ -94,7 +100,7 @@ The workflow is [Approved broadcast media copy](../../.github/workflows/broadcas
 | BROADCAST_MIRROR_REQUIRED | true; prevents falling back to the old copy-only behavior after migration |
 | BROADCAST_MIRROR_INITIALIZE_ALLOWED | false; closed after successful baseline initialization |
 | BROADCAST_SYNC_APPLY_ENABLED | true; permits checked manual and scheduled mutations |
-| BROADCAST_SYNC_ENABLED | true; enables the recurring */15 workflow |
+| BROADCAST_SYNC_ENABLED | true; enables the recurring 15-minute workflow (minutes 7, 22, 37 and 52) |
 
 The required-mode latch is intentional. If mirror mode or the library connection is missing while BROADCAST_MIRROR_REQUIRED is true, the cloud job fails before it can fall back to a copy-only queue and restore retired material.
 
@@ -132,7 +138,7 @@ The completed cutover followed these steps:
 3. Reviewed the dry-run plan and enabled controlled apply.
 4. Ran verify-mirror in run 46145241662 using generated audio beneath a dedicated Connection_Tests/Mirror_Validation_<id> prefix. All 17 checks passed, including adds, deletions, moves, renames, recovery, active-fixture cleanup and a zero-action repeat in both directions.
 5. Confirmed a separate normal production apply was idle in run 46147682071.
-6. Enabled the recurring gate and read back the final variables at 13:06:15 UTC. Mirror-required and mirror-enabled remain true. The first scheduled post-activation execution has not yet been observed.
+6. Enabled the recurring gate and read back the final variables at 13:06:15 UTC. Mirror-required and mirror-enabled remain true. The first scheduled execution had not been observed at that checkpoint; subsequent successful scheduled runs are now confirmed.
 
 Manual CLI equivalents use the same checked workflow:
 

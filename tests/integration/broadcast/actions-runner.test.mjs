@@ -555,6 +555,31 @@ test('mirror summaries expose file-operation counts but never private state, fil
   assert.equal(JSON.stringify(invalid).includes('PRIVATE_'), false);
 });
 
+test('mirror planned operation counts use a fixed allowlist without exposing paths or arbitrary operation types', () => {
+  const expected = {
+    mirrorPlannedCopyOperations: 2,
+    mirrorPlannedRemoveOperations: 1,
+    mirrorPlannedMoveOperations: 3,
+    mirrorPlannedMkdirOperations: 4,
+    mirrorPlannedRmdirOperations: 5,
+  };
+  const operations = Object.entries({ copy: 2, remove: 1, move: 3, mkdir: 4, rmdir: 5 })
+    .flatMap(([type, count]) => Array.from({ length: count }, () => ({ type, path: 'PRIVATE_RECORDING.mp3', from: 'PRIVATE_SOURCE.mp3', credentials: 'PRIVATE_TOKEN' })));
+  operations.push(null, 'PRIVATE_OPERATION', 1, {}, { type: 'PRIVATE_TYPE', path: 'PRIVATE_DESTINATION' }, { type: 'COPY' }, { type: ['remove'] });
+  const summary = cloudSummary({ status: 'dry-run-complete', mode: 'dry-run', mirrorSync: mirrorReport({
+    plan: { operations, rawInventory: 'PRIVATE_INVENTORY', mirrorPlannedCopyOperations: 'PRIVATE_OVERRIDE' },
+  }) });
+  const counts = value => Object.fromEntries(Object.keys(value).filter(key => key.startsWith('mirrorPlanned') && key !== 'mirrorPlannedOperations').map(key => [key, value[key]]));
+  assert.deepEqual(counts(summary), expected);
+  assert.equal(summary.mirrorPlannedOperations, operations.length);
+  assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
+  for (const plan of [undefined, null, {}, { operations: 'PRIVATE_OPERATIONS' }, { operations: {} }]) {
+    const missing = cloudSummary({ mirrorSync: mirrorReport({ plan }) });
+    assert.deepEqual(counts(missing), Object.fromEntries(Object.keys(expected).map(key => [key, null])));
+  }
+  assert.deepEqual(counts(cloudSummary({ mirrorSync: mirrorReport() })), Object.fromEntries(Object.keys(expected).map(key => [key, 0])));
+});
+
 test('conflicting or malformed mirror results fail the job with preserved aggregate progress and cleanup', async () => {
   for (const [status, message] of [['conflicts', 'mirror_conflicts'], ['failed', 'mirror_failed'], ['PRIVATE_UNKNOWN_STATUS', 'invalid_mirror_report']]) {
     const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-results-'));

@@ -26,7 +26,8 @@ on:
           - initialize
           - verify-mirror
   schedule:
-    - cron: '*/15 * * * *'
+    # Offset the 15-minute cadence from the busiest shared scheduling minutes.
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: read

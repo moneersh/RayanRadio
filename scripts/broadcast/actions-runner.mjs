@@ -51,6 +51,7 @@ const mirrorStatuses = Object.freeze(['running', 'baseline-complete', 'dry-run-c
 const mirrorModes = Object.freeze(['initialize', 'apply', 'dry-run', 'verify-mirror']);
 const arrayCount = value => Array.isArray(value) ? value.length : null;
 const sideCount = (value, side) => Array.isArray(value) ? value.filter(item => item?.side === side).length : null;
+const operationCount = (value, type) => Array.isArray(value) ? value.filter(item => item?.type === type).length : null;
 
 /** Only aggregate, allowlisted mirror fields may leave the private worker. */
 function mirrorSummary(report) {
@@ -69,6 +70,11 @@ function mirrorSummary(report) {
     mirrorConflictFiles: arrayCount(report?.conflicts),
     mirrorApprovedIngestedFiles: arrayCount(report?.approvedIngested),
     mirrorPlannedOperations: arrayCount(report?.plan?.operations),
+    mirrorPlannedCopyOperations: operationCount(report?.plan?.operations, 'copy'),
+    mirrorPlannedRemoveOperations: operationCount(report?.plan?.operations, 'remove'),
+    mirrorPlannedMoveOperations: operationCount(report?.plan?.operations, 'move'),
+    mirrorPlannedMkdirOperations: operationCount(report?.plan?.operations, 'mkdir'),
+    mirrorPlannedRmdirOperations: operationCount(report?.plan?.operations, 'rmdir'),
     mirrorDeferredOperations: arrayCount(report?.plan?.deferred),
     mirrorTransferFiles: finiteCount(report?.plan?.transferFiles),
     mirrorTransferBytes: finiteCount(report?.plan?.transferBytes),
