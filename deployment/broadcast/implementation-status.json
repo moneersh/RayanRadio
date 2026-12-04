@@ -1,5 +1,5 @@
 {
-  "verifiedDate": "2026-11-28",
+  "verifiedDate": "2026-12-03",
   "drive": {
     "rootFolderId": "1z-Dc0XgGhJ21H9Hz4GPF5dbskKHkGyrs",
     "approvedFolderId": "1TsgzZ03eOBgsbxg1lh7rSvIP-Phgea5l",
@@ -178,7 +178,7 @@
       "BROADCAST_FTP_PASSWORD",
       "BROADCAST_DRIVE_LIBRARY_OAUTH"
     ],
-    "cloudRunner": "GitHub Actions tracked mirror active on the 15-minute schedule; live acceptance and separate normal-mode idle apply passed",
+    "cloudRunner": "GitHub Actions tracked mirror enabled on the requested 15-minute schedule; observed scheduled executions are irregular, so exact timing is not guaranteed",
     "authenticatedDryRun": {
       "status": "dry-run-complete",
       "url": "https://github.com/moneersh/RayanRadio/actions/runs/46112933016",
@@ -224,7 +224,7 @@
       "initialLegacyImportPendingBytes": 0,
       "repeatRunVerified": true,
       "initialLegacyImportComplete": true,
-      "latestApplyUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46147682071",
+      "latestApplyUrl": "https://github.com/moneersh/RayanRadio/actions/runs/47271673848",
       "latestApplyStatus": "success",
       "existingFileVerification": "FTP payloads hashed at baseline and when new or metadata changed; unchanged size and mtime reuse saved hashes; destructive actions rehash their source",
       "approvedIntakePolicy": "Consumed once per Drive file ID; current eligible Approved IDs seeded at baseline so retired material is not resurrected"
@@ -317,10 +317,17 @@
       "workflowName": "Approved broadcast media copy",
       "workflowPath": ".github/workflows/broadcast-sync.yml",
       "workflowApiState": "active",
-      "cron": "*/15 * * * *",
+      "cron": "7,22,37,52 * * * *",
       "cadenceMinutesRequested": 15,
       "exactTimingGuaranteed": false,
-      "scheduledRunObserved": false,
+      "scheduledRunObserved": true,
+      "lastObservedScheduledRun": {
+        "url": "https://github.com/moneersh/RayanRadio/actions/runs/47110016134",
+        "status": "success",
+        "completedUtc": "2026-12-03T12:54:29Z",
+        "checkpointRevision": 10
+      },
+      "scheduleTimingCaveat": "GitHub Actions scheduled runs were observed at irregular intervals; the requested 15-minute cadence is not guaranteed.",
       "verifiedRepositoryVariables": {
         "BROADCAST_LIBRARY_FOLDER_ID": "19YcmdyL09FvQvPjIDuYDNc3j2LuNf5QV",
         "BROADCAST_LIBRARY_SYNC_ENABLED": "true",
@@ -331,7 +338,7 @@
         "BROADCAST_MIRROR_REQUIRED": "true",
         "BROADCAST_MIRROR_INITIALIZE_ALLOWED": "false"
       },
-      "gatesVerifiedUtc": "2026-11-28T13:06:15Z"
+      "gatesVerifiedUtc": "2026-12-04T05:11:32Z"
     },
     "trackedMirror": {
       "enabled": true,
@@ -400,12 +407,145 @@
     }
   },
   "validation": {
-    "isolatedBroadcastingTestsPassed": 123,
-    "cloudBroadcastingTestsPassed": 123,
+    "isolatedBroadcastingTestsPassed": 125,
+    "cloudBroadcastingTestsPassed": 125,
     "liveMirrorChecksPassed": 17,
     "documentPublisherTestsPassed": 7,
-    "latestCloudVerificationUrl": "https://github.com/moneersh/RayanRadio/actions/runs/46148812145",
+    "latestCloudVerificationUrl": "https://github.com/moneersh/RayanRadio/actions/runs/47271427376",
+    "latestCloudVerificationCommit": "585f1d0",
+    "historicalCloudVerification": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/46148812145",
+      "broadcastingTestsPassed": 123
+    },
     "mirrorAcceptanceCloudTestsPassed": 116
+  },
+  "latestHealthVerification": {
+    "verifiedDate": "2026-12-03",
+    "timeZone": "America/Denver",
+    "status": "verified",
+    "converged": true,
+    "ftpTls": {
+      "host": "broadcast.shoutstream.co.uk",
+      "port": 2121,
+      "explicitTls": true,
+      "certificateVerificationSucceeded": true,
+      "protocol": "TLSv1.2",
+      "certificateIssuer": "YR2",
+      "certificateValidFromDate": "2026-11-29",
+      "certificateValidUntilDate": "2027-02-27",
+      "credentialsSentDuringProbe": false
+    },
+    "automationGatesVerifiedUtc": "2026-12-04T05:11:32Z",
+    "previousDirectoryAlignment": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47267922847",
+      "status": "success",
+      "completedUtc": "2026-12-04T04:48:27Z",
+      "checkpointRevision": 11,
+      "createdDirectories": 13,
+      "copiedFiles": 0,
+      "deletedFiles": 0,
+      "movedFiles": 0,
+      "recoveryCopies": 0,
+      "conflicts": 0,
+      "usedBytes": 113657437,
+      "storageWarning": false
+    },
+    "lastCompletedApply": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47271673848",
+      "status": "success",
+      "completedUtc": "2026-12-04T05:13:19Z",
+      "checkpointRevision": 12,
+      "copiedFiles": 0,
+      "deletedFiles": 1,
+      "deletedFromFtpFiles": 1,
+      "deletedFromDriveFiles": 0,
+      "movedFiles": 0,
+      "renamedFiles": 0,
+      "recoveryCopies": 1,
+      "recoveryVerifiedBeforeRemoval": true,
+      "conflicts": 0,
+      "deferredOperations": 0,
+      "plannedFileRemovals": 1,
+      "plannedDirectoryRemovals": 4,
+      "usedBytes": 106222025,
+      "storageWarning": false
+    },
+    "preApplyDryRun": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47271434827",
+      "status": "dry-run-complete",
+      "workflowConclusion": "success",
+      "completedUtc": "2026-12-04T05:08:14Z",
+      "checkpointRevision": 11,
+      "plannedFileRemovals": 1,
+      "plannedDirectoryRemovals": 4,
+      "plannedOperations": [
+        {
+          "side": "ftp",
+          "action": "delete",
+          "count": 1
+        },
+        {
+          "side": "ftp",
+          "action": "rmdir",
+          "count": 4
+        }
+      ],
+      "otherPlannedOperations": 0,
+      "conflicts": 0,
+      "deferredOperations": 0,
+      "usedBytes": 113657437,
+      "converged": false
+    },
+    "lastDryRun": {
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47272321900",
+      "status": "dry-run-complete",
+      "workflowConclusion": "success",
+      "completedUtc": "2026-12-04T05:15:31Z",
+      "sourceCommit": "585f1d0",
+      "checkpointRevision": 12,
+      "plannedOperations": [],
+      "plannedOperationCount": 0,
+      "plannedFileCopies": 0,
+      "plannedFileRemovals": 0,
+      "plannedFileMoves": 0,
+      "plannedDirectoryCreations": 0,
+      "plannedDirectoryRemovals": 0,
+      "drivePlannedOperations": 0,
+      "ftpPlannedOperations": 0,
+      "deferredOperations": 0,
+      "copiedFiles": 0,
+      "deletedFiles": 0,
+      "movedFiles": 0,
+      "recoveryCopies": 0,
+      "transferFiles": 0,
+      "transferBytes": 0,
+      "conflicts": 0,
+      "usedBytes": 106222025,
+      "storageWarning": false,
+      "converged": true
+    },
+    "validation": {
+      "localBroadcastingTestsLastVerified": 125,
+      "cloudBroadcastingTestsLastVerified": 125,
+      "cloudVerificationUrl": "https://github.com/moneersh/RayanRadio/actions/runs/47271427376",
+      "cloudVerificationCommit": "585f1d0",
+      "status": "passed"
+    },
+    "preApplyCheckpointReadback": {
+      "checkpointRevision": 11,
+      "pendingJournal": false,
+      "verifiedInBrowser": true
+    },
+    "finalConvergence": {
+      "status": "converged",
+      "verifiedUtc": "2026-12-04T05:15:31Z",
+      "url": "https://github.com/moneersh/RayanRadio/actions/runs/47272321900",
+      "sourceCommit": "585f1d0",
+      "checkpointRevision": 12,
+      "plannedOperations": 0,
+      "deferredOperations": 0,
+      "conflicts": 0
+    }
   },
   "handover": {
     "driveFolderId": "1W4Y6QFhKE1uco3gQQo6PDPdhbqNCTieM",
