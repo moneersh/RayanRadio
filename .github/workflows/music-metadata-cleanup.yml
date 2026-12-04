@@ -1,0 +1,123 @@
+name: Rayan music metadata cleanup
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/music-metadata-cleanup.yml'
+      - 'scripts/broadcast/music-metadata-cleanup.py'
+      - 'deployment/broadcast/music-metadata-cleanup-332.json'
+      - 'tests/integration/broadcast/music-metadata-cleanup.test.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview the exact 196 files, or apply the reviewed source-only cleanup
+        type: choice
+        required: true
+        default: plan
+        options:
+          - plan
+          - apply
+      plan_sha256:
+        description: Exact reviewed plan digest; required to apply
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'rayan-broadcast-service-332' || format('rayan-music-cleanup-tests-{0}', github.ref) }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare isolated metadata dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/rayan-music-test-venv"
+          "$RUNNER_TEMP/rayan-music-test-venv/bin/python" -m pip install --disable-pip-version-check --no-deps 'mutagen==1.47.0'
+      - name: Verify cleanup guards and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/rayan-music-test-venv/bin/python" tests/integration/broadcast/music-metadata-cleanup.test.py
+
+  cleanup:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install isolated metadata tools and pinned transfer client
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/rayan-music-venv"
+          "$RUNNER_TEMP/rayan-music-venv/bin/python" -m pip install --disable-pip-version-check --no-deps 'mutagen==1.47.0'
+          tools_dir="$RUNNER_TEMP/rayan-music-tools"
+          mkdir -m 0700 "$tools_dir"
+          archive="$tools_dir/rclone-v1.73.1-linux-amd64.zip"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --connect-timeout 20 --max-time 120 --retry 2 --retry-delay 2 \
+            --output "$archive" \
+            'https://downloads.rclone.org/v1.73.1/rclone-v1.73.1-linux-amd64.zip'
+          printf '%s  %s\n' 'e9bad0be2ed85128e0d977bf36c165dd474a705ea950d18e1005cef98119407b' "$archive" | sha256sum --check --status
+          unzip -q "$archive" -d "$tools_dir"
+          install -m 0755 "$tools_dir/rclone-v1.73.1-linux-amd64/rclone" "$tools_dir/rclone"
+      - name: Check reviewed files or apply source cleanup
+        shell: bash
+        env:
+          BROADCAST_EVENT_NAME: ${{ github.event_name }}
+          BROADCAST_REF: ${{ github.ref }}
+          BROADCAST_MEDIA_ROOT_VERIFIED: ${{ vars.BROADCAST_MEDIA_ROOT_VERIFIED }}
+          BROADCAST_MEDIA_ROOT: ${{ vars.BROADCAST_MEDIA_ROOT }}
+          BROADCAST_LIBRARY_FOLDER_ID: ${{ vars.BROADCAST_LIBRARY_FOLDER_ID }}
+          BROADCAST_FTP_USERNAME: ${{ secrets.BROADCAST_FTP_USERNAME }}
+          BROADCAST_FTP_PASSWORD: ${{ secrets.BROADCAST_FTP_PASSWORD }}
+          CLEANUP_MODE: ${{ inputs.mode }}
+          CLEANUP_PLAN_SHA256: ${{ inputs.plan_sha256 }}
+        run: |
+          set -euo pipefail
+          credential_dir="$RUNNER_TEMP/rayan-music-credentials"
+          mkdir -m 0700 "$credential_dir"
+          trap 'rm -rf -- "$credential_dir" "$RUNNER_TEMP/rayan-music-private"' EXIT
+          credential_file="$credential_dir/source.conf"
+          node --input-type=module <<'JS'
+          import { writeFile } from 'node:fs/promises';
+          import path from 'node:path';
+          import { validateFtpCredentials, runPrivateTool } from './scripts/broadcast/credentials.mjs';
+          const ftp = validateFtpCredentials({ username: process.env.BROADCAST_FTP_USERNAME, password: process.env.BROADCAST_FTP_PASSWORD });
+          const client = path.join(process.env.RUNNER_TEMP, 'rayan-music-tools/rclone');
+          const obscured = (await runPrivateTool(client, ['obscure', '-'], ftp.password + '\n', 'ftp_password_obscuring_failed')).trim();
+          if (!/^[A-Za-z0-9_-]{20,4096}$/.test(obscured)) throw new Error('invalid_obscured_password_response');
+          const config = `[shoutstream-ftps]\ntype = ftp\nhost = broadcast.shoutstream.co.uk\nport = 2121\nuser = ${ftp.username}\npass = ${obscured}\nexplicit_tls = true\ntls = false\nno_check_certificate = false\n`;
+          await writeFile(path.join(process.env.RUNNER_TEMP, 'rayan-music-credentials/source.conf'), config, { mode: 0o600, flag: 'wx' });
+          JS
+          unset BROADCAST_FTP_USERNAME BROADCAST_FTP_PASSWORD
+          args=(--mode "$CLEANUP_MODE"
+            --config "$credential_file"
+            --plan deployment/broadcast/music-metadata-cleanup-332.json
+            --workspace "$RUNNER_TEMP/rayan-music-private"
+            --rclone "$RUNNER_TEMP/rayan-music-tools/rclone"
+            --ca-file deployment/broadcast/public-ca/letsencrypt-yr2-chain.pem)
+          if [[ -n "$CLEANUP_PLAN_SHA256" ]]; then args+=(--plan-sha256 "$CLEANUP_PLAN_SHA256"); fi
+          "$RUNNER_TEMP/rayan-music-venv/bin/python" scripts/broadcast/music-metadata-cleanup.py "${args[@]}"
+      - name: Remove private local files
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/rayan-music-credentials" "$RUNNER_TEMP/rayan-music-private"
