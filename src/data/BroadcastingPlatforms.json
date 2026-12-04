@@ -78,6 +78,23 @@
     },
 
     {
+      "id": "online-radio-box",
+      "nameEn": "Online Radio Box",
+      "nameAr": "أونلاين راديو بوكس",
+      "descriptionEn": "Listen to Rayan FM live on Online Radio Box",
+      "descriptionAr": "استمع إلى إذاعة الريان مباشرة عبر أونلاين راديو بوكس",
+      "type": "single",
+      "icon": "ORB",
+      "iconType": "text",
+      "url": "https://onlineradiobox.com/sy/rayanfm/?cs=sy.rayanfm",
+      "external": true,
+      "priority": 4,
+      "status": "active",
+      "features": ["Live radio", "Online listening", "Station page"],
+      "featuresAr": ["بث مباشر", "استماع عبر الإنترنت", "صفحة المحطة"]
+    },
+
+    {
       "id": "shoutstream",
       "nameEn": "ShoutStream",
       "nameAr": "شاوت ستريم",
