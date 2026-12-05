@@ -26,6 +26,14 @@ npx wrangler secret put META_PAGE_ACCESS_TOKEN --config deployment/cms/wrangler.
 
 Preserve its existing analytics grants, Page identity and all other Worker secrets. Never put tokens or the app secret in chat, browser configuration, public assets, Git or command arguments. The app's actual access level, Page tasks and any App Review requirements must be checked in Meta; this feature does not expand permissions automatically.
 
+### Production verification — December 5, 2026
+
+The database retained two approved comments from October 19–20, still within the 90-day window, but neither had current source verification. The last successful reconciliation was November 25. Live verification found HTTP 400 / Graph code 100 on the multi-ID approved-post and approved-comment requests. The helper now falls back to individual reads with the same required fields, at most three concurrent reads and a three-minute approved-source budget within the five-minute synchronization lease. Plain parameter errors never imply a deleted source or extend validity.
+
+The individual post reads succeeded, but individual comment reads returned HTTP 403 / Graph code 200. The CMS now reports the Page permission failure instead of the generic unconfirmed-request message. The Page owner must restore comment-read authorization and repeat the connection test before these approved excerpts can appear again; this release does not establish restored Meta access. Original approvals remain saved. Expired verification is now explained on each comment, and mutations obtain a fresh CMS session/CSRF token without automatically replaying failed writes.
+
+Failure logs include only fixed operation/phase/validation names, numeric provider codes and an allowlisted unsupported field name. They exclude provider messages, credentials, source IDs/text and paging URLs.
+
 ## Collection, moderation and removal
 
 Migration `0006_facebook_comments.sql` adds separate settings, synchronization, post, comment and audit tables. Employee profiles, chairman content and Google/YouTube credentials are untouched. Collected fields are comment/post IDs, original comment text, source link, timestamps, source validity and moderation state. Author names, profiles and pictures are neither requested nor stored. The original language and text are preserved.

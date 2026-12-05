@@ -11,7 +11,7 @@ const postId = value => typeof value === 'string' && new RegExp(`^${PAGE_ID}_[1-
 const commentId = value => typeof value === 'string' && /^[1-9]\d{0,29}(?:_[1-9]\d{0,29})?$/.test(value);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const unavailableNode = value => object(value) && (value.code === 803 || value.code === 100 && value.error_subcode === 33);
-const error = (code, status = 502) => new CmsError(`facebook_comments_${code}`, status);
+const error = (code, status = 502, detail = null) => Object.assign(new CmsError(`facebook_comments_${code}`, status), { detail });
 const iso = value => value ? new Date(value).toISOString() : null;
 const rows = result => result.results || [];
 const changes = result => result.meta?.changes || 0;
@@ -36,12 +36,12 @@ function screening(text) {
 }
 function normalizeComment(value, now) {
   if (!object(value) || !commentId(value.id) || typeof value.is_hidden !== 'boolean'
-    || typeof value.is_private !== 'boolean' || typeof value.created_time !== 'string') throw error('invalid_response');
+    || typeof value.is_private !== 'boolean' || typeof value.created_time !== 'string') throw error('invalid_response', 502, 'comment_fields');
   const created = Date.parse(value.created_time);
-  if (!Number.isFinite(created) || created > now + 60000) throw error('invalid_response');
+  if (!Number.isFinite(created) || created > now + 60000) throw error('invalid_response', 502, 'comment_created_time');
   // Page access may include private comments. Never retain their source text.
   if (value.is_private) return { id: value.id, text: '', created, hidden: value.is_hidden, reason: 'private' };
-  if (typeof value.message !== 'string' || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.message)) throw error('invalid_response');
+  if (typeof value.message !== 'string' || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.message)) throw error('invalid_response', 502, 'comment_message');
   const fullText = value.message.trim();
   // Overlong source text is ineligible; retain only its source reference and flag.
   // It must not block the rest of the page or be truncated into a publishable quote.
@@ -60,7 +60,7 @@ function sourceUrl(value, id) {
 function cursor(data) {
   if (!data.paging?.next) return null;
   const value = data.paging?.cursors?.after;
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_=-]{1,2048}$/.test(value)) throw error('invalid_response');
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_=-]{1,2048}$/.test(value)) throw error('invalid_response', 502, 'paging_cursor');
   return value;
 }
 function requireRevision(input) {
@@ -104,11 +104,20 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
       const data = JSON.parse(body + decoder.decode());
       if (!response.ok || data?.error) {
         const code = data?.error?.code;
+        // Fixed operation names and numeric codes only: provider messages and URLs
+        // can contain credentials or source text and must never enter logs.
+        const operation = path === 'me' ? 'identity' : path === '' ? (parameters.fields?.includes('message') ? 'approved_comments' : 'approved_posts')
+          : path.endsWith('/published_posts') ? 'discover_posts' : path.endsWith('/comments') ? 'scan_comments' : postId(path) ? 'verify_post' : 'verify_comment';
+        const field = typeof data?.error?.message === 'string'
+          ? /nonexist(?:ing|ent) field \((id|message|created_time|is_hidden|is_private|is_published|permalink_url)\)/i.exec(data.error.message)?.[1] || null : null;
+        logger.error(JSON.stringify({ event: 'facebook_comments_provider_failed', operation, httpStatus: response.status,
+          providerCode: Number.isSafeInteger(code) ? code : null,
+          providerSubcode: Number.isSafeInteger(data?.error?.error_subcode) ? data.error.error_subcode : null, unsupportedField: field }));
         if ([190, 102].includes(code) || response.status === 401) throw error('reconnect_required', 401);
         if ([10, 200, 299].includes(code) || code >= 200 && code <= 299 || response.status === 403) throw error('permission_required', 403);
         if ([4, 17, 32, 613].includes(code) || response.status === 429) throw error('rate_limited', 429);
         if (unavailableNode(data.error)) throw error('source_unavailable', 404);
-        if (code === 100) throw error('invalid_response');
+        if (code === 100) throw error('invalid_response', 502, 'provider_parameter');
         throw error('unavailable');
       }
       if (!object(data)) throw error('invalid_response');
@@ -224,7 +233,29 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
     if (!ids.length) return;
     await db.batch(ids.map(id => db.prepare("UPDATE cms_facebook_comments SET source_deleted=1,valid_until=0,status='pending',pinned=0,revision=revision+1 WHERE id=? AND source_deleted=0").bind(id)));
   }
-  async function validateApproved(env) {
+  async function readApprovedNodes(env, ids, fields, deadline) {
+    if (now() + 4000 > deadline) throw error('timeout', 504, 'approved_source_deadline');
+    try { return await graph(env, '', { ids: ids.join(','), fields }); }
+    catch (cause) {
+      // Some Page-owned nodes reject the multi-ID request with code 100 even
+      // though their individual read is available. Reverify each node using the
+      // same fields and validation; a parameter error never proves deletion.
+      if (cause?.code !== 'facebook_comments_invalid_response' || cause.detail !== 'provider_parameter') throw cause;
+      const result = {};
+      for (let start = 0; start < ids.length; start += 3) {
+        if (now() + 4000 > deadline) throw error('timeout', 504, 'approved_source_deadline');
+        await Promise.all(ids.slice(start, start + 3).map(async id => {
+          try { result[id] = await graph(env, id, { fields }); }
+          catch (failure) {
+            if (failure?.code !== 'facebook_comments_source_unavailable') throw failure;
+            result[id] = { error: { code: 803 } };
+          }
+        }));
+      }
+      return result;
+    }
+  }
+  async function validateApproved(env, deadline) {
     const db = database(env), time = now();
     const approved = rows(await db.prepare("SELECT * FROM cms_facebook_comments WHERE status='approved' AND created_at>=? ORDER BY id LIMIT 100").bind(time - AGE).all());
     if (!approved.length) return;
@@ -232,12 +263,12 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
     const available = new Set();
     for (let start = 0; start < posts.length; start += 20) {
       const ids = posts.slice(start, start + 20);
-      const data = await graph(env, '', { ids: ids.join(','), fields: 'id,is_hidden,is_published' });
+      const data = await readApprovedNodes(env, ids, 'id,is_hidden,is_published', deadline);
       for (const id of ids) {
         const value = data[id];
         if (value?.error && !unavailableNode(value.error)) throw error(value.error.code === 100 ? 'invalid_response' : 'unavailable');
         if (!value || value.error) continue;
-        if (value.id !== id || typeof value.is_hidden !== 'boolean' || typeof value.is_published !== 'boolean') throw error('invalid_response');
+        if (value.id !== id || typeof value.is_hidden !== 'boolean' || typeof value.is_published !== 'boolean') throw error('invalid_response', 502, 'approved_post_fields');
         if (!value.is_hidden && value.is_published) available.add(id);
       }
     }
@@ -245,7 +276,7 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
     const eligible = approved.filter(row => available.has(row.post_id));
     for (let start = 0; start < eligible.length; start += 20) {
       const group = eligible.slice(start, start + 20);
-      const data = await graph(env, '', { ids: group.map(row => row.id).join(','), fields: 'id,message,created_time,is_hidden,is_private' });
+      const data = await readApprovedNodes(env, group.map(row => row.id), 'id,message,created_time,is_hidden,is_private', deadline);
       const writes = [], missing = [];
       for (const row of group) {
         if (data[row.id]?.error && !unavailableNode(data[row.id].error)) throw error(data[row.id].error.code === 100 ? 'invalid_response' : 'unavailable');
@@ -267,8 +298,8 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
     if (!Array.isArray(data.data) || data.data.length > 10) throw error('invalid_response');
     const writes = [];
     for (const item of data.data) {
-      if (!postId(item.id) || !Number.isFinite(Date.parse(item.created_time))) throw error('invalid_response');
-      if (typeof item.is_hidden !== 'boolean' || typeof item.is_published !== 'boolean') throw error('invalid_response');
+      if (!postId(item.id) || !Number.isFinite(Date.parse(item.created_time))) throw error('invalid_response', 502, 'discovered_post_identity');
+      if (typeof item.is_hidden !== 'boolean' || typeof item.is_published !== 'boolean') throw error('invalid_response', 502, 'discovered_post_fields');
       if (item.is_hidden || !item.is_published) continue;
       writes.push(db.prepare(`INSERT INTO cms_facebook_comment_posts(id,post_url,created_at) VALUES(?,?,?)
         ON CONFLICT(id) DO UPDATE SET post_url=excluded.post_url`).bind(item.id, sourceUrl(item.permalink_url, item.id), Date.parse(item.created_time)));
@@ -298,7 +329,7 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
   }
   async function verifyPost(env, id) {
     const value = await graph(env, id, { fields: 'id,is_hidden,is_published,created_time' });
-    if (value.id !== id || typeof value.is_hidden !== 'boolean' || typeof value.is_published !== 'boolean') throw error('invalid_response');
+    if (value.id !== id || typeof value.is_hidden !== 'boolean' || typeof value.is_published !== 'boolean') throw error('invalid_response', 502, 'verified_post_fields');
     if (value.is_hidden || !value.is_published || !Number.isFinite(Date.parse(value.created_time)) || Date.parse(value.created_time) < now() - AGE) throw error('source_unavailable', 404);
   }
   async function synchronize(env, { probe = false } = {}) {
@@ -306,18 +337,25 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
     const lease = crypto.randomUUID();
     const claim = await db.prepare('UPDATE cms_facebook_comments_state SET lease_until=?,lease_token=?,last_attempt_at=?,next_allowed_at=? WHERE id=1 AND lease_until<=? AND next_allowed_at<=?').bind(time + 300000, lease, time, time + 60000, time, time).run();
     if (!changes(claim)) throw error('sync_busy', 429);
+    let phase = 'prune';
     try {
       await db.batch([
         db.prepare('DELETE FROM cms_facebook_comments WHERE created_at<?').bind(time - AGE),
         db.prepare('DELETE FROM cms_facebook_comment_posts WHERE created_at<?').bind(time - AGE),
         db.prepare('DELETE FROM cms_facebook_comments_audit WHERE at<?').bind(time - AGE),
       ]);
+      phase = 'identity';
       await identity(env);
-      await validateApproved(env);
+      phase = 'approved_sources';
+      // Leave time for discovery/scans and release the five-minute lease even
+      // when large approved pools need slower individual source verification.
+      await validateApproved(env, time + 180000);
       const state = await db.prepare('SELECT * FROM cms_facebook_comments_state WHERE id=1').first();
+      phase = 'discover_posts';
       await discover(env, state);
       const posts = rows(await db.prepare('SELECT * FROM cms_facebook_comment_posts ORDER BY needs_scan DESC,last_scan_at ASC,id LIMIT ?').bind(probe ? 1 : 3).all());
       for (const post of posts) {
+        phase = 'scan_posts';
         try { await scanPost(env, post, probe); }
         catch (cause) {
           if (cause instanceof CmsError && cause.code === 'facebook_comments_source_unavailable') {
@@ -328,7 +366,8 @@ export function createFacebookComments({ fetchImpl = globalThis.fetch, now = Dat
       await db.prepare('UPDATE cms_facebook_comments_state SET last_success_at=?,last_error=NULL WHERE id=1').bind(now()).run();
     } catch (cause) {
       await db.prepare('UPDATE cms_facebook_comments_state SET last_error=? WHERE id=1').bind(safeCode(cause)).run();
-      logger.error(JSON.stringify({ event: 'facebook_comments_sync_failed', reason: safeCode(cause) }));
+      logger.error(JSON.stringify({ event: 'facebook_comments_sync_failed', reason: safeCode(cause), phase,
+        detail: cause instanceof CmsError ? cause.detail || null : null }));
       throw cause instanceof CmsError ? cause : error('unavailable');
     } finally { await db.prepare('UPDATE cms_facebook_comments_state SET lease_until=0,lease_token=NULL WHERE id=1 AND lease_token=?').bind(lease).run(); }
     return { sync: await status(env) };

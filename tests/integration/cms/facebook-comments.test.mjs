@@ -34,7 +34,7 @@ function setup() {
   const comment = { id, message: 'Thank you for your wonderful cultural programmes.', created_time: new Date(time - 3600000).toISOString(), is_hidden: false, is_private: false };
   const sourcePost = { id: post, permalink_url: `https://www.facebook.com/${post}?tracking=discarded`, created_time: new Date(time - DAY).toISOString(), is_hidden: false, is_published: true };
   const calls = [];
-  let mode = 'normal';
+  let mode = 'normal', bulkDelay = 0;
   const fetchImpl = async (input, options) => {
     const url = new URL(input); calls.push({ url, options });
     assert.equal(url.origin, 'https://graph.facebook.com');
@@ -43,6 +43,13 @@ function setup() {
     assert.equal(options.redirect, 'manual');
     if (mode === 'permission') return new Response(JSON.stringify({ error: { code: 200, message: env.META_PAGE_ACCESS_TOKEN } }), { status: 403, headers: { 'Content-Type': 'application/json' } });
     if (url.pathname.endsWith('/me')) return json({ id: mode === 'wrong_page' ? '999' : page });
+    if (mode.startsWith('bulk_rejected') && url.searchParams.has('ids')
+      || mode === 'bulk_rejected_invalid_single' && url.pathname.endsWith('/' + post)) {
+      time += bulkDelay;
+      return new Response(JSON.stringify({ error: { code: 100, message: env.META_PAGE_ACCESS_TOKEN + ' provider source text must stay private' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (mode === 'bulk_rejected_permission' && url.pathname.endsWith('/' + id)) return json({ error: { code: 200 } });
+    if (mode === 'bulk_permission' && url.searchParams.has('ids')) return json({ error: { code: 200 } });
     if (mode === 'invalid_post_field' && url.pathname.endsWith('/' + post)
       || mode === 'invalid_comment_field' && url.pathname.endsWith('/comments')) {
       return new Response(JSON.stringify({ error: { code: 100, message: 'Nonexistent field fixture' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
@@ -74,7 +81,7 @@ function setup() {
     const row = (await helper.list(env, { status: 'all' })).comments[0];
     return helper.moderate(env, row.id, { action: action || 'approve', revision: row.revision }, actor.email);
   };
-  return { env, sqlite, helper, comment, sourcePost, calls, logs, approve, setMode: value => { mode = value; }, advance: milliseconds => { time += milliseconds; }, time: () => time };
+  return { env, sqlite, helper, comment, sourcePost, calls, logs, approve, setMode: value => { mode = value; }, setBulkDelay: value => { bulkDelay = value; }, advance: milliseconds => { time += milliseconds; }, time: () => time };
 }
 const DAY = 86400000;
 
@@ -236,6 +243,101 @@ test('per-object Meta code 100 errors in multi-ID validation do not delete appro
     assert.deepEqual((await c.helper.list(c.env)).comments[0], before);
     assert.deepEqual(c.sqlite.prepare('SELECT * FROM cms_facebook_comment_posts').all(), posts);
     assert.equal((await c.helper.status(c.env)).lastError, 'facebook_comments_invalid_response');
+    c.sqlite.close();
+  }
+});
+
+test('rejected multi-ID reads fall back to fresh individual reads without losing exact-text approval or pins', async () => {
+  const c = setup();
+  await c.helper.synchronize(c.env);
+  await c.approve();
+  await c.approve('pin');
+  const before = (await c.helper.list(c.env)).comments[0];
+  c.advance(31 * 60000);
+  assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+  c.setMode('bulk_rejected');
+  await c.helper.synchronize(c.env);
+  const after = (await c.helper.list(c.env)).comments[0];
+  assert.equal(after.status, 'approved');
+  assert.equal(after.pinned, true);
+  assert.equal(after.revision, before.revision);
+  assert.ok(Date.parse(after.validUntil) > c.time());
+  assert.equal((await c.helper.publicData(c.env)).comments.length, 1);
+  assert.equal((await c.helper.status(c.env)).lastError, null);
+  assert.ok(c.calls.some(call => call.url.pathname.endsWith('/' + post) && call.url.searchParams.get('fields') === 'id,is_hidden,is_published'));
+  assert.ok(c.calls.some(call => call.url.pathname.endsWith('/' + id) && call.url.searchParams.get('fields') === 'id,message,created_time,is_hidden,is_private'));
+  assert.equal(c.logs.join('').includes(c.env.META_PAGE_ACCESS_TOKEN), false);
+  assert.equal(c.logs.join('').includes('provider source text'), false);
+  assert.deepEqual(JSON.parse(c.logs[0]), { event: 'facebook_comments_provider_failed', operation: 'approved_posts', httpStatus: 400, providerCode: 100, providerSubcode: null, unsupportedField: null });
+  c.sqlite.close();
+});
+
+test('individual-read fallback still removes approval for edited, private or hidden source comments', async () => {
+  for (const change of ['edited', 'private', 'hidden']) {
+    const c = setup();
+    await c.helper.synchronize(c.env);
+    await c.approve();
+    await c.approve('pin');
+    c.advance(31 * 60000);
+    c.setMode('bulk_rejected');
+    if (change === 'edited') c.comment.message = 'An edited comment needs explicit review again.';
+    if (change === 'private') c.comment.is_private = true;
+    if (change === 'hidden') c.comment.is_hidden = true;
+    await c.helper.synchronize(c.env);
+    const row = (await c.helper.list(c.env)).comments[0];
+    assert.equal(row.status, 'pending');
+    assert.equal(row.pinned, false);
+    if (change === 'private') assert.equal(row.text, '');
+    assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+    c.sqlite.close();
+  }
+});
+
+test('a rejected individual fallback never deletes a source or extends its prior verification', async () => {
+  const c = setup();
+  await c.helper.synchronize(c.env);
+  await c.approve();
+  const before = (await c.helper.list(c.env)).comments[0];
+  c.advance(31 * 60000);
+  c.setMode('bulk_rejected_invalid_single');
+  await assert.rejects(c.helper.synchronize(c.env), { code: 'facebook_comments_invalid_response' });
+  assert.deepEqual((await c.helper.list(c.env)).comments[0], before);
+  assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+  assert.deepEqual(JSON.parse(c.logs.at(-1)), { event: 'facebook_comments_sync_failed', reason: 'facebook_comments_invalid_response', phase: 'approved_sources', detail: 'provider_parameter' });
+  c.sqlite.close();
+});
+
+test('approved-source fallback stops within its budget and releases the sync lease without extending validity', async () => {
+  const c = setup();
+  await c.helper.synchronize(c.env);
+  await c.approve();
+  const before = (await c.helper.list(c.env)).comments[0];
+  c.advance(31 * 60000);
+  c.setMode('bulk_rejected');
+  c.setBulkDelay(180000);
+  const count = c.calls.length;
+  await assert.rejects(c.helper.synchronize(c.env), { code: 'facebook_comments_timeout', status: 504 });
+  assert.equal(c.calls.length - count, 2); // Identity and the rejected bulk read, no late fallback.
+  assert.deepEqual((await c.helper.list(c.env)).comments[0], before);
+  assert.equal(c.sqlite.prepare('SELECT lease_until FROM cms_facebook_comments_state').get().lease_until, 0);
+  assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+  c.sqlite.close();
+});
+
+test('bulk or individual comment permission failures stay actionable and never refresh approval validity', async () => {
+  for (const mode of ['bulk_permission', 'bulk_rejected_permission']) {
+    const c = setup();
+    await c.helper.synchronize(c.env);
+    await c.approve();
+    const before = (await c.helper.list(c.env)).comments[0];
+    c.advance(31 * 60000);
+    c.setMode(mode);
+    const count = c.calls.length;
+    await assert.rejects(c.helper.synchronize(c.env), { code: 'facebook_comments_permission_required', status: 403 });
+    assert.deepEqual((await c.helper.list(c.env)).comments[0], before);
+    assert.equal((await c.helper.status(c.env)).lastError, 'facebook_comments_permission_required');
+    assert.deepEqual((await c.helper.publicData(c.env)).comments, []);
+    if (mode === 'bulk_permission') assert.equal(c.calls.length - count, 2); // No fallback for denied access.
     c.sqlite.close();
   }
 });
