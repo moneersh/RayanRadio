@@ -102,9 +102,7 @@ The mirror needs its last common tree to distinguish a deletion from a new addit
 - Drive 06_MediaCP_Library/.rayan-sync/ holds immutable checkpoint generations, transaction journals, a SHA-256-checked HEAD pointer and recovery data.
 - The .rayan-sync-access marker exists at both paired roots. Its content binds the job to the intended service, folder, endpoint and media root.
 - Each transaction journal is persisted and read back before mutations. Interrupted work resumes from that journal with source and destination preconditions checked again.
-- A pending FTP filename rename can follow a later filename change in the same Drive folder only when one file has the original Drive ID, size and MD5, the source is stable, the original FTP file still matches, and both intended FTP destinations are absent. The amended plan is saved as a new verified journal generation before the move. Completed operations and prior generations stay intact; changed content, directory relocations, collisions and an already-moved FTP source stop the repair.
 - Before removing, replacing or moving a production counterpart, its prior content is preserved and verified under .rayan-sync/recovery/<transaction>/<side>/<original-path> in Drive.
-- When the exact expected bytes already exist in Drive, recovery uses a copy within that Drive library and verifies its hash and receipt. FTP content is still checked before and after backup and after a move. Other FTP recovery copies use verified local staging.
 - Recovery copies are excluded from active mirroring and are not automatically purged. They consume the station's Google Drive quota, not the MediaCP 10 GB allowance.
 - Missing markers, missing or damaged checkpoints, changed scope, inaccessible roots, unknown file hashes or conflicting edits stop the job. An unavailable source is not interpreted as an empty library.
 - Initialization is a separate manual mode. Normal scheduled runs never silently reset the baseline or resynchronize from scratch.
@@ -122,13 +120,13 @@ The SHA-256 checks detect inconsistent/corrupted stored control data; they are n
 | Working upload allowance | 9,000,000,000 bytes |
 | Storage warning | 8,000,000,000 bytes, including planned uploads |
 | Maximum recording | 500,000,000 bytes |
-| Shared copy and recovery allowance | 20 affected files and 1,000,000,000 bytes of active copies plus recovery copies per cloud run |
+| Shared accepted-copy allowance | 20 affected files and 1,000,000,000 recording bytes per cloud run |
 | File stability | 300 seconds |
 | Requested recurring interval | 15 minutes |
 
 All FTP files, including legacy and control files, count toward destination storage. Drive free space is checked before imports and recovery copies. Google Drive storage does not enlarge the Shoutstream allocation. Deferred work is reconsidered in a later run.
 
-The 1 GB recording budget includes recovery copies for moves, deletions and replacements; repeated verification and retry reads have separate bounded allowances. Active-copy counts and bytes remain separate from recovery bytes in the Actions summary. Each staged download has a HARD accounting limit of four times the expected size plus 16 MiB, with multithreaded reads disabled. Private disk checks reserve the worst-case allowance plus verification space. A finished recording must still have its exact expected size, match its MD5, pass the restricted MP3/AAC FFprobe check and pass a fresh-source check.
+The 1 GB recording budget is distinct from bounded retry, verification and recovery reads. Each staged download has a HARD accounting limit of four times the expected size plus 16 MiB, with multithreaded reads disabled. Private disk checks reserve the worst-case allowance plus verification space. A finished recording must still have its exact expected size, match its MD5, pass the restricted MP3/AAC FFprobe check and pass a fresh-source check.
 
 Baseline initialization downloads FTP content hashes and verifies matching audio paths, sizes and MD5 before saving the common tree. A controlled initialization can first align eligible recordings that exist on only one side by copying them to an absent destination; it does not overwrite or delete existing recordings. Later runs can reuse an FTP hash only while its tracked size and modification time are unchanged; destructive victims are checked again before mutation. This is not a claim that every unchanged file is re-downloaded on every run.
 
@@ -195,15 +193,13 @@ Manual CLI equivalents use the same checked workflow:
 
 Choose initialize only during the controlled migration. A missing or damaged baseline after activation requires operator recovery, not a new initialize run.
 
-GitHub requests the active recurring job every 15 minutes and may delay it. The copy schedule is not the MediaCP program calendar. After 25 minutes the mirror finishes its current operation group, retains its durable pending journal and returns `deferred-run-budget` before starting another group or the final checkpoint verification. The next apply resumes that journal before considering new work. A replacement's removal and copy stay in the same group. Initialization is separate and does not use this pause. The workflow's 50-minute timeout and each mirror invocation's 35-minute hard deadline still bound stalled jobs; a single slow operation can reach that deadline. Pushes and pull requests run isolated tests only and cannot start a media mutation.
+GitHub requests the active recurring job every 15 minutes and may delay it. The copy schedule is not the MediaCP program calendar. The workflow's 50-minute timeout and each mirror invocation's 35-minute deadline bound stalled jobs. Pushes and pull requests run isolated tests only and cannot start a media mutation.
 
 Normal apply can take several minutes even for a batch of empty folders. Each operation rechecks access markers and source intent, then saves and reads back journal/checkpoint progress. These checks use fresh Rclone sessions. Detailed per-file progress stays private, so a quiet transfer step is not by itself evidence of failure; use the final aggregate result and a subsequent dry run to confirm convergence.
 
 ## Monitoring, conflicts and restoration
 
 GitHub summaries contain aggregate operation counts, recovery counts, checkpoint revision, quota state and allowlisted failure categories. Credentials and individual recording paths are kept out of public logs. Cloud staging/report files are ephemeral; checkpoint generations, journals and recovery copies persist privately in Drive.
-
-`mirror_file_changed_during_run` includes a bounded `mirrorFailurePrecondition` with the side and reason: `missing_file`, `not_file`, `size_mismatch`, `identity_mismatch`, `hash_mismatch` or `modification_time`. These checks preserve the original identity and bytes; they do not choose a new source version. A filename may have changed again while a journal was pending. Rerunning an older GitHub Actions run continues using its original commit, so source fixes require a new run after the updated code reaches main.
 
 For a conflict or failed operation, pause future apply runs, retain the control data, inspect the failure category and compare the affected versions through an authorized operator session. Rerun only after the conflict or unavailable root is resolved. Do not force initialization, choose a blind newest-side winner or purge recovery data.
 

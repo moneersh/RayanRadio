@@ -299,16 +299,13 @@ export function planMirror(config, state, driveFiles, ftpFiles, driveDirs = [], 
   const priority = { add: 0, rename: 1, replace: 2, delete: 3 };
   groups.sort((a, b) => priority[a.action] - priority[b.action] || compare(a.operations[0] || { path: '' }, b.operations[0] || { path: '' }));
   const selected = [];
-  let transferBytes = 0, recoveryBytes = 0, transferFiles = 0, affectedFiles = 0;
+  let transferBytes = 0, transferFiles = 0, affectedFiles = 0;
   for (const item of groups) {
     if (!item.operations.length || item.operations.some(operation => blockedPath(operation.path) || operation.from && blockedPath(operation.from))) continue;
-    // Recovery writes consume the same allowance even when the active operation
-    // only renames or removes a file. Compute this after relocation groups merge.
-    const itemRecoveryBytes = item.operations.reduce((total, operation) => total + (['move', 'remove'].includes(operation.type) ? operation.size : 0), 0);
-    if (affectedFiles + item.fileCount > config.maximumFilesPerRun || transferBytes + recoveryBytes + item.transferBytes + itemRecoveryBytes > config.maximumRunBytes) {
+    if (affectedFiles + item.fileCount > config.maximumFilesPerRun || transferBytes + item.transferBytes > config.maximumRunBytes) {
       deferred.push({ path: item.operations[0].path, reason: 'run_budget', action: item.action }); continue;
     }
-    selected.push(...item.operations); affectedFiles += item.fileCount; transferBytes += item.transferBytes; recoveryBytes += itemRecoveryBytes;
+    selected.push(...item.operations); affectedFiles += item.fileCount; transferBytes += item.transferBytes;
     transferFiles += item.operations.filter(operation => operation.type === 'copy').length;
   }
   const directoryOps = [];
@@ -332,7 +329,7 @@ export function planMirror(config, state, driveFiles, ftpFiles, driveDirs = [], 
   }
   const mkdir = directoryOps.filter(operation => operation.type === 'mkdir').sort((a, b) => a.path.split('/').length - b.path.split('/').length || compare(a, b));
   const rmdir = directoryOps.filter(operation => operation.type === 'rmdir').sort((a, b) => b.path.split('/').length - a.path.split('/').length || compare(a, b));
-  return { operations: [...mkdir, ...selected, ...rmdir], conflicts, deferred, skipped, transferBytes, recoveryBytes, transferFiles, affectedFiles };
+  return { operations: [...mkdir, ...selected, ...rmdir], conflicts, deferred, skipped, transferBytes, transferFiles, affectedFiles };
 }
 
 /** Approved is an intake feed: consuming a Drive file ID is permanent, including after retirement. */

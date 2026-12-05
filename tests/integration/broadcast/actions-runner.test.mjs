@@ -484,35 +484,6 @@ test('the tracked mirror exclusively owns Approved ingestion and library mutatio
   }
 });
 
-test('cooperative mirror budget deferral succeeds with preserved progress and aggregate recovery bytes', async () => {
-  const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-budget-'));
-  const pending = { type: 'move', side: 'ftp', path: 'PRIVATE_PENDING.mp3', from: 'PRIVATE_OLD.mp3', size: 100, reason: 'run_budget' };
-  try {
-    const report = await runCloudSync({
-      env: mirrorEnv({ RUNNER_TEMP: folder, BROADCAST_REQUESTED_MODE: 'apply', BROADCAST_SYNC_APPLY_ENABLED: 'true' }),
-      findFfprobe: () => '/usr/bin/ffprobe',
-      mirrorSync: async () => mirrorReport({
-        status: 'deferred-run-budget',
-        moved: [{ side: 'ftp', from: 'PRIVATE_COMPLETED_OLD.mp3', path: 'PRIVATE_COMPLETED.mp3' }],
-        recovered: [{ path: '.rayan-sync/recovery/PRIVATE_COMPLETED.mp3' }],
-        plan: { operations: [pending], deferred: [pending], transferFiles: 0, transferBytes: 0, recoveryBytes: 200 },
-      }),
-    });
-    assert.equal(report.status, 'deferred-run-budget');
-    const summary = cloudSummary(report);
-    assert.equal(summary.status, 'deferred-run-budget');
-    assert.equal(summary.mirrorSyncStatus, 'deferred-run-budget');
-    assert.equal(summary.mirrorMovedFiles, 1);
-    assert.equal(summary.mirrorRecoveryCopies, 1);
-    assert.equal(summary.mirrorDeferredOperations, 1);
-    assert.equal(summary.mirrorRecoveryBytes, 200);
-    assert.equal(summary.mirrorTransferBytes, 0);
-    assert.equal(summary.error, undefined);
-    assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
-    await assert.rejects(() => access(path.join(folder, 'rayan-broadcast-private')));
-  } finally { await rm(folder, { recursive: true, force: true }); }
-});
-
 test('cloud runner forwards the optional observer to normal and fixture mirror engines without logging private events', async () => {
   for (const mode of ['apply', 'verify-mirror']) {
     const folder = await mkdtemp(path.join(tmpdir(), 'rayan-mirror-observer-'));
@@ -568,7 +539,7 @@ test('mirror summaries expose file-operation counts but never private state, fil
     recovered: [{ path: '.rayan-sync/recovery/PRIVATE_BACKUP.mp3' }],
     approvedIngested: [{ path: 'PRIVATE_APPROVED.mp3', id: 'PRIVATE_FILE_ID' }],
     conflicts: [{ path: 'PRIVATE_CONFLICT.mp3', reason: 'PRIVATE_PROVIDER_DETAIL' }],
-    plan: { operations: [{ path: 'PRIVATE_A.mp3' }], deferred: [{ path: 'PRIVATE_B.mp3' }], transferFiles: 2, transferBytes: 100, recoveryBytes: 50 },
+    plan: { operations: [{ path: 'PRIVATE_A.mp3' }], deferred: [{ path: 'PRIVATE_B.mp3' }], transferFiles: 2, transferBytes: 100 },
     failedPhase: 'remove', failureClass: 'not_found', failureHints: ['source_open', 'PRIVATE_HINT'], failureExitCode: 4,
     verification: { passed: true, checksPassed: 8, testFilesCleanedUp: true, prefix: 'PRIVATE_FIXTURE_PREFIX' },
     privateState: { credentials: 'PRIVATE_ACCESS_TOKEN' },
@@ -587,7 +558,6 @@ test('mirror summaries expose file-operation counts but never private state, fil
   assert.equal(summary.mirrorPlannedOperations, 1);
   assert.equal(summary.mirrorDeferredOperations, 1);
   assert.equal(summary.mirrorTransferBytes, 100);
-  assert.equal(summary.mirrorRecoveryBytes, 50);
   assert.equal(summary.mirrorFailurePhase, 'remove');
   assert.equal(summary.mirrorFailureClass, 'not_found');
   assert.deepEqual(summary.mirrorFailureHints, ['source_open']);
@@ -605,18 +575,7 @@ test('mirror summaries expose file-operation counts but never private state, fil
   assert.equal(invalid.mirrorFailurePhase, null);
   assert.equal(invalid.mirrorFailureClass, null);
   assert.equal(invalid.mirrorFailureExitCode, null);
-  assert.equal(invalid.mirrorRecoveryBytes, null);
   assert.equal(JSON.stringify(invalid).includes('PRIVATE_'), false);
-});
-
-test('mirror precondition diagnostics expose only an allowlisted side and reason', () => {
-  const condition = { side: 'drive', reason: 'identity_mismatch', path: 'PRIVATE_RECORDING.mp3', expected: 'PRIVATE_ID', actual: 'PRIVATE_OTHER_ID' };
-  const summary = cloudSummary({ mirrorSync: mirrorReport({ status: 'failed', failurePrecondition: condition }) });
-  assert.deepEqual(summary.mirrorFailurePrecondition, { side: 'drive', reason: 'identity_mismatch' });
-  assert.equal(JSON.stringify(summary).includes('PRIVATE_'), false);
-  for (const invalid of [null, {}, { side: 'PRIVATE_SIDE', reason: 'hash_mismatch' }, { side: 'drive', reason: 'PRIVATE_REASON' }, { side: ['drive'], reason: 'hash_mismatch' }]) {
-    assert.equal(cloudSummary({ mirrorSync: mirrorReport({ failurePrecondition: invalid }) }).mirrorFailurePrecondition, null);
-  }
 });
 
 test('mirror planned operation counts use a fixed allowlist without exposing paths or arbitrary operation types', () => {

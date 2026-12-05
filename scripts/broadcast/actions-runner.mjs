@@ -8,7 +8,7 @@ import { verifyOfficialChain } from './check-ftps.mjs';
 import { buildCredentialConfig, runPrivateTool } from './credentials.mjs';
 import { buildLibraryRemoteConfig } from './drive-oauth.mjs';
 import { runLibrarySync, validateLibraryConfig, validateLibraryRemote, LIBRARY_FAILURE_PHASES } from './library-sync.mjs';
-import { runMirrorSync, MIRROR_FAILURE_PHASES, MIRROR_PRECONDITION_REASONS } from './mirror-sync.mjs';
+import { runMirrorSync, MIRROR_FAILURE_PHASES } from './mirror-sync.mjs';
 import { createBroadcastMonitor } from './monitor.mjs';
 
 const fail = code => { throw new Error(code); };
@@ -48,7 +48,7 @@ export function cloudRunMode(env) {
 const safeError = error => /^[a-z0-9_]+$/.test(error?.message) ? error.message : 'cloud_sync_failed';
 const finiteCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const storageWarning = report => typeof report?.storageWarning === 'boolean' ? report.storageWarning : typeof report?.plan?.storageWarning === 'boolean' ? report.plan.storageWarning : null;
-const mirrorStatuses = Object.freeze(['running', 'baseline-complete', 'dry-run-complete', 'complete', 'deferred-run-budget', 'conflicts', 'failed']);
+const mirrorStatuses = Object.freeze(['running', 'baseline-complete', 'dry-run-complete', 'complete', 'conflicts', 'failed']);
 const mirrorModes = Object.freeze(['initialize', 'apply', 'dry-run', 'verify-mirror']);
 const arrayCount = value => Array.isArray(value) ? value.length : null;
 const sideCount = (value, side) => Array.isArray(value) ? value.filter(item => item?.side === side).length : null;
@@ -88,10 +88,7 @@ function mirrorSummary(report) {
     mirrorDeferredOperations: arrayCount(report?.plan?.deferred),
     mirrorTransferFiles: finiteCount(report?.plan?.transferFiles),
     mirrorTransferBytes: finiteCount(report?.plan?.transferBytes),
-    mirrorRecoveryBytes: finiteCount(report?.plan?.recoveryBytes),
     mirrorFailurePhase: MIRROR_FAILURE_PHASES.includes(report?.failedPhase) ? report.failedPhase : null,
-    mirrorFailurePrecondition: ['drive', 'ftp', 'approved'].includes(report?.failurePrecondition?.side) && MIRROR_PRECONDITION_REASONS.includes(report?.failurePrecondition?.reason)
-      ? { side: report.failurePrecondition.side, reason: report.failurePrecondition.reason } : null,
     mirrorFailureClass: TOOL_FAILURE_CLASSES.includes(report?.failureClass) ? report.failureClass : null,
     mirrorFailureHints: Array.isArray(report?.failureHints) ? TOOL_FAILURE_HINTS.filter(hint => report.failureHints.includes(hint)) : [],
     mirrorFailureExitCode: Number.isInteger(report?.failureExitCode) && report.failureExitCode >= 0 && report.failureExitCode <= 255 ? report.failureExitCode : null,

@@ -11,9 +11,7 @@ import { validateMirrorState, buildMirrorBaseline, reconcileMirrorState, planMir
 export const MIRROR_CONTROL_DIRECTORY = '.rayan-sync';
 export const MIRROR_ACCESS_MARKER = '.rayan-sync-access';
 export const MIRROR_FAILURE_PHASES = Object.freeze(['preflight', 'checkpoint', 'access', 'inventory', 'initialize', 'approved', 'planning', 'journal', 'backup', 'copy', 'move', 'remove', 'directory', 'commit', 'complete']);
-export const MIRROR_PRECONDITION_REASONS = Object.freeze(['missing_file', 'not_file', 'size_mismatch', 'identity_mismatch', 'hash_mismatch', 'modification_time']);
 const CONTROL_LIMIT = 8 * 1024 * 1024;
-const JOURNAL_WORK_MILLISECONDS = 25 * 60 * 1000;
 const fail = code => { throw new Error(code); };
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
@@ -188,13 +186,13 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
   if (!stateInfo.isDirectory() || stateInfo.isSymbolicLink() || (stateInfo.mode & 0o077) !== 0 || typeof process.getuid === 'function' && stateInfo.uid !== process.getuid()) fail('private_state_directory_required');
   const lock = path.join(config.stateDirectory, 'run.lock');
   try { await mkdir(lock, { mode: 0o700 }); } catch (error) { if (error.code === 'EEXIST') fail('another_run_or_stale_lock'); throw error; }
-  const runId = randomUUID(), controller = new AbortController(), startedAt = now();
+  const runId = randomUUID(), controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 35 * 60 * 1000);
   deadline.unref();
   const tools = createMirrorRemoteTools(config, { run, signal: controller.signal });
   let phase = 'preflight', checkpoint, journal;
-  let report = { serviceId: 332, runId, mode: initialize ? 'initialize' : apply ? 'apply' : 'dry-run', status: 'running', initialized: false, checkpointRevision: null, failurePrecondition: null,
-    copied: [], moved: [], removed: [], recovered: [], approvedIngested: [], conflicts: [], plan: { operations: [], conflicts: [], deferred: [], skipped: [], transferFiles: 0, transferBytes: 0, recoveryBytes: 0 }, startedAt: new Date(startedAt).toISOString() };
+  let report = { serviceId: 332, runId, mode: initialize ? 'initialize' : apply ? 'apply' : 'dry-run', status: 'running', initialized: false, checkpointRevision: null,
+    copied: [], moved: [], removed: [], recovered: [], approvedIngested: [], conflicts: [], plan: { operations: [], conflicts: [], deferred: [], skipped: [], transferFiles: 0, transferBytes: 0 }, startedAt: new Date(now()).toISOString() };
   const notify = async (kind, detail = {}) => {
     if (typeof observe !== 'function') return;
     let timer;
@@ -272,16 +270,13 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     return { drive, ftp };
   };
   const expectedMatches = async (side, relative, expected, { strong = false } = {}) => {
-    const mismatch = reason => { throw Object.assign(new Error('mirror_file_changed_during_run'), { precondition: { side, reason } }); };
     const current = await tools.statFile(side, relative);
-    if (!current) mismatch('missing_file');
-    if (current.directory || current.unmanaged) mismatch('not_file');
-    if (current.size !== expected.size) mismatch('size_mismatch');
-    if (expected.id && side !== 'ftp' && current.id !== expected.id) mismatch('identity_mismatch');
+    if (!current || current.directory || current.unmanaged || current.size !== expected.size) fail('mirror_file_changed_during_run');
+    if (expected.id && side !== 'ftp' && current.id !== expected.id) fail('mirror_file_changed_during_run');
     if (side === 'ftp' && strong) current.md5 = (await tools.hashFtp([current])).get(relative);
-    if (current.md5 && current.md5 !== expected.md5 || strong && current.md5 !== expected.md5) mismatch('hash_mismatch');
+    if (current.md5 && current.md5 !== expected.md5 || strong && current.md5 !== expected.md5) fail('mirror_file_changed_during_run');
     if (expected.modified !== undefined && expected.modified !== current.modified
-      && !(current.md5 === expected.md5 && (side !== 'ftp' || strong) && current.modified > 0 && current.modified <= now() - config.minimumAgeSeconds * 1000)) mismatch('modification_time');
+      && !(current.md5 === expected.md5 && (side !== 'ftp' || strong) && current.modified > 0 && current.modified <= now() - config.minimumAgeSeconds * 1000)) fail('mirror_file_changed_during_run');
     return current;
   };
   const copyVerified = async (sourceSide, sourcePath, targetSide, targetPath, expected, { audio = true, recovery = false } = {}) => {
@@ -291,28 +286,6 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       if (receipt.size !== expected.size || receipt.md5 !== expected.md5) fail('mirror_recovery_conflict');
       const recovered = parse(await tools.drive(['lsjson', tools.file('drive', targetPath), '--stat', '--hash', '--hash-type', 'MD5']));
       if (recovered.Size !== expected.size || (recovered.Hashes?.MD5 || recovered.Hashes?.md5) !== expected.md5) fail('mirror_recovery_verification_failed');
-      return;
-    }
-    // A previous attempt may have finished the immutable copy but not its
-    // receipt. Reuse verified bytes even if Drive has since filled up.
-    const unreceipted = recovery ? await tools.statFile('drive', targetPath) : null;
-    if (unreceipted) {
-      if (unreceipted.directory || unreceipted.size !== expected.size || unreceipted.md5 !== expected.md5) fail('mirror_recovery_verification_failed');
-      await tools.writeText('drive', targetPath + '.record.json', JSON.stringify({ version: 1, size: expected.size, md5: expected.md5 }));
-      return;
-    }
-    if (recovery && sourceSide === 'drive') {
-      // Keep recovery bytes inside Drive when a verified identical copy is
-      // already there. The active FTP file is still hashed before and after
-      // backup by applyOperation; no FTP identity or content check is skipped.
-      await expectedMatches('drive', sourcePath, expected, { strong: true });
-      if (await tools.driveSpace() < expected.size) fail('drive_storage_changed_during_run');
-      await checkAccess();
-      await tools.drive(['copyto', tools.file('drive', sourcePath), tools.file('drive', targetPath), '--ignore-existing', '--immutable', '--inplace=false']);
-      await expectedMatches('drive', sourcePath, expected, { strong: true });
-      const recovered = await tools.statFile('drive', targetPath);
-      if (!recovered || recovered.directory || recovered.size !== expected.size || recovered.md5 !== expected.md5) fail('mirror_recovery_verification_failed');
-      await tools.writeText('drive', targetPath + '.record.json', JSON.stringify({ version: 1, size: expected.size, md5: expected.md5 }));
       return;
     }
     const directory = await mkdtemp(path.join(config.stateDirectory, 'mirror-stage-'));
@@ -347,11 +320,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
   const backup = async (op, activePath, transaction) => {
     await setPhase('backup');
     const relative = `${MIRROR_CONTROL_DIRECTORY}/recovery/${transaction.id}/${op.side}/${activePath}`;
-    const expected = op.expected || { size: op.size, md5: op.md5 };
-    const driveSource = op.side === 'ftp' && op.sourceSide === 'drive' && op.sourcePath
-      && op.sourceExpected?.size === expected.size && op.sourceExpected?.md5 === expected.md5;
-    await copyVerified(driveSource ? 'drive' : op.side, driveSource ? op.sourcePath : activePath, 'drive', relative,
-      driveSource ? op.sourceExpected : expected, { audio: false, recovery: true });
+    await copyVerified(op.side, activePath, 'drive', relative, op.expected || { size: op.size, md5: op.md5 }, { audio: false, recovery: true });
     if (!report.recovered.some(item => item.side === op.side && item.path === activePath)) report.recovered.push({ side: op.side, path: activePath, bytes: op.size });
   };
   const checkIntent = async op => {
@@ -368,7 +337,6 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
   };
   const applyOperation = async (op, transaction) => {
     await checkAccess();
-    await setPhase(['mkdir', 'rmdir'].includes(op.type) ? 'directory' : op.type);
     await checkIntent(op);
     if (op.type === 'move' && op.caseOnly) {
       await setPhase('move');
@@ -383,9 +351,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       if (!staged) {
         if (target) fail('mirror_move_destination_exists');
         await expectedMatches(op.side, op.from, op.expected || { size: op.size, md5: op.md5 }, { strong: true });
-        await backup(op, op.from, transaction);
-        await expectedMatches(op.side, op.from, op.expected || { size: op.size, md5: op.md5 }, { strong: true });
-        await checkIntent(op); await checkAccess();
+        await backup(op, op.from, transaction); await checkIntent(op); await checkAccess();
         await tools.command(op.side, ['moveto', tools.file(op.side, op.from), tools.file(op.side, temporary), '--ignore-existing', '--immutable']);
         staged = await tools.statFile(op.side, temporary);
       } else if (old || target) fail('mirror_move_destination_exists');
@@ -456,45 +422,6 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     if (checkpoint.pointer.pending?.id !== value.id || checkpoint.pointer.pending?.sha256 !== pointer.pending.sha256) fail('mirror_journal_commit_failed');
     journal = value;
   };
-  const refreshPendingRenamePaths = async value => {
-    validateJournal(value, config); requirePrefix(value.operations);
-    if (value.baseRevision !== checkpoint.manifest.revision) return value;
-    let drive, operations = value.operations;
-    for (let index = value.completed; index < operations.length; index++) {
-      const op = operations[index];
-      if (op.type !== 'move' || op.action !== 'rename' || op.caseOnly || op.side !== 'ftp' || op.sourceSide !== 'drive' || !op.sourceExpected?.id
-        || op.sourceExpected.size !== op.size || op.sourceExpected.md5 !== op.md5
-        || op.expected?.size !== op.size || op.expected?.md5 !== op.md5
-        || !op.sourceAbsent || op.sourceAbsent.side !== 'drive' || op.sourceAbsent.path !== op.from || op.sourceAbsent.exact !== true || op.sourceAbsent.directory
-        || op.sourcePath !== op.path || await tools.statFile('drive', op.sourcePath)) continue;
-      drive ||= await tools.listInventory('drive');
-      const identities = drive.files.filter(file => file.id === op.sourceExpected.id);
-      if (identities.length > 1) fail('mirror_ambiguous_inventory');
-      const source = identities[0];
-      // A second filename-only rename can arrive while an earlier batch is
-      // pending. Follow its stable identity only; edits, relocations, reversals
-      // and case-only changes still require the original guards to succeed.
-      if (!source || !isMirrorAudioPath(source.path) || path.posix.dirname(source.path) !== path.posix.dirname(op.sourcePath)
-        || canonical(source.path) === canonical(op.path) || canonical(source.path) === canonical(op.from)) continue;
-      const next = { ...op, path: source.path, sourcePath: source.path };
-      await setPhase('move');
-      requirePrefix([next]);
-      if (operations.some((other, otherIndex) => otherIndex !== index && [other.path, other.from].filter(Boolean).some(relative => canonical(relative) === canonical(next.path)))) fail('mirror_move_destination_exists');
-      await checkIntent(next);
-      // Never retarget an operation that may already have moved before a
-      // journal write failed. Preserve its old recovery history for review.
-      await expectedMatches('ftp', op.from, op.expected || { size: op.size, md5: op.md5 }, { strong: true });
-      if (await tools.statFile('ftp', op.path) || await tools.statFile('ftp', next.path)) fail('mirror_move_destination_exists');
-      operations = operations.map((item, itemIndex) => itemIndex === index ? next : item);
-    }
-    if (operations === value.operations) return value;
-    // Publish a new checked generation before any active file mutation; old
-    // immutable generations and completed operations remain intact.
-    await saveJournal({ ...value, operations });
-    report.plan.operations = operations.slice(value.completed);
-    await notify('plan', { plan: report.plan, scanned: false });
-    return journal;
-  };
   const finishJournal = async value => {
     const paths = [...new Set(value.operations.flatMap(op => ['copy', 'remove', 'move'].includes(op.type) ? [op.path, ...(op.from ? [op.from] : [])] : []))];
     const current = await snapshot(checkpoint.manifest, { forceHashPaths: paths });
@@ -526,23 +453,11 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     validateJournal(value, config); requirePrefix(value.operations);
     if (value.baseRevision !== checkpoint.manifest.revision) {
       if (value.completed === value.operations.length && checkpoint.lastTransactionId === value.id && checkpoint.manifest.revision === value.baseRevision + 1) {
-        journal = null; return true;
+        journal = null; return;
       }
       fail('mirror_journal_checkpoint_conflict');
     }
-    const defer = async () => {
-      report.status = 'deferred-run-budget';
-      report.plan.deferred.push(...value.operations.slice(value.completed).map(op => ({ ...op, reason: 'run_budget' })));
-      // Replace queued rows with waiting rows while retaining verified work.
-      await notify('plan', { plan: { ...report.plan, operations: [] }, scanned: false });
-      return false;
-    };
     for (let index = value.completed; index < value.operations.length; index++) {
-      const operation = value.operations[index];
-      const groupBoundary = !operation.group || index === 0 || operation.group !== value.operations[index - 1].group;
-      // Finish an atomic replacement group before yielding. Every operation has
-      // its own durable journal entry, so the next run can resume exactly here.
-      if (groupBoundary && now() - startedAt >= JOURNAL_WORK_MILLISECONDS) return defer();
       await notify('operation-start', { operation: value.operations[index] });
       await applyOperation(value.operations[index], value);
       await notify('operation-verified', { operation: value.operations[index] });
@@ -550,16 +465,14 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       await saveJournal(value);
       await notify('journal-saved');
     }
-    if (now() - startedAt >= JOURNAL_WORK_MILLISECONDS) return defer();
     await finishJournal(value);
-    return true;
   };
   const executePlan = async (operations, consumed, kind) => {
     requirePrefix(operations);
-    if (!operations.length && !consumed.length) return true;
+    if (!operations.length && !consumed.length) return;
     const value = { version: 1, scope: markerBody(config), id: randomUUID(), baseRevision: checkpoint.manifest.revision, completed: 0, operations, consumed, kind };
     await saveJournal(value);
-    return executeJournal(value);
+    await executeJournal(value);
   };
   try {
     await notify('phase');
@@ -641,11 +554,9 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
       report.plan.operations = journal.operations.slice(journal.completed);
       report.plan.transferFiles = report.plan.operations.filter(op => op.type === 'copy').length;
       report.plan.transferBytes = report.plan.operations.filter(op => op.type === 'copy').reduce((total, op) => total + op.size, 0);
-      report.plan.recoveryBytes = report.plan.operations.filter(op => ['move', 'remove'].includes(op.type)).reduce((total, op) => total + op.size, 0);
       await notify('plan', { plan: report.plan, scanned: false });
       if (!apply) { report.status = 'dry-run-complete'; return report; }
-      journal = await refreshPendingRenamePaths(journal);
-      if (!await executeJournal(journal)) return report;
+      await executeJournal(journal);
       // A resumed transaction already owns its original run allowance. Start a new
       // intake/mirror batch on the next run instead of spending the budget twice.
       report.status = 'complete'; report.checkpointRevision = checkpoint.manifest.revision; return report;
@@ -662,18 +573,12 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     if (overlapping) { report.conflicts = [{ path: overlapping.path, reason: 'approved_vs_mirror_change' }]; await notify('plan', { plan: { operations: [], conflicts: report.conflicts, deferred: [] } }); report.status = 'conflicts'; return report; }
     await notify('plan', { plan: { operations: [...ingest.operations, ...beforeIngest.operations], conflicts: [], deferred: [...ingest.deferred, ...beforeIngest.deferred] } });
     await setPhase('approved');
-    if (apply && (ingest.operations.length || ingest.consumed.length)) {
-      // Approved intake must also stop here if its journal is still pending.
-      report.plan = { ...ingest, recoveryBytes: 0, deferred: [...ingest.deferred, ...beforeIngest.deferred,
-        ...beforeIngest.operations.map(op => ({ ...op, reason: 'run_budget' }))] };
-      if (!await executePlan(ingest.operations, ingest.consumed, 'approved')) return report;
-      current = await snapshot(checkpoint.manifest);
-    }
+    if (apply && (ingest.operations.length || ingest.consumed.length)) { await executePlan(ingest.operations, ingest.consumed, 'approved'); current = await snapshot(checkpoint.manifest); }
     await setPhase('planning');
     const remainingFiles = config.maximumFilesPerRun - ingest.affectedFiles;
     const remainingBytes = config.maximumRunBytes - ingest.transferBytes;
     if (!remainingFiles || !remainingBytes) {
-      report.plan = { ...ingest, recoveryBytes: 0, deferred: [...ingest.deferred, { reason: 'mirror_waiting_for_run_budget' }] };
+      report.plan = { ...ingest, deferred: [...ingest.deferred, { reason: 'mirror_waiting_for_run_budget' }] };
       await notify('plan', { plan: report.plan });
       report.status = apply ? 'complete' : 'dry-run-complete'; return report;
     }
@@ -689,7 +594,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
     }
     if (plan.conflicts.length) { report.status = 'conflicts'; return report; }
     requirePrefix(plan.operations);
-    if (!await executePlan(plan.operations, [], 'mirror')) return report;
+    await executePlan(plan.operations, [], 'mirror');
     if (!plan.operations.length) {
       const reconciled = reconcileMirrorState(config, checkpoint.manifest, current.drive.files, current.ftp.files, current.drive.directories, current.ftp.directories);
       if (JSON.stringify({ ...reconciled, revision: checkpoint.manifest.revision }) !== JSON.stringify(checkpoint.manifest)) await saveCheckpoint(reconciled, 'reconcile-' + randomUUID());
@@ -698,9 +603,7 @@ export async function runMirrorSync(config, { apply = false, initialize = false,
   } catch (error) {
     report.status = 'failed'; report.error = controller.signal.aborted ? 'mirror_deadline_exceeded' : safeError(error);
     report.failedPhase = MIRROR_FAILURE_PHASES.includes(phase) ? phase : 'preflight';
-    report.failureClass = controller.signal.aborted ? 'timeout' : TOOL_FAILURE_CLASSES.includes(error.failureClass) ? error.failureClass : 'unknown';
-    report.failurePrecondition = ['drive', 'ftp', 'approved'].includes(error.precondition?.side) && MIRROR_PRECONDITION_REASONS.includes(error.precondition?.reason)
-      ? { side: error.precondition.side, reason: error.precondition.reason } : null;
+    report.failureClass = TOOL_FAILURE_CLASSES.includes(error.failureClass) ? error.failureClass : 'unknown';
     report.failureHints = Array.isArray(error.failureHints) ? TOOL_FAILURE_HINTS.filter(hint => error.failureHints.includes(hint)) : [];
     report.failureExitCode = Number.isInteger(error.failureExitCode) && error.failureExitCode >= 0 && error.failureExitCode <= 255 ? error.failureExitCode : null;
     await notify('failure');
