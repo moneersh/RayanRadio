@@ -22,8 +22,6 @@ The sender identifies itself with a descriptive application User-Agent. Cloudfla
 
 The CMS has no FTP or Google Drive credential for this monitor. Manager-authenticated `GET /api/admin/analytics/radio/transfers` returns the private report with `no-store` caching. Relative recording paths are plain text visible only to managers. Credentials, raw provider errors, listener information and mirror control/recovery paths are excluded from reporting and public Actions logs.
 
-When the engine returns `deferred-run-budget`, the run report completes successfully with the unfinished operations marked waiting for the run budget. Verified operations stay verified. The pending journal remains authoritative and the next apply resumes it before starting a new batch.
-
 Run snapshots use increasing sequence numbers so a delayed heartbeat cannot replace a newer result. The database retains a bounded recent history. Missing reporting, rejected telemetry or a CMS outage does not change the sync engine's transfer, recovery or journal decisions.
 
 ## Release and checks
