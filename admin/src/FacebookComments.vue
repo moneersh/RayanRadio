@@ -24,16 +24,34 @@ const problem = ref('');
 const notice = ref('');
 const signedOut = ref(false);
 const connectionError = ref<string | null>(null);
+const now = ref(Date.now());
 let generation = 0;
 let active = true;
+let clock: number | undefined;
 const date = (value: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : 'Not yet';
 const sourceLink = (value: string) => /^https:\/\/www\.facebook\.com\/160133870515753_[1-9]\d{0,29}$/.test(value) ? value : 'https://www.facebook.com/RayanFMRadio';
 function eligible(comment: Comment) {
+  // An expired snapshot may be reverified by the backend during approval.
   return !comment.sourceHidden && !comment.sourceDeleted && !comment.screeningReason;
+}
+function visibilityWarning(comment: Comment) {
+  if (comment.sourceDeleted) return 'Removed or inaccessible on Facebook.';
+  if (comment.sourceHidden) return 'Hidden on Facebook.';
+  if (comment.screeningReason) return `Screening flag: ${comment.screeningReason}. This comment cannot be approved.`;
+  if (Date.parse(comment.createdAt) < now.value - 90 * 86400000) return 'This comment is older than 90 days and cannot appear on the website. Choose a more recent comment.';
+  if (!Number.isFinite(Date.parse(comment.validUntil)) || Date.parse(comment.validUntil) <= now.value) return 'Source verification expired. This comment is not shown on the website until Facebook verification succeeds again. Sync Facebook to refresh it.';
+  return null;
 }
 function connectionProblem(code: string | null | undefined) {
   if (code === 'facebook_comments_reconnect_required') return 'Facebook Page authorization needs renewal. Your Google CMS sign-in remains active. Ask an authorized Page owner to reconnect the Page securely, then choose “Test up to 10 comments” again. If Meta requests account confirmation, complete that first. Never paste the token here.';
   if (code === 'facebook_comments_permission_required') return 'Meta has not granted Facebook comment access. Your Google CMS sign-in remains active. An authorized Page owner must renew the Page connection with pages_read_user_content, then test again. Never paste the token here.';
+  return null;
+}
+function sourceProblem(code: string | null | undefined) {
+  if (code === 'facebook_comments_invalid_response') return 'Facebook returned an incomplete or unsupported response. Source verification could not finish. Try synchronization again; if this continues, ask the site owner to check the Facebook connection.';
+  if (code === 'facebook_comments_timeout') return 'Facebook did not respond in time. Reload the saved comments to check progress before starting another sync.';
+  if (code === 'facebook_comments_unavailable') return 'Facebook could not be reached. Reload the saved comments to check what was saved, then try synchronization again.';
+  if (code === 'facebook_comments_source_unavailable') return 'The Facebook post or comment is unavailable at its source. Sync Facebook and review its current status before approving it.';
   return null;
 }
 const connectionIssue = computed(() => {
@@ -41,7 +59,7 @@ const connectionIssue = computed(() => {
   return connectionProblem(code) ? code : null;
 });
 const collectionBlocked = computed(() => Boolean(connectionIssue.value));
-const showImportProgress = computed(() => Boolean(report.value?.sync.lastSuccessAt && report.value.sync.hasMore && !collectionBlocked.value));
+const showImportProgress = computed(() => Boolean(report.value?.sync.lastSuccessAt && report.value.sync.hasMore && !report.value.sync.lastError && !connectionError.value));
 const emptyMessage = computed(() => collectionBlocked.value
   ? 'Facebook comment collection is blocked until the Page connection is restored. An authorized Page owner needs to renew access, then run the connection test to import comments for review.'
   : 'No comments in this view. Collect real comments using the connection test or synchronization. Nothing is published automatically.');
@@ -50,6 +68,8 @@ const connectionMessage = computed(() => {
   const problem = connectionProblem(connectionIssue.value);
   if (problem) return problem;
   if (!sync?.configured) return 'The Facebook Page connection needs server-side setup.';
+  const source = sourceProblem(sync.lastError);
+  if (source) return source;
   if (sync.lastError) return 'Facebook synchronization is unavailable. Existing comments disappear when their source verification expires. Try again shortly.';
   return sync.lastSuccessAt ? 'Facebook synchronization is connected. Newly collected comments wait for your approval.' : 'Test the connection to collect up to 10 comments from one recent Page post.';
 });
@@ -57,11 +77,19 @@ function failure(cause: unknown) {
   if (cause instanceof ApiError) {
     const problem = connectionProblem(cause.code);
     if (problem) { connectionError.value = cause.code; return problem; }
+    if (cause.code === 'csrf_token_invalid') {
+      session.value = null;
+      return 'Your CMS session changed. Reload the saved comments, then choose the action again. Your Google sign-in may still be active.';
+    }
     if ((cause.status === 401 || cause.status === 403) && !cause.code.startsWith('facebook_comments_')) {
       signedOut.value = true;
       session.value = null;
+      report.value = null;
       return 'Sign in with the approved Google administrator account to continue.';
     }
+    const source = sourceProblem(cause.code);
+    if (source) return source;
+    if (cause.status === 0) return 'The CMS could not be reached. Check your connection, then reload the saved comments before trying the action again.';
     if (cause.code === 'facebook_comments_not_eligible') return 'This comment is unavailable at its source or has a screening flag. Sync Facebook and review the latest comment before approving.';
     if (cause.code === 'facebook_comments_pin_limit') return 'Up to six comments can be pinned. Unpin another comment first.';
     if (cause.code === 'facebook_comments_approval_limit') return 'Up to 100 comments can be approved. Hide older selections before approving more.';
@@ -70,14 +98,19 @@ function failure(cause: unknown) {
   }
   return 'The request could not be confirmed. Reload the saved comments before trying again.';
 }
+async function freshSession() {
+  const value = await request<AdminSession>('/api/admin/session');
+  if (value?.email !== 'rayanfm90.2@gmail.com' || typeof value.csrfToken !== 'string' || !value.csrfToken.trim()) throw new ApiError(403, 'access_denied');
+  return value;
+}
 async function load() {
   const current = ++generation;
   busy.value = true;
   problem.value = '';
+  now.value = Date.now();
   try {
     if (!session.value) {
-      const value = await request<AdminSession>('/api/admin/session');
-      if (value.email !== 'rayanfm90.2@gmail.com' || !value.csrfToken) throw new ApiError(403, 'access_denied');
+      const value = await freshSession();
       if (!active || current !== generation) return;
       session.value = value;
       signedOut.value = false;
@@ -88,30 +121,37 @@ async function load() {
   finally { if (active && current === generation) busy.value = false; }
 }
 async function mutate(path: string, method: string, body: unknown) {
-  if (busy.value || !session.value) return;
+  if (!active || busy.value || !session.value) return;
+  const current = ++generation;
   busy.value = true;
   problem.value = '';
   notice.value = '';
   try {
-    await request(endpoint + path, { method, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken }, body: JSON.stringify(body) });
-    if (!active) return;
+    const value = await freshSession();
+    if (!active || current !== generation) return;
+    session.value = value;
+    signedOut.value = false;
+    await request(endpoint + path, { method, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': value.csrfToken }, body: JSON.stringify(body) });
+    if (!active || current !== generation) return;
     notice.value = path === '/sync' ? 'Synchronization finished. Review collected comments below.' : 'Saved. The public section will refresh automatically.';
     await load();
-  } catch (cause) { if (active) { problem.value = failure(cause); await refreshAfterFailure(); } }
-  finally { if (active) busy.value = false; }
+  } catch (cause) { if (active && current === generation) { problem.value = failure(cause); if (!signedOut.value) await refreshAfterFailure(current); } }
+  finally { if (active && current === generation) busy.value = false; }
 }
-async function refreshAfterFailure() {
+async function refreshAfterFailure(current: number) {
   try {
     const value = await request<Report>(`${endpoint}?status=${filter.value}`);
-    if (active) { report.value = value; cursor.value = ''; }
+    if (active && current === generation) { report.value = value; cursor.value = ''; now.value = Date.now(); }
   } catch { /* Keep the actionable error and require a manual reload. */ }
 }
 function chooseFilter() { cursor.value = ''; notice.value = ''; void load(); }
 function more() { cursor.value = report.value?.nextCursor || ''; void load(); }
-onMounted(() => { void load(); });
-onActivated(() => { if (!active) { active = true; void load(); } });
-onDeactivated(() => { active = false; generation++; busy.value = false; });
-onBeforeUnmount(() => { active = false; generation++; });
+function startClock() { now.value = Date.now(); if (clock === undefined) clock = window.setInterval(() => { now.value = Date.now(); }, 60000); }
+function stopClock() { if (clock !== undefined) window.clearInterval(clock); clock = undefined; }
+onMounted(() => { startClock(); void load(); });
+onActivated(() => { if (!active) { active = true; startClock(); void load(); } });
+onDeactivated(() => { active = false; generation++; busy.value = false; stopClock(); });
+onBeforeUnmount(() => { active = false; generation++; stopClock(); });
 </script>
 
 <template>
@@ -255,10 +295,10 @@ onBeforeUnmount(() => { active = false; generation++; });
           {{ comment.text }}
         </blockquote>
         <p
-          v-if="comment.sourceDeleted || comment.sourceHidden || !eligible(comment)"
+          v-if="visibilityWarning(comment)"
           class="comment-warning"
         >
-          {{ comment.sourceDeleted ? 'Removed or inaccessible on Facebook.' : comment.sourceHidden ? 'Hidden on Facebook.' : comment.screeningReason ? `Screening flag: ${comment.screeningReason}. This comment cannot be approved.` : 'Source verification expired. Sync Facebook before approval.' }}
+          {{ visibilityWarning(comment) }}
         </p>
         <a
           :href="sourceLink(comment.postUrl)"
