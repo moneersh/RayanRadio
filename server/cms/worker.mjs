@@ -8,6 +8,7 @@ import { createRadioListeners } from './radio-listeners.mjs';
 import { createRadioConnection } from './radio-connection.mjs';
 import { createRadioVisibility } from './radio-visibility.mjs';
 import { createRadioSchedule } from './radio-schedule.mjs';
+import { createRadioHistory, parseRadioHistoryQuery } from './radio-history.mjs';
 import { createBroadcastMonitor, parseBroadcastRunQuery } from './broadcast-monitor.mjs';
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
@@ -128,6 +129,7 @@ function allowedOrigins(env) {
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioListeners = createRadioListeners({ logger }),
   radioConnection = createRadioConnection(), radioVisibility = createRadioVisibility(), radioSchedule = createRadioSchedule({ logger }),
+  radioHistory = createRadioHistory({ logger }),
   broadcastMonitor = createBroadcastMonitor(),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
@@ -380,12 +382,13 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return respond(await instagramAnalytics(env, { range, refresh: query.get('refresh') === '1' }));
           }
           if (path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/')) {
-            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners', '/api/admin/analytics/radio/connection', '/api/admin/analytics/radio/visibility', '/api/admin/analytics/radio/schedule', '/api/admin/analytics/radio/transfers'].includes(path)) throw new CmsError('not_found', 404);
+            if (!['/api/admin/analytics/radio', '/api/admin/analytics/radio/listeners', '/api/admin/analytics/radio/connection', '/api/admin/analytics/radio/visibility', '/api/admin/analytics/radio/schedule', '/api/admin/analytics/radio/transfers', '/api/admin/analytics/radio/history'].includes(path)) throw new CmsError('not_found', 404);
             const connecting = path.endsWith('/connection');
             const visibility = path.endsWith('/visibility');
             if (!(visibility ? ['GET', 'PUT'] : connecting ? ['GET', 'POST', 'DELETE'] : ['GET']).includes(request.method)) throw new CmsError('method_not_allowed', 405);
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (path.endsWith('/history')) return respond(await radioHistory.read(env, parseRadioHistoryQuery(url.searchParams)));
             if (path.endsWith('/transfers')) return respond(await broadcastMonitor.read(env, parseBroadcastRunQuery(url.searchParams)));
             if (path.endsWith('/schedule')) {
               const query = url.searchParams;
@@ -413,7 +416,16 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               await storeFactory(env).consumeWriteRate(identity.email);
               return respond(request.method === 'POST' ? await radioConnection.connect(env, input) : await radioConnection.disconnect(env));
             }
-            return respond(path.endsWith('/listeners') ? await radioListeners(env, context) : await radioStatus(context));
+            if (path.endsWith('/listeners')) return respond(await radioListeners(env, context));
+            const snapshot = await radioStatus(context);
+            if (env.CMS_DB?.prepare) {
+              const sample = Promise.resolve().then(() => radioHistory.record(env, snapshot)).catch(() => {
+                try { logger?.error?.(JSON.stringify({ event: 'cms_radio_history_record_failed' })); } catch { /* Recording cannot affect live status. */ }
+              });
+              if (context?.waitUntil) context.waitUntil(sample);
+              else await sample;
+            }
+            return respond(snapshot);
           }
           if (path === '/api/admin/analytics/website') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
@@ -528,10 +540,13 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
       }
     },
     async scheduled(_controller, env, context) {
-      const task = facebookComments.synchronize(env).catch(error => {
+      const task = Promise.resolve().then(() => facebookComments.synchronize(env)).catch(error => {
         if (error?.code !== 'facebook_comments_sync_busy') logger.error(JSON.stringify({ event: 'cms_facebook_comments_scheduled_failed' }));
       });
       context.waitUntil(task);
+      context.waitUntil(Promise.resolve().then(() => radioHistory.collect(env, context)).catch(() => {
+        try { logger?.error?.(JSON.stringify({ event: 'cms_radio_history_scheduled_failed' })); } catch { /* Keep collection independent of diagnostics. */ }
+      }));
     },
   };
 }

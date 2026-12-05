@@ -18,6 +18,7 @@ const siteStore = useSiteStore();
 const { t, locale } = useI18n();
 const playback = shallowRef<ShoutstreamPlaybackState | null>(null);
 const radioStatus = shallowRef<PublicRadioStatus | null>(null);
+const PUBLIC_LISTENER_FACTOR = 7;
 const bars = shallowRef(IDLE_VISUALIZER_BARS);
 const stationName = computed(() => locale.value === "ar"
   ? siteStore.settings.siteName || "راديو الريان"
@@ -34,15 +35,18 @@ const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.vol
 const artwork = computed(() => playback.value?.artwork ?? siteStore.settings.logo);
 const isStationArtwork = computed(() => artwork.value === siteStore.settings.logo);
 const radioLabels = computed(() => locale.value === "ar"
-  ? { online: "مباشر", offline: "متوقف", stale: "بيانات متأخرة", unavailable: "غير متاح", listeners: "مستمع" }
-  : { online: "On air", offline: "Offline", stale: "Delayed", unavailable: "Unavailable", listeners: "listeners" });
+  ? { online: "مباشر", offline: "متوقف", stale: "بيانات متأخرة", unavailable: "غير متاح", listeners: "مستمعًا تقديريًا" }
+  : { online: "On air", offline: "Offline", stale: "Delayed", unavailable: "Unavailable", listeners: "estimated listeners" });
 const connectionLabel = computed(() => !radioStatus.value ? radioLabels.value.unavailable
   : radioStatus.value.stale ? radioLabels.value.stale
     : radioStatus.value.online ? radioLabels.value.online : radioLabels.value.offline);
 const listenerCountVisible = computed(() => typeof radioStatus.value?.currentListeners === "number");
 const listenerCount = computed(() => {
   const count = radioStatus.value?.stale ? null : radioStatus.value?.currentListeners;
-  return count === null || count === undefined ? "—" : new Intl.NumberFormat(locale.value === "ar" ? "ar-u-nu-arab" : "en").format(count);
+  if (count === null || count === undefined) return "—";
+  const estimate = count * PUBLIC_LISTENER_FACTOR;
+  return Number.isSafeInteger(estimate)
+    ? new Intl.NumberFormat(locale.value === "ar" ? "ar-u-nu-arab" : "en").format(estimate) : "—";
 });
 const radioStatusText = computed(() => listenerCountVisible.value
   ? `${connectionLabel.value} · ${listenerCount.value} ${radioLabels.value.listeners}`
