@@ -2,6 +2,10 @@
 
 The public website keeps one native `HTMLAudioElement` in the app-level player, outside the route view. Playback begins with the listener's Play/Listen action and continues across site navigation. Switching apps, hiding the tab or locking the display does not pause, replace or unload that element. Background visibility changes stop only the decorative sound bars. Audio is no longer routed through a Web Audio visualizer graph.
 
+## Live BUTT artwork
+
+The public radio-status API does not expose whether MediaCP has selected a live DJ or AutoDJ source. To identify a live BUTT input, configure BUTT to prefix its outgoing song/title metadata with `[BUTT-LIVE]` (for example, `[BUTT-LIVE] Morning Show`). The player recognizes that prefix, removes it from the displayed metadata, and replaces provider cover art with `/assets/images/live-studio.webp`. When the prefix is absent, AutoDJ's current album artwork is used as usual. This affects only the website and its supported system media controls; it does not change the audio stream or artwork shown by third-party radio apps.
+
 ## Lock screen, Bluetooth and headset controls
 
 `src/components/player/media-session.ts` integrates the existing audio controller with the browser's optional Media Session API. After playback actually starts, it supplies the broadcast title, artist or station name, Rayan FM 90.2 branding and an absolute square station-artwork URL. Provider cover art is included when available. The system title follows the visible player, including the public stream-status title fallback. Hiding the page suspends listener-count polling without clearing the last reported broadcast title from the media session.

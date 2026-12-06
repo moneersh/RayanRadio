@@ -5,6 +5,7 @@ import { usePlayerStore } from "../../store/usePlayerStore";
 import { useSiteStore } from "../../store/useSiteStore";
 import {
   createShoutstreamPlayer,
+  BUTT_LIVE_ARTWORK,
   DEFAULT_SHOUTSTREAM_CONFIG,
   IDLE_VISUALIZER_BARS,
   type ShoutstreamPlaybackState,
@@ -32,7 +33,9 @@ const artist = computed(() => playback.value?.artist || stationName.value);
 const statusLabel = computed(() => t(`player.${playback.value?.status || "ready"}`));
 const wantsPlayback = computed(() => Boolean(playback.value?.isPlaying || playback.value?.hasPlayIntent));
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
-const artwork = computed(() => playback.value?.artwork ?? siteStore.settings.logo);
+const artwork = computed(() => playback.value?.broadcastSource === "butt-live"
+  ? BUTT_LIVE_ARTWORK
+  : playback.value?.artwork ?? siteStore.settings.logo);
 const isStationArtwork = computed(() => artwork.value === siteStore.settings.logo);
 const radioLabels = computed(() => locale.value === "ar"
   ? { online: "مباشر", offline: "متوقف", stale: "بيانات متأخرة", unavailable: "غير متاح", listeners: "مستمعًا تقديريًا" }

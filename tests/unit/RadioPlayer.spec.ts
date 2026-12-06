@@ -125,6 +125,26 @@ describe('native radio player', () => {
     expect(RadioAudio.instances[0].src).toBe('https://broadcast.shoutstream.co.uk:8078/stream');
   });
 
+  it('shows live studio artwork for BUTT metadata and restores AutoDJ album art', async () => {
+    let buttLive = true;
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url.endsWith('/api/radio/status')
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: 0, currentSong: 'Morning Show', updatedAt: new Date().toISOString(), stale: false }) }
+      : { ok: true, text: async () => JSON.stringify({ now_playing: { song: {
+        artist: 'Studio host',
+        title: buttLive ? '[BUTT-LIVE] Morning Show' : 'Morning Show',
+        art: 'https://covers.example/album.webp',
+      } } }) }));
+    const { player } = setup();
+    await flushPromises();
+    expect(player.get('.player-artwork img').attributes('src')).toBe('/assets/images/live-studio.webp');
+    expect(player.get('.player-title').text()).toBe('Morning Show');
+    expect(player.get('.player-artist').text()).toBe('Studio host');
+
+    buttLive = false;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(player.get('.player-artwork img').attributes('src')).toBe('https://covers.example/album.webp');
+  });
+
   it('uses native audio from the first attempt and retries an explicit user request on the same element after failure', async () => {
     let attempts = 0;
     RadioAudio.playResult = () => ++attempts === 1 ? Promise.reject(new Error('CORS unavailable')) : Promise.resolve();
