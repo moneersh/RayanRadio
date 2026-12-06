@@ -39,7 +39,7 @@ export const useSiteStore = defineStore("site", {
           "As-Suwayda, Basalt Mountain, the Plain and the Desert to south Lebanon and Druze Israel to Jordan and its Druze",
       },
       radioStream: {
-        liveUrl: "https://broadcast.shoutstream.co.uk/stream/8078/stream",
+        liveUrl: "https://broadcast.shoutstream.co.uk:8078/stream",
         isLive: true,
         currentShow: "صباحك مع راما",
       },

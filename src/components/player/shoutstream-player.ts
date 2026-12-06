@@ -61,7 +61,7 @@ export const DEFAULT_SHOUTSTREAM_CONFIG: Readonly<
   Required<ShoutstreamPlayerConfig>
 > = Object.freeze({
   name: "Rayan FM 90.2",
-  src: "https://broadcast.shoutstream.co.uk/stream/8078/stream",
+  src: "https://broadcast.shoutstream.co.uk:8078/stream",
   meta: "https://broadcast.shoutstream.co.uk:2020/json/stream/8078",
   logo: "/assets/logos/RayanGoogleProfile.png",
 });

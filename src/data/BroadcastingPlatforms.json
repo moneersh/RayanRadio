@@ -9,7 +9,7 @@
       "type": "single",
       "icon": "/assets/logos/rayan_Logo.png",
       "iconType": "image",
-      "url": "https://broadcast.shoutstream.co.uk/stream/8078/stream",
+      "url": "https://broadcast.shoutstream.co.uk:8078/stream",
       "external": false,
       "priority": 1,
       "status": "active",

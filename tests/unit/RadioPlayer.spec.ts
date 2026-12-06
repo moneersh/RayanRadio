@@ -119,6 +119,12 @@ describe('native radio player', () => {
     expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
   });
 
+  it('plays the configured Shoutstream listener URL', async () => {
+    const { store } = setup();
+    await store.playLiveStream();
+    expect(RadioAudio.instances[0].src).toBe('https://broadcast.shoutstream.co.uk:8078/stream');
+  });
+
   it('uses native audio from the first attempt and retries an explicit user request on the same element after failure', async () => {
     let attempts = 0;
     RadioAudio.playResult = () => ++attempts === 1 ? Promise.reject(new Error('CORS unavailable')) : Promise.resolve();
