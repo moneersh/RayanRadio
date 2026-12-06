@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchRadioStatus, installRadioStatusPolling, parseRadioStatus, RADIO_STATUS_ORIGIN, resolveRadioStatusOrigin, type PublicRadioStatus } from '../../src/components/player/radio-status';
 
 const data = (change: Partial<PublicRadioStatus> = {}): PublicRadioStatus => ({
-  station: 'Rayan FM', online: true, currentListeners: 12, currentSong: 'A radio program', updatedAt: new Date().toISOString(), stale: false, ...change,
+  station: 'Rayan FM', online: true, currentListeners: 12, currentSong: 'A radio program', activeSource: null, updatedAt: new Date().toISOString(), stale: false, ...change,
 });
 
 beforeEach(() => {
@@ -20,6 +20,10 @@ describe('public radio status', () => {
   it('preserves unknown counts and zero distinctly, and distrusts expired snapshots', () => {
     expect(parseRadioStatus(data({ currentListeners: null })).currentListeners).toBeNull();
     expect(parseRadioStatus(data({ currentListeners: 0 })).currentListeners).toBe(0);
+    expect(parseRadioStatus(data({ activeSource: 'autodj' })).activeSource).toBe('autodj');
+    expect(parseRadioStatus(data({ activeSource: 'live-dj' })).activeSource).toBe('live-dj');
+    expect(parseRadioStatus(data({ activeSource: null })).activeSource).toBeNull();
+    expect(parseRadioStatus({ ...data(), activeSource: 'unverified-source' }).activeSource).toBeNull();
     expect(parseRadioStatus(data({ updatedAt: new Date(Date.now() - 120001).toISOString() })).stale).toBe(true);
     expect(parseRadioStatus(data({ stale: true })).stale).toBe(true);
     expect(parseRadioStatus(data({ currentSong: 'a'.repeat(1000) })).currentSong).toHaveLength(1000);

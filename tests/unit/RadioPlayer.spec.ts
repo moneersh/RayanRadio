@@ -125,13 +125,14 @@ describe('native radio player', () => {
     expect(RadioAudio.instances[0].src).toBe('https://broadcast.shoutstream.co.uk:8078/stream');
   });
 
-  it('shows live studio artwork for BUTT metadata and restores AutoDJ album art', async () => {
-    let buttLive = true;
+  it('uses the MediaCP active source for artwork and safely falls back when it is unknown or offline', async () => {
+    let activeSource: 'live-dj' | 'autodj' | null = 'live-dj';
+    let online = true;
     fetchMetadata.mockImplementation((url: string) => Promise.resolve(url.endsWith('/api/radio/status')
-      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: 0, currentSong: 'Morning Show', updatedAt: new Date().toISOString(), stale: false }) }
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online, currentListeners: 0, currentSong: 'Morning Show', activeSource, updatedAt: new Date().toISOString(), stale: false }) }
       : { ok: true, text: async () => JSON.stringify({ now_playing: { song: {
         artist: 'Studio host',
-        title: buttLive ? '[BUTT-LIVE] Morning Show' : 'Morning Show',
+        title: 'Morning Show',
         art: 'https://covers.example/album.webp',
       } } }) }));
     const { player } = setup();
@@ -140,9 +141,18 @@ describe('native radio player', () => {
     expect(player.get('.player-title').text()).toBe('Morning Show');
     expect(player.get('.player-artist').text()).toBe('Studio host');
 
-    buttLive = false;
-    await vi.advanceTimersByTimeAsync(15000);
+    activeSource = 'autodj';
+    await vi.advanceTimersByTimeAsync(30000);
     expect(player.get('.player-artwork img').attributes('src')).toBe('https://covers.example/album.webp');
+
+    activeSource = null;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(player.get('.player-artwork img').attributes('src')).toContain('/assets/logos/');
+
+    activeSource = 'live-dj';
+    online = false;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(player.get('.player-artwork img').attributes('src')).toContain('/assets/logos/');
   });
 
   it('uses native audio from the first attempt and retries an explicit user request on the same element after failure', async () => {

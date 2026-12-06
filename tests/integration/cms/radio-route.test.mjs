@@ -13,8 +13,8 @@ const snapshot = {
   updatedAt: '2026-11-22T12:00:00.000Z', stale: false,
 };
 
-function setup({ failure, signedIn = true, listenersVisible = false } = {}) {
-  const calls = { authenticate: 0, radio: 0 };
+function setup({ failure, signedIn = true, listenersVisible = false, activeSource = null } = {}) {
+  const calls = { authenticate: 0, radio: 0, source: 0 };
   const contexts = [];
   const worker = createCmsWorker({
     authenticate: async () => {
@@ -30,6 +30,7 @@ function setup({ failure, signedIn = true, listenersVisible = false } = {}) {
       if (failure) throw failure;
       return { ...snapshot };
     },
+    radioSourceStatus: async () => { calls.source++; return activeSource; },
     logger: { error() {} },
   });
   const request = (path = publicPath, options = {}, context) => worker.fetch(new Request(origin + path, options), {}, context);
@@ -46,10 +47,20 @@ test('public radio hides listener counts by default while retaining station and 
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(await response.json(), {
     station: 'Rayan FM', online: true, currentListeners: null, currentSong: null,
-    updatedAt: snapshot.updatedAt, stale: false,
+    activeSource: null, updatedAt: snapshot.updatedAt, stale: false,
   });
   assert.equal(calls.authenticate, 0);
   assert.equal(calls.radio, 1);
+  assert.equal(calls.source, 1);
+});
+
+test('public radio exposes only the normalized active source', async () => {
+  for (const activeSource of ['autodj', 'live-dj']) {
+    const { request } = setup({ activeSource });
+    const response = await request();
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).activeSource, activeSource);
+  }
 });
 
 test('a saved visible setting exposes genuine zero while admin summaries always retain the full counts', async () => {

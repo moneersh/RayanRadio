@@ -41,14 +41,16 @@ describe('radio lock-screen integration', () => {
   let handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
   let session: { metadata: PhoneMetadata | null; playbackState: MediaSessionPlaybackState; setActionHandler: ReturnType<typeof vi.fn>; setPositionState: ReturnType<typeof vi.fn> };
   let hidden: boolean;
-  let song: { title: string; artist: string } | null;
+  let song: { title: string; artist: string; art?: string } | null;
   let publicSong: string | null;
+  let activeSource: 'autodj' | 'live-dj' | null;
 
   beforeEach(() => {
     vi.useFakeTimers();
     hidden = false;
     song = { title: 'Live programme', artist: 'Presenter name' };
     publicSong = 'Stream server programme';
+    activeSource = null;
     handlers = new Map();
     session = { metadata: null, playbackState: 'none', setActionHandler: vi.fn((action, handler) => handlers.set(action, handler)), setPositionState: vi.fn() };
     PhoneAudio.instances = [];
@@ -62,7 +64,7 @@ describe('radio lock-screen integration', () => {
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/api/radio/status')
-      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: 1, currentSong: publicSong, updatedAt: new Date().toISOString(), stale: false }) }
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: 1, currentSong: publicSong, activeSource, updatedAt: new Date().toISOString(), stale: false }) }
       : { ok: true, text: async () => JSON.stringify(song ? { now_playing: { song } } : {}) }));
   });
   afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -87,6 +89,29 @@ describe('radio lock-screen integration', () => {
     await vi.advanceTimersByTimeAsync(15000); await flushPromises();
     expect(session.metadata?.title).toBe(wrapper!.get('.player-title').text());
     expect(session.metadata?.title).toBe('Next programme');
+  });
+
+  it('switches Media Session artwork between AutoDJ, live DJ and unknown source', async () => {
+    song = { title: 'Current song', artist: 'Current artist', art: 'https://covers.example/current.webp' };
+    activeSource = 'autodj';
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    expect(session.metadata?.artwork[0].src).toBe('https://covers.example/current.webp');
+
+    activeSource = 'live-dj';
+    await vi.advanceTimersByTimeAsync(30000); await flushPromises();
+    expect(session.metadata?.artwork[0].src).toContain('/assets/images/live-studio.webp');
+
+    await wrapper!.get('.player-artwork img').trigger('error'); await flushPromises();
+    expect(session.metadata?.artwork[0].src).toContain('/assets/logos/rayan-icon-512.png');
+
+    activeSource = 'autodj';
+    await vi.advanceTimersByTimeAsync(30000); await flushPromises();
+    expect(session.metadata?.artwork[0].src).toBe('https://covers.example/current.webp');
+
+    activeSource = null;
+    await vi.advanceTimersByTimeAsync(30000); await flushPromises();
+    expect(session.metadata?.artwork[0].src).toContain('/assets/logos/rayan-icon-512.png');
   });
 
   it('uses current public song data and localized live fallback without replacing the audio', async () => {

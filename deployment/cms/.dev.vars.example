@@ -29,8 +29,8 @@ META_WEBHOOK_VERIFY_TOKEN=
 # The existing Facebook Page token does not supply these grants or this token type.
 INSTAGRAM_ACCOUNT_ID=17841471030277687
 INSTAGRAM_ACCESS_TOKEN=
-# Optional Shoutstream/MediaCP customer API key for current listener country,
-# app/player and device aggregates. Store production value as a Worker secret.
+# Optional Shoutstream/MediaCP customer API key for active broadcast source and
+# current listener country, app/player and device aggregates. Store as a Worker secret.
 MEDIACP_API_KEY=
 # Optional direct SHOUTcast listener reporting. The protected CMS connection
 # form can instead store the existing broadcaster/source password encrypted in D1.

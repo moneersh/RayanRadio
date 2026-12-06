@@ -3,6 +3,7 @@ export interface PublicRadioStatus {
   online: boolean;
   currentListeners: number | null;
   currentSong: string | null;
+  activeSource: "autodj" | "live-dj" | null;
   updatedAt: string;
   stale: boolean;
 }
@@ -31,7 +32,7 @@ export function resolveRadioStatusOrigin(baseUrl: string | undefined, developmen
 export function parseRadioStatus(value: unknown, now = Date.now()): PublicRadioStatus {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_radio_status');
   const data = value as Record<string, unknown>;
-  const fields = new Set(['station', 'online', 'currentListeners', 'currentSong', 'updatedAt', 'stale']);
+  const fields = new Set(['station', 'online', 'currentListeners', 'currentSong', 'activeSource', 'updatedAt', 'stale']);
   if (Object.keys(data).some(key => !fields.has(key)) || data.station !== 'Rayan FM'
     || typeof data.online !== 'boolean' || typeof data.stale !== 'boolean'
     || !(data.currentListeners === null || Number.isSafeInteger(data.currentListeners) && Number(data.currentListeners) >= 0)
@@ -46,6 +47,7 @@ export function parseRadioStatus(value: unknown, now = Date.now()): PublicRadioS
     station: 'Rayan FM', online: data.online,
     currentListeners: data.currentListeners as number | null,
     currentSong: typeof data.currentSong === 'string' ? data.currentSong.trim() || null : null,
+    activeSource: data.activeSource === 'autodj' || data.activeSource === 'live-dj' ? data.activeSource : null,
     updatedAt: data.updatedAt,
     stale: data.stale || now - at > MAX_STATUS_AGE,
   };

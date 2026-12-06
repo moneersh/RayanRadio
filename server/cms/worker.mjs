@@ -4,6 +4,7 @@ import { CmsStore } from './store.mjs';
 import { translateStaffText } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
+import { createRadioSourceStatus } from './radio-source.mjs';
 import { createRadioListeners } from './radio-listeners.mjs';
 import { createRadioConnection } from './radio-connection.mjs';
 import { createRadioVisibility } from './radio-visibility.mjs';
@@ -127,7 +128,8 @@ function allowedOrigins(env) {
 }
 
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
-  websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioListeners = createRadioListeners({ logger }),
+  websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioSourceStatus = createRadioSourceStatus({ logger }),
+  radioListeners = createRadioListeners({ logger }),
   radioConnection = createRadioConnection(), radioVisibility = createRadioVisibility(), radioSchedule = createRadioSchedule({ logger }),
   radioHistory = createRadioHistory({ logger }),
   broadcastMonitor = createBroadcastMonitor(),
@@ -201,8 +203,13 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             throw error;
           }
           if (!status || typeof status !== 'object') throw new CmsError('radio_unavailable', 502);
+          const [listenersVisible, activeSource] = await Promise.all([
+            radioVisibility.visible(env),
+            radioSourceStatus(env),
+          ]);
           return respond({
-            station: status.station, online: status.online, currentListeners: await radioVisibility.visible(env) ? status.currentListeners : null,
+            station: status.station, online: status.online, currentListeners: listenersVisible ? status.currentListeners : null,
+            activeSource,
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
           });
         }

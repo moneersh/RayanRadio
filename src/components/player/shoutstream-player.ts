@@ -13,7 +13,6 @@ export interface VisualizerBar {
 export interface ShoutstreamPlaybackState {
   isPlaying: boolean;
   isLive: boolean;
-  broadcastSource: "butt-live" | null;
   isLoading: boolean;
   isMuted: boolean;
   hasPlayIntent: boolean;
@@ -51,14 +50,11 @@ interface StreamMetadata {
   art?: string;
   station?: string;
   online?: boolean | null;
-  broadcastSource?: "butt-live" | null;
 }
 
 type MetadataPath = readonly string[];
 type PlaybackMode = ShoutstreamPlaybackState["mode"];
 type BrowserAudioSession = { type: string };
-export const BUTT_LIVE_METADATA_PREFIX = "[BUTT-LIVE]";
-export const BUTT_LIVE_ARTWORK = "/assets/images/live-studio.webp";
 
 // Audio and stream metadata only. Vue owns all markup, styling and UI state.
 export const DEFAULT_SHOUTSTREAM_CONFIG: Readonly<
@@ -125,7 +121,6 @@ export function createShoutstreamPlayer(
         isMuted: muted,
         volume,
         isLive: true,
-        broadcastSource: metadata.broadcastSource ?? null,
         hasPlayIntent: wantedPlaying,
         status: stateKey,
         mode,
@@ -179,14 +174,10 @@ export function createShoutstreamPlayer(
     artworkCandidate = logo && artworkCandidate !== logo ? logo : "";
     emit();
   };
-  const cleanTrack = (value: unknown) => {
-    const text = String(value ?? "")
+  const cleanTrack = (value: unknown) =>
+    String(value ?? "")
       .replace(/^now\s*playing\s*:\s*/i, "")
       .trim();
-    return text.toLowerCase().startsWith(BUTT_LIVE_METADATA_PREFIX.toLowerCase())
-      ? text.slice(BUTT_LIVE_METADATA_PREFIX.length).trim()
-      : text;
-  };
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === "object";
   const getPath = (object: unknown, path: MetadataPath): unknown =>
@@ -304,8 +295,6 @@ export function createShoutstreamPlayer(
       title ||= typeof source.title === "string" ? source.title.trim() : "";
       text ||= typeof source.title === "string" ? source.title.trim() : "";
     }
-    const broadcastSource = [artist, title, text].some(value =>
-      value.trimStart().toLowerCase().startsWith(BUTT_LIVE_METADATA_PREFIX.toLowerCase()));
     if ((!artist || !title) && text) {
       const split = splitTrack(text);
       artist ||= split.artist;
@@ -364,7 +353,6 @@ export function createShoutstreamPlayer(
       title: cleanTrack(title),
       art,
       station,
-      broadcastSource: broadcastSource ? "butt-live" : null,
       online: firstBool(d, [
         ["is_online"],
         ["status"],

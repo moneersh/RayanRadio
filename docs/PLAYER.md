@@ -2,9 +2,9 @@
 
 The public website keeps one native `HTMLAudioElement` in the app-level player, outside the route view. Playback begins with the listener's Play/Listen action and continues across site navigation. Switching apps, hiding the tab or locking the display does not pause, replace or unload that element. Background visibility changes stop only the decorative sound bars. Audio is no longer routed through a Web Audio visualizer graph.
 
-## Live BUTT artwork
+## Live source artwork
 
-The public radio-status API does not expose whether MediaCP has selected a live DJ or AutoDJ source. To identify a live BUTT input, configure BUTT to prefix its outgoing song/title metadata with `[BUTT-LIVE]` (for example, `[BUTT-LIVE] Morning Show`). The player recognizes that prefix, removes it from the displayed metadata, and replaces provider cover art with `/assets/images/live-studio.webp`. When the prefix is absent, AutoDJ's current album artwork is used as usual. This affects only the website and its supported system media controls; it does not change the audio stream or artwork shown by third-party radio apps.
+The public radio-status endpoint gets the active source from the server-side MediaCP `serviceInfo?extra=1` API using the `MEDIACP_API_KEY` Worker secret. The CMS returns only `autodj`, `live-dj` or `null`; credentials and provider response data stay on the backend. A fresh live DJ source selects `/assets/images/live-studio.webp`, AutoDJ uses Shoutstream's current cover art, and offline, stale, unknown or unavailable source status uses the official station logo. Song title, artist, listener data and stream status continue to use their existing Shoutstream feeds. No source-control API is called.
 
 ## Lock screen, Bluetooth and headset controls
 
