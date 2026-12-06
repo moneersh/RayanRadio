@@ -113,7 +113,7 @@ test('public status fails closed for visibility storage failures without disrupt
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       station: snapshot.station, online: true, currentListeners: null, currentSong: snapshot.currentSong,
-      updatedAt: snapshot.updatedAt, stale: false,
+      activeSource: null, updatedAt: snapshot.updatedAt, stale: false,
     });
     const admin = await worker.fetch(new Request(origin + '/api/admin/analytics/radio'), env);
     assert.equal(admin.status, 200);
