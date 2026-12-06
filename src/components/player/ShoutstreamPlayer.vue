@@ -7,6 +7,7 @@ import {
   createShoutstreamPlayer,
   DEFAULT_SHOUTSTREAM_CONFIG,
   IDLE_VISUALIZER_BARS,
+  isLiveBroadcastTitle,
   type ShoutstreamPlaybackState,
 } from "./shoutstream-player";
 import { installRadioStatusPolling, type PublicRadioStatus } from "./radio-status";
@@ -24,21 +25,22 @@ const bars = shallowRef(IDLE_VISUALIZER_BARS);
 const stationName = computed(() => locale.value === "ar"
   ? siteStore.settings.siteName || "راديو الريان"
   : siteStore.settings.siteNameEn || "Rayan FM");
-const trackTitle = computed(() => {
+const broadcastTitle = computed(() => {
   const title = playback.value?.currentTrack?.title;
   if (title && title !== t("player.liveStream")) return title;
-  return !radioStatus.value?.stale && radioStatus.value?.currentSong || title || t("player.liveStream");
+  return !radioStatus.value?.stale ? radioStatus.value?.currentSong || "" : "";
 });
+const hasLiveBroadcastTitle = computed(() => isLiveBroadcastTitle(broadcastTitle.value));
+const trackTitle = computed(() => broadcastTitle.value || playback.value?.currentTrack?.title || t("player.liveStream"));
 const artist = computed(() => playback.value?.artist || stationName.value);
 const statusLabel = computed(() => t(`player.${playback.value?.status || "ready"}`));
 const wantsPlayback = computed(() => Boolean(playback.value?.isPlaying || playback.value?.hasPlayIntent));
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
 const artwork = computed(() => {
   const status = radioStatus.value;
-  if (!status || status.stale || !status.online) return siteStore.settings.logo;
-  if (status.activeSource === "live-dj") return liveArtworkFailed.value ? siteStore.settings.logo : "/assets/images/live-studio.webp";
-  if (status.activeSource === "autodj") return playback.value?.artwork ?? siteStore.settings.logo;
-  return siteStore.settings.logo;
+  if (status?.stale || status?.online === false) return siteStore.settings.logo;
+  if (hasLiveBroadcastTitle.value) return liveArtworkFailed.value ? siteStore.settings.logo : "/assets/images/live-studio.webp";
+  return playback.value?.artwork ?? siteStore.settings.logo;
 });
 const isStationArtwork = computed(() => artwork.value === siteStore.settings.logo);
 const radioLabels = computed(() => locale.value === "ar"
@@ -70,7 +72,7 @@ const updateHeight = () => {
 };
 const togglePlayback = () => { void controller?.togglePlay(); };
 const onArtworkError = () => {
-  if (radioStatus.value?.activeSource === "live-dj") liveArtworkFailed.value = true;
+  if (hasLiveBroadcastTitle.value) liveArtworkFailed.value = true;
   else controller?.onArtworkError();
 };
 const toggleMute = () => {
@@ -134,7 +136,7 @@ onMounted(() => {
 });
 
 watch(locale, () => controller?.setLabels({ liveRadio: t("player.liveStream") }));
-watch(() => radioStatus.value?.activeSource, () => { liveArtworkFailed.value = false; }, { flush: "sync" });
+watch(hasLiveBroadcastTitle, () => { liveArtworkFailed.value = false; }, { flush: "sync" });
 watch([trackTitle, artist, stationName, artwork, () => playback.value?.isPlaying, () => playback.value?.mode], syncMediaSession, { flush: "sync" });
 
 onUnmounted(() => {

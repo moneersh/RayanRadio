@@ -91,27 +91,16 @@ describe('radio lock-screen integration', () => {
     expect(session.metadata?.title).toBe('Next programme');
   });
 
-  it('switches Media Session artwork between AutoDJ, live DJ and unknown source', async () => {
-    song = { title: 'Current song', artist: 'Current artist', art: 'https://covers.example/current.webp' };
-    activeSource = 'autodj';
+  it('uses live-title artwork in Media Session and restores song art when the marker clears', async () => {
+    song = { title: 'Morning Show | مباشر الآن | LIVE NOW', artist: 'Current artist', art: 'https://covers.example/current.webp' };
+    activeSource = null;
     const { store } = await open();
     await store.playLiveStream(); await flushPromises();
-    expect(session.metadata?.artwork[0].src).toBe('https://covers.example/current.webp');
-
-    activeSource = 'live-dj';
-    await vi.advanceTimersByTimeAsync(30000); await flushPromises();
     expect(session.metadata?.artwork[0].src).toContain('/assets/images/live-studio.webp');
 
-    await wrapper!.get('.player-artwork img').trigger('error'); await flushPromises();
-    expect(session.metadata?.artwork[0].src).toContain('/assets/logos/rayan-icon-512.png');
-
-    activeSource = 'autodj';
-    await vi.advanceTimersByTimeAsync(30000); await flushPromises();
+    song = { title: 'Current song', artist: 'Current artist', art: 'https://covers.example/current.webp' };
+    await vi.advanceTimersByTimeAsync(15000); await flushPromises();
     expect(session.metadata?.artwork[0].src).toBe('https://covers.example/current.webp');
-
-    activeSource = null;
-    await vi.advanceTimersByTimeAsync(30000); await flushPromises();
-    expect(session.metadata?.artwork[0].src).toContain('/assets/logos/rayan-icon-512.png');
   });
 
   it('uses current public song data and localized live fallback without replacing the audio', async () => {

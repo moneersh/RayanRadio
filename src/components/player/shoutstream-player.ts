@@ -72,6 +72,28 @@ export const IDLE_VISUALIZER_BARS: readonly VisualizerBar[] = Object.freeze(
   ),
 );
 
+const LIVE_BROADCAST_TITLE_MARKERS = [
+  "راديو الريان90.2 FM",
+  "مباشر الآن | LIVE NOW",
+];
+const normalizeBroadcastTitle = (value: string) =>
+  value
+    .normalize("NFKC")
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")
+    .replace(/\p{M}/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/\s/gu, "");
+
+export function isLiveBroadcastTitle(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const title = normalizeBroadcastTitle(value);
+  return LIVE_BROADCAST_TITLE_MARKERS.some((marker) =>
+    title.includes(normalizeBroadcastTitle(marker)),
+  );
+}
+
 export function createShoutstreamPlayer(
   config: ShoutstreamPlayerConfig = DEFAULT_SHOUTSTREAM_CONFIG,
   options: ShoutstreamPlayerOptions = {},

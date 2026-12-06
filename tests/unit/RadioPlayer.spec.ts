@@ -5,6 +5,7 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import App from '../../src/App.vue';
 import ShoutstreamPlayer from '../../src/components/player/ShoutstreamPlayer.vue';
+import { isLiveBroadcastTitle } from '../../src/components/player/shoutstream-player';
 import { usePlayerStore } from '../../src/store/usePlayerStore';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
@@ -78,6 +79,13 @@ afterEach(() => {
 });
 
 describe('native radio player', () => {
+  it('recognizes Arabic and English live-title markers despite whitespace and direction marks', () => {
+    expect(isLiveBroadcastTitle('\u200fراديو\u200f   الريان 90.2\tFM')).toBe(true);
+    expect(isLiveBroadcastTitle('مُباشر\tالآن | LIVE   NOW')).toBe(true);
+    expect(isLiveBroadcastTitle('راديو الريان - أغنية جديدة')).toBe(false);
+    expect(isLiveBroadcastTitle(null)).toBe(false);
+  });
+
   it('does not start audio or create a Web Audio context when the page or metadata loads', async () => {
     const { player } = setup();
     expect(player.find('.player-listener-count').exists()).toBe(false);
@@ -125,31 +133,30 @@ describe('native radio player', () => {
     expect(RadioAudio.instances[0].src).toBe('https://broadcast.shoutstream.co.uk:8078/stream');
   });
 
-  it('uses the MediaCP active source for artwork and safely falls back when it is unknown or offline', async () => {
-    let activeSource: 'live-dj' | 'autodj' | null = 'live-dj';
+  it('uses Shoutstream live-title markers without source API data and restores song artwork', async () => {
+    let title = 'Morning Show | مباشر الآن | LIVE NOW';
     let online = true;
     fetchMetadata.mockImplementation((url: string) => Promise.resolve(url.endsWith('/api/radio/status')
-      ? { ok: true, json: async () => ({ station: 'Rayan FM', online, currentListeners: 0, currentSong: 'Morning Show', activeSource, updatedAt: new Date().toISOString(), stale: false }) }
+      ? { ok: true, json: async () => ({ station: 'Rayan FM', online, currentListeners: 0, currentSong: title, activeSource: null, updatedAt: new Date().toISOString(), stale: false }) }
       : { ok: true, text: async () => JSON.stringify({ now_playing: { song: {
         artist: 'Studio host',
-        title: 'Morning Show',
+        title,
         art: 'https://covers.example/album.webp',
       } } }) }));
     const { player } = setup();
     await flushPromises();
     expect(player.get('.player-artwork img').attributes('src')).toBe('/assets/images/live-studio.webp');
-    expect(player.get('.player-title').text()).toBe('Morning Show');
+    expect(player.get('.player-title').text()).toBe(title);
     expect(player.get('.player-artist').text()).toBe('Studio host');
 
-    activeSource = 'autodj';
-    await vi.advanceTimersByTimeAsync(30000);
+    title = 'Morning Show';
+    await vi.advanceTimersByTimeAsync(15000);
     expect(player.get('.player-artwork img').attributes('src')).toBe('https://covers.example/album.webp');
 
-    activeSource = null;
-    await vi.advanceTimersByTimeAsync(30000);
-    expect(player.get('.player-artwork img').attributes('src')).toContain('/assets/logos/');
+    title = 'راديو الريان 90.2 FM';
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(player.get('.player-artwork img').attributes('src')).toBe('/assets/images/live-studio.webp');
 
-    activeSource = 'live-dj';
     online = false;
     await vi.advanceTimersByTimeAsync(30000);
     expect(player.get('.player-artwork img').attributes('src')).toContain('/assets/logos/');

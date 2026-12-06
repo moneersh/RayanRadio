@@ -2,9 +2,9 @@
 
 The public website keeps one native `HTMLAudioElement` in the app-level player, outside the route view. Playback begins with the listener's Play/Listen action and continues across site navigation. Switching apps, hiding the tab or locking the display does not pause, replace or unload that element. Background visibility changes stop only the decorative sound bars. Audio is no longer routed through a Web Audio visualizer graph.
 
-## Live source artwork
+## Live metadata artwork
 
-The public radio-status endpoint gets the active source from the server-side MediaCP `serviceInfo?extra=1` API using the `MEDIACP_API_KEY` Worker secret. The CMS returns only `autodj`, `live-dj` or `null`; credentials and provider response data stay on the backend. A fresh live DJ source selects `/assets/images/live-studio.webp`, AutoDJ uses Shoutstream's current cover art, and offline, stale, unknown or unavailable source status uses the official station logo. Song title, artist, listener data and stream status continue to use their existing Shoutstream feeds. No source-control API is called.
+The player normalizes incoming Shoutstream titles and uses `/assets/images/live-studio.webp` when the title contains `راديو الريان90.2 FM` or `مباشر الآن | LIVE NOW`. Matching is whitespace-insensitive, ignores Arabic diacritics and direction marks, and compares English text without case sensitivity. When neither marker is present, the player restores Shoutstream's current cover art. Offline or stale station status uses the official station logo. This artwork rule does not require MediaCP API access or change the title, artist, listener data, stream status or audio.
 
 ## Lock screen, Bluetooth and headset controls
 
