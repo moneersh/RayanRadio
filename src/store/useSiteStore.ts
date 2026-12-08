@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import type { SiteSettings } from "../types/content";
 import logoUrl from "../assets/logos/logo.png";
 import { SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL, GOOGLE_PROFILE_URL } from "../seo/site";
+import { SHOUTSTREAM_LINKS } from "../data/shoutstream";
 
 interface SiteState {
   settings: SiteSettings;
@@ -39,7 +40,7 @@ export const useSiteStore = defineStore("site", {
           "As-Suwayda, Basalt Mountain, the Plain and the Desert to south Lebanon and Druze Israel to Jordan and its Druze",
       },
       radioStream: {
-        liveUrl: "https://broadcast.shoutstream.co.uk:8078/stream",
+        liveUrl: SHOUTSTREAM_LINKS.stream,
         isLive: true,
         currentShow: "صباحك مع راما",
       },

@@ -2,6 +2,8 @@
 
 The public website keeps one native `HTMLAudioElement` in the app-level player, outside the route view. Playback begins with the listener's Play/Listen action and continues across site navigation. Switching apps, hiding the tab or locking the display does not pause, replace or unload that element. Background visibility changes stop only the decorative sound bars. Audio is no longer routed through a Web Audio visualizer graph.
 
+`src/data/shoutstream.ts` supplies the public audio, metadata, hosted player, provider website and referral destinations to their consumers and the link checker. The audio and hosted-player addresses come from `BroadcastingPlatforms.json`, also used by the visible listening links. Playback uses the provider's standard HTTPS proxy at `https://broadcast.shoutstream.co.uk/stream/8078`; metadata uses `https://broadcast.shoutstream.co.uk/json/stream/8078`. These endpoints avoid custom ports for listeners on restricted networks. The existing direct-port endpoints remain provider-supported, but are not needed by the website player. The hero, built-in listening card and fixed player all use the same native audio controller.
+
 ## Live metadata artwork
 
 The player normalizes incoming Shoutstream titles and uses `/assets/images/live-studio.webp` when the title contains `راديو الريان90.2 FM` or `مباشر الآن | LIVE NOW`. Matching is whitespace-insensitive, ignores Arabic diacritics and direction marks, and compares English text without case sensitivity. When neither marker is present, the player restores Shoutstream's current cover art. Offline or stale station status uses the official station logo. This artwork rule does not require MediaCP API access or change the title, artist, listener data, stream status or audio.
@@ -21,6 +23,8 @@ Start the stream with a tap while the website is open, then switch apps or lock 
 Closing the tab or app, force-stopping the browser, OS memory or battery termination, network loss and system audio interruptions can still stop playback. Browser code cannot guarantee continued audio after those actions. No service worker or offline stream cache is needed for normal online listening. The manifest's old reference to an absent service worker has been removed; the existing icons and mobile home-screen metadata remain available. [Browser page lifecycle](https://developer.chrome.com/docs/web-platform/page-lifecycle-api).
 
 ## Verification
+
+Run `npm run radio:links:check` to check live audio, browser-readable station metadata, the hosted listening page, the player credit and the footer referral destination. It uses credential-free HTTPS GETs, limits response sizes and redirects, and cancels the continuous audio response after a small sample. `npm run test:radio-links` tests failure detection without external requests. The frontend deployment workflow runs both before publishing, so a provider failure or a broken configured destination stops that release. A passing check establishes availability at that time, not continuous third-party uptime.
 
 Automated tests cover one-audio continuity across routes and languages, hidden-page playback, native pauses and resumes, play-promise races, optional Audio Session behavior, real metadata versus live fallback, headset actions, artwork, unsupported Media Session features and cleanup. Browser mocks verify application behavior, not physical phone firmware or Bluetooth equipment.
 

@@ -1,3 +1,5 @@
+import { SHOUTSTREAM_LINKS } from '../../data/shoutstream';
+
 export interface ShoutstreamPlayerConfig {
   name?: string;
   src?: string;
@@ -61,8 +63,8 @@ export const DEFAULT_SHOUTSTREAM_CONFIG: Readonly<
   Required<ShoutstreamPlayerConfig>
 > = Object.freeze({
   name: "Rayan FM 90.2",
-  src: "https://broadcast.shoutstream.co.uk:8078/stream",
-  meta: "https://broadcast.shoutstream.co.uk:2020/json/stream/8078",
+  src: SHOUTSTREAM_LINKS.stream,
+  meta: SHOUTSTREAM_LINKS.metadata,
   logo: "/assets/logos/RayanGoogleProfile.png",
 });
 

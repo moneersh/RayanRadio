@@ -3,10 +3,15 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import { createHead } from '@unhead/vue';
 import App from '../../src/App.vue';
+import { routes as siteRoutes } from '../../src/router/routes';
 import ShoutstreamPlayer from '../../src/components/player/ShoutstreamPlayer.vue';
 import { isLiveBroadcastTitle } from '../../src/components/player/shoutstream-player';
 import { usePlayerStore } from '../../src/store/usePlayerStore';
+import { useSiteStore } from '../../src/store/useSiteStore';
+import { SHOUTSTREAM_LINKS } from '../../src/data/shoutstream';
+import platformData from '../../src/data/BroadcastingPlatforms.json';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 
@@ -127,10 +132,42 @@ describe('native radio player', () => {
     expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
   });
 
-  it('plays the configured Shoutstream listener URL', async () => {
-    const { store } = setup();
-    await store.playLiveStream();
-    expect(RadioAudio.instances[0].src).toBe('https://broadcast.shoutstream.co.uk:8078/stream');
+  it('uses the configured Shoutstream audio and metadata through both home listening controls', async () => {
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url === SHOUTSTREAM_LINKS.metadata
+      ? { ok: true, text: async () => JSON.stringify({ songtitle: 'Rayan FM live' }) }
+      : url.endsWith('/api/radio/status')
+        ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: null, currentSong: null, updatedAt: new Date().toISOString(), stale: false }) }
+        : { ok: true, json: async () => platformData }));
+    const pinia = createPinia();
+    const store = usePlayerStore(pinia);
+    const i18n = createI18n({ legacy: false, locale: 'en', messages: { ar, en } });
+    const router = createRouter({ history: createMemoryHistory(), routes: siteRoutes });
+    await router.push('/');
+    await router.isReady();
+    wrapper = mount(App, { global: {
+      plugins: [pinia, i18n, router, createHead()],
+      stubs: { AppHeader: true, AppFooter: true, StationPrograms: true, ListenerVoices: true },
+    } });
+    await flushPromises();
+    expect(RadioAudio.instances).toHaveLength(0);
+    expect(fetchMetadata).toHaveBeenCalledWith(SHOUTSTREAM_LINKS.metadata, expect.objectContaining({ credentials: 'omit' }));
+    expect(wrapper.get('.player-title').text()).toBe('Rayan FM live');
+
+    await wrapper.get('.hero-actions button').trigger('click');
+    await flushPromises();
+    const audio = RadioAudio.instances[0];
+    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.src).toBe(useSiteStore(pinia).settings.radioStream.liveUrl);
+    expect(store.isPlaying).toBe(true);
+
+    await wrapper.get('.player-play').trigger('click');
+    expect(store.isPlaying).toBe(false);
+    await wrapper.get('.home-platforms button').trigger('click');
+    await flushPromises();
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances).toEqual([audio]);
+    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.play).toHaveBeenCalledTimes(2);
   });
 
   it('uses Shoutstream live-title markers without source API data and restores song artwork', async () => {

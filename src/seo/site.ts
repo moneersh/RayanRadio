@@ -2,6 +2,7 @@ import ar from '../i18n/ar.json';
 import en from '../i18n/en.json';
 import programs from '../data/programs.json';
 import broadcastingPlatforms from '../data/BroadcastingPlatforms.json';
+import { SHOUTSTREAM_LINKS } from '../data/shoutstream';
 
 export const SITE_URL = 'https://rayanfm.net';
 export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan-logo.png`;
@@ -20,7 +21,7 @@ export const SOCIAL_CHANNELS = [
 ];
 export const SOCIAL_LINKS = SOCIAL_CHANNELS.map(channel => channel.url);
 export const LISTENING_PLATFORMS = broadcastingPlatforms.platforms.filter(platform => platform.status === 'active' && platform.external);
-export const LIVE_STREAM_URL = broadcastingPlatforms.platforms.find(platform => platform.id === 'local-shoutstream-player')!.url;
+export const LIVE_STREAM_URL = SHOUTSTREAM_LINKS.stream;
 export type SiteLocale = 'ar' | 'en';
 /** Known previously published page URLs retain full content on static hosting. */
 export const legacyPageAliases: { path: string; target: string; locale: SiteLocale }[] = [

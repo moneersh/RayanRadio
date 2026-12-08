@@ -262,12 +262,13 @@ import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../../store/useSiteStore";
 import logoUrl from "../../assets/logos/logo.png";
 import { getAssetPath } from "../../utils/assets";
+import { SHOUTSTREAM_LINKS } from "../../data/shoutstream";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
 const logoError = ref(false);
 const advertPaused = ref(false);
-const referralUrl = "https://clients.shoutstream.co.uk/aff.php?aff=36";
+const referralUrl = SHOUTSTREAM_LINKS.referral;
 const shoutstreamBannerUrl = getAssetPath("assets/affiliates/shoutstream-banner-728x90.gif");
 const shoutstreamLogoUrl = getAssetPath("assets/affiliates/shoutstream-logo.svg");
 const currentYear = new Date().getFullYear();

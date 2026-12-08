@@ -28,6 +28,8 @@
     "lint:check": "eslint src admin/src admin/tests tests/unit shared server/cms/facebook-analytics.mjs server/cms/facebook-comments.mjs server/cms/instagram-analytics.mjs server/cms/messenger.mjs server/messenger tests/integration/messenger tests/integration/cms/messenger-route.test.mjs tests/integration/cms/facebook*.test.mjs tests/integration/cms/instagram*.test.mjs --ext .js,.ts,.vue,.mjs --max-warnings 0",
     "test:seo": "node --import tsx --test tests/seo/prerender.test.ts tests/seo/deployment.test.ts",
     "seo:deployment:check": "node --import tsx scripts/seo/check-deployment.ts",
+    "radio:links:check": "node --import tsx scripts/radio/check-links.ts",
+    "test:radio-links": "node --import tsx --test tests/integration/radio-links/*.test.ts",
     "test:seo:unit": "vitest run --config config/vitest.config.ts tests/unit/Seo.spec.ts tests/unit/SeoMetadata.spec.ts tests/unit/ProgramDetailsPage.spec.ts tests/unit/ProgramCardStyles.spec.ts",
     "contact:authorize": "node scripts/contact/authorize.mjs",
     "contact:check": "node scripts/contact/check-google.mjs",

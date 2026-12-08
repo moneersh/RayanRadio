@@ -12,6 +12,7 @@ import {
 } from "./shoutstream-player";
 import { installRadioStatusPolling, type PublicRadioStatus } from "./radio-status";
 import { createRadioMediaSession } from "./media-session";
+import { SHOUTSTREAM_LINKS } from "../../data/shoutstream";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
@@ -338,7 +339,7 @@ onUnmounted(() => {
         ><span class="status-dot" />{{ statusLabel }}</span>
         <a
           class="player-credit"
-          href="https://shoutstream.co.uk/"
+          :href="SHOUTSTREAM_LINKS.website"
           target="_blank"
           rel="noopener noreferrer"
         >{{ t('player.poweredBy') }} <b>Shoutstream</b></a>

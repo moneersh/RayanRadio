@@ -81,6 +81,9 @@ jobs:
       - name: Verify deployed YouTube catalog
         run: npm run youtube:worker:check
 
+      - name: Verify ShoutStream audio and links
+        run: npm run test:radio-links && npm run radio:links:check
+
       - name: 🏗️ Build application for GitHub Pages
         run: npm run build:static
         env:

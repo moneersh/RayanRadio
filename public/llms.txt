@@ -19,7 +19,7 @@
 - [WhatsApp Channel](https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l)
 
 ## Listen live
-- [Direct station stream](https://broadcast.shoutstream.co.uk:8078/stream)
+- [Direct station stream](https://broadcast.shoutstream.co.uk/stream/8078)
 - [Radio Garden](https://radio.garden/listen/rayan-fm-90-2/Ot6m1nA3)
 - [TuneIn](https://tunein.com/radio/Rayan-FM-902-s214806/)
 - [Online Radio Box](https://onlineradiobox.com/sy/rayanfm/?cs=sy.rayanfm)
