@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
-import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms } from '../../src/seo/site';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, legacyPageAliases } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
 import { STAFF_CMS_ORIGIN } from '../../src/utils/staffApi';
@@ -89,6 +89,12 @@ try {
       const directory = path.join(dist, routePath);
       await mkdir(directory, { recursive: true });
       await writeFile(path.join(directory, 'index.html'), html);
+      for (const alias of legacyPageAliases.filter(item => item.target === route && item.locale === locale)) {
+        const aliasDirectory = path.join(dist, alias.path);
+        await mkdir(aliasDirectory, { recursive: true });
+        await writeFile(path.join(aliasDirectory, 'index.html'), html);
+        legacyAliases++;
+      }
       // GitHub Pages cannot issue custom HTTP redirects. Keep full crawlable
       // legacy pages, with the descriptive URL as their shared canonical.
       const program = activePrograms.find(item => route === programPath(item));

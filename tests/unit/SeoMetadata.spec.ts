@@ -6,6 +6,16 @@ import seed from '../../src/data/staff.json';
 import { render } from '../../src/entry-prerender';
 
 describe('shared search and social output', () => {
+  it('canonicalizes the published Arabic contact alias and its encoded browser pathname', () => {
+    for (const path of ['/اتصل-بنا/', encodeURI('/اتصل-بنا/')]) {
+      for (const locale of ['ar', 'en'] as const) {
+        expect(pageSeo(path, locale)).toEqual(pageSeo('/contact', locale));
+        expect(localizedPath(`${path}#contact-form`, locale)).toBe(`${locale === 'en' ? '/en' : ''}/contact/#contact-form`);
+      }
+    }
+    expect(indexablePaths).not.toContain('/اتصل-بنا/');
+  });
+
   it('uses descriptive program URLs while preserving numeric links and their page metadata', () => {
     expect(new Set(activePrograms.map(program => program.slug)).size).toBe(activePrograms.length);
     for (const program of activePrograms) {

@@ -22,6 +22,10 @@ export const SOCIAL_LINKS = SOCIAL_CHANNELS.map(channel => channel.url);
 export const LISTENING_PLATFORMS = broadcastingPlatforms.platforms.filter(platform => platform.status === 'active' && platform.external);
 export const LIVE_STREAM_URL = broadcastingPlatforms.platforms.find(platform => platform.id === 'local-shoutstream-player')!.url;
 export type SiteLocale = 'ar' | 'en';
+/** Known previously published page URLs retain full content on static hosting. */
+export const legacyPageAliases: { path: string; target: string; locale: SiteLocale }[] = [
+  { path: '/اتصل-بنا/', target: '/contact', locale: 'ar' },
+];
 export const activePrograms = programs.filter(program => program.isActive);
 export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', ...activePrograms.map(programPath)];
 
@@ -40,8 +44,17 @@ export function basePath(path: string): string {
   return clean || '/';
 }
 
-function canonicalPath(path: string): string {
+export function resolveLegacyPage(path: string) {
   const clean = basePath(path);
+  return legacyPageAliases.find(alias => {
+    const aliasPath = basePath(alias.path);
+    // Browser history supplies percent-encoded non-ASCII pathnames.
+    return clean === aliasPath || clean.toLowerCase() === encodeURI(aliasPath).toLowerCase();
+  });
+}
+
+function canonicalPath(path: string): string {
+  const clean = resolveLegacyPage(path)?.target || basePath(path);
   const identifier = clean.match(/^\/programs\/([^/]+)$/)?.[1];
   const program = identifier ? resolveProgram(identifier) : undefined;
   return program ? programPath(program) : clean;

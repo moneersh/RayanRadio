@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { nextTick } from 'vue';
 import i18n from '../i18n';
 import { routes } from './routes';
-import { localizedPath, programPath, resolveProgram } from '../seo/site';
+import { localizedPath, programPath, resolveLegacyPage, resolveProgram } from '../seo/site';
 import { createPageScroll } from '../utils/pageScroll';
 
 const history = createWebHistory(import.meta.env.BASE_URL);
@@ -39,6 +39,11 @@ router.beforeEach(to => {
   if (to.query.lang === 'ar' || to.query.lang === 'en') {
     const { lang, ...query } = to.query;
     return { path: localizedPath(to.path, String(lang)), query, hash: to.hash, replace: true };
+  }
+  const legacyPage = resolveLegacyPage(to.path);
+  if (legacyPage) {
+    const locale = /^\/en(?:\/|$)/.test(to.path) ? 'en' : legacyPage.locale;
+    return { path: localizedPath(legacyPage.target, locale), query: to.query, hash: to.hash, replace: true };
   }
   if (to.name === 'program-details') {
     const program = resolveProgram(String(to.params.id));

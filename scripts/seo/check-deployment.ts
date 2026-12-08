@@ -1,18 +1,28 @@
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, SOCIAL_LINKS, indexablePaths, localizedPath, pageSeo } from '../../src/seo/site';
+import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath } from '../../src/seo/site';
 
 /** Read-only smoke check: never sends Analytics events or requests private reports. */
 export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   const failures: string[] = [];
   const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
+  const aliases = [
+    ...activePrograms.flatMap(program => (['ar', 'en'] as const).map(locale => ({
+      path: `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`, target: programPath(program), locale,
+    }))),
+    ...legacyPageAliases,
+  ];
   let pagesChecked = 0;
+  let aliasesChecked = 0;
+  let redirectsChecked = 0;
+  let missingPagesChecked = 0;
+  const request = (pathname: string, redirect: RequestRedirect = 'error') => fetcher(SITE_URL + pathname, {
+    signal: AbortSignal.timeout(15000), redirect, credentials: 'omit',
+    headers: { 'Cache-Control': 'no-cache' },
+  });
   const get = async (pathname: string) => {
-    const response = await fetcher(SITE_URL + pathname, {
-      signal: AbortSignal.timeout(15000), redirect: 'error', credentials: 'omit',
-      headers: { 'Cache-Control': 'no-cache' },
-    });
+    const response = await request(pathname);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     if (/\bnoindex\b/i.test(response.headers.get('x-robots-tag') || '') && pathname !== '/404.html') {
       throw new Error('The hosting X-Robots-Tag forbids indexing');
@@ -26,6 +36,21 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   };
   const requireValue = (condition: unknown, message: string) => {
     if (!condition) throw new Error(message);
+  };
+  const metaForbidsIndexing = (document: Document) => [...document.querySelectorAll('meta[name]')].some(meta =>
+    /^(?:robots|googlebot|bingbot)$/i.test(meta.getAttribute('name') || '')
+      && /\bnoindex\b/i.test(meta.getAttribute('content') || ''));
+  const requireMissingPage = (html: string, header = '') => {
+    const dom = new JSDOM(html);
+    try {
+      const document = dom.window.document;
+      requireValue(metaForbidsIndexing(document) || /\bnoindex\b/i.test(header), 'Missing page must remain noindex');
+      requireValue(![...document.querySelectorAll('meta[http-equiv]')].some(meta =>
+        /^refresh$/i.test(meta.getAttribute('http-equiv') || '')), 'Missing page must not redirect with a meta refresh');
+      requireValue(![...document.querySelectorAll('script:not([src])')].some(script =>
+        /\blocation\s*(?:\.\s*(?:replace|assign)\s*\(|(?:\.\s*href)?\s*=)/.test(script.textContent || '')),
+      'Missing page must not redirect with an inline script');
+    } finally { dom.window.close(); }
   };
 
   // Bound requests to four at a time, including all localized program pages.
@@ -45,7 +70,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
             && document.querySelector('meta[name="description"]')?.getAttribute('content') === expected.description, 'Missing, stale, or duplicate description');
           requireValue(document.querySelectorAll('link[rel="canonical"]').length === 1
             && document.querySelector('link[rel="canonical"]')?.getAttribute('href') === expected.url, 'Incorrect canonical URL');
-          requireValue(!/\bnoindex\b/i.test(document.querySelector('meta[name="robots"]')?.getAttribute('content') || ''), 'Page forbids indexing');
+          requireValue(!metaForbidsIndexing(document), 'Page forbids indexing');
           for (const alternate of expected.alternates) {
             requireValue(document.querySelector(`link[rel="alternate"][hreflang="${alternate.hreflang}"]`)?.getAttribute('href') === alternate.href, `Incorrect ${alternate.hreflang} alternate`);
           }
@@ -65,6 +90,43 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
       });
     }
   }));
+  for (const alias of aliases) {
+    await inspect(alias.path, async () => {
+      const expected = pageSeo(alias.target, alias.locale);
+      const dom = new JSDOM(await get(alias.path));
+      try {
+        const document = dom.window.document;
+        requireValue(document.querySelectorAll('link[rel="canonical"]').length === 1
+          && document.querySelector('link[rel="canonical"]')?.getAttribute('href') === expected.url, 'Incorrect alias canonical URL');
+        requireValue(!metaForbidsIndexing(document), 'Alias forbids indexing');
+        requireValue(document.documentElement.lang === alias.locale, 'Incorrect alias document language');
+        requireValue(document.querySelectorAll('title').length === 1 && document.title === expected.title, 'Incorrect alias page title');
+        requireValue((document.querySelector('main')?.textContent?.trim().length || 0) > 100
+          && !!document.querySelector('h1')?.textContent?.trim(), 'Alias content is unavailable before JavaScript');
+        aliasesChecked++;
+      } finally { dom.window.close(); }
+    });
+  }
+  for (const pathname of ['/about', '/programs']) {
+    await inspect(pathname, async () => {
+      const response = await request(pathname, 'manual');
+      requireValue(response.status === 301 || response.status === 308, 'Expected a permanent HTTP redirect');
+      const location = response.headers.get('location');
+      const expectedUrl = SITE_URL + localizedPath(pathname, 'ar');
+      requireValue(location && new URL(location, SITE_URL + pathname).href === expectedUrl, 'Incorrect redirect destination');
+      // The canonical-page checks above independently require this destination
+      // to return readable, indexable content without another redirect.
+      redirectsChecked++;
+    });
+  }
+  for (const pathname of ['/kcy2/', '/seo-check-missing-page/']) {
+    await inspect(pathname, async () => {
+      const response = await request(pathname, 'manual');
+      requireValue(response.status === 404, `Expected HTTP 404, received ${response.status}`);
+      requireMissingPage(await response.text(), response.headers.get('x-robots-tag') || '');
+      missingPagesChecked++;
+    });
+  }
   await inspect('/robots.txt', async () => {
     const robots = await get('/robots.txt');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/sitemap\.xml\s*$/i.test(line)), 'Sitemap is not advertised');
@@ -78,18 +140,16 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     } finally { dom.window.close(); }
   });
   await inspect('/404.html', async () => {
-    const dom = new JSDOM(await get('/404.html'));
-    try {
-      requireValue(/\bnoindex\b/i.test(dom.window.document.querySelector('meta[name="robots"]')?.getAttribute('content') || ''), 'Fallback page must remain noindex');
-    } finally { dom.window.close(); }
+    requireMissingPage(await get('/404.html'));
   });
-  return { origin: SITE_URL, pagesChecked, expectedPages: pages.length, failures };
+  return { origin: SITE_URL, pagesChecked, expectedPages: pages.length, aliasesChecked, expectedAliases: aliases.length, redirectsChecked, missingPagesChecked, failures };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = await checkSeoDeployment();
   for (const failure of result.failures) process.stderr.write(`${failure}\n`);
   process.stdout.write(`SEO deployment check: ${result.pagesChecked}/${result.expectedPages} localized pages passed at ${result.origin}.\n`);
+  process.stdout.write(`Legacy aliases: ${result.aliasesChecked}/${result.expectedAliases}; permanent redirects: ${result.redirectsChecked}/2; missing-page responses: ${result.missingPagesChecked}/2.\n`);
   process.stdout.write('This checks public HTML and tag installation; it does not confirm Google indexing or private Analytics ingestion.\n');
   if (result.failures.length) process.exitCode = 1;
 }

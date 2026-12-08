@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath, programPath } from '../../src/seo/site';
+import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath, programPath, legacyPageAliases } from '../../src/seo/site';
 
 for (const locale of ['ar', 'en'] as const) {
   for (const route of indexablePaths) {
@@ -125,6 +125,22 @@ test('previously shared numeric URLs retain full content with their descriptive 
     assert.ok(document.querySelector('main')?.textContent?.includes(locale === 'en' ? program.descriptionEn : program.description));
     assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), SITE_URL + localizedPath(programPath(program), locale));
     assert.ok(!/\bnoindex\b/.test(document.querySelector('meta[name="robots"]')?.getAttribute('content') || ''), 'Canonical aliases remain crawlable and indexable');
+  }
+});
+
+test('the previously published Arabic contact URL ships contact content with its current canonical', () => {
+  const sitemap = new JSDOM(readFileSync('dist/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
+  for (const alias of legacyPageAliases) {
+    const expected = pageSeo(alias.target, alias.locale);
+    const document = new JSDOM(readFileSync(path.join('dist', alias.path, 'index.html'), 'utf8')).window.document;
+    const canonical = new JSDOM(readFileSync(path.join('dist', localizedPath(alias.target, alias.locale), 'index.html'), 'utf8')).window.document;
+    assert.equal(document.documentElement.lang, alias.locale);
+    assert.equal(document.querySelector('h1')?.textContent, canonical.querySelector('h1')?.textContent);
+    assert.equal(document.querySelector('main')?.textContent, canonical.querySelector('main')?.textContent);
+    assert.ok(document.querySelector('#contact-form'), 'Legacy contact URL must include the actual contact form');
+    assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), expected.url);
+    assert.ok(!/\bnoindex\b/.test(document.querySelector('meta[name="robots"]')?.getAttribute('content') || ''));
+    assert.ok(![...sitemap.querySelectorAll('loc')].some(location => location.textContent === SITE_URL + alias.path));
   }
 });
 

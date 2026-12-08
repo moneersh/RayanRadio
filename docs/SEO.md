@@ -6,6 +6,8 @@ The production origin is `https://rayanfm.net`. Arabic is published at `/`; Engl
 
 Program detail canonicals use the existing descriptive slug, for example `/programs/sabahak-ma-rama/` and `/en/programs/sabahak-ma-rama/`. Numeric links remain available as 16 full-content static aliases with the slug canonical; the client replaces those URLs while preserving language, query and fragment. Only canonical slug URLs appear in the sitemap, public directory links, structured data and `llms.txt`. These aliases are not HTTP 301 redirects on GitHub Pages.
 
+The previously published Arabic Contact URL `/اتصل-بنا/` also ships the complete Arabic Contact page with `/contact/` as its canonical. `legacyPageAliases` records this known old address for the renderer, metadata and browser normalization. It is excluded from the sitemap. Unknown URLs retain an HTTP 404 response with a bilingual error page and navigation links; the fallback does not automatically redirect them to the home page.
+
 `src/seo/head.ts` supplies the same search, Open Graph, Twitter, canonical, language-alternate, and safely serialized JSON-LD output to the browser and static renderer. Search descriptions use the concise `seoDescription` / `seoDescriptionEn` program fields; full editorial descriptions remain visible on the page and in its `RadioSeries` data. Main pages have dedicated sharing titles and descriptions in their `ogTitle` / `ogDescription` translations.
 
 `SOCIAL_CHANNELS` in `src/seo/site.ts` records the station's existing Facebook, YouTube, Instagram, Telegram, and WhatsApp profiles. Active listening platforms and the direct audio URL come from the same `BroadcastingPlatforms.json` records used by Contact. The station's `sameAs`, `ContactPoint`, editorial-policy link, `BroadcastService` access channels and `AudioObject` describe those public destinations. Home and Programs identify their visible station-program directory as an `ItemList`; no consent-gated YouTube videos or channel statistics are invented in structured data. About identifies its actual mechanisms, institutional goals and editorial standards as page sections.
@@ -30,7 +32,7 @@ npm run seo:deployment:check
 
 `tests/seo/prerender.test.ts` checks the generated HTML without JavaScript, canonical URLs, reciprocal language links, JSON-LD, route styles, and sitemap coverage. The unit tests cover metadata changes during navigation and language switching. The deployment workflow runs these checks. Do not overwrite `dist/404.html` with the home page; its error response and the client error page must remain non-indexable.
 
-`seo:deployment:check` is a read-only check of the published site: it inspects every canonical page in both languages, the sitemap, robots.txt, the non-indexable fallback, and the Google tag installation. It does not send tracking events. CMS/catalog readiness is verified separately. A passing local build does not prove that the edited source has been deployed or that Google has indexed it. Private Analytics reports and Search Console ownership also require their separate authenticated access.
+`seo:deployment:check` is a read-only check of the published site: it inspects every canonical page in both languages, all retained numeric and page aliases, permanent redirects for `/about` and `/programs`, the sitemap, robots.txt, genuinely missing paths, the non-indexable fallback, and the Google tag installation. Missing paths must return HTTP 404 with noindex and no automatic redirect. It does not send tracking events. CMS/catalog readiness is verified separately. A passing local build does not prove that the edited source has been deployed or that Google has indexed it. Private Analytics reports and Search Console ownership also require their separate authenticated access.
 
 The generated-page checks also verify unique summaries, public program links, social previews, station contact/frequency data, and the fallback's `noindex`. The fallback is crawlable in robots.txt so search engines can read that instruction; it remains excluded from the sitemap.
 
@@ -81,3 +83,17 @@ The [frontend deployment](https://github.com/moneersh/RayanRadio/actions/runs/46
 The console investigation located an unexpected Worker error at the shared radio-refresh await. Each newly created refresh now retains its request context through Cloudflare's documented waitUntil lifetime, while genuine provider failures still return 502 and cached results retain their freshness limits. The CMS fix passed 210 integration tests and was deployed as version 3d13d6f4-a8ee-4558-a6c6-b3c6478fe4c3, preserving existing variables and secrets.
 
 After deployment, two serial and three concurrent public status requests returned HTTP 200 with valid, fresh aggregate data. After a real 33-second cache expiry and a canceled caller, both subsequent normal requests returned HTTP 200 with an advanced observation timestamp. The precise production cancellation failure was not reproduced locally; the production recovery and post-deployment sequence were verified directly. Public staff and chairman feeds also remained available.
+
+## Search Console exclusion audit — December 7, 2026
+
+The signed-in Page indexing report (last updated December 3) showed 32 indexed URLs and 31 excluded URLs. Its submitted sitemap was successful, last read December 5, with 28 discovered canonical pages. These counts describe different URL sets; excluded historical duplicates do not imply that the corresponding current pages are absent from Google.
+
+| Exclusion | Actual examples | Finding and handling |
+| --- | --- | --- |
+| Page with redirect (24) | `?lang=ar`, `?lang=en`, numbered program URLs | Existing normalization moves visitors to localized canonical pages. Keep these duplicate URLs outside the sitemap. |
+| Not found (3) | `/اتصل-بنا/`, `/about`, `/programs` | Restore the known Arabic Contact alias. The other two already return permanent redirects to their trailing-slash destinations. |
+| Alternate with proper canonical (1) | `/programs/2/` | Correctly identifies `/programs/sameena-sotak/` as canonical. |
+| Discovered, currently not indexed (2) | `/programs/4/`, `/programs/10/` | Full-content aliases for `/programs/nabahm/` and `/programs/7keli-3an-baladi/`. URL Inspection confirmed both canonical destinations are already on Google. |
+| Crawled, currently not indexed (1) | `/kcy2/` | No matching content exists in the source or history. Preserve its genuine HTTP 404 and noindex; remove the generic automatic homepage redirect. |
+
+URL Inspection also confirmed `/contact/` is already indexed. All five exclusion validations were already started on December 6. Do not turn historical aliases into independent canonical pages, fabricate a page for `/kcy2/`, or treat pending validation as a failed deployment. Google must recrawl before historical report categories change; redirected, duplicate and missing URLs can correctly remain excluded. See [Google's Page indexing report guidance](https://support.google.com/webmasters/answer/7440203) and [recrawl guidance](https://developers.google.com/search/docs/crawling-indexing/ask-google-to-recrawl).
