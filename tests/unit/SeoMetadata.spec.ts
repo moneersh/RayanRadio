@@ -1,19 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms, programPath, resolveProgram, localizedPath, indexablePaths } from '../../src/seo/site';
+import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms, programPath, resolveProgram, localizedPath, indexablePaths, legacyPageAliases } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { fetchPrerenderContent, latestContentDate } from '../../src/seo/prerender-content';
 import seed from '../../src/data/staff.json';
 import { render } from '../../src/entry-prerender';
 
 describe('shared search and social output', () => {
-  it('canonicalizes the published Arabic contact alias and its encoded browser pathname', () => {
-    for (const path of ['/اتصل-بنا/', encodeURI('/اتصل-بنا/')]) {
-      for (const locale of ['ar', 'en'] as const) {
-        expect(pageSeo(path, locale)).toEqual(pageSeo('/contact', locale));
-        expect(localizedPath(`${path}#contact-form`, locale)).toBe(`${locale === 'en' ? '/en' : ''}/contact/#contact-form`);
+  it('canonicalizes known legacy page aliases and their encoded browser pathnames', () => {
+    for (const alias of legacyPageAliases) {
+      for (const path of [alias.path, encodeURI(alias.path)]) {
+        for (const locale of ['ar', 'en'] as const) {
+          expect(pageSeo(path, locale)).toEqual(pageSeo(alias.target, locale));
+          expect(localizedPath(`${path}#section`, locale)).toBe(`${localizedPath(alias.target, locale)}#section`);
+        }
       }
+      expect(indexablePaths).not.toContain(alias.path);
     }
-    expect(indexablePaths).not.toContain('/اتصل-بنا/');
   });
 
   it('uses descriptive program URLs while preserving numeric links and their page metadata', () => {

@@ -128,7 +128,7 @@ test('previously shared numeric URLs retain full content with their descriptive 
   }
 });
 
-test('the previously published Arabic contact URL ships contact content with its current canonical', () => {
+test('previously published page URLs ship full content with their current canonical', () => {
   const sitemap = new JSDOM(readFileSync('dist/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
   for (const alias of legacyPageAliases) {
     const expected = pageSeo(alias.target, alias.locale);
@@ -137,7 +137,9 @@ test('the previously published Arabic contact URL ships contact content with its
     assert.equal(document.documentElement.lang, alias.locale);
     assert.equal(document.querySelector('h1')?.textContent, canonical.querySelector('h1')?.textContent);
     assert.equal(document.querySelector('main')?.textContent, canonical.querySelector('main')?.textContent);
-    assert.ok(document.querySelector('#contact-form'), 'Legacy contact URL must include the actual contact form');
+    if (alias.target === '/contact') {
+      assert.ok(document.querySelector('#contact-form'), 'Legacy contact URL must include the actual contact form');
+    }
     assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), expected.url);
     assert.ok(!/\bnoindex\b/.test(document.querySelector('meta[name="robots"]')?.getAttribute('content') || ''));
     assert.ok(![...sitemap.querySelectorAll('loc')].some(location => location.textContent === SITE_URL + alias.path));

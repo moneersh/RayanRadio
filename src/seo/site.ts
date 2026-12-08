@@ -25,6 +25,8 @@ export type SiteLocale = 'ar' | 'en';
 /** Known previously published page URLs retain full content on static hosting. */
 export const legacyPageAliases: { path: string; target: string; locale: SiteLocale }[] = [
   { path: '/اتصل-بنا/', target: '/contact', locale: 'ar' },
+  { path: '/Home/', target: '/', locale: 'ar' },
+  { path: '/PrivacyPolicy/', target: '/privacy-policy', locale: 'ar' },
 ];
 export const activePrograms = programs.filter(program => program.isActive);
 export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', ...activePrograms.map(programPath)];
