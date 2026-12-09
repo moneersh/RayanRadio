@@ -145,6 +145,7 @@ export function createShoutstreamPlayer(
   let lastProgressAt = 0;
   let stableSince: number | null = null;
   let buffering = false;
+  let hasConfirmedPlayback = false;
   let reloadingAudio = false;
   let networkOffline = false;
   try { networkOffline = navigator.onLine === false; } catch { /* Optional connectivity hint. */ }
@@ -509,6 +510,7 @@ export function createShoutstreamPlayer(
     // Actual media events/progress also establish success if a browser leaves
     // its play() promise pending after audio has already started.
     cancelPlayAttempt?.();
+    hasConfirmedPlayback = true;
     buffering = false;
     clearRecoveryTimeout();
     playing = true;
@@ -543,6 +545,10 @@ export function createShoutstreamPlayer(
     restoreAudioSession();
     setMode(key, nextMode);
   };
+  // Chrome can use MEDIA_ERR_SRC_NOT_SUPPORTED/NotSupportedError for an
+  // offline or failed HTTP request too. A previously working stream retains
+  // retry intent; only an initial online format failure is terminal.
+  const unsupportedFormat = () => !networkOffline && !hasConfirmedPlayback;
   const scheduleReconnect = (delay: number = retryDelay) => {
     if (destroyed || !wantedPlaying || recoveryTimeout !== undefined) return;
     generation++;
@@ -662,7 +668,7 @@ export function createShoutstreamPlayer(
     });
     bind("error", () => {
       if (!wantedPlaying) return;
-      if (element.error?.code === 4) stopListening("streamError", "error");
+      if (element.error?.code === 4 && unsupportedFormat()) stopListening("streamError", "error");
       else scheduleReconnect();
     });
     bind("ended", () => {
@@ -714,7 +720,7 @@ export function createShoutstreamPlayer(
         if (destroyed || !wantedPlaying || generation !== attempt) return;
         if (error?.name === "NotAllowedError") stopListening("pressPlay", "error");
         else if (error?.name === "AbortError") stopListening("paused");
-        else if (error?.name === "NotSupportedError" || element.error?.code === 4) stopListening("streamError", "error");
+        else if ((error?.name === "NotSupportedError" || element.error?.code === 4) && unsupportedFormat()) stopListening("streamError", "error");
         else scheduleReconnect();
       })
       .finally(() => {

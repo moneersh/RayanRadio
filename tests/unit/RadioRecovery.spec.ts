@@ -472,15 +472,61 @@ describe('long-running live radio recovery', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('stops retrying an unsupported native media source', async () => {
-    const { audio } = await start();
-    audio.error = { code: 4 } as MediaError;
-    audio.dispatchEvent(new Event('error'));
+  it('stops retrying an initially unsupported media source while the browser is online', async () => {
+    RecoveryAudio.playResult = () => {
+      RecoveryAudio.instances[0].error = { code: 4 } as MediaError;
+      return Promise.reject(new DOMException('The source format is unsupported', 'NotSupportedError'));
+    };
+    const player = setup();
+    await player.play();
+    const audio = RecoveryAudio.instances[0];
     await vi.advanceTimersByTimeAsync(10 * 60000);
     expect(audio.play).toHaveBeenCalledOnce();
     expect(audio.load).not.toHaveBeenCalled();
     expect(latest.status).toBe('streamError');
     expect(latest.hasPlayIntent).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['error4', 'NotSupportedError'])('recovers an initial offline %s failure when the connection returns', async failure => {
+    online = false;
+    let rejectFirst!: (error: Error) => void;
+    let attempts = 0;
+    RecoveryAudio.playResult = () => ++attempts === 1
+      ? new Promise<void>((_resolve, reject) => { rejectFirst = reject; }) : Promise.resolve();
+    const player = setup();
+    const pending = player.play();
+    const audio = RecoveryAudio.instances[0];
+    if (failure === 'error4') {
+      audio.error = { code: 4 } as MediaError;
+      audio.dispatchEvent(new Event('error'));
+    }
+    rejectFirst(new DOMException('The connection is offline', 'NotSupportedError'));
+    await pending;
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(latest.isLoading).toBe(true);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(latest.isPlaying).toBe(true);
+    expect(RecoveryAudio.instances).toEqual([audio]);
+  });
+
+  it('reconnects a previously working stream after a temporary code4 media error', async () => {
+    const { audio } = await start();
+    audio.error = { code: 4 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    expect(latest.hasPlayIntent).toBe(true);
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(latest.isPlaying).toBe(true);
+    expect(RecoveryAudio.instances).toEqual([audio]);
   });
 });
