@@ -312,7 +312,7 @@ describe('native radio player', () => {
     expect(audio.paused).toBe(false);
   });
 
-  it('keeps one native element through a stream error and reloads it only for an explicit retry', async () => {
+  it('keeps one native element and lets an explicit retry replace pending automatic recovery', async () => {
     const { store, player } = setup();
     await store.playLiveStream();
     const audio = RadioAudio.instances[0];
@@ -321,7 +321,8 @@ describe('native radio player', () => {
     audio.dispatchEvent(new Event('error'));
     await flushPromises();
     expect(store.isPlaying).toBe(false);
-    expect(player.get('[role="status"]').text()).toBe(en.player.streamError);
+    expect(player.get('[role="status"]').text()).toBe(en.player.reconnecting);
+    expect(store.isLoading).toBe(true);
     expect(audio.load).not.toHaveBeenCalled();
     await store.playLiveStream();
     expect(audio.load).toHaveBeenCalledOnce();
