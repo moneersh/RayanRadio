@@ -14,14 +14,16 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const read = relative => readFileSync(path.join(root, relative), 'utf8');
 const config = relative => JSON.parse(read(relative).replace(/^\s*\/\/.*$/gm, ''));
 
-test('Vite reaches the configured local Workers and keeps the optional Node target available', async () => {
+test('Vite uses the live public CMS by default and supports explicit local Workers', async () => {
   const originalDirectory = process.cwd();
   const originalTarget = process.env.CONTACT_DEV_API_TARGET;
+  const originalStaffTarget = process.env.STAFF_DEV_API_TARGET;
   const temporaryDirectory = mkdtempSync(path.join(tmpdir(), 'rayan-local-config-'));
   // Resolve the config in an empty directory so this check never loads local .env files.
   process.chdir(temporaryDirectory);
   try {
     delete process.env.CONTACT_DEV_API_TARGET;
+    delete process.env.STAFF_DEV_API_TARGET;
     const contact = config('deployment/cloudflare/wrangler.jsonc');
     const youtube = config('deployment/youtube/wrangler.jsonc');
     const cms = config('deployment/cms/wrangler.jsonc');
@@ -33,7 +35,9 @@ test('Vite reaches the configured local Workers and keeps the optional Node targ
       assert.equal(proxy[route].target, `http://${youtube.dev.ip}:${youtube.dev.port}`);
     }
     for (const route of ['/api/staff', '/api/public/chairman-message', '/media']) {
-      assert.equal(proxy[route].target, `http://${cms.dev.ip}:${cms.dev.port}`);
+      assert.equal(proxy[route].target, 'https://admin.rayanfm.net');
+      assert.equal(proxy[route].changeOrigin, true);
+      assert.equal(proxy[route].headers.Origin, 'https://admin.rayanfm.net');
     }
     assert.ok(Object.keys(proxy).indexOf('/api/staff') < Object.keys(proxy).indexOf('/api'), 'The staff feed must reach its Worker before the generic contact proxy');
     assert.ok(Object.keys(proxy).indexOf('/api/public/chairman-message') < Object.keys(proxy).indexOf('/api'), 'The published chairman message must reach the CMS before the generic contact proxy');
@@ -44,10 +48,19 @@ test('Vite reaches the configured local Workers and keeps the optional Node targ
     assert.equal(nodeConfig.server.proxy['/api/videos'].target, proxy['/api/videos'].target);
     assert.equal(nodeConfig.server.proxy['/api/staff'].target, proxy['/api/staff'].target);
     assert.equal(nodeConfig.server.proxy['/api/public/chairman-message'].target, proxy['/api/public/chairman-message'].target);
+
+    process.env.STAFF_DEV_API_TARGET = `http://${cms.dev.ip}:${cms.dev.port}`;
+    const localCmsConfig = (await load()).config;
+    for (const route of ['/api/staff', '/api/public/chairman-message', '/media']) {
+      assert.equal(localCmsConfig.server.proxy[route].target, process.env.STAFF_DEV_API_TARGET);
+      assert.equal(localCmsConfig.server.proxy[route].headers.Origin, process.env.STAFF_DEV_API_TARGET);
+    }
   } finally {
     process.chdir(originalDirectory);
     if (originalTarget === undefined) delete process.env.CONTACT_DEV_API_TARGET;
     else process.env.CONTACT_DEV_API_TARGET = originalTarget;
+    if (originalStaffTarget === undefined) delete process.env.STAFF_DEV_API_TARGET;
+    else process.env.STAFF_DEV_API_TARGET = originalStaffTarget;
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
 });

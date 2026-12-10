@@ -7,7 +7,8 @@ import { createI18n } from 'vue-i18n';
 import StaffTeam from '../../src/components/about/StaffTeam.vue';
 import { useStaffStore } from '../../src/store/useStaffStore';
 import { parseStaffData, resolveStaffApiOrigin, staffImageUrl, STAFF_CMS_ORIGIN } from '../../src/utils/staffApi';
-import seed from '../../src/data/staff.json';
+import seed from '../../deployment/cms/seed/staff.json';
+import type { StaffData } from '../../src/types/staff';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 
@@ -27,12 +28,14 @@ const updated = () => ({
   departments: [],
   metadata: { totalMembers: 1, departments: 0, lastUpdated: '2026-11-20T12:00:00Z', version: '2.0.0' },
 });
-const setup = (locale = 'en') => {
+const setup = (locale = 'en', cmsSnapshot?: StaffData) => {
   const pinia = createPinia();
+  const store = useStaffStore(pinia);
+  if (cmsSnapshot) store.staffData = cmsSnapshot;
   const i18n = languages(locale);
   const wrapper = mount(StaffTeam, { global: { plugins: [pinia, i18n] } });
   wrappers.push(wrapper);
-  return { wrapper, store: useStaffStore(pinia), i18n };
+  return { wrapper, store, i18n };
 };
 
 const scrollEnvironment = (touch = true, reducedMotion = false) => {
@@ -140,17 +143,22 @@ describe('public CMS staff content', () => {
     expect(wrapper.get('.staff-social-link').attributes('href')).toBe('https://github.com/nadia-qadi');
   });
 
-  it.each(['ar', 'en'])('renders the existing roster in %s without JavaScript or a CMS request', async locale => {
+  it.each(['ar', 'en'])('renders staff in %s only when a CMS snapshot is provided', async locale => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    const app = createSSRApp(StaffTeam).use(createPinia()).use(languages(locale));
-    const html = await renderToString(app);
+    const pinia = createPinia();
+    const app = createSSRApp(StaffTeam).use(pinia).use(languages(locale));
+    const emptyHtml = await renderToString(app);
+    expect(emptyHtml).not.toContain('staff-card-slot');
+    expect(emptyHtml).not.toContain(locale === 'ar' ? seed.teamInfo.descriptionAr : seed.teamInfo.descriptionEn);
+    useStaffStore(pinia).staffData = parseStaffData(updated());
+    const publishedApp = createSSRApp(StaffTeam).use(pinia).use(languages(locale));
+    const html = await renderToString(publishedApp);
     const document = globalThis.document.createElement('div');
     document.innerHTML = html;
-    for (const member of seed.members) {
-      expect(document.textContent).toContain(locale === 'ar' ? member.nameAr : member.nameEn);
-      expect(document.textContent).toContain(locale === 'ar' ? member.bio.ar : member.bio.en);
-    }
+    const member = updated().members[0];
+    expect(document.textContent).toContain(locale === 'ar' ? member.nameAr : member.nameEn);
+    expect(document.textContent).toContain(locale === 'ar' ? member.bio.ar : member.bio.en);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -159,7 +167,9 @@ describe('public CMS staff content', () => {
     vi.stubGlobal('fetch', fetch);
     vi.stubEnv('VITE_STAFF_API_BASE_URL', 'https://admin.rayanfm.net');
     const { wrapper, i18n } = setup();
-    expect(wrapper.text()).toContain(seed.members[0].nameEn);
+    expect(wrapper.find('.staff-card').exists()).toBe(false);
+    await nextTick();
+    expect(wrapper.get('[role="status"]').text()).toBe('Loading team information');
     await flushPromises();
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch.mock.calls[0][0]).toBe('https://admin.rayanfm.net/api/staff');
@@ -175,7 +185,7 @@ describe('public CMS staff content', () => {
     expect(wrapper.find('img[alt="نادية القاضي"]').attributes('src')).toBe(updated().members[0].image);
   });
 
-  it.each(['network', 'invalid'])('keeps the saved roster when a %s refresh fails', async failure => {
+  it.each(['network', 'invalid'])('shows no fabricated roster when the initial %s request fails', async failure => {
     vi.stubGlobal('fetch', vi.fn(async () => {
       if (failure === 'network') throw new Error('offline');
       return response({ ...updated(), members: [{ id: 'incomplete' }] });
@@ -183,9 +193,12 @@ describe('public CMS staff content', () => {
     const { wrapper, store } = setup();
     await flushPromises();
     expect(store.error).toBe('staff_unavailable');
-    expect(store.teamMembers).toHaveLength(seed.members.length);
-    expect(wrapper.text()).toContain(seed.members[0].nameEn);
-    expect(wrapper.get('[role="status"]').text()).toContain('Showing saved team information');
+    expect(store.staffData).toBeNull();
+    expect(store.teamMembers).toEqual([]);
+    expect(wrapper.find('.staff-card').exists()).toBe(false);
+    expect(wrapper.find('.staff-description').exists()).toBe(false);
+    expect(wrapper.find('.staff-empty').exists()).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toBe('Team information is temporarily unavailable.');
   });
 
   it('keeps the last successful CMS roster if a later request fails', async () => {
@@ -196,9 +209,10 @@ describe('public CMS staff content', () => {
     expect(store.error).toBe('staff_unavailable');
     expect(wrapper.text()).toContain('Nadia Qadi');
     expect(store.teamMembers).toHaveLength(1);
+    expect(wrapper.get('[role="status"]').text()).toBe('Unable to refresh team information temporarily.');
   });
 
-  it('aborts a slow feed after ten seconds and continues showing the saved team', async () => {
+  it('aborts a slow feed after ten seconds without substituting a frontend roster', async () => {
     vi.useFakeTimers();
     let signal: AbortSignal | null | undefined;
     vi.stubGlobal('fetch', vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise((_resolve, reject) => {
@@ -207,11 +221,16 @@ describe('public CMS staff content', () => {
     })));
     const { wrapper, store } = setup();
     expect(store.loading).toBe(true);
+    expect(wrapper.find('.staff-card').exists()).toBe(false);
+    await nextTick();
+    expect(wrapper.get('[role="status"]').text()).toBe('Loading team information');
     await vi.advanceTimersByTimeAsync(10000);
     expect(signal?.aborted).toBe(true);
     expect(store.loading).toBe(false);
     expect(store.error).toBe('staff_unavailable');
-    expect(wrapper.text()).toContain(seed.members[0].nameEn);
+    expect(store.staffData).toBeNull();
+    expect(wrapper.find('.staff-card').exists()).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toBe('Team information is temporarily unavailable.');
   });
 
   it('shows recognizable initials when a saved portrait cannot load', async () => {
@@ -282,7 +301,8 @@ describe('public CMS staff content', () => {
     expect(store.error).toBe('staff_unavailable');
     expect(store.teamMembers).toEqual([]);
     expect(wrapper.findAll('.card')).toHaveLength(0);
-    expect(wrapper.find('.staff-empty').exists()).toBe(true);
+    expect(wrapper.find('.staff-empty').exists()).toBe(false);
+    expect(wrapper.get('[role="status"]').text()).toBe('Unable to refresh team information temporarily.');
     for (const member of seed.members) expect(wrapper.text()).not.toContain(member.nameEn);
   });
 
@@ -313,7 +333,7 @@ describe('public CMS staff content', () => {
 
 describe('team emphasis while scrolling on touch screens', () => {
   it('moves emphasis between visible cards and keeps their full biographies readable', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.stubGlobal('fetch', vi.fn(async () => response(seed)));
     const { observers } = scrollEnvironment();
     const { wrapper } = setup();
     await flushPromises();
@@ -342,7 +362,7 @@ describe('team emphasis while scrolling on touch screens', () => {
     { label: 'mouse input', touch: false, reducedMotion: false },
     { label: 'reduced motion', touch: true, reducedMotion: true },
   ])('leaves cards static for $label', async ({ touch, reducedMotion }) => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.stubGlobal('fetch', vi.fn(async () => response(seed)));
     const { observers } = scrollEnvironment(touch, reducedMotion);
     const { wrapper } = setup();
     await flushPromises();
@@ -352,9 +372,9 @@ describe('team emphasis while scrolling on touch screens', () => {
   });
 
   it('clears emphasis when input or motion preferences change', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    vi.stubGlobal('fetch', vi.fn(async () => response(seed)));
     const { observers, touchMedia, motionMedia } = scrollEnvironment();
-    const { wrapper } = setup();
+    const { wrapper } = setup('en', parseStaffData(seed));
     await flushPromises();
     const firstObserver = observers.at(-1)!;
     firstObserver.emit([[wrapper.get('.staff-card-slot').element, true]]);
@@ -382,7 +402,7 @@ describe('team emphasis while scrolling on touch screens', () => {
     let deliver: ((value: Response) => void) | undefined;
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { deliver = resolve; })));
     const { observers, touchMedia, motionMedia } = scrollEnvironment();
-    const { wrapper } = setup();
+    const { wrapper } = setup('en', parseStaffData(seed));
     await flushPromises();
     const savedObserver = observers.at(-1)!;
     savedObserver.emit([[wrapper.get('.staff-card-slot').element, true]]);

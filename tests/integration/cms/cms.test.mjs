@@ -9,7 +9,7 @@ import { staffSeedSql } from '../../../scripts/cms/seed.mjs';
 import { translateStaffText, TRANSLATION_MODEL } from '../../../server/cms/translate.mjs';
 
 const origin = 'https://admin.rayanfm.net';
-const seed = JSON.parse(readFileSync(new URL('../../../src/data/staff.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('../../../deployment/cms/seed/staff.json', import.meta.url), 'utf8'));
 const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms.sql', import.meta.url), 'utf8');
 const optionalDetailsMigration = readFileSync(new URL('../../../deployment/cms/migrations/0002_optional_staff_details.sql', import.meta.url), 'utf8');
 const socialLinksMigration = readFileSync(new URL('../../../deployment/cms/migrations/0007_staff_social_links.sql', import.meta.url), 'utf8');

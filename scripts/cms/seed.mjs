@@ -12,7 +12,7 @@ const quoted = value => `'${String(value).replace(/'/g, "''")}'`;
 const actor = 'seed:current-website';
 
 /** Idempotent import; existing CMS edits are never overwritten by a repeat run. */
-export function staffSeedSql({ data = JSON.parse(readFileSync(path.join(root, 'src/data/staff.json'), 'utf8')), readImage = filename => readFileSync(path.join(root, 'public', filename)) } = {}) {
+export function staffSeedSql({ data = JSON.parse(readFileSync(path.join(root, 'deployment/cms/seed/staff.json'), 'utf8')), readImage = filename => readFileSync(path.join(root, 'public', filename)) } = {}) {
   const statements = [];
   for (const key of ['teamInfo', 'departments']) {
     statements.push(`INSERT OR IGNORE INTO cms_settings(key,value) VALUES(${quoted(key)},${quoted(JSON.stringify(data[key]))});`);

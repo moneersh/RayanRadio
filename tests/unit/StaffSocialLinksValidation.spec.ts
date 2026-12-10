@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyStaffSocialLinks, normalizeStaffSocialLink, type StaffSocialPlatform } from '../../src/utils/staffSocialLinks';
 import { parseStaffData } from '../../src/utils/staffApi';
-import seed from '../../src/data/staff.json';
+import seed from '../../deployment/cms/seed/staff.json';
 
 describe('shared staff social-link validation', () => {
   it('accepts trimmed profile URLs, Facebook numeric profiles, and supported YouTube destinations', () => {

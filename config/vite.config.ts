@@ -5,6 +5,16 @@ import vue from "@vitejs/plugin-vue";
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
   const contactDevApiTarget = process.env.CONTACT_DEV_API_TARGET || "http://127.0.0.1:8787";
+  // Public CMS reads work in the ordinary website preview without a local
+  // Worker. Full-stack development opts into its own CMS explicitly.
+  const staffDevApiTarget = process.env.STAFF_DEV_API_TARGET || "https://admin.rayanfm.net";
+  const publicCmsProxy = {
+    target: staffDevApiTarget,
+    changeOrigin: true,
+    // These routes expose only public GET data. Keep the upstream request
+    // same-origin instead of forwarding localhost as a cross-origin caller.
+    headers: { Origin: new URL(staffDevApiTarget).origin },
+  };
   const isGitHubPages =
     env.VITE_DEPLOY_TARGET === "github-pages" || mode === "github-pages";
   const base = env.VITE_BASE === "./"
@@ -24,10 +34,10 @@ export default defineConfig(({ command, mode }) => {
       port: 3000,
       proxy: {
         "/api/radio": { target: "http://127.0.0.1:8789", changeOrigin: false },
-        "/api/staff": { target: "http://127.0.0.1:8789", changeOrigin: false },
-        "/api/public/chairman-message": { target: "http://127.0.0.1:8789", changeOrigin: false },
+        "/api/staff": publicCmsProxy,
+        "/api/public/chairman-message": publicCmsProxy,
         "/api/public/facebook-comments": { target: "http://127.0.0.1:8789", changeOrigin: false },
-        "/media": { target: "http://127.0.0.1:8789", changeOrigin: false },
+        "/media": publicCmsProxy,
         "/api/programs": { target: "http://127.0.0.1:8788", changeOrigin: false },
         "/api/videos": { target: "http://127.0.0.1:8788", changeOrigin: false },
         "/api": { target: contactDevApiTarget, changeOrigin: false },

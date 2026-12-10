@@ -167,6 +167,16 @@
     "english": "English"
   },
   "about": {
+    "sections": {
+      "label": "About page sections",
+      "hint": "Explore the sections below. Select a card to read more; opening another closes the previous section.",
+      "open": "Read more",
+      "close": "Show less",
+      "chairmanPreview": "Read the Chairman’s message to our listeners and community.",
+      "goalsPreview": "Preserving heritage, serving our listeners, and strengthening community dialogue.",
+      "editorialPreview": "The principles behind our reporting: accuracy, credibility, fairness, and responsibility.",
+      "teamPreview": "Meet the presenters, editors, and specialists behind Rayan Radio."
+    },
     "chairman": {
       "title": "Message from the Chairman of the Board",
       "position": "Chairman of the Board",
@@ -222,8 +232,7 @@
       "integrity": "Integrity",
       "responsibility": "Responsibility"
     },
-    "meetOurTeam": "Meet Our Distinguished Team",
-    "teamIntro": "The distinguished team at Rayan Radio is pleased to welcome you with all love and appreciation. We are an enthusiastic team committed to our mission of providing high-quality content to our dear audience. The team at Rayan Radio includes a group of professionals and specialists in their fields, and we work in cooperation and harmony to achieve our goals and vision. We believe in the importance of teamwork, exchanging ideas and cooperation, and we strive to build a positive and encouraging work environment that contributes to achieving success and excellence."
+    "meetOurTeam": "Meet Our Distinguished Team"
   },
   "programNames": {
     "sabahakMaRama": "Your Morning with Rama",

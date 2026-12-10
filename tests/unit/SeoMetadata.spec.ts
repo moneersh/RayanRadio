@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms, programPath, resolveProgram, localizedPath, indexablePaths, legacyPageAliases } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { fetchPrerenderContent, latestContentDate } from '../../src/seo/prerender-content';
-import seed from '../../src/data/staff.json';
+import seed from '../../deployment/cms/seed/staff.json';
 import { render } from '../../src/entry-prerender';
 
 describe('shared search and social output', () => {

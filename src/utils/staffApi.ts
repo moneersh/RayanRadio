@@ -113,7 +113,7 @@ export async function fetchPublicStaff(signal?: AbortSignal): Promise<StaffData>
   const timeout = setTimeout(abort, 10000);
   try {
     const response = await fetch(`${origin}/api/staff`, {
-      method: 'GET', headers: { Accept: 'application/json' }, credentials: 'omit', signal: controller.signal,
+      method: 'GET', headers: { Accept: 'application/json' }, credentials: 'omit', cache: 'no-store', signal: controller.signal,
     });
     if (!response.ok) throw new Error('staff_unavailable');
     return parseStaffData(await response.json());

@@ -103,7 +103,7 @@ For focused work, use `npm run test:unit -- --run`, `npm run test:contact`, `npm
 
 Individual programs use `/programs/:id/` and `/en/programs/:id/`. The language switch preserves the current page.
 
-Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/programs.json` and `BroadcastingPlatforms.json` for station content, and `src/store/useSiteStore.ts` for shared station settings. Manage staff in the [staff CMS](docs/CMS.md); `src/data/staff.json` holds the initial import and build-time/outage fallback. Keep canonical metadata in `src/seo/site.ts` aligned with that content. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
+Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/programs.json` and `BroadcastingPlatforms.json` for station content, and `src/store/useSiteStore.ts` for shared station settings. Manage staff and the Chairman's message in the [CMS](docs/CMS.md) at `https://admin.rayanfm.net`; their public content comes only from its published feeds. No staff roster or chairman statement is bundled as a frontend fallback. The historical staff import under `deployment/cms/seed/staff.json` is used only by CMS initialization and tests. Keep canonical metadata in `src/seo/site.ts` aligned with that content. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
 
 ## APIs and deployment
 
@@ -141,7 +141,7 @@ VITE_YOUTUBE_API_BASE_URL=https://rayan-fm-youtube-api.rayanfm902.workers.dev \
 npm run deploy
 ```
 
-The static build generates known page URLs directly. `public/404.html` supplies the GitHub Pages fallback for other deep links; keep its `noindex` behavior. Static hosting does not provide `/api` endpoints. See [Search discovery](docs/SEO.md) for rendering and canonical URLs, and [Analytics and Tag Manager](docs/ANALYTICS.md) for measurement configuration and verification.
+The static build generates known page URLs directly. Every build reads the CMS's public staff and published chairman feeds for the About page's static HTML. `PRERENDER_CMS_ORIGIN` can select another public CMS for that read; otherwise it uses an explicitly supplied `VITE_STAFF_API_BASE_URL` or `https://admin.rayanfm.net`. If a feed is unavailable, its profiles or statement are omitted rather than filled from repository content. `public/404.html` supplies the GitHub Pages fallback for other deep links; keep its `noindex` behavior. Static hosting does not provide `/api` endpoints. See [Search discovery](docs/SEO.md) for rendering and canonical URLs, and [Analytics and Tag Manager](docs/ANALYTICS.md) for measurement configuration and verification.
 
 ## License
 

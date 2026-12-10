@@ -20,190 +20,256 @@
         <p>{{ t('about.heroDescription1') }}</p>
         <nav
           class="section-nav"
-          :aria-label="locale === 'ar' ? 'أقسام الصفحة' : 'Page sections'"
+          :aria-label="t('about.sections.label')"
         >
-          <a href="#mechanisms">{{ t('about.mechanisms.title') }}</a>
-          <a href="#goals">{{ t('about.goals.title') }}</a>
-          <a href="#editorial">{{ t('about.editorialStandards.title') }}</a>
-          <a href="#team">{{ t('about.meetOurTeam') }}</a>
+          <a
+            v-if="hasChairman"
+            href="#chairman-message"
+            @click="openSection('chairman-message')"
+          >{{ t('about.chairman.title') }}</a>
+          <a
+            href="#mechanisms"
+            @click="openSection('mechanisms')"
+          >{{ t('about.mechanisms.title') }}</a>
+          <a
+            href="#goals"
+            @click="openSection('goals')"
+          >{{ t('about.goals.title') }}</a>
+          <a
+            href="#editorial"
+            @click="openSection('editorial')"
+          >{{ t('about.editorialStandards.title') }}</a>
+          <a
+            href="#team"
+            @click="openSection('team')"
+          >{{ t('about.meetOurTeam') }}</a>
         </nav>
       </div>
     </section>
 
-    <ChairmanMessage />
-
-    <section
-      id="mechanisms"
-      class="about-section mechanisms-section"
-      aria-labelledby="mechanisms-title"
-    >
-      <div class="about-container container mx-auto">
-        <div class="section-heading">
-          <span
-            class="section-mark"
-            aria-hidden="true"
-          />
-          <h2 id="mechanisms-title">
-            {{ t('about.mechanisms.title') }}
-          </h2>
-          <p>{{ t('about.mechanisms.description') }}</p>
-        </div>
-        <ul
-          class="mechanisms-grid"
-          role="list"
+    <div class="about-overview about-container container mx-auto">
+      <p class="overview-hint">
+        {{ t('about.sections.hint') }}
+      </p>
+      <div
+        ref="disclosureList"
+        class="about-disclosures"
+      >
+        <div
+          v-show="hasChairman"
+          class="about-disclosure-slot"
+          data-about-section="chairman-message"
         >
-          <li
-            v-for="mechanism in mechanisms"
-            :key="mechanism.key"
-            class="mechanism-card"
+          <AboutDisclosure
+            id="chairman-message"
+            :title="t('about.chairman.title')"
+            :preview="t('about.sections.chairmanPreview')"
+            :paths="['M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V5Z', 'M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8']"
+            :expanded="expandedSection === 'chairman-message'"
+            :emphasized="emphasizedSection === 'chairman-message'"
+            :open-label="t('about.sections.open')"
+            :close-label="t('about.sections.close')"
+            @toggle="toggleSection('chairman-message')"
           >
-            <span
-              class="mb-5 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rayan-blue/10 to-rayan-orange/10 text-rayan-blue ring-1 ring-inset ring-rayan-blue/10"
-              aria-hidden="true"
-            >
-              <svg
-                class="h-7 w-7"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                focusable="false"
-              >
-                <path
-                  v-for="path in mechanism.paths"
-                  :key="path"
-                  :d="path"
-                />
-              </svg>
-            </span>
-            <p>{{ t(`about.mechanisms.${mechanism.key}`) }}</p>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section
-      id="goals"
-      class="about-section goals-section"
-      aria-labelledby="goals-title"
-    >
-      <div class="about-container container mx-auto">
-        <div class="goals-heading">
-          <div class="section-heading">
-            <span
-              class="section-mark"
-              aria-hidden="true"
+            <ChairmanMessage
+              embedded
+              @availability="onChairmanAvailability"
             />
-            <h2 id="goals-title">
-              {{ t('about.goals.title') }}
-            </h2>
-          </div>
-          <div class="w-28 shrink-0 sm:w-48">
-            <GoalsIllustration />
-          </div>
+          </AboutDisclosure>
         </div>
-        <ul
-          class="goals-grid"
-          role="list"
-        >
-          <li
-            v-for="goal in goals"
-            :key="goal.key"
-            class="goal-card"
-          >
-            <span
-              class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rayan-blue/10 to-rayan-orange/10 text-rayan-blue ring-1 ring-inset ring-rayan-blue/10 sm:h-14 sm:w-14"
-              aria-hidden="true"
-            >
-              <svg
-                class="h-6 w-6 sm:h-7 sm:w-7"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                focusable="false"
-              >
-                <path
-                  v-for="path in goal.paths"
-                  :key="path"
-                  :d="path"
-                />
-              </svg>
-            </span>
-            <p>{{ t(`about.goals.${goal.key}`) }}</p>
-          </li>
-        </ul>
-      </div>
-    </section>
 
-    <section
-      id="editorial"
-      class="about-section editorial-section"
-      aria-labelledby="editorial-title"
-    >
-      <div class="about-container container mx-auto editorial-layout">
-        <div class="section-heading">
-          <span
-            class="section-mark"
-            aria-hidden="true"
-          />
-          <h2 id="editorial-title">
-            {{ t('about.editorialStandards.title') }}
-          </h2>
-          <p>{{ t('about.editorialStandards.description') }}</p>
-          <div class="mt-6 w-44 max-w-full sm:w-52">
-            <EditorialIllustration />
-          </div>
+        <div
+          class="about-disclosure-slot"
+          data-about-section="mechanisms"
+        >
+          <AboutDisclosure
+            id="mechanisms"
+            :title="t('about.mechanisms.title')"
+            :preview="t('about.mechanisms.description')"
+            :paths="mechanisms[3].paths"
+            :expanded="expandedSection === 'mechanisms'"
+            :emphasized="emphasizedSection === 'mechanisms'"
+            :open-label="t('about.sections.open')"
+            :close-label="t('about.sections.close')"
+            @toggle="toggleSection('mechanisms')"
+          >
+            <ul
+              class="mechanisms-grid"
+              role="list"
+            >
+              <li
+                v-for="mechanism in mechanisms"
+                :key="mechanism.key"
+                class="mechanism-card"
+              >
+                <span
+                  class="detail-icon"
+                  aria-hidden="true"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    focusable="false"
+                  >
+                    <path
+                      v-for="path in mechanism.paths"
+                      :key="path"
+                      :d="path"
+                    />
+                  </svg>
+                </span>
+                <p>{{ t(`about.mechanisms.${mechanism.key}`) }}</p>
+              </li>
+            </ul>
+          </AboutDisclosure>
         </div>
-        <ul
-          class="standards-grid"
-          role="list"
-        >
-          <li
-            v-for="standard in standards"
-            :key="standard.key"
-          >
-            <span
-              class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-inset ring-white/10"
-              aria-hidden="true"
-            >
-              <svg
-                class="h-6 w-6"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                focusable="false"
-              >
-                <path
-                  v-for="path in standard.paths"
-                  :key="path"
-                  :d="path"
-                />
-              </svg>
-            </span>
-            <span>{{ t(`about.editorialStandards.${standard.key}`) }}</span>
-          </li>
-        </ul>
-      </div>
-    </section>
 
-    <div
-      id="team"
-      class="about-team"
-    >
-      <StaffTeam />
+        <div
+          class="about-disclosure-slot"
+          data-about-section="goals"
+        >
+          <AboutDisclosure
+            id="goals"
+            :title="t('about.goals.title')"
+            :preview="t('about.sections.goalsPreview')"
+            :paths="standards[0].paths"
+            :expanded="expandedSection === 'goals'"
+            :emphasized="emphasizedSection === 'goals'"
+            :open-label="t('about.sections.open')"
+            :close-label="t('about.sections.close')"
+            @toggle="toggleSection('goals')"
+          >
+            <div class="goals-heading">
+              <p class="section-detail-intro">
+                {{ t('about.sections.goalsPreview') }}
+              </p>
+              <div class="w-28 shrink-0 sm:w-48">
+                <GoalsIllustration />
+              </div>
+            </div>
+            <ul
+              class="goals-grid"
+              role="list"
+            >
+              <li
+                v-for="goal in goals"
+                :key="goal.key"
+                class="goal-card"
+              >
+                <span
+                  class="detail-icon"
+                  aria-hidden="true"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    focusable="false"
+                  >
+                    <path
+                      v-for="path in goal.paths"
+                      :key="path"
+                      :d="path"
+                    />
+                  </svg>
+                </span>
+                <p>{{ t(`about.goals.${goal.key}`) }}</p>
+              </li>
+            </ul>
+          </AboutDisclosure>
+        </div>
+
+        <div
+          class="about-disclosure-slot"
+          data-about-section="editorial"
+        >
+          <AboutDisclosure
+            id="editorial"
+            :title="t('about.editorialStandards.title')"
+            :preview="t('about.sections.editorialPreview')"
+            :paths="standards[6].paths"
+            :expanded="expandedSection === 'editorial'"
+            :emphasized="emphasizedSection === 'editorial'"
+            :open-label="t('about.sections.open')"
+            :close-label="t('about.sections.close')"
+            @toggle="toggleSection('editorial')"
+          >
+            <div class="editorial-layout">
+              <div class="section-heading">
+                <p>{{ t('about.editorialStandards.description') }}</p>
+                <div class="mt-6 w-44 max-w-full sm:w-52">
+                  <EditorialIllustration />
+                </div>
+              </div>
+              <ul
+                class="standards-grid"
+                role="list"
+              >
+                <li
+                  v-for="standard in standards"
+                  :key="standard.key"
+                >
+                  <span
+                    class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-inset ring-white/10"
+                    aria-hidden="true"
+                  >
+                    <svg
+                      class="h-6 w-6"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      focusable="false"
+                    >
+                      <path
+                        v-for="path in standard.paths"
+                        :key="path"
+                        :d="path"
+                      />
+                    </svg>
+                  </span>
+                  <span>{{ t(`about.editorialStandards.${standard.key}`) }}</span>
+                </li>
+              </ul>
+            </div>
+          </AboutDisclosure>
+        </div>
+
+        <div
+          class="about-disclosure-slot"
+          data-about-section="team"
+        >
+          <AboutDisclosure
+            id="team"
+            :title="t('about.meetOurTeam')"
+            :preview="t('about.sections.teamPreview')"
+            :paths="['M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 21v-2a7 7 0 0 1 14 0v2', 'M18 4a3 3 0 0 1 0 6m3 11v-2a7 7 0 0 0-3-5']"
+            :expanded="expandedSection === 'team'"
+            :emphasized="emphasizedSection === 'team'"
+            :open-label="t('about.sections.open')"
+            :close-label="t('about.sections.close')"
+            @toggle="toggleSection('team')"
+          >
+            <StaffTeam embedded />
+          </AboutDisclosure>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import AboutDisclosure from "../components/about/AboutDisclosure.vue";
 import ChairmanMessage from "../components/about/ChairmanMessage.vue";
 import EditorialIllustration from "../components/about/EditorialIllustration.vue";
 import GoalsIllustration from "../components/about/GoalsIllustration.vue";
@@ -211,8 +277,91 @@ import StaffTeam from "../components/about/StaffTeam.vue";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useRandomBackground } from "../composables/useRandomBackground";
+import type { PublishedChairmanMessage } from "../types/chairman";
 
 const { t, locale } = useI18n();
+type SectionId = "chairman-message" | "mechanisms" | "goals" | "editorial" | "team";
+const expandedSection = ref<SectionId | null>(null);
+const emphasizedSection = ref<string | null>(null);
+const hasChairman = ref(Boolean(inject<PublishedChairmanMessage | null>("prerender-chairman-message", null)));
+const disclosureList = ref<HTMLElement | null>(null);
+let cardObserver: IntersectionObserver | null = null;
+let touchMedia: ReturnType<typeof window.matchMedia> | undefined;
+let motionMedia: ReturnType<typeof window.matchMedia> | undefined;
+
+const toggleSection = (id: SectionId) => {
+  if (expandedSection.value === id) expandedSection.value = null;
+  else openSection(id);
+};
+const openSection = (id: SectionId) => {
+  expandedSection.value = id;
+  void nextTick(() => document.getElementById(id)?.scrollIntoView?.({ block: "start" }));
+};
+const onChairmanAvailability = (available: boolean) => {
+  hasChairman.value = available;
+  if (!available && expandedSection.value === "chairman-message") expandedSection.value = null;
+};
+const openHashSection = () => {
+  let hash: string;
+  try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+  const sections: Record<string, SectionId> = {
+    "chairman-message": "chairman-message", "chairman-message-title": "chairman-message",
+    mechanisms: "mechanisms", "mechanisms-title": "mechanisms",
+    goals: "goals", "goals-title": "goals",
+    editorial: "editorial", "editorial-title": "editorial",
+    team: "team", "staff-team-title": "team",
+  };
+  if (Object.prototype.hasOwnProperty.call(sections, hash)) openSection(sections[hash]);
+};
+const stopCardEmphasis = () => {
+  cardObserver?.disconnect();
+  cardObserver = null;
+  emphasizedSection.value = null;
+};
+const observeCards = () => {
+  stopCardEmphasis();
+  if (!touchMedia?.matches || motionMedia?.matches || !disclosureList.value || typeof IntersectionObserver === "undefined") return;
+  const visible = new Set<string>();
+  const top = Math.round(window.innerHeight * 0.45);
+  const bottom = Math.max(0, window.innerHeight - top - 1);
+  const observer = new IntersectionObserver(entries => {
+    if (cardObserver !== observer) return;
+    for (const entry of entries) {
+      const id = entry.target.getAttribute("data-about-section");
+      if (!id) continue;
+      if (entry.isIntersecting) visible.add(id);
+      else visible.delete(id);
+    }
+    emphasizedSection.value = visible.values().next().value ?? null;
+  }, { rootMargin: `-${top}px 0px -${bottom}px 0px`, threshold: 0 });
+  cardObserver = observer;
+  disclosureList.value.querySelectorAll("[data-about-section]").forEach(card => observer.observe(card));
+};
+watch(hasChairman, available => {
+  void nextTick(() => {
+    observeCards();
+    if (available && expandedSection.value === "chairman-message") {
+      document.getElementById("chairman-message")?.scrollIntoView?.({ block: "start" });
+    }
+  });
+});
+onMounted(() => {
+  touchMedia = window.matchMedia?.("(hover: none) and (pointer: coarse)");
+  motionMedia = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  touchMedia?.addEventListener?.("change", observeCards);
+  motionMedia?.addEventListener?.("change", observeCards);
+  window.addEventListener("resize", observeCards, { passive: true });
+  window.addEventListener("hashchange", openHashSection);
+  observeCards();
+  openHashSection();
+});
+onBeforeUnmount(() => {
+  stopCardEmphasis();
+  touchMedia?.removeEventListener?.("change", observeCards);
+  motionMedia?.removeEventListener?.("change", observeCards);
+  window.removeEventListener("resize", observeCards);
+  window.removeEventListener("hashchange", openHashSection);
+});
 
 const mechanisms = [
   {
@@ -377,6 +526,14 @@ useSeo();
 .about-page { color: #25397C; background: #F5F7FC; }
 .about-container { padding-inline: 24px; }
 .about-page [id] { scroll-margin-top: 120px; }
+.about-overview { padding-block: 30px 64px; }
+.overview-hint { margin: 0 0 22px; color: #4a5d82; font-size: 14px; line-height: 1.8; }
+.about-disclosures { display: grid; gap: 20px; }
+.about-disclosure-slot { min-width: 0; }
+.detail-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 52px; height: 52px; margin-bottom: 18px; border: 1px solid rgb(37 57 124 / 10%); border-radius: 16px; background: linear-gradient(135deg, rgb(37 57 124 / 7%), rgb(245 126 32 / 10%)); color: #25397c; }
+.detail-icon svg { width: 27px; height: 27px; }
+.goal-card .detail-icon { margin-bottom: 0; }
+.section-detail-intro { margin: 0; max-width: 55ch; color: #4a5d82; font-size: 16px; line-height: 1.9; }
 .about-hero { position: relative; isolation: isolate; background-color: #25397C; background-size: cover; background-position: center; color: #fff; padding-block: 64px 56px; }
 .hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 88%), rgb(26 77 159 / 75%)); }
 .hero-eyebrow { display: inline-flex; color: #ffb47b; font: 600 12px/1.5 "Inter", "Segoe UI", sans-serif; letter-spacing: 0.16em; margin-bottom: 16px; }
@@ -385,24 +542,18 @@ useSeo();
 .section-nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .section-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 1px solid rgb(255 255 255 / 25%); border-radius: 10px; color: #fff; font-size: 13px; text-decoration: none; background: rgb(255 255 255 / 5%); transition: background 180ms ease, border-color 180ms ease; }
 .section-nav a:hover { background: rgb(255 255 255 / 12%); border-color: #F57E20; }
-.about-section { padding-block: 64px; }
 .section-heading { max-width: 76ch; margin-bottom: 28px; }
-.section-mark { display: block; width: 32px; height: 4px; border-radius: 3px; background: #F57E20; margin-bottom: 14px; }
-.section-heading h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; margin: 0; }
 .section-heading p { margin: 12px 0 0; color: #4a5d82; font-size: 16px; line-height: 1.9; }
 .mechanisms-grid, .goals-grid, .standards-grid { list-style: none; margin: 0; padding: 0; }
 .mechanisms-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .mechanism-card { padding: 28px; border: 1px solid #DEE5F3; border-radius: 18px; background: #fff; }
 .mechanism-card p, .goal-card p { margin: 0; font-size: 15px; line-height: 1.9; color: #4a5d82; }
-.goals-section { background: #fff; }
 .goals-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
-.goals-heading .section-heading { margin-bottom: 0; }
 .goals-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .goal-card { display: flex; align-items: flex-start; gap: 16px; padding: 24px; border: 1px solid #DEE5F3; border-radius: 16px; background: #F5F7FC; }
-.editorial-section { background: #25397C; color: #fff; }
-.editorial-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 56px; align-items: center; }
+.editorial-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 36px; align-items: center; padding: 28px; border-radius: 16px; background: #25397c; color: #fff; }
 .editorial-layout .section-heading { margin-bottom: 0; }
-.editorial-layout .section-heading p { color: #dce5f7; }
+.editorial-layout .section-heading p { margin-top: 0; color: #dce5f7; }
 .standards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .standards-grid li { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 12px; background: rgb(255 255 255 / 5%); font-size: 14px; font-weight: 600; }
 .standards-grid svg { flex-shrink: 0; color: #ffb47b; }
@@ -415,7 +566,9 @@ useSeo();
   .about-container { padding-inline: 20px; }
   .about-hero { padding-block: 44px 40px; }
   .about-hero p { font-size: 15px; }
-  .about-section { padding-block: 40px; }
+  .about-overview { padding-block: 24px 40px; }
+  .about-disclosures { gap: 16px; }
+  .editorial-layout { padding: 20px; }
   .goals-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
 @media (max-width: 480px) {

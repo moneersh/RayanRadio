@@ -27,7 +27,7 @@ export async function fetchPrerenderContent(origin: string, request: typeof fetc
   ]);
   const content: PrerenderContent = { warnings: [] };
   if (staff.status === 'fulfilled') content.staff = staff.value;
-  else content.warnings.push('Published staff unavailable; using the saved public roster.');
+  else content.warnings.push('Published staff unavailable; no staff profiles will be prerendered.');
   if (chairman.status === 'fulfilled') content.chairman = chairman.value;
   else content.warnings.push('Published chairman message unavailable; no statement will be prerendered.');
   return content;

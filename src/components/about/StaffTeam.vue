@@ -1,8 +1,10 @@
 <template>
-  <section
+  <component
+    :is="props.embedded ? 'div' : 'section'"
     class="staff-section"
+    :class="{ 'is-embedded': props.embedded }"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
-    aria-labelledby="staff-team-title"
+    :aria-labelledby="props.embedded ? undefined : 'staff-team-title'"
   >
     <div class="staff-container container mx-auto">
       <header class="staff-intro">
@@ -21,11 +23,17 @@
             ><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4" /></svg>
             {{ teamLabels.eyebrow }}
           </span>
-          <h2 id="staff-team-title">
+          <h2
+            v-if="!props.embedded"
+            id="staff-team-title"
+          >
             {{ teamTitle || $t("about.meetOurTeam") }}
           </h2>
-          <p class="staff-description">
-            {{ teamDescription || $t("about.teamIntro") }}
+          <p
+            v-if="teamDescription"
+            class="staff-description"
+          >
+            {{ teamDescription }}
           </p>
           <div
             v-if="teamMembers.length"
@@ -62,17 +70,17 @@
         class="staff-status"
         role="status"
       >
-        {{ locale === 'ar' ? 'نعرض معلومات الفريق المحفوظة إلى أن تتاح التحديثات المباشرة.' : 'Showing saved team information while live updates are unavailable.' }}
+        {{ teamStatus }}
       </p>
       <p
         v-if="staffStore.loading"
-        class="sr-only"
+        class="staff-status"
         role="status"
       >
-        {{ locale === 'ar' ? 'جارٍ تحديث معلومات الفريق' : 'Updating team information' }}
+        {{ locale === 'ar' ? 'جارٍ تحميل معلومات الفريق' : 'Loading team information' }}
       </p>
       <p
-        v-if="!staffStore.loading && teamMembers.length === 0"
+        v-if="!staffStore.loading && !staffStore.error && staffStore.staffData && teamMembers.length === 0"
         class="staff-empty"
         role="status"
       >
@@ -172,7 +180,7 @@
         </div>
       </div>
     </div>
-  </section>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -185,6 +193,7 @@ import TeamIllustration from "./TeamIllustration.vue";
 import StaffSocialLinks from "./StaffSocialLinks.vue";
 
 const { locale } = useI18n();
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const staffStore = useStaffStore();
 const brokenImages = ref(new Set<string>());
 const controller = new AbortController();
@@ -253,8 +262,11 @@ const roleIcon = (member: StaffMember) => {
   return roleIcons.community;
 };
 
-const teamTitle = computed(() => locale.value === "ar" ? staffStore.staffData.teamInfo.titleAr : staffStore.staffData.teamInfo.titleEn);
-const teamDescription = computed(() => locale.value === "ar" ? staffStore.staffData.teamInfo.descriptionAr : staffStore.staffData.teamInfo.descriptionEn);
+const teamTitle = computed(() => locale.value === "ar" ? staffStore.staffData?.teamInfo.titleAr : staffStore.staffData?.teamInfo.titleEn);
+const teamDescription = computed(() => locale.value === "ar" ? staffStore.staffData?.teamInfo.descriptionAr : staffStore.staffData?.teamInfo.descriptionEn);
+const teamStatus = computed(() => locale.value === "ar"
+  ? staffStore.staffData ? "تعذر تحديث معلومات الفريق مؤقتاً." : "معلومات الفريق غير متاحة مؤقتاً."
+  : staffStore.staffData ? "Unable to refresh team information temporarily." : "Team information is temporarily unavailable.");
 const teamMembers = computed(() => staffStore.teamMembers.map(member => ({
   id: member.id,
   name: locale.value === "ar" ? member.nameAr : member.nameEn,
@@ -289,6 +301,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .staff-section { padding-block: 64px; color: #25397c; background: #f5f7fc; }
 .staff-container { padding-inline: 24px; }
+.staff-section.is-embedded { padding-block: 0; background: transparent; }
+.is-embedded .staff-container { padding-inline: 0; }
 .staff-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); align-items: center; gap: 40px; margin-bottom: 36px; padding: 36px; border: 1px solid #dee5f3; border-radius: 24px; background: linear-gradient(120deg, #fff, #edf2fc); }
 .staff-eyebrow { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; color: #a8480d; font-size: 14px; font-weight: 600; }
 .staff-eyebrow svg { flex-shrink: 0; }

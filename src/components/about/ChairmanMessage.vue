@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PublishedChairmanMessage } from '../../types/chairman';
 import { fetchPublicChairmanMessage } from '../../utils/chairmanApi';
 
 const { t, locale } = useI18n();
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
+const emit = defineEmits<{ (event: 'availability', available: boolean): void }>();
 const message = ref(inject<PublishedChairmanMessage | null>('prerender-chairman-message', null));
+watch(message, value => emit('availability', Boolean(value)), { immediate: true });
 const portraitFailed = ref(false);
 const controller = new AbortController();
 const name = computed(() => locale.value === 'ar' ? message.value?.name_ar : message.value?.name_en);
@@ -27,15 +30,20 @@ onBeforeUnmount(() => controller.abort());
 </script>
 
 <template>
-  <section
+  <component
+    :is="props.embedded ? 'div' : 'section'"
     v-if="message"
-    id="chairman-message"
+    :id="props.embedded ? undefined : 'chairman-message'"
     class="chairman-section"
+    :class="{ 'is-embedded': props.embedded }"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
-    aria-labelledby="chairman-message-title"
+    :aria-labelledby="props.embedded ? undefined : 'chairman-message-title'"
   >
     <div class="chairman-container container mx-auto">
-      <div class="chairman-heading">
+      <div
+        v-if="!props.embedded"
+        class="chairman-heading"
+      >
         <span
           class="section-mark"
           aria-hidden="true"
@@ -139,12 +147,14 @@ onBeforeUnmount(() => controller.abort());
         </div>
       </div>
     </div>
-  </section>
+  </component>
 </template>
 
 <style scoped>
 .chairman-section { padding-block: 64px; background: #fff; border-bottom: 1px solid #DEE5F3; color: #25397C; scroll-margin-top: 120px; }
 .chairman-container { padding-inline: 24px; }
+.chairman-section.is-embedded { padding-block: 0; border-bottom: 0; background: transparent; }
+.is-embedded .chairman-container { padding-inline: 0; }
 .chairman-heading { margin-bottom: 40px; }
 .section-mark { display: block; width: 32px; height: 4px; border-radius: 3px; background: #F57E20; margin-bottom: 14px; }
 .chairman-heading h2 { margin: 0; max-width: 30ch; font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; }

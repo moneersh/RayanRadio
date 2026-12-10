@@ -21,7 +21,7 @@ The CMS proxy now has the `MESSENGER_SERVICE` service binding and a matching ser
 - Save publishes the profile to the public staff feed. Concurrent edits are protected by a revision check; stale drafts receive HTTP 409 rather than overwriting a newer edit.
 - **Delete profile** asks for confirmation, then removes that saved profile from the active CMS directory and live website feed. The database archives the record and keeps its edit history and existing media. Deletion uses the saved revision and the same Google session and CSRF protection as editing.
 
-The original five staff profiles, existing translations, and exact WebP portraits were imported into the dedicated `rayan-fm-cms` D1 database (`c557e6d2-021b-4e74-8e2b-5a3b87411e3c`). Photos are stored as bounded D1 BLOBs because R2 is not enabled in this account. The original staff JSON remains a build-time and outage fallback for the public website. Re-running the import does not overwrite manager edits.
+The original five staff profiles, existing translations, and exact WebP portraits were imported into the dedicated `rayan-fm-cms` D1 database (`c557e6d2-021b-4e74-8e2b-5a3b87411e3c`). Photos are stored as bounded D1 BLOBs because R2 is not enabled in this account. The historical import now lives at `deployment/cms/seed/staff.json` for database initialization and tests only; the public frontend does not import it. Re-running the import does not overwrite manager edits.
 
 ## Arabic-first staff editing
 
@@ -76,7 +76,7 @@ Migration `0005_chairman_message_limits.sql` widens the message fields to 50,000
 
 The draft fields are `name_ar`, `name_en`, `message_ar`, `message_en`, `photo_url`, `status`, `published_at`, `updated_at`, `revision`, `published_revision` and `translation_status`. PUT accepts the editable fields and `revision`, with optional `english_reviewed`. Translate accepts `message_ar` and `revision`; publish accepts `revision`. All write endpoints use the existing write-rate limit, Access identity, same-origin requirement and session-bound CSRF token. The public response excludes editor revisions and translation state, and resolves the portrait to its absolute CMS URL.
 
-The About component reads this endpoint through `VITE_STAFF_API_BASE_URL`, formats the publication date in the visitor's language and preserves plain-text paragraph breaks. It never renders stored message text as HTML. Local development proxies the endpoint to the CMS Worker; production uses the existing CMS origin. No new translation secret or public credential is required: Workers AI remains server-side.
+The About component reads this endpoint through `VITE_STAFF_API_BASE_URL`, formats the publication date in the visitor's language and preserves plain-text paragraph breaks. It never renders stored message text as HTML. Development and production default to `https://admin.rayanfm.net`; a local CMS Worker can be selected explicitly for local editing. No chairman names, message copy or portrait are supplied by a frontend fallback. No new translation secret or public credential is required: Workers AI remains server-side.
 
 Release this feature after checks pass:
 
@@ -141,9 +141,9 @@ The seed helper chunks binary data below D1's SQL statement limit. Existing IDs,
 
 ## Public website
 
-`VITE_STAFF_API_BASE_URL` is an optional public HTTPS origin. Production defaults to `https://admin.rayanfm.net`; local development uses the Vite proxy. Staff refreshes are read-only, omit credentials, have a bounded timeout, and preserve the last readable roster if the CMS is unavailable. Names, titles, biographies, and pictures switch with the website language.
+`VITE_STAFF_API_BASE_URL` is an optional public HTTPS origin. Development and production default to `https://admin.rayanfm.net`; a local CMS Worker must be selected explicitly when testing local content. Staff refreshes are read-only, omit credentials, and have a bounded timeout. Names, titles, biographies, and pictures switch with the website language. Before a successful CMS response there are no frontend-supplied people; an unavailable feed shows its loading/error state. A later failed refresh may retain the last successful CMS response from the current session, but never restores the historical import.
 
-The staff feed reflects saves and deletions without a frontend redeployment when visitors load the page. A successful empty feed clears the roster; a later failed request does not restore deleted profiles. The bundled no-JavaScript fallback is refreshed on a frontend build; it is not a live database snapshot and can show older profiles on a fresh offline load. CMS pages and APIs carry `noindex` and are separate from the public website's analytics tags.
+The staff feed reflects saves and deletions without a frontend redeployment when visitors load the page. A successful empty feed clears the roster; a later failed request does not restore deleted profiles. Every static build reads the public CMS staff and published chairman feeds once for search-engine HTML. Set `PRERENDER_CMS_ORIGIN` to choose another public source for that read; otherwise it uses an explicitly supplied `VITE_STAFF_API_BASE_URL` or `https://admin.rayanfm.net`. Only validated CMS responses enter that snapshot. If a feed is unavailable, its profiles or statement remain absent; the build does not read a bundled roster. A static CMS snapshot reflects the build-time publication and is refreshed on the next build, while the browser reads the current public feed. CMS pages and APIs carry `noindex` and are separate from the public website's analytics tags.
 
 References: [Cloudflare Access token validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/), [translation model](https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/).
 

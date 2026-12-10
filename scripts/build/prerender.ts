@@ -33,7 +33,7 @@ const committedUpdate = (route: string) => {
   const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
     '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/data/programs.json'],
-    '/about': ['src/pages/About.vue', 'src/components/about', 'src/data/staff.json'],
+    '/about': ['src/pages/About.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts', 'src/utils/chairmanApi.ts'],
     '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/data/programs.json'],
     '/contact': ['src/pages/Contact.vue', 'src/components/contact'],
     '/privacy-policy': ['src/pages/PrivacyPolicy.vue'],
@@ -55,10 +55,10 @@ const allCss = (entry: string, visited = new Set<string>()): string[] => {
 try {
   const { render } = await server.ssrLoadModule('/src/entry-prerender.ts');
   const { fetchPrerenderContent } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
-  // Normal local builds remain deterministic and offline. Deploy builds refresh
-  // the public snapshot once so crawlers see the same published team as visitors.
-  const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || (process.env.VITE_DEPLOY_TARGET === 'github-pages' ? STAFF_CMS_ORIGIN : undefined);
-  const content: PrerenderContent | undefined = cmsOrigin ? await fetchPrerenderContent(cmsOrigin) : undefined;
+  // Every build uses published CMS content for staff and the chairman statement.
+  // A failed public read leaves those profiles absent instead of restoring a seed.
+  const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || process.env.VITE_STAFF_API_BASE_URL || STAFF_CMS_ORIGIN;
+  const content: PrerenderContent = await fetchPrerenderContent(cmsOrigin);
   for (const warning of content?.warnings || []) process.stderr.write(`SEO content: ${warning}\n`);
   if (content?.staff) process.stdout.write(`SEO content: refreshed ${content.staff.members.length} published staff profiles.\n`);
   for (const route of indexablePaths) {
