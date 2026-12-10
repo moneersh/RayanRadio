@@ -6,6 +6,7 @@ import ShoutstreamPlayer from '../../src/components/player/ShoutstreamPlayer.vue
 import { usePlayerStore } from '../../src/store/usePlayerStore';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
+import { STREAM_RECOVERY } from '../../src/components/player/shoutstream-player';
 
 class PhoneAudio extends EventTarget {
   static instances: PhoneAudio[] = [];
@@ -168,6 +169,100 @@ describe('radio lock-screen integration', () => {
     await flushPromises();
     expect(store.isPlaying).toBe(true);
     expect(session.playbackState).toBe('playing');
+    expect(PhoneAudio.instances).toEqual([audio]);
+  });
+
+  it('accepts Android native call resumption without the optional Audio Session API', async () => {
+    expect('audioSession' in navigator).toBe(false);
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    hidden = true; document.dispatchEvent(new Event('visibilitychange'));
+    // Android's browser owns transient audio focus and pauses native media.
+    audio.pause();
+    await vi.advanceTimersByTimeAsync(2 * 60000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(store.isPlaying).toBe(false);
+    expect(session.playbackState).toBe('paused');
+
+    // When audio focus returns, the browser can resume the native element
+    // directly, without sending our custom Media Session Play action.
+    audio.paused = false;
+    audio.dispatchEvent(new Event('play'));
+    audio.dispatchEvent(new Event('playing'));
+    await flushPromises();
+    expect(store.isPlaying).toBe(true);
+    expect(session.playbackState).toBe('playing');
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(PhoneAudio.instances).toEqual([audio]);
+  });
+
+  it('reconnects an Android notification Play after a long interruption while the page stays hidden', async () => {
+    expect('audioSession' in navigator).toBe(false);
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    hidden = true; document.dispatchEvent(new Event('visibilitychange'));
+    audio.pause();
+    await vi.advanceTimersByTimeAsync(31 * 60000);
+    session.playbackState = 'none';
+
+    handlers.get('play')?.({ action: 'play' });
+    // Reopen the stream during the notification action itself, preserving
+    // its playback activation instead of waiting for foreground JavaScript.
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    await flushPromises();
+    expect(hidden).toBe(true);
+    expect(audio.paused).toBe(false);
+    expect(store.isPlaying).toBe(true);
+    expect(session.playbackState).toBe('playing');
+    expect(PhoneAudio.instances).toEqual([audio]);
+  });
+
+  it('recovers an Android background stream when connectivity returns without Audio Session support', async () => {
+    expect('audioSession' in navigator).toBe(false);
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    hidden = true; document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    window.dispatchEvent(new Event('offline'));
+    audio.error = { code: 4 };
+    audio.paused = true;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.maxRetryDelayMs / 2);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0); await flushPromises();
+    expect(hidden).toBe(true);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(store.isPlaying).toBe(true);
+    expect(session.playbackState).toBe('playing');
+    expect(PhoneAudio.instances).toEqual([audio]);
+  });
+
+  it('keeps an Android notification Pause stopped across foreground and online events', async () => {
+    expect('audioSession' in navigator).toBe(false);
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    hidden = true; document.dispatchEvent(new Event('visibilitychange'));
+    handlers.get('pause')?.({ action: 'pause' });
+    hidden = false; document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(60000); await flushPromises();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(audio.paused).toBe(true);
+    expect(store.isPlaying).toBe(false);
+    expect(session.playbackState).toBe('paused');
     expect(PhoneAudio.instances).toEqual([audio]);
   });
 });
