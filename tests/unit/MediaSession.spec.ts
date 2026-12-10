@@ -69,6 +69,23 @@ describe('radio media session bridge', () => {
     bridge.destroy();
   });
 
+  it('keeps remote controls responsive after a state-only interruption reset', () => {
+    const { bridge, commands, handlers, session } = setup();
+    bridge.update(playing({ title: 'Current broadcast' }));
+    const ownedMetadata = session.metadata;
+    session.playbackState = 'none';
+    handlers.get('play')?.({ action: 'play' });
+    expect(commands.play).toHaveBeenCalledOnce();
+    bridge.update({ playbackState: 'paused', title: 'Current broadcast' });
+    expect(session.metadata).toBe(ownedMetadata);
+    expect(session.playbackState).toBe('paused');
+    handlers.get('pause')?.({ action: 'pause' });
+    expect(commands.pause).toHaveBeenCalledOnce();
+    bridge.destroy();
+    expect(session.metadata).toBeNull();
+    expect(handlers.get('play')).toBeNull();
+  });
+
   it('publishes real title, artist, artwork and locale changes without re-registering handlers', () => {
     const { bridge, session } = setup();
     bridge.update(playing({ title: 'A supplied track', artist: 'A supplied artist', artwork: 'https://covers.example/current.webp', stationName: 'Rayan FM' }));

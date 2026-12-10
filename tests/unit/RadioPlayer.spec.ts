@@ -132,6 +132,20 @@ describe('native radio player', () => {
     expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
   });
 
+  it('checks native playback when a site Listen action arrives before a delayed pause notification', async () => {
+    const { store } = setup();
+    await store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    audio.paused = true;
+    expect(store.isPlaying).toBe(true);
+    await store.playLiveStream();
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.paused).toBe(false);
+    expect(store.isPlaying).toBe(true);
+    expect(RadioAudio.instances).toEqual([audio]);
+  });
+
   it('uses the configured Shoutstream audio and metadata through both home listening controls', async () => {
     fetchMetadata.mockImplementation((url: string) => Promise.resolve(url === SHOUTSTREAM_LINKS.metadata
       ? { ok: true, text: async () => JSON.stringify({ songtitle: 'Rayan FM live' }) }

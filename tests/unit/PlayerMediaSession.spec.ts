@@ -14,7 +14,7 @@ class PhoneAudio extends EventTarget {
   volume = 1;
   muted = false;
   paused = true;
-  error = null;
+  error: { code: number } | null = null;
   play = vi.fn(async () => {
     this.paused = false;
     this.dispatchEvent(new Event('play'));
@@ -24,7 +24,10 @@ class PhoneAudio extends EventTarget {
     this.paused = true;
     this.dispatchEvent(new Event('pause'));
   });
-  load = vi.fn();
+  load = vi.fn(() => {
+    this.error = null;
+    this.paused = true;
+  });
   removeAttribute(name: string) { if (name === 'src') this.src = ''; }
   constructor() { super(); PhoneAudio.instances.push(this); }
 }
@@ -56,9 +59,7 @@ describe('radio lock-screen integration', () => {
     PhoneAudio.instances = [];
     vi.stubGlobal('Audio', PhoneAudio);
     vi.stubGlobal('MediaMetadata', PhoneMetadata);
-    const phoneNavigator = Object.create(navigator);
-    Object.defineProperty(phoneNavigator, 'mediaSession', { value: session, configurable: true });
-    vi.stubGlobal('navigator', phoneNavigator);
+    vi.stubGlobal('navigator', { mediaSession: session, userAgent: navigator.userAgent, onLine: true });
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => hidden ? 'hidden' : 'visible');
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -145,5 +146,28 @@ describe('radio lock-screen integration', () => {
     expect(session.metadata?.title).toBe('Stream server programme');
     expect(session.playbackState).toBe('playing');
     expect(store.isPlaying).toBe(true);
+  });
+
+  it('keeps a failed background reconnect resumable from the lock screen', async () => {
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    hidden = true; document.dispatchEvent(new Event('visibilitychange')); await flushPromises();
+    audio.play.mockRejectedValueOnce(new DOMException('A new Play action is required', 'NotAllowedError'));
+    audio.paused = true;
+    audio.error = { code: 2 };
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(1000); await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    expect(session.playbackState).toBe('paused');
+    expect(session.metadata?.title).toBe('Live programme');
+    expect(handlers.get('play')).toBeTypeOf('function');
+
+    handlers.get('play')?.({ action: 'play' });
+    expect(audio.play).toHaveBeenCalledTimes(3);
+    await flushPromises();
+    expect(store.isPlaying).toBe(true);
+    expect(session.playbackState).toBe('playing');
+    expect(PhoneAudio.instances).toEqual([audio]);
   });
 });

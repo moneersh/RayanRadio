@@ -71,7 +71,8 @@ export const usePlayerStore = defineStore("player", {
     async playLiveStream() {
       const controller = controllers.get(this);
       if (!controller) throw new Error("The radio player is not ready.");
-      if (this.isPlaying) return;
+      // Native phone state can change before its queued events reach the UI.
+      // The controller checks actual media state and coalesces healthy requests.
       await controller.play();
     },
 

@@ -59,7 +59,6 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
   let lastIncomingState: MediaSessionPlaybackState = 'none';
   let metadataMarker: MediaMetadata | null | undefined;
   let metadataObserved = false;
-  let lastWrittenState: MediaSessionPlaybackState | undefined;
   let metadataKey = '';
 
   function ownsSession() {
@@ -67,7 +66,8 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
     try {
       // A different player can replace this document's session without using our bridge.
       if (metadataObserved && session.metadata !== metadataMarker) return false;
-      if (lastWrittenState !== undefined && session.playbackState !== lastWrittenState) return false;
+      // Playback status is not an ownership token. A state-only reset during a
+      // browser interruption must not disable the handler needed to resume it.
     } catch { return false; }
     return true;
   }
@@ -89,7 +89,6 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
     if (!session) return;
     owners.set(session, token);
     metadataObserved = false;
-    lastWrittenState = undefined;
     metadataKey = '';
     try { metadataMarker = session.metadata; metadataObserved = true; } catch { /* Partial implementation. */ }
     setHandler('play', () => invoke(() => commands.play()));
@@ -128,7 +127,7 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
         metadataKey = key;
       } catch { /* Metadata failure must never interrupt native audio or other controls. */ }
     }
-    try { session.playbackState = state.playbackState; lastWrittenState = session.playbackState; } catch { /* Read-only/partial implementation. */ }
+    try { session.playbackState = state.playbackState; } catch { /* Read-only/partial implementation. */ }
   }
 
   function destroy() {

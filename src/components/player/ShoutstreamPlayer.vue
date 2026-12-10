@@ -95,7 +95,9 @@ const syncMediaSession = () => {
     stationName: `${stationName.value} 90.2`,
     liveLabel,
     artwork: isStationArtwork.value ? "/assets/logos/rayan-icon-512.png" : artwork.value,
-    playbackState: playback.value?.isPlaying ? "playing" : playback.value?.mode === "error" ? "none" : "paused",
+    // Keep an established radio session resumable when a failed reconnect needs
+    // a fresh lock-screen Play action. The bridge claims only confirmed audio.
+    playbackState: playback.value?.isPlaying ? "playing" : "paused",
   });
 };
 

@@ -529,4 +529,37 @@ describe('long-running live radio recovery', () => {
     expect(latest.isPlaying).toBe(true);
     expect(RecoveryAudio.instances).toEqual([audio]);
   });
+
+  it('retains recovery when a failed stream pauses before its error event is delivered', async () => {
+    const { audio } = await start();
+    audio.error = { code: 2 } as MediaError;
+    audio.paused = true;
+    audio.dispatchEvent(new Event('pause'));
+    audio.dispatchEvent(new Event('error'));
+    expect(latest.hasPlayIntent).toBe(true);
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest.isPlaying).toBe(true);
+    expect(RecoveryAudio.instances).toEqual([audio]);
+  });
+
+  it('retries an aborted recovery attempt after the stream has previously played', async () => {
+    const { audio } = await start();
+    let reconnectAttempts = 0;
+    RecoveryAudio.playResult = () => ++reconnectAttempts === 1
+      ? Promise.reject(new DOMException('The resumed connection was interrupted', 'AbortError'))
+      : Promise.resolve();
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(latest.isLoading).toBe(true);
+    await vi.advanceTimersByTimeAsync(2 * STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(3);
+    expect(audio.load).toHaveBeenCalledTimes(2);
+    expect(latest.isPlaying).toBe(true);
+    expect(RecoveryAudio.instances).toEqual([audio]);
+  });
 });
