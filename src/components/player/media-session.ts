@@ -65,7 +65,14 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
     if (!session || owners.get(session) !== token) return false;
     try {
       // A different player can replace this document's session without using our bridge.
-      if (metadataObserved && session.metadata !== metadataMarker) return false;
+      const currentMetadata = session.metadata;
+      if (metadataObserved && currentMetadata !== metadataMarker) {
+        if (currentMetadata !== null && currentMetadata !== undefined) return false;
+        // An empty platform reset does not identify a different player. Keep
+        // the controls usable and republish unchanged metadata on the next
+        // state update instead of waiting for playback to claim itself again.
+        metadataKey = '';
+      }
       // Playback status is not an ownership token. A state-only reset during a
       // browser interruption must not disable the handler needed to resume it.
     } catch { return false; }

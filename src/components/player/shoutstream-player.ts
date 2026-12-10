@@ -142,6 +142,7 @@ export function createShoutstreamPlayer(
   let wantedPlaying = false,
     generation = 0;
   let playPromise: Promise<void> | null = null;
+  let playAttemptStartedAt: number | null = null;
   let watchdogInterval: ReturnType<typeof setInterval> | undefined;
   let recoveryTimeout: ReturnType<typeof setTimeout> | undefined;
   let cancelPlayAttempt: (() => void) | null = null;
@@ -508,6 +509,7 @@ export function createShoutstreamPlayer(
     cancelPlayAttempt = null;
     cancel?.();
     playPromise = null;
+    playAttemptStartedAt = null;
   };
   const mediaTime = () => typeof audio?.currentTime === "number" && Number.isFinite(audio.currentTime)
     ? audio.currentTime : null;
@@ -733,7 +735,7 @@ export function createShoutstreamPlayer(
     audioCleanup = () => cleanups.forEach((cleanup) => cleanup());
     return element;
   };
-  const startPlayback = (reload = false): Promise<void> => {
+  const startPlayback = (reload = false, explicit = false): Promise<void> => {
     if (destroyed) return Promise.resolve();
     if (!src) {
       setMode("addStreamUrl", "error");
@@ -742,12 +744,13 @@ export function createShoutstreamPlayer(
     clearRecoveryTimeout();
     cancelAttempt();
     wantedPlaying = true;
-    if (sessionInterrupted()) { suspendForInterruption(); return Promise.resolve(); }
+    if (!explicit && sessionInterrupted()) { suspendForInterruption(); return Promise.resolve(); }
     interruptionPending = false;
     claimAudioSession();
     if (!audio) audio = makeAudio();
     const element = audio,
       attempt = ++generation;
+    playAttemptStartedAt = Date.now();
     playing = false;
     buffering = false;
     if (reload || needsFreshConnection || element.error || element.ended) {
@@ -785,7 +788,10 @@ export function createShoutstreamPlayer(
       .finally(() => {
         clearTimeout(timeout);
         if (cancelPlayAttempt === cancel) cancelPlayAttempt = null;
-        if (playPromise === pending) playPromise = null;
+        if (playPromise === pending) {
+          playPromise = null;
+          playAttemptStartedAt = null;
+        }
       });
     playPromise = pending;
     return pending;
@@ -794,13 +800,24 @@ export function createShoutstreamPlayer(
     if (destroyed) return Promise.resolve();
     blockNativeInterruptionResume = false;
     if (sessionInterrupted()) {
-      wantedPlaying = true;
-      suspendForInterruption();
-      return Promise.resolve();
+      // A notification Play is a new listener action. Let native playback
+      // request focus once even if an interruption state has not cleared.
+      // The OS still controls focus; automatic attempts remain suspended.
+      return startPlayback(true, true);
     }
-    if (playPromise) return playPromise;
-    if (playing && !buffering && audio && !audio.paused && !audio.error && !audio.ended) return Promise.resolve();
-    const reload = recoveryTimeout !== undefined || buffering || Boolean(hasConfirmedPlayback && audio?.paused);
+    // Notification actions can run while ordinary background timers remain
+    // suspended. Sample native progress and expire old attempts here so Play
+    // never depends on a watchdog/deadline getting its next timer callback.
+    const advanced = observeProgress();
+    const nativeHealthy = audio && !audio.paused && !audio.error && !audio.ended;
+    const staleAttempt = playAttemptStartedAt !== null
+      && Date.now() - playAttemptStartedAt >= STREAM_RECOVERY.playAttemptTimeoutMs;
+    const stalled = !advanced && mediaTime() !== null
+      && Date.now() - lastProgressAt >= STREAM_RECOVERY.stallTimeoutMs;
+    if (playPromise && nativeHealthy && (advanced || !staleAttempt && !stalled)) return playPromise;
+    if (!playPromise && playing && !buffering && nativeHealthy && !stalled) return Promise.resolve();
+    const reload = staleAttempt || stalled || recoveryTimeout !== undefined || buffering
+      || Boolean(hasConfirmedPlayback && audio?.paused);
     retryDelay = STREAM_RECOVERY.retryDelayMs;
     return startPlayback(reload);
   };

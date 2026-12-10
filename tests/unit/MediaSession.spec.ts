@@ -86,6 +86,29 @@ describe('radio media session bridge', () => {
     expect(handlers.get('play')).toBeNull();
   });
 
+  it('keeps controls usable after an empty metadata reset and republishes the unchanged broadcast', () => {
+    const { bridge, commands, handlers, session } = setup();
+    bridge.update(playing({ title: 'Current broadcast' }));
+    const previousMetadata = session.metadata;
+    session.metadata = null;
+    session.playbackState = 'none';
+
+    handlers.get('play')?.({ action: 'play' });
+    expect(commands.play).toHaveBeenCalledOnce();
+    bridge.update({ playbackState: 'paused', title: 'Current broadcast' });
+    expect(session.metadata).not.toBeNull();
+    expect(session.metadata).not.toBe(previousMetadata);
+    expect(session.metadata).toMatchObject({ title: 'Current broadcast' });
+    expect(session.playbackState).toBe('paused');
+
+    session.metadata = null;
+    handlers.get('pause')?.({ action: 'pause' });
+    expect(commands.pause).toHaveBeenCalledOnce();
+    bridge.destroy();
+    expect(handlers.get('play')).toBeNull();
+    expect(handlers.get('pause')).toBeNull();
+  });
+
   it('publishes real title, artist, artwork and locale changes without re-registering handlers', () => {
     const { bridge, session } = setup();
     bridge.update(playing({ title: 'A supplied track', artist: 'A supplied artist', artwork: 'https://covers.example/current.webp', stationName: 'Rayan FM' }));
@@ -210,12 +233,18 @@ describe('radio media session bridge', () => {
   });
 
   it('leaves an external player alone when it replaces the shared session metadata', () => {
-    const { bridge, session, handlers } = setup();
+    const { bridge, commands, session, handlers } = setup();
     bridge.update(playing());
+    const previousPlay = handlers.get('play');
+    const previousPause = handlers.get('pause');
     const externalMetadata = new FakeMetadata({ title: 'Another player' });
     const externalPlay = vi.fn();
     session.metadata = externalMetadata; session.setActionHandler('play', externalPlay);
+    previousPlay?.({ action: 'play' });
+    previousPause?.({ action: 'pause' });
     bridge.update(playing({ title: 'Late radio update' })); bridge.destroy();
+    expect(commands.play).not.toHaveBeenCalled();
+    expect(commands.pause).not.toHaveBeenCalled();
     expect(session.metadata).toBe(externalMetadata);
     expect(handlers.get('play')).toBe(externalPlay);
     expect(session.playbackState).toBe('playing');
