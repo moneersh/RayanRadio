@@ -5,7 +5,7 @@ export const PUBLISHING_CHANNELS = ['website', 'facebook', 'instagram'] as const
 export type PublishingChannel = typeof PUBLISHING_CHANNELS[number];
 export type PublishingState = 'draft' | 'review' | 'approved' | 'scheduled' | 'cancelled';
 export type DeliveryStatus = 'queued' | 'processing' | 'waiting' | 'published' | 'failed' | 'uncertain' | 'cancelled';
-export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal' | 'delete' | 'restore';
+export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal' | 'delete' | 'restore' | 'unpublish';
 export type RemovalStatus = 'none' | 'pending' | 'processing' | 'removed' | 'failed' | 'uncertain' | 'manual_required' | 'cancelled';
 
 export interface PublishingStatus {
@@ -148,7 +148,8 @@ export function publishingHasExpired(post: PublishingPost, now = Date.now()): bo
 export function publishingStateLabel(post: PublishingPost, now = Date.now()): string {
   if (post.deletedAt) return 'Deleted';
   const published = post.deliveries.filter(delivery => delivery.status === 'published');
-  if (published.length && published.every(delivery => delivery.removalStatus === 'removed')) return 'Removed';
+  if (published.length && published.every(delivery => publishedReceipt(delivery) && publishingRemovalConfirmed(delivery))) return 'Removed';
+  if (publishingHasExpired(post, now) && published.some(delivery => ['pending', 'processing'].includes(delivery.removalStatus || ''))) return 'Unpublishing';
   if (publishingHasExpired(post, now)) return 'Expired';
   if (post.deliveries.length && post.deliveries.every(delivery => delivery.status === 'published')) return 'Published';
   return { draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', cancelled: 'Cancelled' }[post.state];
@@ -161,11 +162,25 @@ export function publishingCanView(delivery: PublishingDelivery, post: Publishing
     || delivery.expiresAt && Number.isFinite(Date.parse(delivery.expiresAt)) && Date.parse(delivery.expiresAt) <= now);
 }
 
-/** Reopening a cancelled version must never repeat an external publication. */
+export function publishingRemovalConfirmed(delivery: PublishingDelivery): boolean {
+  return delivery.removalStatus === 'removed' && Boolean(delivery.removedAt);
+}
+
+function publishedReceipt(delivery: PublishingDelivery): boolean {
+  return Boolean(delivery.publishedAt && delivery.externalId);
+}
+
+export function publishingCanUnpublish(post: PublishingPost): boolean {
+  return !post.deletedAt && post.state === 'scheduled' && post.deliveries.some(delivery => delivery.status === 'published' && !publishingRemovalConfirmed(delivery))
+    && post.deliveries.every(delivery => (delivery.status !== 'published' || publishedReceipt(delivery))
+      && !['processing', 'uncertain'].includes(delivery.status) && !['processing', 'uncertain'].includes(delivery.removalStatus || ''));
+}
+
+/** A former publication can reopen only after every external removal is confirmed. */
 export function publishingCanReopen(post: PublishingPost): boolean {
-  return !post.deletedAt && (post.state === 'cancelled' || post.state === 'scheduled' && post.deliveries.length > 0 && post.deliveries.every(delivery => delivery.status === 'cancelled'))
-    && post.deliveries.every(delivery => delivery.status === 'cancelled' && !delivery.externalId && !delivery.publishedAt
-      && (delivery.removalStatus || 'none') === 'none');
+  return !post.deletedAt && (post.state === 'cancelled' || post.state === 'scheduled' && post.deliveries.length > 0)
+    && post.deliveries.every(delivery => delivery.status === 'published' ? publishedReceipt(delivery) && publishingRemovalConfirmed(delivery)
+      : delivery.status === 'cancelled' && !delivery.externalId && !delivery.publishedAt && (delivery.removalStatus || 'none') === 'none');
 }
 
 export function publishingDateInput(value: string | null | undefined): string {

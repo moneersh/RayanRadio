@@ -21,9 +21,16 @@ const SCHEMA_PROBE = `SELECT p.id,p.revision,p.title,p.slug,p.summary,p.body,p.i
 const REMOVAL_SELECT = `r.due_at AS expires_at,r.status AS removal_status,r.removed_at,r.attempts AS removal_attempts,r.error_code AS removal_error`;
 const VISIBLE_WEBSITE = `p.deleted_at IS NULL AND (p.remove_at IS NULL OR p.remove_at>?) AND (r.delivery_id IS NULL OR r.status='cancelled' OR (r.due_at>? AND r.status NOT IN ('removed','processing','uncertain')))`;
 const REUSABLE_CANCELLED = `(state='cancelled' OR (state='scheduled' AND EXISTS(SELECT 1 FROM cms_publishing_deliveries d WHERE d.post_id=cms_publishing_posts.id)))
+  AND NOT EXISTS(SELECT 1 FROM cms_publishing_deliveries d LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id
+    WHERE d.post_id=cms_publishing_posts.id AND NOT (
+      (d.status='cancelled' AND d.published_at IS NULL AND d.external_id IS NULL AND r.delivery_id IS NULL)
+      OR (d.status='published' AND d.published_at IS NOT NULL AND d.external_id IS NOT NULL AND r.status='removed' AND r.removed_at IS NOT NULL)))`;
+const UNPUBLISHABLE = ` AND EXISTS(SELECT 1 FROM cms_publishing_deliveries d WHERE d.post_id=cms_publishing_posts.id
+    AND d.status='published' AND d.published_at IS NOT NULL AND d.external_id IS NOT NULL)
   AND NOT EXISTS(SELECT 1 FROM cms_publishing_deliveries d WHERE d.post_id=cms_publishing_posts.id
-    AND (d.status<>'cancelled' OR d.published_at IS NOT NULL OR d.external_id IS NOT NULL))
-  AND NOT EXISTS(SELECT 1 FROM cms_publishing_removals r JOIN cms_publishing_deliveries d ON d.id=r.delivery_id WHERE d.post_id=cms_publishing_posts.id)`;
+    AND (d.status IN ('processing','uncertain') OR (d.status='published' AND (d.published_at IS NULL OR d.external_id IS NULL))))
+  AND NOT EXISTS(SELECT 1 FROM cms_publishing_removals r JOIN cms_publishing_deliveries d ON d.id=r.delivery_id
+    WHERE d.post_id=cms_publishing_posts.id AND r.status IN ('processing','uncertain'))`;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (code, status = 400) => { throw new CmsError(`publishing_${code}`, status); };
 const iso = value => value === null || value === undefined ? null : new Date(value).toISOString();
@@ -209,11 +216,11 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
     // immediately before a send must not add another D1 schema query per job.
     if (env?.CMS_EXPIRY_ENABLED !== 'true' || channels.some(channel => channel !== 'website' && !readiness?.[channel]?.configured)) fail('expiry_channel_not_configured', 409);
   };
-  const queueRemovals = (env, condition, values, token, at) => statement(env, `INSERT INTO cms_publishing_removals
+  const queueRemovals = (env, condition, values, token, at, preserveAttempts = false) => statement(env, `INSERT INTO cms_publishing_removals
     (delivery_id,due_at,status,next_attempt_at,created_at,updated_at,mutation_token)
     SELECT d.id,p.remove_at,'pending',p.remove_at,?,?,? FROM cms_publishing_deliveries d JOIN cms_publishing_posts p ON p.id=d.post_id
     WHERE d.status='published' AND p.remove_at IS NOT NULL AND ${condition}
-    ON CONFLICT(delivery_id) DO UPDATE SET due_at=excluded.due_at,status='pending',attempts=0,next_attempt_at=excluded.next_attempt_at,
+    ON CONFLICT(delivery_id) DO UPDATE SET due_at=excluded.due_at,status='pending',attempts=${preserveAttempts ? 'cms_publishing_removals.attempts' : '0'},next_attempt_at=excluded.next_attempt_at,
       lease_token=NULL,lease_until=NULL,error_code=NULL,removed_at=NULL,updated_at=excluded.updated_at,mutation_token=excluded.mutation_token
     WHERE cms_publishing_removals.status IN ('pending','failed','manual_required','cancelled')`, at, at, token, ...values);
   const create = (env, input, actor) => safe(async () => {
@@ -239,12 +246,12 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
     return get(env, id);
   });
   const command = (env, id, action, input, actor) => safe(async () => {
-    if (!['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore'].includes(action)) fail('invalid_action');
+    if (!['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish'].includes(action)) fail('invalid_action');
     only(input, action === 'schedule' ? ['revision', 'scheduledAt'] : action === 'expiry' ? ['revision', 'removeAt'] : ['revision']);
     const expected = revision(input.revision), current = await raw(env, id), token = crypto.randomUUID(), at = now();
     if (current.revision !== expected) fail('revision_conflict', 409);
     if (current.deleted_at !== null && action !== 'restore') fail('deleted', 409);
-    let next, extra = '', args = [], guard = '';
+    let next, extra = '', args = [], guard = '', guardArgs = [];
     const after = [];
     if (action === 'submit' && current.state === 'draft') { effectiveCaptions(current); next = 'review'; }
     else if (action === 'return' && ['review', 'approved'].includes(current.state)) {
@@ -256,11 +263,15 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
         SELECT d.id,d.post_id,p.revision,?,?,json_object('id',d.id,'post_id',d.post_id,'channel',d.channel,'status',d.status,
           'attempts',d.attempts,'next_attempt_at',d.next_attempt_at,'lease_token',d.lease_token,'lease_until',d.lease_until,
           'external_id',d.external_id,'public_url',d.public_url,'container_id',d.container_id,'error_code',d.error_code,
-          'published_at',d.published_at,'created_at',d.created_at,'updated_at',d.updated_at,'mutation_token',d.mutation_token)
+          'published_at',d.published_at,'created_at',d.created_at,'updated_at',d.updated_at,'mutation_token',d.mutation_token,
+          'removal',CASE WHEN r.delivery_id IS NULL THEN NULL ELSE json_object('delivery_id',r.delivery_id,'due_at',r.due_at,'status',r.status,
+            'attempts',r.attempts,'next_attempt_at',r.next_attempt_at,'lease_token',r.lease_token,'lease_until',r.lease_until,
+            'error_code',r.error_code,'removed_at',r.removed_at,'created_at',r.created_at,'updated_at',r.updated_at,'mutation_token',r.mutation_token) END)
         FROM cms_publishing_deliveries d JOIN cms_publishing_posts p ON p.id=d.post_id
-        WHERE p.mutation_token=? AND d.status='cancelled' AND d.published_at IS NULL AND d.external_id IS NULL`, actor, at, token));
-      after.push(statement(env, `DELETE FROM cms_publishing_deliveries WHERE post_id=? AND status='cancelled' AND published_at IS NULL AND external_id IS NULL
-        AND NOT EXISTS(SELECT 1 FROM cms_publishing_removals r WHERE r.delivery_id=cms_publishing_deliveries.id)
+        LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id WHERE p.mutation_token=?`, actor, at, token));
+      after.push(statement(env, `DELETE FROM cms_publishing_removals WHERE delivery_id IN(SELECT id FROM cms_publishing_deliveries WHERE post_id=?)
+        AND status='removed' AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`, id, id, token));
+      after.push(statement(env, `DELETE FROM cms_publishing_deliveries WHERE post_id=?
         AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`, id, id, token));
     } else if (action === 'delete' && ['cancelled', 'scheduled'].includes(current.state)) {
       next = 'cancelled'; guard = ` AND ${REUSABLE_CANCELLED}`; extra = ',deleted_at=?'; args = [at];
@@ -289,6 +300,32 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
       guard = ` AND NOT EXISTS(SELECT 1 FROM cms_publishing_deliveries WHERE post_id=cms_publishing_posts.id AND status IN ('processing','published','uncertain'))`;
       after.push(statement(env, `UPDATE cms_publishing_deliveries SET status='cancelled',updated_at=?,mutation_token=?
         WHERE post_id=? AND status IN ('queued','waiting','failed') AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`, at, token, id, id, token));
+    } else if (action === 'unpublish' && current.state === 'scheduled') {
+      const jobs = await rows(env, `SELECT d.*,r.status AS removal_status,r.due_at FROM cms_publishing_deliveries d
+        LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id WHERE d.post_id=?`, id);
+      if (!jobs.some(row => row.status === 'published' && row.published_at !== null && row.external_id !== null)
+        || jobs.some(row => ['processing', 'uncertain'].includes(row.status) || ['processing', 'uncertain'].includes(row.removal_status)
+          || row.status === 'published' && (row.published_at === null || row.external_id === null))) fail('revision_conflict', 409);
+      const pending = jobs.filter(row => row.status === 'published' && row.removal_status !== 'removed');
+      if (pending.length) await requireRemovalReady(env, pending.map(row => row.channel));
+      // Repeated clicks must not restart cleanup, reset attempts or extend the
+      // deadline. A confirmed removed delivery is never issued another delete.
+      if (current.remove_at !== null && current.remove_at <= at && jobs.every(row => row.status === 'cancelled'
+        || row.status === 'published' && (row.removal_status === 'removed' || row.removal_status === 'pending' && row.due_at === current.remove_at))) {
+        const unchanged = await get(env, id);
+        if (unchanged.revision !== expected) fail('revision_conflict', 409);
+        return unchanged;
+      }
+      next = 'scheduled'; guard = `${UNPUBLISHABLE}
+        AND (SELECT COUNT(*) FROM cms_publishing_deliveries d WHERE d.post_id=cms_publishing_posts.id AND d.status='published')=?`;
+      // A publisher may finish during the asynchronous capability check. Force
+      // a reload so every newly confirmed target gets its own readiness check.
+      guardArgs = [jobs.filter(row => row.status === 'published').length];
+      extra = ',remove_at=?'; args = [current.remove_at !== null && current.remove_at <= at ? current.remove_at : at];
+      after.push(statement(env, `UPDATE cms_publishing_deliveries SET status='cancelled',updated_at=?,mutation_token=?
+        WHERE post_id=? AND status IN ('queued','waiting','failed')
+        AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`, at, token, id, id, token));
+      after.push(queueRemovals(env, 'p.mutation_token=?', [token], token, at, true));
     } else if (action === 'retry' && current.state === 'scheduled') {
       next = 'scheduled';
       guard = ` AND EXISTS(SELECT 1 FROM cms_publishing_deliveries WHERE post_id=cms_publishing_posts.id AND status='failed')`;
@@ -309,6 +346,7 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
         AND NOT EXISTS(SELECT 1 FROM cms_publishing_deliveries d WHERE d.post_id=cms_publishing_posts.id AND d.status='processing') AND NOT EXISTS(
         SELECT 1 FROM cms_publishing_removals r JOIN cms_publishing_deliveries d ON d.id=r.delivery_id
         WHERE d.post_id=cms_publishing_posts.id AND (r.status IN ('processing','removed','uncertain') OR (r.status<>'cancelled' AND r.due_at<=?)))`;
+      guardArgs = [at, at];
       after.push(statement(env, `UPDATE cms_publishing_removals SET status='cancelled',lease_token=NULL,lease_until=NULL,error_code=NULL,updated_at=?,mutation_token=?
         WHERE delivery_id IN (SELECT id FROM cms_publishing_deliveries WHERE post_id=?)
         AND status IN ('pending','failed','manual_required') AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`, at, token, id, id, token));
@@ -326,7 +364,7 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
         AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`, at, at, token, id, id, token));
     } else fail('invalid_transition', 409);
     await mutate(env, [statement(env, `UPDATE cms_publishing_posts SET state=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?${extra}
-      WHERE id=? AND revision=? AND state=? AND deleted_at IS ${action === 'restore' ? 'NOT ' : ''}NULL${guard} RETURNING id`, next, at, actor, token, ...args, id, expected, current.state, ...(action === 'expiry' ? [at, at] : [])),
+      WHERE id=? AND revision=? AND state=? AND deleted_at IS ${action === 'restore' ? 'NOT ' : ''}NULL${guard} RETURNING id`, next, at, actor, token, ...args, id, expected, current.state, ...guardArgs),
     audit(env, token, actor, action, at), ...after]);
     return get(env, id);
   });

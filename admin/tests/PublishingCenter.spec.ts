@@ -4,7 +4,7 @@ import { defineComponent, ref } from 'vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
-import { publishingImage, publishingPublicLink, publishingCanReopen, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus } from '../src/publishing';
+import { publishingImage, publishingPublicLink, publishingCanReopen, publishingCanUnpublish, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus } from '../src/publishing';
 
 const fixtures = vi.hoisted(() => ({ request: vi.fn(), prepareImage: vi.fn() }));
 vi.mock('../src/publishing-media', () => ({ preparePublishingImage: fixtures.prepareImage }));
@@ -52,9 +52,9 @@ async function select(wrapper: VueWrapper) {
 function writes() { return fixtures.request.mock.calls.filter(([, options]) => options?.method); }
 function futureLocal(days = 2) { return publishingDateInput(new Date(Date.now() + days * 86400000).toISOString()); }
 function delivered(channel: 'website' | 'facebook' | 'instagram' = 'website') {
-  return { id: `delivery-${channel}`, channel, status: 'published' as const, attempts: 1, externalId: '123', publicUrl: channel === 'website' ? 'https://rayanfm.net/news/station-news/' : `https://www.${channel}.com/station/post/123`, error: null, containerId: null };
+  return { id: `delivery-${channel}`, channel, status: 'published' as const, attempts: 1, externalId: '123', publishedAt: '2026-12-11T10:00:00.000Z', publicUrl: channel === 'website' ? 'https://rayanfm.net/news/station-news/' : `https://www.${channel}.com/station/post/123`, error: null, containerId: null };
 }
-function cancelledDelivery() { return { ...delivered(), status: 'cancelled' as const, publicUrl: null, externalId: null }; }
+function cancelledDelivery() { return { ...delivered(), status: 'cancelled' as const, publicUrl: null, externalId: null, publishedAt: null }; }
 
 beforeEach(() => {
   posts = [post()];
@@ -104,6 +104,13 @@ beforeEach(() => {
         found.deliveries.forEach(delivery => { if (delivery.status === 'published') { delivery.expiresAt = payload.removeAt; delivery.removalStatus = payload.removeAt ? 'pending' : 'cancelled'; } });
       }
       if (action === 'retry-removal') found.deliveries.forEach(delivery => { if (delivery.removalStatus === 'failed') delivery.removalStatus = 'pending'; });
+      if (action === 'unpublish') {
+        found.removeAt = new Date().toISOString();
+        found.deliveries.forEach(delivery => {
+          if (delivery.status === 'published' && delivery.removalStatus !== 'removed') { delivery.expiresAt = found.removeAt; delivery.removalStatus = 'pending'; }
+          else if (['queued', 'waiting', 'failed'].includes(delivery.status)) delivery.status = 'cancelled';
+        });
+      }
       if (action === 'cancel') { found.state = 'cancelled'; found.deliveries.forEach(delivery => { if (delivery.status === 'queued') delivery.status = 'cancelled'; }); }
     }
     return structuredClone(found);
@@ -625,7 +632,7 @@ describe('Publishing Center', () => {
       { ...delivered(), id: 'failed-delivery', status: 'failed', publicUrl: null },
     ] })];
     const wrapper = await open(); await select(wrapper);
-    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Expired');
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Unpublishing');
     expect(wrapper.get('.publishing-calendar').text()).toContain('No publications scheduled');
     expect(wrapper.find('a[href="https://rayanfm.net/news/station-news/"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Remove this post on the platform manually');
@@ -634,7 +641,7 @@ describe('Publishing Center', () => {
     expect(wrapper.get('.publishing-removal-policy fieldset').attributes('disabled')).toBeDefined();
     expect(button(wrapper, 'Retry failed deliveries').attributes('disabled')).toBeDefined();
     expect(wrapper.findAll('button').some(value => value.text() === 'Retry failed removals')).toBe(false);
-    expect(publishingStateLabel(post({ state: 'scheduled', removeAt: past, deliveries: [{ ...delivered(), removalStatus: 'removed' }] }))).toBe('Removed');
+    expect(publishingStateLabel(post({ state: 'scheduled', removeAt: past, deliveries: [{ ...delivered(), removalStatus: 'removed', removedAt: past }] }))).toBe('Removed');
     expect(writes()).toHaveLength(0);
   });
 
@@ -813,5 +820,165 @@ describe('Publishing Center', () => {
     expect(wrapper.get('.publishing-notice').text()).toBe(notice);
     expect(wrapper.get('.publishing-post-list button[aria-current="true"] strong').text()).toBe(posts[0].title);
     expect(writes()).toHaveLength(1);
+  });
+
+  it('confirms unpublishing, hides the website, and waits for removal before allowing a fresh draft and review', async () => {
+    const originalBody = 'Published article retained while removal is pending.';
+    const future = new Date(Date.now() + 86400000).toISOString();
+    posts = [post({ state: 'scheduled', body: originalBody, channels: ['website', 'facebook'], removeAt: future,
+      deliveries: [{ ...delivered(), removalStatus: 'pending', expiresAt: future }, { ...cancelledDelivery(), id: 'fb-queued', channel: 'facebook', status: 'queued' }] })];
+    status.expiry!.channels.facebook.configured = false;
+    const wrapper = await open(); await select(wrapper);
+    expect(button(wrapper, 'Unpublish').attributes('disabled')).toBeUndefined();
+    expect(wrapper.findAll('button').some(value => value.text() === 'Return to draft' || value.text() === 'Delete post')).toBe(false);
+    await button(wrapper, 'Unpublish').trigger('click');
+    expect(wrapper.get('.publishing-unpublish-confirm').text()).toContain('Withdraw published channels: Website');
+    expect(wrapper.get('.publishing-unpublish-confirm').text()).toContain('Unfinished deliveries will be cancelled');
+    expect(writes()).toHaveLength(0);
+    await button(wrapper, 'Keep published').trigger('click');
+    expect(wrapper.find('.publishing-unpublish-confirm').exists()).toBe(false);
+    await button(wrapper, 'Unpublish').trigger('click');
+    await button(wrapper, 'Confirm unpublish').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0][0]).toBe(`${endpoint}/posts/post-1/unpublish`);
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1 });
+    expect(writes()[0][1].headers['X-CSRF-Token']).toBe('token-2');
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Unpublishing');
+    expect(wrapper.find('a[href="https://rayanfm.net/news/station-news/"]').exists()).toBe(false);
+    expect(posts[0].deliveries[0].externalId).toBe('123');
+    expect(posts[0].deliveries[1].status).toBe('cancelled');
+    expect(posts[0].body).toBe(originalBody);
+    expect(wrapper.findAll('button').some(value => value.text() === 'Return to draft' || value.text() === 'Delete post')).toBe(false);
+    posts[0].deliveries[0].removalStatus = 'removed';
+    posts[0].deliveries[0].removedAt = new Date().toISOString();
+    await button(wrapper, 'Refresh results').trigger('click'); await flushPromises();
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Removed');
+    expect(button(wrapper, 'Delete post').attributes('disabled')).toBeUndefined();
+    await button(wrapper, 'Return to draft').trigger('click'); await flushPromises();
+    expect(posts[0].id).toBe('post-1');
+    expect(posts[0].state).toBe('draft');
+    expect(posts[0].deliveries).toEqual([]);
+    expect(wrapper.text()).toContain('previous removal date has passed');
+    await wrapper.get('#publishing-title').setValue('Edited after confirmed removal');
+    await wrapper.get('#publishing-removal-enabled').setValue(false);
+    await wrapper.get('.publishing-destinations input[value="facebook"]').setValue(false);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    await button(wrapper, 'Submit for review').trigger('click'); await flushPromises();
+    await button(wrapper, 'Approve saved version').trigger('click'); await flushPromises();
+    expect(button(wrapper, 'Publish now').attributes('disabled')).toBeDefined();
+    await wrapper.get('.publishing-schedule .publishing-review-check input').setValue(true);
+    await button(wrapper, 'Publish now').trigger('click'); await flushPromises();
+    expect(writes().filter(([path]) => path.endsWith('/schedule'))).toHaveLength(1);
+    expect(posts[0].deliveries[0].id).not.toBe('delivery-website');
+    expect(posts[0].deliveries[0].status).toBe('queued');
+  });
+
+  it('permits recoverable deletion and restoration only after confirmed external removal', async () => {
+    const past = new Date(Date.now() - 60000).toISOString();
+    posts = [post({ state: 'scheduled', removeAt: past, deliveries: [{ ...delivered(), removalStatus: 'removed', removedAt: past, publishedAt: past }] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.text()).toContain('Removal is confirmed for every previously published channel');
+    await button(wrapper, 'Delete post').trigger('click');
+    expect(writes()).toHaveLength(0);
+    await button(wrapper, 'Move to Deleted').trigger('click'); await flushPromises();
+    expect(posts[0].deletedAt).toBeTruthy();
+    expect(posts[0].deliveries[0].externalId).toBe('123');
+    expect(posts[0].deliveries[0].removedAt).toBe(past);
+    await button(wrapper, 'Restore cancelled post').trigger('click'); await flushPromises();
+    expect(posts[0].state).toBe('cancelled');
+    expect(posts[0].deliveries[0].status).toBe('published');
+    expect(posts[0].deliveries[0].removalStatus).toBe('removed');
+    expect(button(wrapper, 'Return to draft').attributes('disabled')).toBeUndefined();
+    expect(writes().map(([path]) => path)).toEqual([`${endpoint}/posts/post-1/delete`, `${endpoint}/posts/post-1/restore`]);
+  });
+
+  it('blocks edit/delete until removedAt is confirmed and all other deliveries are safely cancelled', async () => {
+    const past = new Date(Date.now() - 60000).toISOString();
+    const removed = { ...delivered(), removalStatus: 'removed' as const, removedAt: past };
+    expect(publishingCanReopen(post({ state: 'scheduled', deliveries: [removed, cancelledDelivery()] }))).toBe(true);
+    expect(publishingCanReopen(post({ state: 'scheduled', deliveries: [{ ...removed, removedAt: null }] }))).toBe(false);
+    for (const status of ['queued', 'waiting', 'processing', 'failed', 'uncertain'] as const) {
+      expect(publishingCanReopen(post({ state: 'scheduled', deliveries: [removed, { ...cancelledDelivery(), status }] }))).toBe(false);
+    }
+    for (const removalStatus of ['pending', 'processing', 'failed', 'uncertain', 'manual_required'] as const) {
+      expect(publishingCanReopen(post({ state: 'scheduled', deliveries: [{ ...removed, removalStatus }] }))).toBe(false);
+    }
+    posts = [post({ state: 'scheduled', deliveries: [{ ...removed, removedAt: null }] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.findAll('button').some(value => value.text() === 'Return to draft' || value.text() === 'Delete post')).toBe(false);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('requires verified removal for each published target and blocks in-progress or uncertain outcomes', async () => {
+    posts = [post({ state: 'scheduled', channels: ['website', 'facebook'], deliveries: [delivered(), delivered('facebook')] })];
+    status.expiry!.channels.facebook.configured = false;
+    const wrapper = await open(); await select(wrapper);
+    expect(button(wrapper, 'Unpublish').attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain('Complete removal setup for Facebook');
+    expect(writes()).toHaveLength(0);
+    expect(publishingCanUnpublish(post({ state: 'scheduled', deliveries: [delivered()] }))).toBe(true);
+    expect(publishingCanUnpublish(post({ state: 'scheduled', deliveries: [] }))).toBe(false);
+    for (const delivery of [{ ...delivered(), status: 'processing' as const }, { ...delivered(), status: 'uncertain' as const },
+      { ...delivered(), removalStatus: 'processing' as const }, { ...delivered(), removalStatus: 'uncertain' as const }]) {
+      expect(publishingCanUnpublish(post({ state: 'scheduled', deliveries: [delivered(), delivery] }))).toBe(false);
+    }
+  });
+
+  it('preserves policy changes and does not replay a stale unpublish request', async () => {
+    posts = [post({ state: 'scheduled', deliveries: [delivered()] })];
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-policy-enabled').setValue(true);
+    const local = futureLocal();
+    await wrapper.get('#publishing-policy-remove-at').setValue(local);
+    expect(button(wrapper, 'Unpublish').attributes('disabled')).toBeDefined();
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-policy-remove-at').element).toHaveProperty('value', local);
+    await button(wrapper, 'Discard unsaved changes').trigger('click');
+    await button(wrapper, 'Unpublish').trigger('click');
+    mutationError = new ApiError(409, 'publishing_revision_conflict');
+    await button(wrapper, 'Confirm unpublish').trigger('click'); await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('This saved post changed');
+    expect(button(wrapper, 'Confirm unpublish').attributes('disabled')).toBeDefined();
+    expect(posts[0].removeAt).toBeUndefined();
+    expect(posts[0].deliveries[0].status).toBe('published');
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('pauses automatic result polling while the unpublish confirmation is open', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const intervals = vi.spyOn(window, 'setInterval');
+    const future = new Date(Date.now() + 86400000).toISOString();
+    posts = [post({ state: 'scheduled', removeAt: future, deliveries: [{ ...delivered(), removalStatus: 'pending', expiresAt: future }] })];
+    const wrapper = await open(); await select(wrapper);
+    await button(wrapper, 'Unpublish').trigger('click');
+    const calls = fixtures.request.mock.calls.length;
+    const tick = intervals.mock.calls.at(-1)![0] as () => void;
+    tick(); await flushPromises();
+    expect(fixtures.request.mock.calls).toHaveLength(calls);
+    expect(wrapper.find('.publishing-unpublish-confirm').exists()).toBe(true);
+    await button(wrapper, 'Keep published').trigger('click');
+    tick(); await flushPromises();
+    expect(fixtures.request.mock.calls.length).toBeGreaterThan(calls);
+    expect(posts[0].removeAt).toBe(future);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('blocks withdrawal and reuse of any published row without its complete platform receipt', async () => {
+    const past = new Date(Date.now() - 60000).toISOString();
+    for (const missing of [{ publishedAt: null }, { externalId: null }, { publishedAt: '' }, { externalId: '' }]) {
+      const malformed = { ...delivered(), ...missing };
+      expect(publishingCanUnpublish(post({ state: 'scheduled', deliveries: [malformed] }))).toBe(false);
+      expect(publishingCanUnpublish(post({ state: 'scheduled', deliveries: [delivered('facebook'), malformed] }))).toBe(false);
+      expect(publishingCanReopen(post({ state: 'scheduled', deliveries: [{ ...malformed, removalStatus: 'removed', removedAt: past }] }))).toBe(false);
+    }
+    posts = [post({ state: 'scheduled', deliveries: [{ ...delivered(), externalId: null }] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(button(wrapper, 'Unpublish').attributes('disabled')).toBeDefined();
+    posts[0].deliveries[0].removalStatus = 'removed';
+    posts[0].deliveries[0].removedAt = past;
+    await button(wrapper, 'Refresh results').trigger('click'); await flushPromises();
+    expect(wrapper.findAll('button').some(value => value.text() === 'Return to draft' || value.text() === 'Delete post')).toBe(false);
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).not.toBe('Removed');
+    expect(writes()).toHaveLength(0);
   });
 });

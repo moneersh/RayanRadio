@@ -280,7 +280,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
               return respond(await publishingCenter.status(env));
             }
-            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry|expiry|retry-removal|delete|restore))?$/.exec(path);
+            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry|expiry|retry-removal|delete|restore|unpublish))?$/.exec(path);
             if (!match || !match[1] && match[2]) throw new CmsError('not_found', 404);
             const [, id, action] = match;
             if (request.method === 'GET' && !action) return respond(id ? await publishingCenter.get(env, id) : await publishingCenter.list(env));

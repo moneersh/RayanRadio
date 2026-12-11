@@ -66,7 +66,7 @@ function fixture({ migrated = true } = {}) {
     const post = await approve(input);
     return center.command(env, post.id, 'schedule', { revision: post.revision, scheduledAt }, actor);
   };
-  return { sqlite, env, center, readiness, removalReadiness, removalCalls, calls, create, approve, schedule, queries,
+  return { sqlite, env, center, provider, readiness, removalReadiness, removalCalls, calls, create, approve, schedule, queries,
     time: () => at, advance: ms => { at += ms; }, setDeliver: value => { deliver = value; },
     setRemove: value => { remove = value; },
     failAudit: value => { failAudit = value; },
@@ -222,6 +222,186 @@ test('published or uncertain posts cannot be reopened or soft deleted', async t 
   }
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history').get().n, 0);
   assert.equal((await f.center.publicGet(f.env, published.slug)).body, published.body);
+});
+
+test('Unpublish hides immediately, confirms each removal, and archives complete receipts before a fresh approved publication', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.schedule({ channels: ['website', 'facebook', 'instagram'], imageUrl: 'https://admin.rayanfm.net/media/shared.jpg' });
+  await f.center.tick(f.env); saved = await f.center.get(f.env, saved.id);
+  const oldJobs = f.sqlite.prepare('SELECT * FROM cms_publishing_deliveries WHERE post_id=? ORDER BY id').all(saved.id);
+  const priorRevision = saved.revision, publishCalls = f.calls.length;
+  saved = await f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor);
+  assert.equal(saved.revision, priorRevision + 1); assert.equal(saved.removeAt, new Date(clock).toISOString());
+  assert.ok(saved.deliveries.every(job => job.status === 'published' && job.removalStatus === 'pending'));
+  assert.equal(f.removalCalls.length, 0, 'The editorial command only queues durable removals');
+  assert.deepEqual(await f.center.publicList(f.env), { posts: [], total: 0, nextOffset: null });
+  await assert.rejects(f.center.publicGet(f.env, saved.slug), errorCode('expired', 410));
+  for (const action of ['return', 'delete']) await assert.rejects(f.center.command(f.env, saved.id, action,
+    { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  await assert.rejects(f.center.command(f.env, saved.id, 'expiry', { revision: saved.revision, removeAt: null }, actor), errorCode('revision_conflict', 409));
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: priorRevision }, actor), errorCode('revision_conflict', 409));
+  const count = f.auditCount();
+  f.sqlite.prepare('UPDATE cms_publishing_removals SET attempts=2 WHERE delivery_id=?').run(oldJobs[0].id);
+  const unchanged = await f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor);
+  assert.equal(unchanged.revision, saved.revision); assert.equal(f.auditCount(), count);
+  assert.equal(unchanged.deliveries.find(job => job.id === oldJobs[0].id).removalAttempts, 2);
+  f.env.CMS_PUBLISHING_ENABLED = 'false'; await f.center.tick(f.env); await f.center.expire(f.env);
+  saved = await f.center.get(f.env, saved.id);
+  assert.ok(saved.deliveries.every(job => job.removalStatus === 'removed' && job.removedAt));
+  assert.equal(f.removalCalls.length, 2); assert.equal(f.calls.length, publishCalls);
+  const oldRemovals = f.sqlite.prepare('SELECT * FROM cms_publishing_removals ORDER BY delivery_id').all();
+  const auditBeforeReturn = f.auditCount(); f.failHistory(true);
+  await assert.rejects(f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor), errorCode('storage_unavailable', 503));
+  f.failHistory(false);
+  assert.equal(f.auditCount(), auditBeforeReturn); assert.equal(f.deliveryCount(), 3);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_removals ORDER BY delivery_id').all(), oldRemovals);
+  saved = await f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'draft'); assert.equal(saved.scheduledAt, null); assert.equal(saved.removeAt, new Date(clock).toISOString());
+  assert.deepEqual(saved.deliveries, []);
+  const history = f.sqlite.prepare('SELECT * FROM cms_publishing_delivery_history ORDER BY id').all();
+  assert.equal(history.length, 3);
+  for (const archived of history) {
+    const snapshot = JSON.parse(archived.snapshot_json), original = oldJobs.find(job => job.id === archived.id);
+    const { removal, ...originalDelivery } = snapshot;
+    assert.deepEqual(originalDelivery, { ...original });
+    assert.deepEqual(removal, { ...oldRemovals.find(row => row.delivery_id === original.id) });
+    assert.equal(archived.revision, saved.revision); assert.equal(archived.actor, actor);
+  }
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 0);
+  assert.equal(f.sqlite.prepare('SELECT value FROM unrelated').get().value, 'preserved');
+  f.env.CMS_PUBLISHING_ENABLED = 'true';
+  saved = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, title: 'Revised after removal', removeAt: null }), actor);
+  saved = await f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'approve', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'schedule', { revision: saved.revision }, actor);
+  assert.equal(saved.deliveries.length, 1); assert.equal(saved.deliveries[0].channel, 'website');
+  assert.equal(oldJobs.some(job => job.id === saved.deliveries[0].id), false);
+  await f.center.tick(f.env);
+  assert.equal((await f.center.publicGet(f.env, saved.slug)).title, 'Revised after removal');
+  assert.equal(f.calls.length, publishCalls, 'Removed social channels are never posted again');
+  const referenced = f.sqlite.prepare('SELECT DISTINCT delivery_id FROM cms_publishing_audit WHERE delivery_id IS NOT NULL').all().map(row => row.delivery_id);
+  assert.ok(oldJobs.every(job => referenced.includes(job.id)), 'Prior audit delivery references resolve through the retained history');
+});
+
+test('partial publication cancels unfinished channels and permits Trash and restore only after confirmed removal', async t => {
+  const f = fixture(); t.after(f.close);
+  f.setDeliver(async (_env, _post, job) => {
+    if (job.channel === 'facebook') throw new CmsError('publishing_permission_denied', 403);
+    return { status: 'waiting', containerId: 'retained-unpublished-container', delaySeconds: 30 };
+  });
+  let saved = await f.schedule({ channels: ['website', 'facebook', 'instagram'], imageUrl: 'https://admin.rayanfm.net/media/shared.jpg' });
+  await f.center.tick(f.env); saved = await f.center.get(f.env, saved.id);
+  f.removalReadiness.facebook.configured = false; f.removalReadiness.instagram.configured = false;
+  saved = await f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor);
+  assert.deepEqual(saved.deliveries.map(job => job.status), ['published', 'cancelled', 'cancelled']);
+  assert.deepEqual(saved.deliveries.map(job => job.removalStatus), ['pending', 'none', 'none']);
+  await assert.rejects(f.center.command(f.env, saved.id, 'delete', { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  await f.center.expire(f.env);
+  saved = await f.center.command(f.env, saved.id, 'delete', { revision: saved.revision }, actor);
+  assert.ok(saved.deletedAt); assert.equal((await f.center.list(f.env, { deleted: true })).total, 1);
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('deleted', 409));
+  saved = await f.center.command(f.env, saved.id, 'restore', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'cancelled'); assert.equal(saved.deliveries[0].removalStatus, 'removed');
+  await f.center.tick(f.env); await f.center.expire(f.env);
+  assert.equal(f.calls.length, 2); assert.equal(f.removalCalls.length, 0);
+  saved = await f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor);
+  const history = f.sqlite.prepare('SELECT snapshot_json FROM cms_publishing_delivery_history').all().map(row => JSON.parse(row.snapshot_json));
+  assert.equal(history.find(row => row.channel === 'instagram').container_id, 'retained-unpublished-container');
+  assert.equal(history.find(row => row.channel === 'instagram').removal, null);
+  assert.equal(saved.deliveries.length, 0); assert.equal((await f.center.publicList(f.env)).total, 0);
+});
+
+test('Unpublish fails closed without removal capability and explicit supported retry preserves failed removal evidence', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.schedule({ channels: ['website', 'facebook'] }); await f.center.tick(f.env);
+  const count = f.auditCount();
+  f.removalReadiness.facebook.configured = false;
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('expiry_channel_not_configured', 409));
+  assert.equal(f.auditCount(), count); assert.equal((await f.center.get(f.env, saved.id)).removeAt, null);
+  assert.equal((await f.center.publicList(f.env)).total, 1);
+  f.removalReadiness.facebook.configured = true; f.env.CMS_EXPIRY_ENABLED = 'false';
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('expiry_channel_not_configured', 409));
+  f.env.CMS_EXPIRY_ENABLED = 'true';
+  saved = await f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor);
+  f.setRemove(async () => { throw new CmsError('publishing_removal_media_unsupported', 400); });
+  await f.center.expire(f.env); saved = await f.center.get(f.env, saved.id);
+  assert.deepEqual(saved.deliveries.map(job => job.removalStatus), ['removed', 'manual_required']);
+  for (const action of ['return', 'delete']) await assert.rejects(f.center.command(f.env, saved.id, action,
+    { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  f.removalReadiness.facebook.configured = false;
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('expiry_channel_not_configured', 409));
+  f.removalReadiness.facebook.configured = true;
+  const websiteRemoval = f.sqlite.prepare("SELECT r.* FROM cms_publishing_removals r JOIN cms_publishing_deliveries d ON d.id=r.delivery_id WHERE d.channel='website'").get();
+  saved = await f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor);
+  assert.equal(saved.deliveries[1].removalStatus, 'pending'); assert.equal(saved.deliveries[1].removalAttempts, 1);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_removals WHERE delivery_id=?').get(websiteRemoval.delivery_id), websiteRemoval);
+  f.setRemove(async () => ({ removed: true })); await f.center.expire(f.env);
+  saved = await f.center.get(f.env, saved.id);
+  assert.equal(saved.deliveries[1].removalAttempts, 2); assert.equal(saved.deliveries[1].removalStatus, 'removed');
+  assert.equal(f.removalCalls.length, 2); assert.equal(f.calls.length, 1);
+});
+
+test('Unpublish cannot cross active publication/removal leases or retry an uncertain removal', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.schedule({ channels: ['website', 'facebook'] });
+  let releasePublication, publicationStarted;
+  const publicationReady = new Promise(resolve => { publicationStarted = resolve; });
+  f.setDeliver(async () => { publicationStarted(); return new Promise(resolve => { releasePublication = resolve; }); });
+  const tick = f.center.tick(f.env); await publicationReady;
+  const count = f.auditCount();
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  assert.equal(f.auditCount(), count); assert.equal((await f.center.get(f.env, saved.id)).removeAt, null);
+  releasePublication({ status: 'published', externalId: 'confirmed-facebook' }); await tick;
+  saved = await f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor);
+  let releaseRemoval, removalStarted;
+  const removalReady = new Promise(resolve => { removalStarted = resolve; });
+  f.setRemove(async () => { removalStarted(); return new Promise(resolve => { releaseRemoval = resolve; }); });
+  const cleanup = f.center.expire(f.env); await removalReady;
+  for (const action of ['unpublish', 'return', 'delete']) await assert.rejects(f.center.command(f.env, saved.id, action,
+    { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  releaseRemoval({ removed: false }); await cleanup;
+  saved = await f.center.get(f.env, saved.id);
+  assert.equal(saved.deliveries[1].removalStatus, 'uncertain');
+  for (const action of ['unpublish', 'return', 'delete', 'retry-removal']) await assert.rejects(f.center.command(f.env, saved.id, action,
+    { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  await f.center.expire(f.env); assert.equal(f.removalCalls.length, 1);
+});
+
+test('Unpublish mutation rollback and concurrent revision guards cannot hide or delete content without its audit', async t => {
+  const f = fixture(); t.after(f.close);
+  const saved = await f.schedule(); await f.center.tick(f.env);
+  const count = f.auditCount(); f.failAudit(true);
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('storage_unavailable', 503));
+  f.failAudit(false);
+  assert.equal((await f.center.get(f.env, saved.id)).removeAt, null); assert.equal(f.auditCount(), count);
+  assert.equal((await f.center.publicList(f.env)).total, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 0);
+  const results = await Promise.allSettled([1, 2].map(() => f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor)));
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.ok(errorCode('revision_conflict', 409)(results.find(result => result.status === 'rejected').reason));
+  assert.equal(f.auditCount(), count + 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 1);
+});
+
+test('a channel that finishes publishing during Unpublish readiness must be reloaded and checked before removal is promised', async t => {
+  const f = fixture(); t.after(f.close);
+  f.setDeliver(async () => { throw new CmsError('publishing_permission_denied', 403); });
+  const saved = await f.schedule({ channels: ['website', 'facebook'] }); await f.center.tick(f.env);
+  f.sqlite.prepare("UPDATE cms_publishing_deliveries SET status='queued',error_code=NULL WHERE post_id=? AND channel='facebook'").run(saved.id);
+  f.removalReadiness.facebook.configured = false;
+  let raced = false;
+  f.provider.removalStatus = () => {
+    if (!raced) {
+      raced = true;
+      f.sqlite.prepare("UPDATE cms_publishing_deliveries SET status='published',external_id='racing-facebook-receipt',published_at=? WHERE post_id=? AND channel='facebook'").run(clock, saved.id);
+    }
+    return f.removalReadiness;
+  };
+  const count = f.auditCount();
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  assert.equal(f.auditCount(), count); assert.equal((await f.center.get(f.env, saved.id)).removeAt, null);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 0);
+  await assert.rejects(f.center.command(f.env, saved.id, 'unpublish', { revision: saved.revision }, actor), errorCode('expiry_channel_not_configured', 409));
 });
 
 test('cancelled rows retaining any publication evidence or removal history cannot be reused', async t => {

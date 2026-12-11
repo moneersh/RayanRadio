@@ -171,3 +171,80 @@ test('deleting a cancelled post moves it to Deleted and restoring it never sched
   assert.equal((await (await f.read(`${endpoint}?deleted=1`)).json()).total, 0);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_media').get().n, 1);
 });
+
+test('unpublish withdraws a live article immediately and permits editing and a fresh approved publication only after removal confirmation', async t => {
+  const f = await fixture(t);
+  const permanent = await f.publish('unaffected-publication', null);
+  let post = await f.publish('unpublish-edit-publish', new Date(f.now() + 86400000).toISOString());
+  const id = post.id, oldJob = post.deliveries[0].id, oldReceipt = post.deliveries[0].externalId;
+  let response = await f.write(`${endpoint}/${id}/unpublish`, { revision: post.revision });
+  assert.equal(response.status, 200); post = await response.json();
+  assert.equal(post.removeAt, new Date(f.now()).toISOString());
+  assert.equal(post.deliveries[0].externalId, oldReceipt);
+  assert.equal(post.deliveries[0].removalStatus, 'pending');
+  const gone = await f.read('/news/unpublish-edit-publish/');
+  assert.equal(gone.status, 410); assert.match(gone.headers.get('X-Robots-Tag'), /noindex/);
+  assert.equal((await f.read('/api/public/publications/unpublish-edit-publish')).status, 410);
+  for (const path of ['/news/', '/news/rss.xml', '/news/sitemap-1.xml']) {
+    const body = await (await f.read(path)).text();
+    assert.equal(body.includes('/news/unpublish-edit-publish/'), false, path);
+    assert.ok(body.includes('/news/unaffected-publication/'), path);
+  }
+  for (const action of ['return', 'delete']) assert.equal((await f.write(`${endpoint}/${id}/${action}`, { revision: post.revision })).status, 409);
+  f.env.CMS_PUBLISHING_ENABLED = 'false';
+  const tasks = [];
+  await f.worker.scheduled({ cron: '* * * * *' }, f.env, { waitUntil: task => tasks.push(task) });
+  await Promise.all(tasks);
+  post = await (await f.read(`${endpoint}/${id}`)).json();
+  assert.equal(post.deliveries[0].removalStatus, 'removed');
+  response = await f.write(`${endpoint}/${id}/return`, { revision: post.revision });
+  assert.equal(response.status, 200); post = await response.json();
+  assert.equal(post.id, id); assert.equal(post.state, 'draft');
+  assert.equal(post.scheduledAt, null); assert.deepEqual(post.deliveries, []);
+  const historical = JSON.parse(f.sqlite.prepare('SELECT snapshot_json FROM cms_publishing_delivery_history WHERE id=?').get(oldJob).snapshot_json);
+  assert.equal(historical.external_id, oldReceipt);
+  assert.equal(historical.removal.delivery_id, oldJob);
+  assert.equal(historical.removal.status, 'removed');
+  assert.equal(historical.removal.removed_at, f.now());
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals WHERE delivery_id=?').get(oldJob).n, 0);
+  assert.equal((await f.read('/news/unpublish-edit-publish/')).status, 404);
+  response = await f.write(`${endpoint}/${id}`, { revision: post.revision, title: 'Revised after unpublishing',
+    slug: post.slug, body: 'An edited and approved new version.', channels: ['website'], removeAt: null }, 'PUT');
+  assert.equal(response.status, 200); post = await response.json();
+  assert.equal((await f.write(`${endpoint}/${id}/schedule`, { revision: post.revision })).status, 409);
+  f.env.CMS_PUBLISHING_ENABLED = 'true';
+  for (const action of ['submit', 'approve', 'schedule']) {
+    response = await f.write(`${endpoint}/${id}/${action}`, { revision: post.revision });
+    assert.equal(response.status, 200, action); post = await response.json();
+  }
+  assert.notEqual(post.deliveries[0].id, oldJob);
+  await f.center.tick(f.env);
+  const article = await f.read('/news/unpublish-edit-publish/');
+  assert.equal(article.status, 200); assert.ok((await article.text()).includes('Revised after unpublishing'));
+  const retained = await (await f.read(`${endpoint}/${permanent.id}`)).json();
+  assert.equal(retained.deliveries[0].removalStatus, 'none');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_media').get().n, 1);
+});
+
+test('a confirmed unpublished post can be deleted and restored without becoming public again', async t => {
+  const f = await fixture(t);
+  let post = await f.publish('unpublish-then-delete', null);
+  let response = await f.write(`${endpoint}/${post.id}/unpublish`, { revision: post.revision });
+  assert.equal(response.status, 200); post = await response.json();
+  await f.center.expire(f.env);
+  post = await (await f.read(`${endpoint}/${post.id}`)).json();
+  assert.equal(post.deliveries[0].removalStatus, 'removed');
+  response = await f.write(`${endpoint}/${post.id}/delete`, { revision: post.revision });
+  assert.equal(response.status, 200); post = await response.json();
+  assert.ok(post.deletedAt);
+  assert.equal((await (await f.read(endpoint)).json()).total, 0);
+  assert.equal((await (await f.read(`${endpoint}?deleted=1`)).json()).posts[0].id, post.id);
+  response = await f.write(`${endpoint}/${post.id}/restore`, { revision: post.revision });
+  assert.equal(response.status, 200); post = await response.json();
+  assert.equal(post.state, 'cancelled'); assert.equal(post.deletedAt, null);
+  assert.equal(post.deliveries[0].removalStatus, 'removed');
+  await f.center.tick(f.env);
+  assert.equal((await f.read('/news/unpublish-then-delete/')).status, 410);
+  assert.equal((await (await f.read('/api/public/publications')).json()).total, 0);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_media').get().n, 1);
+});

@@ -5,7 +5,7 @@ import { preparePublishingImage } from './publishing-media';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
   publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, publishingHasExpired,
-  publishingCanView, publishingCanReopen, publishingDateInput, publishingLocalIso, PUBLISHING_CHANNELS,
+  publishingCanView, publishingCanReopen, publishingCanUnpublish, publishingRemovalConfirmed, publishingDateInput, publishingLocalIso, PUBLISHING_CHANNELS,
   type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery,
 } from './publishing';
 
@@ -23,6 +23,7 @@ const filter = ref('all');
 const search = ref('');
 const deletedView = ref(false);
 const confirmDelete = ref(false);
+const confirmUnpublish = ref(false);
 const resultsCheckedAt = ref<string | null>(null);
 const loading = ref(true);
 const operation = ref('');
@@ -70,6 +71,11 @@ const canCancel = computed(() => selected.value?.state === 'scheduled' && select
   && !selected.value.deliveries.some(delivery => ['processing', 'uncertain', 'published'].includes(delivery.status)));
 const canReopen = computed(() => Boolean(selected.value && publishingCanReopen(selected.value)));
 const canDelete = canReopen;
+const hasPublishedEvidence = computed(() => Boolean(selected.value?.deliveries.some(delivery => delivery.status === 'published' || delivery.publishedAt || delivery.externalId)));
+const canUnpublish = computed(() => Boolean(selected.value && publishingCanUnpublish(selected.value)));
+const withdrawalTargets = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'published' && !publishingRemovalConfirmed(delivery)) || []);
+const withdrawalReady = computed(() => Boolean(status.value?.expiry?.enabled && withdrawalTargets.value.every(delivery => status.value?.expiry?.channels[delivery.channel]?.configured)));
+const deleteLabel = computed(() => hasPublishedEvidence.value ? 'Delete post' : 'Delete cancelled post');
 const hasPendingResults = computed(() => Boolean(selected.value && !selected.value.deletedAt && selected.value.deliveries.some(delivery => ['queued', 'processing', 'waiting'].includes(delivery.status)
   || ['pending', 'processing'].includes(delivery.removalStatus || ''))));
 const filteredPosts = computed(() => posts.value.filter(post => (filter.value === 'all' || post.state === filter.value)
@@ -102,12 +108,14 @@ function applyPost(post: PublishingPost) {
   reviewed.value = false;
   localTime.value = defaultTime();
   confirmDelete.value = false;
+  confirmUnpublish.value = false;
+  currentTime.value = Date.now();
   resultsCheckedAt.value = new Date().toISOString();
   if (!draft.channels.includes(previewChannel.value)) previewChannel.value = draft.channels[0] || 'website';
 }
 
 async function refresh(automatic = false) {
-  if (!active || operation.value || automatic && (busy.value || dirty.value || signedOut.value || conflict.value || confirmDelete.value)) return;
+  if (!active || operation.value || automatic && (busy.value || dirty.value || signedOut.value || conflict.value || confirmDelete.value || confirmUnpublish.value)) return;
   const version = ++readVersion;
   readController?.abort();
   const controller = new AbortController();
@@ -213,6 +221,7 @@ function newDraft() {
   notice.value = '';
   previewChannel.value = 'website';
   confirmDelete.value = false;
+  confirmUnpublish.value = false;
   if (deletedView.value) { deletedView.value = false; void refresh(); }
 }
 
@@ -223,7 +232,7 @@ async function changeLibrary(deleted: boolean) {
   Object.assign(draft, emptyPublishingDraft());
   baseline.value = JSON.stringify(draft);
   policyRemoveAt.value = null; policyBaseline.value = null;
-  confirmDelete.value = false; conflict.value = false; reviewed.value = false; fieldErrors.value = {};
+  confirmDelete.value = false; confirmUnpublish.value = false; conflict.value = false; reviewed.value = false; fieldErrors.value = {};
   deletedView.value = deleted;
   await refresh();
 }
@@ -373,6 +382,7 @@ async function command(action: PublishingCommand, now = false) {
     || action === 'retry' && (!failedCount.value || uncertainCount.value || current.state !== 'scheduled' || publishingHasExpired(current))
     || action === 'retry-removal' && (!removalFailedCount.value || !removalRetryReady.value || current.state !== 'scheduled')
     || action === 'delete' && (!canDelete.value || !confirmDelete.value)
+    || action === 'unpublish' && (!canUnpublish.value || !withdrawalReady.value || !confirmUnpublish.value)
     || action === 'expiry') return;
   if (action === 'approve' && draft.removeAt != null) {
     const invalid = validateRemoval(draft.removeAt);
@@ -407,7 +417,8 @@ async function command(action: PublishingCommand, now = false) {
       : action === 'approve' ? 'Post approved. It will publish only after you confirm a publication time.'
         : action === 'submit' ? 'Draft sent for review. Check the content and channel previews before approval.'
           : action === 'return' ? 'Returned to draft. Previous approval and publication time have been cleared. Review and approve again before publishing.'
-            : action === 'delete' ? 'Moved to Deleted. You can restore this cancelled post; no content has been published.'
+            : action === 'unpublish' ? 'Unpublishing requested. The website is hidden immediately. Background cleanup confirms each channel separately; editing and deletion unlock only after removal is confirmed.'
+              : action === 'delete' ? 'Moved to Deleted. The saved post can be restored. Nothing is published again.'
               : action === 'restore' ? 'Post restored as cancelled. Return it to draft to edit, review and publish again.'
             : action === 'retry' ? 'Failed deliveries queued for retry. Published channels are not repeated.'
               : action === 'retry-removal' ? 'Known failed removals queued for retry. Uncertain and manual actions are not repeated.' : 'Remaining safe deliveries cancelled. Published posts remain on their platforms.';
@@ -672,7 +683,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             This saved version is {{ publishingStateLabel(selected).toLowerCase() }}. Return it to draft before editing. Approval is cleared when editing resumes.
           </template>
           <template v-else>
-            {{ selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below, or create a new draft to prepare another publication.' }}
+            {{ selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? hasPublishedEvidence ? 'Removal is confirmed for every previously published channel. Return this version to draft for editing and a new review, or move it to Deleted. Nothing is republished automatically.' : 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below. Published content must be unpublished and its removal confirmed before editing or deletion.' }}
           </template>
         </p>
         <form
@@ -938,12 +949,20 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             Return to draft
           </button>
           <button
+            v-if="!selected.deletedAt && selected.state === 'scheduled' && withdrawalTargets.length"
+            class="button button-secondary"
+            :disabled="!canTransition || !canUnpublish || !withdrawalReady"
+            @click="confirmUnpublish = true"
+          >
+            Unpublish
+          </button>
+          <button
             v-if="canDelete && !confirmDelete"
             class="button button-secondary"
             :disabled="!canTransition"
             @click="confirmDelete = true"
           >
-            Delete cancelled post
+            {{ deleteLabel }}
           </button>
           <button
             v-if="selected.deletedAt"
@@ -955,12 +974,47 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           </button>
         </div>
         <div
+          v-if="confirmUnpublish && canUnpublish"
+          class="publishing-unpublish-confirm"
+          role="group"
+          aria-label="Confirm unpublishing this post"
+        >
+          <p>Withdraw published channels: <strong>{{ withdrawalTargets.map(delivery => channelNames[delivery.channel]).join(', ') }}</strong>. Unfinished deliveries will be cancelled. The website hides immediately after confirmation; background cleanup confirms each platform’s removal separately.</p>
+          <p>Return to draft and Delete become available after every published channel confirms removal. Nothing is republished automatically.</p>
+          <button
+            class="button button-secondary"
+            :disabled="!canTransition || !withdrawalReady"
+            @click="command('unpublish')"
+          >
+            Confirm unpublish
+          </button>
+          <button
+            class="button button-secondary"
+            :disabled="busy"
+            @click="confirmUnpublish = false"
+          >
+            Keep published
+          </button>
+        </div>
+        <p
+          v-if="selected && !selected.deletedAt && selected.state === 'scheduled' && withdrawalTargets.length && !withdrawalReady"
+          class="publishing-field-error"
+        >
+          Unpublish requires verified removal access for every published channel. {{ !status?.expiry?.enabled ? 'The removal service must be enabled.' : `Complete removal setup for ${withdrawalTargets.filter(delivery => !status?.expiry?.channels[delivery.channel]?.configured).map(delivery => channelNames[delivery.channel]).join(', ')}.` }} Check any platform requiring manual action directly; editing and deletion stay locked until removal is confirmed.
+        </p>
+        <p
+          v-else-if="selected && !selected.deletedAt && selected.state === 'scheduled' && withdrawalTargets.length && !canUnpublish"
+          class="publishing-help"
+        >
+          A publication or removal is in progress, or its outcome is uncertain. Refresh channel results and check any uncertain platform before another action.
+        </p>
+        <div
           v-if="confirmDelete && canDelete"
           class="publishing-delete-confirm"
           role="group"
-          aria-label="Confirm moving cancelled post to Deleted"
+          aria-label="Confirm moving this post to Deleted"
         >
-          <p>Move this cancelled post to Deleted? Its saved content is kept and can be restored. This does not publish or permanently erase it.</p>
+          <p>Move this {{ hasPublishedEvidence ? 'unpublished' : 'cancelled' }} post to Deleted? Its saved content is kept and can be restored. This does not publish or permanently erase it.</p>
           <button
             class="button button-secondary"
             :disabled="!canTransition"
@@ -973,7 +1027,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             :disabled="busy"
             @click="confirmDelete = false"
           >
-            Keep cancelled post
+            {{ hasPublishedEvidence ? 'Keep post' : 'Keep cancelled post' }}
           </button>
         </div>
         <p
@@ -1241,6 +1295,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
 @media(max-width:520px){.publishing-sidebar{grid-template-columns:minmax(0,1fr)}.publishing-editor{padding:20px 15px}.publishing-channel-card p{font-size:.625rem}.publishing-calendar{padding:16px}.publishing-editor-heading{flex-direction:column;gap:12px}.publishing-editor-actions,.publishing-schedule-actions,.publishing-delivery-actions{align-items:stretch;flex-direction:column}.publishing-editor-actions>.publishing-help{min-width:0}.publishing-schedule{padding:20px 15px}.publishing-preview-card{padding:17px}.publishing-preview-tabs{gap:5px}.publishing-preview-tabs button{flex:1;padding-inline:7px}.publishing-workflow>.button{flex:1}.publishing-field>label{font-size:.8125rem}}
 .publishing-load-older{width:100%;margin-top:14px}.publishing-removal-toggle{display:flex;align-items:center;gap:10px;margin:20px 0;font-size:.8125rem;color:#4c5f7e;line-height:1.8}.publishing-removal-toggle input{width:17px;height:17px;accent-color:#25397c}.publishing-removal-editor .publishing-removal-toggle{margin:0 0 12px}
 .publishing-library-tabs{display:flex;gap:6px;margin-top:16px}.publishing-library-tabs button{flex:1;min-height:40px;border:1px solid #dce3ef;border-radius:7px;background:#fff;color:#68758e;font-size:.75rem}.publishing-library-tabs button[aria-pressed=true]{background:#edf2fc;border-color:#d1dcef;color:#25397c}.publishing-post-list .publishing-restore{width:auto;margin:0 10px 10px;padding:7px 10px;min-height:36px;border-color:#dce3ef;color:#25397c;font-size:.6875rem}.publishing-delete-confirm{margin-top:18px;padding:16px;border:1px solid #ead8c5;border-radius:10px;background:#fff9f2;font-size:.8125rem;line-height:1.8}.publishing-delete-confirm p{margin:0 0 12px}.publishing-delete-confirm .button{margin:0 8px 8px 0}
+.publishing-unpublish-confirm{margin-top:18px;padding:18px;border:1px solid #d3deef;border-radius:10px;background:#f3f7fe;font-size:.8125rem;line-height:1.8}.publishing-unpublish-confirm p{margin:0 0 12px}.publishing-unpublish-confirm .button{margin:0 8px 8px 0}
 @media(max-width:800px){.publishing-channel-card{flex-wrap:wrap}}
 .publishing-channel-card .publishing-removal-readiness{flex-basis:100%;margin:0;color:#73819a}.publishing-removal-editor{padding:0 0 20px}.publishing-removal-editor .publishing-review-check{margin:0 0 12px}.publishing-removal-editor .publishing-field{margin-bottom:8px}.publishing-removal-policy{margin-top:28px;padding:22px;border:1px solid #dfe5ef;border-radius:12px;background:#fafbfd}.publishing-removal-policy h3{margin:0;color:#2d4065;font-size:.9375rem}.publishing-removal-policy fieldset{border:0;margin:0;padding:0;min-width:0}.publishing-removal-policy .publishing-field{max-width:360px;margin-bottom:0}.publishing-removal-policy>.button{margin-top:16px}.publishing-removal-result{margin-top:14px;padding-top:14px;border-top:1px solid #edf0f6}.removal-removed{background:#eaf6ef;color:#337555}.removal-failed,.removal-uncertain,.removal-manual_required{background:#fff0ec;color:#a55543}
 </style>

@@ -83,11 +83,11 @@ test('every mutation requires same-origin session-bound CSRF and consumes the ex
   const created = await f.write(`${base}/posts`, draft);
   assert.equal(created.status, 201);
   await f.write(`${base}/posts/post-1`, { ...draft, revision: 1 }, { method: 'PUT' });
-  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
+  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
   const writes = f.calls.filter(item => ['create', 'update', 'command'].includes(item.method));
-  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(10).fill('command')]);
+  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(11).fill('command')]);
   assert.equal(writes.every(item => item.args.at(-1) === identity.email), true);
-  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore']);
+  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish']);
 });
 
 test('invalid routes, methods, cross-site reads, encoded bodies and oversized JSON fail before publishing', async () => {
@@ -99,6 +99,16 @@ test('invalid routes, methods, cross-site reads, encoded bodies and oversized JS
   assert.equal((await f.read(`${base}/posts/post-1/approve`)).status, 405);
   assert.equal((await f.write(`${base}/posts`, draft, { headers: { ...f.headers, 'Content-Encoding': 'gzip' } })).status, 415);
   assert.equal((await f.write(`${base}/posts`, { body: 'a'.repeat(256 * 1024) })).status, 413);
+  assert.deepEqual(f.calls, []);
+});
+
+test('unpublish requires the authenticated same-origin revision-bound mutation route', async () => {
+  const f = await fixture(), path = `${base}/posts/post-1/unpublish`;
+  assert.equal((await f.read(path)).status, 405);
+  assert.equal((await f.write(path, { revision: 1 }, { headers: { ...f.headers, 'X-CSRF-Token': 'wrong' } })).status, 403);
+  assert.equal((await f.write(`${path}?force=1`, { revision: 1 })).status, 400);
+  f.setSignedIn(false);
+  assert.equal((await f.write(path, { revision: 1 })).status, 401);
   assert.deepEqual(f.calls, []);
 });
 
