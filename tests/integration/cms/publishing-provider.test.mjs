@@ -12,6 +12,10 @@ const env = {
   META_PUBLISHING_PAGE_ACCESS_TOKEN: 'private-facebook-publishing-token', INSTAGRAM_PUBLISHING_ACCESS_TOKEN: 'private-instagram-publishing-token',
   META_PUBLISHING_APPROVED: 'true', INSTAGRAM_PUBLISHING_APPROVED: 'true',
 };
+const removalEnv = {
+  ...env, CMS_PUBLISHING_ENABLED: 'false', CMS_EXPIRY_ENABLED: 'true', META_DELETION_APPROVED: 'true',
+  INSTAGRAM_DELETION_APPROVED: 'true', INSTAGRAM_DELETION_ACCESS_TOKEN: 'private-instagram-deletion-user-token',
+};
 const post = {
   id: 'publication-1', slug: 'station-news', title: 'أخبار إذاعة الريان', summary: 'تابعوا أحدث برامجنا.', body: 'تفاصيل الخبر',
   facebookCaption: 'Caption for Facebook', instagramCaption: 'وصف إنستغرام', channels: ['website', 'facebook', 'instagram'],
@@ -20,10 +24,10 @@ const post = {
 const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const failed = (code, ambiguous = false) => error => error.code === `publishing_${code}` && Boolean(error.ambiguous) === ambiguous;
 
-function fixture(intercept) {
+function fixture(intercept, { now = () => Date.parse('2026-12-11T12:00:00Z') } = {}) {
   const calls = [];
   const provider = createPublishingProvider({
-    now: () => Date.parse('2026-12-11T12:00:00Z'),
+    now,
     async fetchImpl(value, options) {
       const url = new URL(value);
       const call = { url, options, parameters: new URLSearchParams(options.body || '') };
@@ -44,6 +48,229 @@ function fixture(intercept) {
   });
   return { provider, calls, deliver: (channel, changes = {}, selectedPost = post, settings = env) => provider.deliver(settings, selectedPost, { channel, attempts: 1, ...changes }) };
 }
+
+function removalFixture(intercept) {
+  const context = fixture(async (call, calls) => {
+    const response = await intercept?.(call, calls);
+    if (response !== undefined) return response;
+    if (call.options.method === 'DELETE') return json({ success: true, deleted_id: call.url.pathname.split('/').at(-1) });
+    if (call.url.pathname.endsWith(`/${postId}`) || call.url.pathname.endsWith('/123456789012345')) {
+      return json({ id: call.url.pathname.split('/').at(-1), from: { id: pageId } });
+    }
+    if (call.url.pathname.endsWith(`/${mediaId}`)) return json({ id: mediaId, owner: { id: instagramId }, media_product_type: 'FEED' });
+  });
+  return { ...context, remove: (channel, changes = {}, selectedPost = post, settings = removalEnv) => context.provider.remove(settings, selectedPost,
+    { channel, status: 'published', externalId: channel === 'website' ? selectedPost.id : channel === 'facebook' ? postId : mediaId, ...changes }) };
+}
+
+test('an elapsed or malformed removal date fails closed before publication without affecting ordinary posts', async () => {
+  const context = fixture();
+  for (const removeAt of ['invalid', '', '2026-02-31T12:00:00Z', '2026-12-11T25:00:00Z', 1796980000000]) {
+    await assert.rejects(context.deliver('facebook', {}, { ...post, removeAt }), failed('invalid_expiry'));
+  }
+  for (const channel of ['website', 'facebook', 'instagram']) {
+    await assert.rejects(context.deliver(channel, {}, { ...post, removeAt: '2026-12-11T12:00:00.000Z' }), failed('expired_before_publish'));
+  }
+  assert.equal(context.calls.length, 0);
+  for (const removeAt of [undefined, null]) assert.equal((await context.deliver('facebook', {}, { ...post, removeAt })).status, 'published');
+});
+
+test('Facebook does not start a publishing POST when the deadline passes during its identity read', async () => {
+  let at = Date.parse('2026-12-11T12:00:00Z');
+  const removeAt = new Date(at + 1000).toISOString();
+  const context = fixture(call => { if (call.url.pathname.endsWith('/me')) at += 2000; }, { now: () => at });
+  await assert.rejects(context.deliver('facebook', {}, { ...post, removeAt }), failed('expired_before_publish'));
+  assert.equal(context.calls.length, 1);
+  assert.equal(context.calls.some(call => call.options.method === 'POST'), false);
+});
+
+test('Instagram checks the removal deadline before both container creation and the later media_publish write', async () => {
+  for (const stage of ['create', 'publish']) {
+    let at = Date.parse('2026-12-11T12:00:00Z');
+    const removeAt = new Date(at + 1000).toISOString();
+    const context = fixture(call => {
+      if (stage === 'create' && call.url.pathname.endsWith(`/${instagramId}`)
+        || stage === 'publish' && call.url.pathname.endsWith(`/${containerId}`)) at += 2000;
+    }, { now: () => at });
+    await assert.rejects(context.deliver('instagram', stage === 'publish' ? { containerId, attempts: 2 } : {}, { ...post, removeAt }), failed('expired_before_publish'));
+    assert.equal(context.calls.some(call => call.options.method === 'POST'), false);
+  }
+});
+
+test('removal readiness is independent of the publishing master switch and requires separate deletion approval and Instagram credentials', async () => {
+  const context = removalFixture();
+  assert.deepEqual(context.provider.removalStatus(), { website: { configured: true }, facebook: { configured: false }, instagram: { configured: false } });
+  assert.deepEqual(context.provider.removalStatus(env), { website: { configured: true }, facebook: { configured: false }, instagram: { configured: false } });
+  assert.deepEqual(context.provider.removalStatus(removalEnv), { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } });
+  assert.equal(context.provider.status(removalEnv).enabled, false);
+  assert.equal(context.provider.removalStatus({ ...removalEnv, INSTAGRAM_PUBLISHING_APPROVED: 'false', INSTAGRAM_PUBLISHING_ACCESS_TOKEN: undefined }).instagram.configured, true);
+  for (const changes of [{ META_DELETION_APPROVED: 'false' }, { META_PAGE_ID: '111' }, { META_GRAPH_VERSION: 'v26.0' }, { META_PUBLISHING_PAGE_ACCESS_TOKEN: undefined }]) {
+    assert.equal(context.provider.removalStatus({ ...removalEnv, ...changes }).facebook.configured, false);
+  }
+  for (const changes of [{ INSTAGRAM_DELETION_APPROVED: true }, { INSTAGRAM_ACCOUNT_ID: '111' }, { META_PAGE_ID: '111' }, { INSTAGRAM_DELETION_ACCESS_TOKEN: undefined }, { INSTAGRAM_DELETION_ACCESS_TOKEN: 'invalid\r\nsecret' }]) {
+    assert.equal(context.provider.removalStatus({ ...removalEnv, ...changes }).instagram.configured, false);
+  }
+  const analyticsOnly = { ...removalEnv, INSTAGRAM_DELETION_ACCESS_TOKEN: undefined, INSTAGRAM_ACCESS_TOKEN: 'private-analytics-token' };
+  assert.equal(context.provider.removalStatus(analyticsOnly).instagram.configured, false);
+  assert.equal(JSON.stringify(context.provider.removalStatus(removalEnv)).includes('private-'), false);
+  assert.equal(context.calls.length, 0);
+});
+
+test('expiry must be explicitly enabled and only confirmed published receipts can be removed', async () => {
+  const context = removalFixture();
+  for (const flag of [undefined, false, true, 'false']) for (const channel of ['website', 'facebook', 'instagram']) {
+    await assert.rejects(context.remove(channel, {}, post, { ...removalEnv, CMS_EXPIRY_ENABLED: flag }), failed('expiry_disabled'));
+  }
+  for (const status of ['queued', 'processing', 'waiting', 'failed', 'uncertain', 'cancelled', undefined]) {
+    await assert.rejects(context.remove('facebook', { status }), failed('removal_target_invalid'));
+  }
+  for (const externalId of [null, '', '../private', '22222_123456789012345']) {
+    await assert.rejects(context.remove('facebook', { externalId }), failed('removal_target_invalid'));
+  }
+  assert.equal(context.calls.length, 0);
+});
+
+test('website removal is a local receipt confirmation and does not require publishing to be enabled', async () => {
+  const context = removalFixture();
+  assert.deepEqual(await context.remove('website'), { removed: true });
+  await assert.rejects(context.remove('website', { externalId: 'another-post' }), failed('removal_target_invalid'));
+  assert.equal(context.calls.length, 0);
+});
+
+test('Facebook removal verifies the Page and stored post ownership before one fixed-target DELETE', async () => {
+  const context = removalFixture();
+  assert.deepEqual(await context.remove('facebook'), { removed: true });
+  assert.deepEqual(context.calls.map(call => [call.url.pathname, call.options.method]), [
+    ['/v27.0/me', 'GET'], [`/v27.0/${postId}`, 'GET'], [`/v27.0/${postId}`, 'DELETE'],
+  ]);
+  assert.equal(context.calls[1].url.searchParams.get('fields'), 'id,from');
+  for (const { url, options } of context.calls) {
+    assert.equal(url.origin, 'https://graph.facebook.com');
+    assert.equal(options.headers.Authorization, `Bearer ${env.META_PUBLISHING_PAGE_ACCESS_TOKEN}`);
+    assert.equal(options.credentials, 'omit'); assert.equal(options.redirect, 'manual');
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.equal(url.searchParams.has('access_token'), false);
+  }
+  const removal = context.calls.at(-1);
+  assert.equal(removal.url.search, '');
+  assert.equal(removal.options.body, undefined);
+});
+
+test('Facebook numeric photo fallback is removed only when the publication used an image and the Page owns that photo', async () => {
+  const context = removalFixture();
+  assert.deepEqual(await context.remove('facebook', { externalId: '123456789012345' }), { removed: true });
+  assert.equal(context.calls.at(-1).url.pathname, '/v27.0/123456789012345');
+  const textOnly = removalFixture();
+  await assert.rejects(textOnly.remove('facebook', { externalId: '123456789012345' }, { ...post, imageUrl: '' }), failed('removal_target_invalid'));
+  assert.equal(textOnly.calls.length, 0);
+});
+
+test('Facebook mismatched token identity, target owner, or returned ID blocks deletion', async () => {
+  for (const mode of ['identity', 'owner', 'missing-owner', 'target']) {
+    const context = removalFixture(call => {
+      if (mode === 'identity' && call.url.pathname.endsWith('/me')) return json({ id: '22222' });
+      if (call.options.method !== 'GET' || !call.url.pathname.endsWith(`/${postId}`)) return;
+      return json({ id: mode === 'target' ? `${pageId}_22222` : postId, ...(mode === 'missing-owner' ? {} : { from: { id: mode === 'owner' ? '22222' : pageId } }) });
+    });
+    await assert.rejects(context.remove('facebook'), failed(mode === 'identity' ? 'page_mismatch' : 'removal_identity_mismatch'));
+    assert.equal(context.calls.some(call => call.options.method === 'DELETE'), false);
+  }
+});
+
+test('Instagram removal uses the separate User credential and verifies the linked account plus media owner', async () => {
+  const context = removalFixture();
+  assert.deepEqual(await context.remove('instagram', { containerId }), { removed: true });
+  assert.deepEqual(context.calls.map(call => [call.url.pathname, call.options.method]), [
+    [`/v27.0/${pageId}`, 'GET'], [`/v27.0/${instagramId}`, 'GET'], [`/v27.0/${mediaId}`, 'GET'], [`/v27.0/${mediaId}`, 'DELETE'],
+  ]);
+  assert.equal(context.calls[2].url.searchParams.get('fields'), 'id,owner,media_product_type');
+  assert.ok(context.calls.every(call => call.options.headers.Authorization === `Bearer ${removalEnv.INSTAGRAM_DELETION_ACCESS_TOKEN}`));
+  assert.equal(context.calls.some(call => call.url.pathname.endsWith(`/${containerId}`)), false);
+  assert.equal(context.calls.at(-1).url.search, '');
+});
+
+test('Instagram never deletes a container, another account media, an ad, or an unsupported media product', async () => {
+  const container = removalFixture();
+  await assert.rejects(container.remove('instagram', { externalId: containerId, containerId }), failed('removal_target_invalid'));
+  assert.equal(container.calls.length, 0);
+  for (const mode of ['page', 'account', 'target', 'owner', 'missing-owner', 'AD', 'UNKNOWN']) {
+    const context = removalFixture(call => {
+      if (mode === 'page' && call.url.pathname.endsWith(`/${pageId}`)) return json({ id: pageId, instagram_business_account: { id: '22222' } });
+      if (mode === 'account' && call.url.pathname.endsWith(`/${instagramId}`)) return json({ id: '22222' });
+      if (!call.url.pathname.endsWith(`/${mediaId}`)) return;
+      return json({ id: mode === 'target' ? '22222' : mediaId, ...(mode === 'missing-owner' ? {} : { owner: { id: mode === 'owner' ? '22222' : instagramId } }), media_product_type: ['AD', 'UNKNOWN'].includes(mode) ? mode : 'FEED' });
+    });
+    await assert.rejects(context.remove('instagram'), failed(['page', 'account'].includes(mode) ? 'instagram_account_mismatch'
+      : ['AD', 'UNKNOWN'].includes(mode) ? 'removal_media_unsupported' : 'removal_identity_mismatch'));
+    assert.equal(context.calls.some(call => call.options.method === 'DELETE'), false);
+  }
+});
+
+test('only explicit structured removal success is accepted and a returned deleted ID must match the stored receipt', async () => {
+  for (const body of [{}, { success: false }, { success: 'true' }, { success: true, deleted_id: '22222' }, true]) {
+    const context = removalFixture(call => call.options.method === 'DELETE' ? json(body) : undefined);
+    await assert.rejects(context.remove('instagram'), failed('removal_uncertain', true));
+    assert.equal(context.calls.filter(call => call.options.method === 'DELETE').length, 1);
+  }
+  const context = removalFixture(call => call.options.method === 'DELETE' ? json({ success: true }) : undefined);
+  assert.deepEqual(await context.remove('facebook'), { removed: true });
+});
+
+test('a missing or inaccessible post is not falsely reported as successfully removed', async () => {
+  for (const phase of ['GET', 'DELETE']) for (const [status, code] of [[404, 999], [400, 100]]) {
+    const context = removalFixture(call => call.url.pathname.endsWith(`/${postId}`) && call.options.method === phase
+      ? json({ error: { code, message: 'private-not-found-detail' } }, status) : undefined);
+    await assert.rejects(context.remove('facebook'), failed('removal_not_confirmed'));
+    assert.equal(context.calls.filter(call => call.options.method === 'DELETE').length, phase === 'DELETE' ? 1 : 0);
+  }
+});
+
+test('known deletion rejections are sanitized and no failed or ambiguous DELETE is automatically retried', async () => {
+  for (const [code, status, category] of [[190, 400, 'reconnect_required'], [10, 403, 'permission_denied'], [200, 400, 'permission_denied'], [613, 429, 'rate_limited']]) {
+    const context = removalFixture(call => call.options.method === 'DELETE'
+      ? json({ error: { code, message: `private-error ${removalEnv.INSTAGRAM_DELETION_ACCESS_TOKEN}` } }, status) : undefined);
+    let thrown;
+    try { await context.remove('instagram'); } catch (error) { thrown = error; }
+    assert.ok(failed(category)(thrown));
+    assert.equal(JSON.stringify(thrown).includes('private-'), false);
+    assert.equal(context.calls.filter(call => call.options.method === 'DELETE').length, 1);
+  }
+});
+
+test('unknown deletion transport or response outcomes are uncertain rather than erased or replayed', async () => {
+  const cases = [
+    () => { throw new Error(`private-network ${removalEnv.INSTAGRAM_DELETION_ACCESS_TOKEN}`); },
+    () => json({ error: { code: 190, message: 'private-error' } }, 503),
+    () => new Response(null, { status: 302, headers: { Location: 'https://evil.example/?token=secret' } }),
+    () => json({ error: { code: 999, message: 'private-error' } }, 400),
+    () => new Response('private-error', { status: 404, headers: { 'Content-Type': 'text/plain' } }),
+    () => json({ success: true, data: 'x'.repeat(70000) }),
+    () => new Response('{bad-json', { headers: { 'Content-Type': 'application/json' } }),
+  ];
+  for (const respond of cases) {
+    const context = removalFixture(call => call.options.method === 'DELETE' ? respond() : undefined);
+    await assert.rejects(context.remove('facebook'), failed('removal_uncertain', true));
+    assert.equal(context.calls.filter(call => call.options.method === 'DELETE').length, 1);
+  }
+});
+
+test('a stalled DELETE has a bounded deadline and an uncertain outcome without retry', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let signal, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  const context = removalFixture(call => {
+    if (call.options.method !== 'DELETE') return;
+    signal = call.options.signal;
+    started();
+    return new Promise(() => {});
+  });
+  const rejection = assert.rejects(context.remove('instagram'), failed('removal_uncertain', true));
+  await ready;
+  t.mock.timers.tick(5000);
+  await rejection;
+  assert.equal(signal.aborted, true);
+  assert.equal(context.calls.filter(call => call.options.method === 'DELETE').length, 1);
+});
 
 test('publishing status uses distinct credentials and explicit operator grants without reading or leaking analytics secrets', async () => {
   const context = fixture();

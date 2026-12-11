@@ -6,7 +6,9 @@ Implementation and operator runbook — December 11, 2026.
 
 The first phase extends the existing Vue 3 administration dashboard at `admin.rayanfm.net/#/publishing`. It provides an editor, saved drafts, channel previews, editorial review, revision-bound approval, a schedule list, and separate delivery results for the website, Facebook Page, and Instagram professional account.
 
-This implementation has not been deployed to production in this development session, and no live social posts have been sent. Publishing is disabled by default. Local fixture tests establish behavior; they do not establish live Meta permissions or successful production delivery.
+The Publishing Center and branded news pages are deployed to production. Website publishing is enabled after review and approval. Facebook and Instagram publishing remain disabled until their separate authorization is completed. Local fixture tests do not establish live Meta permissions or successful social delivery.
+
+The fixed-date automatic-removal extension is deployed. Migration `0014_publication_expiry.sql` was applied to the existing production database, and the release preflight verified all 14 migrations and the required schema before deployment. Live CMS checks show website removal available; Facebook and Instagram removal remain setup-required. The deployment assigns no expiry to existing content.
 
 The existing Google-only Cloudflare Access identity remains the sole authorized administrator, `rayanfm90.2@gmail.com`. Review and approval are separate actions performed by that administrator. Employee accounts, distinct reviewer roles, and multi-person approval are future work. Existing analytics and Messenger connections retain their separate credentials and behavior.
 
@@ -22,7 +24,7 @@ The existing Google-only Cloudflare Access identity remains the sole authorized 
 
 Approval does not publish content or contact Meta. Scheduling is the publishing action. The editor requires a final version-and-channel review before **Schedule publication** or **Publish now**. Publish now queues a due job; delivery still depends on the scheduler and destination.
 
-Edits are permitted only in draft. Returning an approved post to draft invalidates its approval. Mutations carry the saved revision, and stale changes fail without replacing the current version. A scheduled post's content is immutable. Its post state remains `scheduled` after completion; delivery statuses are the authoritative publication results.
+Content edits are permitted only in draft. Returning an approved post to draft invalidates its approval. Mutations carry the saved revision, and stale changes fail without replacing the current version. A scheduled post's content is immutable; its separate removal setting can be changed through the explicit expiry action described below. Its post state remains `scheduled` after completion; delivery and removal statuses are the authoritative results.
 
 The UI labels the browser's local timezone and converts the selected datetime to an exact UTC timestamp. Schedules may be up to 180 days ahead. Cron executes in UTC; delivery is not guaranteed at an exact second. The scheduling guard requires every selected channel to be configured and the master publishing switch to be enabled.
 
@@ -46,7 +48,34 @@ Provider requests have bounded response sizes and deadlines. Publishing POSTs ar
 
 Instagram container creation and publishing happen in separate invocations so the container ID is durable first. Processing is polled with a bounded attempt budget. An explicit retry may recreate a definitively rejected, expired, or exhausted unpublished container; it must not recreate a possibly published one. Retrying known failures leaves published and uncertain deliveries untouched.
 
-Cancellation is allowed only while no channel is processing, published, or uncertain. It does not retract an external post. There is no uncertain-delivery reconciliation or retraction UI in this phase. Do not copy or redraft an uncertain post as a workaround: that can publish a duplicate. Establish the actual destination outcome before any further publishing action.
+Cancellation is allowed only while no channel is processing, published, or uncertain. It does not retract an external post. Automatic removal has its own workflow below; uncertain-delivery reconciliation remains manual. Do not copy or redraft an uncertain post as a workaround: that can publish a duplicate. Establish the actual destination outcome before any further publishing action.
+
+## Automatic removal at a fixed date and time
+
+Automatic removal is optional and uses one fixed deadline, `removeAt`, rather than a duration after each channel publishes. The browser displays the device's timezone and saves the chosen instant in UTC. Every selected channel uses that same deadline, even if its publication was delayed. Leave the setting blank for no expiry. Existing posts receive `removeAt = null` during migration and never acquire an automatic deadline unless an administrator explicitly adds one.
+
+For a new draft, choose the removal datetime before saving and reviewing the version. The deadline must be in the future, within 365 days, and later than its scheduled publication time. It forms part of the saved draft and approval review. Scheduling with a deadline requires automatic removal to be enabled and configured for every selected channel; social publishing with a deadline is blocked until the corresponding deletion authorization has been verified and explicitly enabled.
+
+For an already scheduled or published post, use the separate removal-date action. It sends the saved revision and `removeAt` to `POST /api/admin/publishing/posts/{id}/expiry`; it does not edit the article, rerun publishing, or create duplicate social posts. Before the deadline, an eligible removal date can be changed or cleared. Changes are locked during an active publishing request, after the deadline, while removal is processing, after removal succeeds, or when its outcome is uncertain. Clearing an eligible future date cancels its pending removal jobs.
+
+Website visibility is checked against the deadline on every public read, independently of Cron execution. At the deadline the article leaves the archive, RSS, public records and sitemap. Its article address returns HTTP **410 Gone** with `noindex`, rather than revealing the article or redirecting to another story. Disabling the cleanup switch does not make an expired website article public again. The private CMS article, delivery receipts, audit history and shared media files are retained; this feature withdraws publications rather than purging the station's records or image library.
+
+Publication jobs still queued or preparing an Instagram container at the deadline are cancelled instead of posting late. The publishing adapter checks the deadline again immediately before each Facebook or Instagram publishing POST, including after account-identity and container-status reads. A request already sent before the deadline can still finish afterward; its stored result enters the independent removal workflow. Social deletion is processed by the minute scheduler and may occur later than the chosen time because of provider availability, authorization or workload.
+
+The `cms_publishing_removals` outbox tracks removal separately from the original `published` delivery result:
+
+| Removal status | Meaning and action |
+| --- | --- |
+| `none` | No removal job exists for this delivery. |
+| `pending` | Waiting until its fixed deadline and a scheduler claim. |
+| `processing` | A worker holds the removal lease and may have sent the request. |
+| `removed` | Website withdrawal is recorded, or the external API returned explicit deletion success. |
+| `failed` | A known rejection or safe failure needs correction; an explicit retry can requeue eligible failures. |
+| `manual_required` | Automatic removal is unsupported, unconfigured or cannot target a confirmed publication; inspect the platform. |
+| `uncertain` | Removal may have happened. Inspect the platform; automatic retry is blocked. |
+| `cancelled` | An eligible future removal was cancelled or replaced. |
+
+Removal claims use conditional updates and a 120-second lease. An interrupted social removal becomes `uncertain`; it is not automatically replayed. Only confirmed published delivery IDs are deletion targets, and their account ownership is checked before a DELETE. A valid explicit `success: true` response is required; a 404 or Meta code 100 is not proof that the publication was erased. Network failures, timeouts, malformed results and other ambiguous DELETE outcomes remain uncertain. **Retry failed removals** is a separate explicit action and never republishes content or retries uncertain removals. Removing a Facebook Page post does not promise erasure of its underlying photo asset or other copies.
 
 ## Website publication and discovery
 
@@ -66,11 +95,14 @@ The website `robots.txt` references the news sitemap alongside the existing site
 
 These are server-side Worker settings in `deployment/cms/wrangler.jsonc`, not browser `VITE_` variables:
 
-| Setting                         | Initial value or requirement                                                               |
+| Setting                         | Current value or requirement                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------ |
-| `CMS_PUBLISHING_ENABLED`        | `"false"`; deliberately set to `"true"` only when ready to permit scheduling and delivery. |
+| `CMS_PUBLISHING_ENABLED`        | `"true"`; website scheduling and delivery are enabled. Set to `"false"` to stop future claims. |
+| `CMS_EXPIRY_ENABLED`            | `"true"` in the removal extension; enables future removal claims independently of the publishing switch. |
 | `META_PUBLISHING_APPROVED`      | `"false"`; enable only after verifying the separate Facebook publishing authorization.     |
 | `INSTAGRAM_PUBLISHING_APPROVED` | `"false"`; enable only after verifying the separate Instagram publishing authorization.    |
+| `META_DELETION_APPROVED`        | `"false"`; enable only after verifying Page-post deletion capability for the actual app and credential. |
+| `INSTAGRAM_DELETION_APPROVED`   | `"false"`; enable only after verifying the separate Instagram deletion credential and grants. |
 | `META_GRAPH_VERSION`            | Pinned `v27.0`.                                                                            |
 | `META_PAGE_ID`                  | Pinned Rayan FM Page `160133870515753`.                                                    |
 | `INSTAGRAM_ACCOUNT_ID`          | Pinned Rayan FM professional account `17841471030277687`.                                  |
@@ -89,6 +121,20 @@ npx wrangler secret put INSTAGRAM_PUBLISHING_ACCESS_TOKEN --config deployment/cm
 ```
 
 The provider checks the pinned Facebook Page identity or Instagram Page link/account identity through read-only API requests before the corresponding job's write. These checks do not replace prior permission verification. Tokens are provisioned manually; no new OAuth connection UI, automatic credential renewal, or app-approval flow is implemented.
+
+### Deletion authorization
+
+Facebook removal uses the separately authorized Page publishing credential plus `META_DELETION_APPROVED`. The Pages guide documents `DELETE /{page_post_id}`, while the Page Post reference states that API deletion is available only to selected developers. Verify the app's real capability before enabling automatic removal; a publishing grant alone is insufficient evidence. [Pages deletion guide](https://developers.facebook.com/documentation/pages-api/posts#delete-a-post), [Page Post restrictions](https://developers.facebook.com/docs/graph-api/reference/page-post/)
+
+Instagram deletion uses Facebook Login with a separate Facebook User credential in `INSTAGRAM_DELETION_ACCESS_TOKEN`, the `instagram_basic` and `instagram_manage_contents` grants, access to the owning professional account's linked Page, and `INSTAGRAM_DELETION_APPROVED`. There is no fallback to the analytics or Instagram publishing token. The current endpoint supports non-ad posts, Stories, Reels and entire carousels; it cannot remove an individual carousel child. The adapter verifies the pinned account and media owner and rejects ads or unknown media products. [Instagram deletion requirements](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media#delete), [Permissions reference](https://developers.facebook.com/documentation/development/permissions/)
+
+Provision the approved deletion credential privately through Wrangler, without putting its value in the command:
+
+```sh
+npx wrangler secret put INSTAGRAM_DELETION_ACCESS_TOKEN --config deployment/cms/wrangler.jsonc
+```
+
+The deletion flags are configuration gates, not live proof of permission. This extension does not establish that the existing Meta app has completed the required authorization or that any live social deletion has succeeded. Recheck the actual grants, pinned assets and token lifecycle before enabling a social channel with a removal deadline.
 
 ## Media preparation
 
@@ -113,20 +159,36 @@ npm run build:static
 npm run test:seo
 ```
 
-Migration `0013_publishing.sql` adds `cms_publishing_posts`, `cms_publishing_deliveries`, and `cms_publishing_audit` to the existing CMS database. It does not alter the analytics or Messenger stores. D1 batches commit their statements together; do not replace them with unsupported explicit transaction statements. [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/)
+Migration `0013_publishing.sql` adds `cms_publishing_posts`, `cms_publishing_deliveries`, and `cms_publishing_audit` to the existing CMS database. The additive `0014_publication_expiry.sql` adds nullable `cms_publishing_posts.remove_at` and `cms_publishing_removals`. Existing posts retain no deadline, and neither migration purges content or alters the analytics or Messenger stores. D1 batches commit their statements together; do not replace them with unsupported explicit transaction statements. [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/)
 
-For an authorized production release, keep all three publishing flags false, apply the remote migration, and deploy the CMS before deploying the public website's new navigation and robots entry:
+For an initial production launch, keep publishing disabled and both Meta publishing/deletion approvals false, apply the remote migrations, and deploy the CMS before the public website's new navigation and robots entry. For the removal extension upgrade, apply `0014_publication_expiry.sql` before deploying the Worker that reads its new column and table; preserve existing article records and reviewed authorization settings:
 
 ```sh
 npm run cms:d1:migrate:remote
 npm run cms:deploy
 ```
 
-Verify Access protection, draft privacy, `/news/` HTML, unknown-article 404s, RSS, and sitemap responses on the actual hostnames. Then release the public website through its existing deployment process. Keep publishing disabled throughout these deployment checks. The minute cron runs publishing; the existing 15-minute comments/history work retains its separate cadence. New Cron Trigger changes can take time to propagate. [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+`cms:deploy` builds the CMS and runs a read-only production preflight before deployment. The removal extension extends that preflight to verify the fixed account/Worker/database identity, every local migration including `0014` against remote history, and all required columns in all four publishing tables, including `remove_at`. Pending migrations, unexpected remote migrations, and incomplete schema block deployment. The release command never applies migrations or resets storage automatically.
+
+Verify Access protection, draft privacy, `/news/` HTML, unknown-article 404s, RSS, and sitemap responses on the actual hostnames. Then release the public website through its existing deployment process. Keep publishing disabled throughout initial deployment checks. For the removal extension, also verify the schema/status response, that old posts have no deadline, and a deliberately approved website-only deadline through publication, expiry and HTTP 410 without changing unrelated posts. The minute cron runs publishing and independent removal; the existing 15-minute comments/history work retains its separate cadence. New Cron Trigger changes can take time to propagate. [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+
+## Production repair — December 11, 2026
+
+The first production Worker update was running before migration `0013_publishing.sql` had been applied remotely. Missing tables caused both saved-post requests and the public news archive to return HTTP 503. The reviewed additive migration was applied to the existing CMS database; all 13 migrations and the required publishing columns were verified before deploying the repair. Existing content and media were preserved.
+
+Live checks confirmed that the authenticated CMS can load and save the article draft, and that a subsequent owner-approved website publication reaches its permanent article URL. The archive, RSS and sitemap recover successfully, while unknown article URLs retain HTTP 404 and `noindex`. The public shell now matches the main site's logo, blue/orange branding, Cairo typography, Arabic navigation and footer. English changes interface labels; it does not translate article content. Standalone phone numbers and URLs retain left-to-right order within Arabic articles.
+
+Publishing status now probes the actual schema and disables delivery when storage is not ready. Missing setup and temporary storage failures have distinct safe messages. The editor retains channel readiness and the current draft when saved-content reads fail. These checks complement the release preflight; no request creates tables or applies a migration automatically.
 
 For a website-only launch, an operator can deliberately enable `CMS_PUBLISHING_ENABLED` while leaving both Meta approval flags false. Review the schedule list before enabling: due jobs may run once the switch is active. Publish only deliberately approved website content, verify its permanent URL, and establish real social authorization before enabling a Meta channel. A controlled live social delivery check is a separate publishing action, not part of fixture testing.
 
 To stop new scheduling and future scheduler claims, set `CMS_PUBLISHING_ENABLED` back to `"false"` and deploy the Worker configuration. This does not cancel an invocation already in progress, retract published content, or remove existing queued jobs. Review those jobs before re-enabling. There is no exact-once delivery guarantee across D1 and an external social API; uncertain outcomes are retained for investigation.
+
+Removal has a separate switch: `CMS_EXPIRY_ENABLED = "true"` continues processing due removals even while publishing is disabled. Setting it to `"false"` stops future removal claims after deployment, but does not cancel an in-flight DELETE, restore an expired website article, or erase stored deadlines. Review due removal jobs before re-enabling it.
+
+The expiry release passed 427 backend integration tests, 369 CMS UI tests, type checks, lint and the Worker build. Clock-driven HTTP tests verified article HTTP 410 and removal from the archive, RSS and sitemap at the exact deadline before cleanup runs, while preserving editorial history and shared media. Production checks verified the new controls, schema readiness and healthy public news/feed responses. No existing publication was given a deadline or deleted as a deployment test.
+
+Publishing and removal each process up to three jobs per minute invocation. Stale-lease recovery is batched so the combined worst-case fixture stays within 50 D1 queries. The separate 15-minute reporting invocation does not repeat publishing or removal work. Website visibility checks enforce the deadline directly; external deletion can wait for a scheduler claim or provider response.
 
 ## Later phases
 

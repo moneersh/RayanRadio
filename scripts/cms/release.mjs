@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+import { execFile } from 'node:child_process';
+import { error as printError } from 'node:console';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { URL, fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import ts from 'typescript';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const execute = promisify(execFile);
+export const CMS_RELEASE = Object.freeze({
+  accountId: '935ae780b38a3e9c6483c67a47bd08da', worker: 'rayan-fm-cms', binding: 'CMS_DB',
+  databaseName: 'rayan-fm-cms', databaseId: 'c557e6d2-021b-4e74-8e2b-5a3b87411e3c',
+});
+export const PUBLISHING_COLUMNS = Object.freeze({
+  cms_publishing_posts: ['id', 'revision', 'title', 'slug', 'summary', 'body', 'image_url', 'author', 'facebook_caption', 'instagram_caption', 'channels_json', 'state', 'scheduled_at', 'remove_at', 'approved_revision', 'approved_at', 'approved_by', 'created_at', 'updated_at', 'updated_by', 'mutation_token'],
+  cms_publishing_deliveries: ['id', 'post_id', 'channel', 'status', 'attempts', 'next_attempt_at', 'lease_token', 'lease_until', 'external_id', 'public_url', 'container_id', 'error_code', 'published_at', 'created_at', 'updated_at', 'mutation_token'],
+  cms_publishing_audit: ['id', 'post_id', 'delivery_id', 'revision', 'actor', 'action', 'code', 'at'],
+  cms_publishing_removals: ['delivery_id', 'due_at', 'status', 'attempts', 'next_attempt_at', 'lease_token', 'lease_until', 'error_code', 'removed_at', 'created_at', 'updated_at', 'mutation_token'],
+});
+
+/** Checked-in CMS configuration only; private variables and article data are never read. */
+export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
+  const configPath = path.join(rootDir, 'deployment/cms/wrangler.jsonc');
+  let config, migrations;
+  try {
+    const parsed = ts.parseConfigFileTextToJson(configPath, readFileSync(configPath, 'utf8'));
+    if (parsed.error || !parsed.config || typeof parsed.config !== 'object' || Array.isArray(parsed.config)) throw new Error();
+    config = parsed.config;
+    migrations = readdirSync(path.join(rootDir, 'deployment/cms/migrations')).filter(name => name.endsWith('.sql')).sort();
+  } catch { throw new Error('CMS release configuration or migration files could not be read.'); }
+  const database = config.d1_databases?.[0];
+  if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_ACCOUNT_ID !== CMS_RELEASE.accountId
+    || config.account_id !== CMS_RELEASE.accountId || config.name !== CMS_RELEASE.worker
+    || path.resolve(path.dirname(configPath), config.main || '') !== path.join(rootDir, 'server/cms/worker.mjs')
+    || config.d1_databases?.length !== 1 || database?.binding !== CMS_RELEASE.binding
+    || database.database_name !== CMS_RELEASE.databaseName || database.database_id !== CMS_RELEASE.databaseId
+    || path.resolve(path.dirname(configPath), database.migrations_dir || '') !== path.join(rootDir, 'deployment/cms/migrations')) {
+    throw new Error('CMS release identity does not match the reviewed station account, Worker, and database.');
+  }
+  if (!['0013_publishing.sql', '0014_publication_expiry.sql'].every(name => migrations.includes(name)) || migrations.some(name => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name))) {
+    throw new Error('CMS release requires valid local migration files, including the publishing and expiry migrations.');
+  }
+  return { ...CMS_RELEASE, configPath, migrations };
+}
+
+async function command(file, args, rootDir, env) {
+  const result = await execute(file, args, {
+    cwd: rootDir, timeout: 300000, maxBuffer: 2 * 1024 * 1024,
+    env: { ...env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
+  });
+  return result.stdout;
+}
+
+function parse(output) {
+  try { return JSON.parse(output); } catch { throw new Error('CMS inspection returned invalid JSON; deployment is blocked.'); }
+}
+
+/** Read-only preflight: never applies migrations, reads secrets, or resets storage. */
+export async function verifyCmsRelease({ rootDir = root, env = process.env,
+  run = args => command(process.execPath, [path.join(rootDir, 'node_modules/wrangler/bin/wrangler.js'), ...args], rootDir, env),
+} = {}) {
+  const service = loadCmsRelease({ rootDir, env });
+  const inspect = async args => {
+    let output;
+    try { output = await run([...args, '--config', service.configPath]); }
+    catch { throw new Error('CMS remote inspection failed; check Cloudflare access and database configuration. No deployment was attempted.'); }
+    return parse(output);
+  };
+  const info = await inspect(['d1', 'info', service.binding, '--json']);
+  if (info?.uuid !== service.databaseId || info?.name !== service.databaseName) {
+    throw new Error('Remote CMS database identity does not match the reviewed configuration.');
+  }
+  const query = async sql => {
+    const data = await inspect(['d1', 'execute', service.binding, '--remote', '--command', sql, '--json']);
+    if (!Array.isArray(data) || data.length !== 1 || data[0].success !== true || !Array.isArray(data[0].results)) {
+      throw new Error('CMS schema inspection could not be verified; deployment is blocked.');
+    }
+    return data[0].results;
+  };
+  const historyExists = await query("SELECT name FROM sqlite_master WHERE type='table' AND name='d1_migrations'");
+  const applied = historyExists.length ? await query('SELECT name FROM d1_migrations ORDER BY id') : [];
+  if (applied.some(row => typeof row.name !== 'string' || !service.migrations.includes(row.name))) {
+    throw new Error('Remote CMS migrations are not represented by this checkout. Update the source before deployment.');
+  }
+  const pending = service.migrations.filter(name => !applied.some(row => row.name === name));
+  if (pending.length) {
+    throw new Error(`Pending CMS migrations: ${pending.join(', ')}. Apply the reviewed remote migrations before deployment.`);
+  }
+  for (const [table, required] of Object.entries(PUBLISHING_COLUMNS)) {
+    const columns = await query(`PRAGMA table_info(${table})`);
+    if (required.some(name => !columns.some(column => column.name === name))) {
+      throw new Error(`CMS publishing schema is incomplete: ${table}. Verify the migration before deployment.`);
+    }
+  }
+  return { worker: service.worker, accountId: service.accountId, databaseId: service.databaseId, migrationCount: service.migrations.length, schemaReady: true };
+}
+
+/** Build locally, finish every remote read, then deploy only the existing CMS Worker. */
+export async function releaseCms({ rootDir = root, env = process.env,
+  run = args => command(process.execPath, [path.join(rootDir, 'node_modules/wrangler/bin/wrangler.js'), ...args], rootDir, env),
+  build = () => command('npm', ['run', 'cms:build'], rootDir, env), log = value => process.stdout.write(`${value}\n`),
+} = {}) {
+  const service = loadCmsRelease({ rootDir, env });
+  log('Building CMS assets before release checks.');
+  try { await build(); } catch { throw new Error('CMS assets could not be built. No deployment was attempted.'); }
+  const verified = await verifyCmsRelease({ rootDir, env, run });
+  log(`Verified CMS database, ${verified.migrationCount} migrations, and publishing schema.`);
+  try { await run(['deploy', '--config', service.configPath]); }
+  catch { throw new Error('CMS deployment failed. Inspect the CMS deployment status before retrying; no migration or reset was performed.'); }
+  log('Deployed the existing Rayan FM CMS Worker.');
+  return verified;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  Promise.resolve().then(() => {
+    if (process.argv.length !== 2) throw new Error('The CMS release command accepts no arguments.');
+    return releaseCms();
+  }).catch(error => { printError(error.message); process.exitCode = 1; });
+}

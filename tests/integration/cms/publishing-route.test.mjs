@@ -71,11 +71,11 @@ test('every mutation requires same-origin session-bound CSRF and consumes the ex
   const created = await f.write(`${base}/posts`, draft);
   assert.equal(created.status, 201);
   await f.write(`${base}/posts/post-1`, { ...draft, revision: 1 }, { method: 'PUT' });
-  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
+  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
   const writes = f.calls.filter(item => ['create', 'update', 'command'].includes(item.method));
-  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(6).fill('command')]);
+  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(8).fill('command')]);
   assert.equal(writes.every(item => item.args.at(-1) === identity.email), true);
-  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry']);
+  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal']);
 });
 
 test('invalid routes, methods, cross-site reads, encoded bodies and oversized JSON fail before publishing', async () => {
@@ -118,7 +118,25 @@ test('minute publishing is independent of fifteen-minute reporting jobs and the 
   assert.deepEqual(calls.splice(0), ['publishing']);
   assert.deepEqual(logs.splice(0), [{ event: 'cms_publishing_scheduled_failed' }]);
   await worker.scheduled({ cron: '*/15 * * * *' }, env, context); await Promise.all(tasks.splice(0));
-  assert.deepEqual(calls.sort(), ['facebook', 'publishing', 'radio']); calls.length = 0;
+  assert.deepEqual(calls.sort(), ['facebook', 'radio']); calls.length = 0;
   await worker.scheduled({ cron: '* * * * *' }, {}, context); await Promise.all(tasks.splice(0));
+  assert.deepEqual(calls, []);
+});
+
+test('automatic removal runs independently when new publishing is paused', async () => {
+  const calls = [], logs = [], tasks = [];
+  const worker = createCmsWorker({
+    publishingCenter: {
+      async tick() { calls.push('publishing'); },
+      async expire() { calls.push('expiry'); throw new Error('private-removal-detail'); },
+    },
+    logger: { error: message => logs.push(JSON.parse(message)) },
+  });
+  await worker.scheduled({ cron: '* * * * *' }, { CMS_PUBLISHING_ENABLED: 'false', CMS_EXPIRY_ENABLED: 'true' }, { waitUntil: promise => tasks.push(promise) });
+  await Promise.all(tasks);
+  assert.deepEqual(calls, ['expiry']);
+  assert.deepEqual(logs, [{ event: 'cms_publication_expiry_failed' }]);
+  calls.length = 0;
+  await worker.scheduled({ cron: '* * * * *' }, {}, { waitUntil: promise => tasks.push(promise) });
   assert.deepEqual(calls, []);
 });

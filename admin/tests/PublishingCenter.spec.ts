@@ -4,7 +4,7 @@ import { defineComponent, ref } from 'vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
-import { publishingImage, publishingPublicLink, type PublishingPost, type PublishingStatus } from '../src/publishing';
+import { publishingImage, publishingPublicLink, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus } from '../src/publishing';
 
 const fixtures = vi.hoisted(() => ({ request: vi.fn(), prepareImage: vi.fn() }));
 vi.mock('../src/publishing-media', () => ({ preparePublishingImage: fixtures.prepareImage }));
@@ -50,10 +50,14 @@ async function select(wrapper: VueWrapper) {
 }
 
 function writes() { return fixtures.request.mock.calls.filter(([, options]) => options?.method); }
+function futureLocal(days = 2) { return publishingDateInput(new Date(Date.now() + days * 86400000).toISOString()); }
+function delivered(channel: 'website' | 'facebook' | 'instagram' = 'website') {
+  return { id: `delivery-${channel}`, channel, status: 'published' as const, attempts: 1, externalId: '123', publicUrl: channel === 'website' ? 'https://rayanfm.net/news/station-news/' : `https://www.${channel}.com/station/post/123`, error: null, containerId: null };
+}
 
 beforeEach(() => {
   posts = [post()];
-  status = { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } } };
+  status = { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } }, expiry: { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } } } };
   tokens = 0;
   mutationError = null;
   fixtures.prepareImage.mockReset().mockResolvedValue(new File([new Uint8Array([255, 216, 255])], 'publication.jpg', { type: 'image/jpeg' }));
@@ -89,6 +93,11 @@ beforeEach(() => {
         found.deliveries = found.channels.map(channel => ({ id: `${found.id}-${channel}`, channel, status: 'queued', attempts: 0, externalId: null, publicUrl: null, error: null, containerId: null }));
       }
       if (action === 'retry') found.deliveries.forEach(delivery => { if (delivery.status === 'failed') delivery.status = 'queued'; });
+      if (action === 'expiry') {
+        found.removeAt = payload.removeAt;
+        found.deliveries.forEach(delivery => { if (delivery.status === 'published') { delivery.expiresAt = payload.removeAt; delivery.removalStatus = payload.removeAt ? 'pending' : 'cancelled'; } });
+      }
+      if (action === 'retry-removal') found.deliveries.forEach(delivery => { if (delivery.removalStatus === 'failed') delivery.removalStatus = 'pending'; });
       if (action === 'cancel') { found.state = 'cancelled'; found.deliveries.forEach(delivery => { if (delivery.status === 'queued') delivery.status = 'cancelled'; }); }
     }
     return structuredClone(found);
@@ -423,6 +432,40 @@ describe('Publishing Center', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it('retains channel readiness and the current draft when the saved list is unavailable', async () => {
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-title').setValue('Keep this unsaved article');
+    const original = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === `${endpoint}/posts` && !options?.method
+      ? Promise.reject(new ApiError(503, 'publishing_storage_unavailable')) : original(path, options));
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-title').element).toHaveProperty('value', 'Keep this unsaved article');
+    expect(wrapper.get('[role="alert"]').text()).toContain('Saved publications are temporarily unavailable');
+    expect(wrapper.findAll('.publishing-connection').map(value => value.text())).toEqual(['Ready', 'Ready', 'Ready']);
+    expect(wrapper.findAll('.publishing-post-list li')).toHaveLength(1);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('explains incomplete database setup without dropping the draft or requesting unavailable posts', async () => {
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-body').setValue('Keep the full article during setup.');
+    status.storage = { ready: false, reason: 'migration_required' };
+    status.enabled = false;
+    fixtures.request.mockClear();
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('apply the pending CMS migration');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', 'Keep the full article during setup.');
+    expect(button(wrapper, 'Save draft').attributes('disabled')).toBeDefined();
+    expect(fixtures.request.mock.calls.map(([path]) => path)).toEqual(['/api/admin/session', `${endpoint}/status`]);
+    delete status.storage;
+    status.enabled = true;
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', 'Keep the full article during setup.');
+    expect(button(wrapper, 'Save draft').attributes('disabled')).toBeUndefined();
+    expect(writes()).toHaveLength(0);
+  });
+
   it('keeps the loaded first page and draft when an older-page request fails', async () => {
     const original = fixtures.request.getMockImplementation()!;
     fixtures.request.mockImplementation((path: string, options?: RequestInit) => {
@@ -439,5 +482,178 @@ describe('Publishing Center', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('The request could not be confirmed.');
     expect(button(wrapper, 'Load older posts').attributes('disabled')).toBeUndefined();
     expect(writes()).toHaveLength(0);
+  });
+
+  it('keeps existing posts without a removal date and saves an explicit null by default', async () => {
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('#publishing-removal-enabled').element).toHaveProperty('checked', false);
+    expect(wrapper.find('#publishing-remove-at').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Never expires. This post stays published');
+    expect(writes()).toHaveLength(0);
+    await wrapper.get('#publishing-title').setValue('Saved without a deadline');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[0][1].body).removeAt).toBeNull();
+  });
+
+  it('saves a fixed local removal date as UTC and clears it explicitly without publishing', async () => {
+    const wrapper = await open(); await select(wrapper);
+    const local = futureLocal();
+    await wrapper.get('#publishing-removal-enabled').setValue(true);
+    expect(wrapper.get('#publishing-remove-at').element).toHaveProperty('value', '');
+    await wrapper.get('#publishing-remove-at').setValue(local);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[0][1].body).removeAt).toBe(new Date(local).toISOString());
+    expect(wrapper.text()).toContain(new Intl.DateTimeFormat('en').resolvedOptions().timeZone);
+    await wrapper.get('#publishing-removal-enabled').setValue(false);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[1][1].body).removeAt).toBeNull();
+    expect(writes().every(([path]) => path === `${endpoint}/posts/post-1`)).toBe(true);
+  });
+
+  it('requires a real future date within 365 days and rejects normalized invalid calendar dates', async () => {
+    expect(publishingLocalIso('2027-02-30T12:00')).toBeNull();
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-removal-enabled').setValue(true);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(wrapper.text()).toContain('Choose an exact future removal date within 365 days');
+    await wrapper.get('#publishing-remove-at').setValue(futureLocal(-1));
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    await wrapper.get('#publishing-remove-at').setValue(futureLocal(367));
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('clears previous approval when a removal policy is edited through the draft workflow', async () => {
+    posts = [post({ state: 'approved' })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    await button(wrapper, 'Return to draft').trigger('click'); await flushPromises();
+    await wrapper.get('#publishing-removal-enabled').setValue(true);
+    await wrapper.get('#publishing-remove-at').setValue(futureLocal());
+    expect(button(wrapper, 'Submit for review').attributes('disabled')).toBeDefined();
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(wrapper.find('.publishing-schedule').exists()).toBe(false);
+    expect(button(wrapper, 'Submit for review').attributes('disabled')).toBeUndefined();
+    expect(writes().map(([path]) => path)).toEqual([`${endpoint}/posts/post-1/return`, `${endpoint}/posts/post-1`]);
+  });
+
+  it('shows the fixed date in final review and prevents scheduling after that removal date', async () => {
+    posts = [post({ state: 'approved', removeAt: new Date(futureLocal(2)).toISOString() })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('.publishing-removal-summary').text()).not.toContain('Never expires');
+    await wrapper.get('#publishing-time').setValue(futureLocal(3));
+    await wrapper.get('.publishing-review-check input').setValue(true);
+    await button(wrapper, 'Schedule publication').trigger('click'); await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('removal date must be after the publication time');
+    expect(writes()).toHaveLength(0);
+    await wrapper.get('#publishing-time').setValue(futureLocal(1));
+    expect(button(wrapper, 'Schedule publication').attributes('disabled')).toBeDefined();
+    await wrapper.get('.publishing-review-check input').setValue(true);
+    await button(wrapper, 'Schedule publication').trigger('click'); await flushPromises();
+    expect(writes()[0][0]).toBe(`${endpoint}/posts/post-1/schedule`);
+  });
+
+  it('allows saving an unavailable removal policy but requires verified channel readiness for approval and publication', async () => {
+    status.expiry!.channels.facebook.configured = false;
+    posts = [post({ channels: ['website', 'facebook'] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.findAll('.publishing-removal-readiness').map(value => value.text())).toEqual(['Automatic removal: Available', 'Automatic removal: Setup required', 'Automatic removal: Available']);
+    await wrapper.get('#publishing-removal-enabled').setValue(true);
+    await wrapper.get('#publishing-remove-at').setValue(futureLocal());
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    await button(wrapper, 'Submit for review').trigger('click'); await flushPromises();
+    expect(button(wrapper, 'Approve saved version').attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain('Complete removal setup');
+    posts[0].state = 'approved';
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    await wrapper.get('.publishing-schedule .publishing-review-check input').setValue(true);
+    expect(button(wrapper, 'Publish now').attributes('disabled')).toBeDefined();
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('updates an existing published removal policy with revision and fresh CSRF without republishing', async () => {
+    posts = [post({ state: 'scheduled', scheduledAt: new Date(Date.now() - 86400000).toISOString(), deliveries: [delivered()] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('.publishing-removal-policy fieldset').attributes('disabled')).toBeUndefined();
+    await wrapper.get('#publishing-policy-enabled').setValue(true);
+    const local = futureLocal();
+    await wrapper.get('#publishing-policy-remove-at').setValue(local);
+    await button(wrapper, 'Save removal date').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0][0]).toBe(`${endpoint}/posts/post-1/expiry`);
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1, removeAt: new Date(local).toISOString() });
+    expect(writes()[0][1].headers['X-CSRF-Token']).toBe('token-2');
+    expect(wrapper.text()).toContain('Publication content and delivery are unchanged');
+    expect(posts[0].deliveries[0].status).toBe('published');
+    await wrapper.get('#publishing-policy-enabled').setValue(false);
+    await button(wrapper, 'Save removal date').trigger('click'); await flushPromises();
+    expect(JSON.parse(writes()[1][1].body)).toEqual({ revision: 2, removeAt: null });
+  });
+
+  it('keeps unsaved published-post removal changes across reload and revision conflicts', async () => {
+    posts = [post({ state: 'scheduled', deliveries: [delivered()] })];
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-policy-enabled').setValue(true);
+    const local = futureLocal();
+    await wrapper.get('#publishing-policy-remove-at').setValue(local);
+    posts[0].revision++;
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-policy-remove-at').element).toHaveProperty('value', local);
+    await button(wrapper, 'New draft').trigger('click');
+    expect(wrapper.find('#publishing-policy-remove-at').exists()).toBe(true);
+    await button(wrapper, 'Save removal date').trigger('click'); await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('This saved post changed');
+    expect(wrapper.get('#publishing-policy-remove-at').element).toHaveProperty('value', local);
+    expect(button(wrapper, 'Save removal date').attributes('disabled')).toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('separates expiry from publication and hides expired website links and calendar entries', async () => {
+    const past = new Date(Date.now() - 60000).toISOString();
+    posts = [post({ state: 'scheduled', scheduledAt: past, removeAt: past, deliveries: [
+      { ...delivered(), expiresAt: past, removalStatus: 'pending' },
+      { ...delivered('facebook'), removalStatus: 'uncertain', removalError: 'PRIVATE_PROVIDER_TOKEN' },
+      { ...delivered('instagram'), removalStatus: 'manual_required' },
+      { ...delivered(), id: 'failed-delivery', status: 'failed', publicUrl: null },
+    ] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Expired');
+    expect(wrapper.get('.publishing-calendar').text()).toContain('No publications scheduled');
+    expect(wrapper.find('a[href="https://rayanfm.net/news/station-news/"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Remove this post on the platform manually');
+    expect(wrapper.text()).toContain('automatic retry is blocked');
+    expect(wrapper.text()).not.toContain('PRIVATE_PROVIDER_TOKEN');
+    expect(wrapper.get('.publishing-removal-policy fieldset').attributes('disabled')).toBeDefined();
+    expect(button(wrapper, 'Retry failed deliveries').attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('button').some(value => value.text() === 'Retry failed removals')).toBe(false);
+    expect(publishingStateLabel(post({ state: 'scheduled', removeAt: past, deliveries: [{ ...delivered(), removalStatus: 'removed' }] }))).toBe('Removed');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('locks removal changes while a publication request is in progress', async () => {
+    posts = [post({ state: 'scheduled', deliveries: [{ ...delivered(), status: 'processing' }] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('.publishing-removal-policy fieldset').attributes('disabled')).toBeDefined();
+    expect(button(wrapper, 'Save removal date').attributes('disabled')).toBeDefined();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('retries only known failed removals while leaving uncertain and manual channel results intact', async () => {
+    const past = new Date(Date.now() - 60000).toISOString();
+    posts = [post({ state: 'scheduled', removeAt: past, channels: ['website', 'facebook', 'instagram'], deliveries: [
+      { ...delivered(), removalStatus: 'failed', removalAttempts: 1, removalError: 'PRIVATE_FAILURE' },
+      { ...delivered('facebook'), removalStatus: 'uncertain' },
+      { ...delivered('instagram'), removalStatus: 'manual_required' },
+    ] })];
+    const wrapper = await open(); await select(wrapper);
+    await button(wrapper, 'Retry failed removals').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0][0]).toBe(`${endpoint}/posts/post-1/retry-removal`);
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1 });
+    expect(posts[0].deliveries.map(delivery => delivery.removalStatus)).toEqual(['pending', 'uncertain', 'manual_required']);
+    expect(posts[0].deliveries.every(delivery => delivery.status === 'published')).toBe(true);
+    expect(wrapper.text()).not.toContain('PRIVATE_FAILURE');
   });
 });

@@ -5,11 +5,14 @@ export const PUBLISHING_CHANNELS = ['website', 'facebook', 'instagram'] as const
 export type PublishingChannel = typeof PUBLISHING_CHANNELS[number];
 export type PublishingState = 'draft' | 'review' | 'approved' | 'scheduled' | 'cancelled';
 export type DeliveryStatus = 'queued' | 'processing' | 'waiting' | 'published' | 'failed' | 'uncertain' | 'cancelled';
-export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry';
+export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal';
+export type RemovalStatus = 'none' | 'pending' | 'processing' | 'removed' | 'failed' | 'uncertain' | 'manual_required' | 'cancelled';
 
 export interface PublishingStatus {
   enabled: boolean;
   channels: Record<PublishingChannel, { configured: boolean }>;
+  storage?: { ready: boolean; reason: 'migration_required' | 'unavailable' | 'not_configured' | null };
+  expiry?: { enabled: boolean; channels: Record<PublishingChannel, { configured: boolean }> };
 }
 export interface PublishingList {
   posts: PublishingPost[];
@@ -26,6 +29,7 @@ export interface PublishingDraft {
   facebookCaption: string;
   instagramCaption: string;
   channels: PublishingChannel[];
+  removeAt?: string | null;
 }
 export interface PublishingDelivery {
   id: string;
@@ -36,6 +40,12 @@ export interface PublishingDelivery {
   publicUrl: string | null;
   error: string | null;
   containerId: string | null;
+  publishedAt?: string | null;
+  expiresAt?: string | null;
+  removalStatus?: RemovalStatus;
+  removedAt?: string | null;
+  removalAttempts?: number;
+  removalError?: string | null;
 }
 export interface PublishingPost extends PublishingDraft {
   id: string;
@@ -81,8 +91,10 @@ export const publishingApi = {
   get: (id: string, signal?: AbortSignal) => request<PublishingPost>(`${endpoint}/posts/${idPath(id)}`, { signal }),
   create: (draft: PublishingDraft) => mutate<PublishingPost>('/posts', 'POST', draft),
   update: (id: string, revision: number, draft: PublishingDraft) => mutate<PublishingPost>(`/posts/${idPath(id)}`, 'PUT', { ...draft, revision }),
-  command: (id: string, action: PublishingCommand, revision: number, scheduledAt?: string | null) =>
-    mutate<PublishingPost>(`/posts/${idPath(id)}/${action}`, 'POST', { revision, ...(action === 'schedule' ? { scheduledAt: scheduledAt ?? null } : {}) }),
+  command: (id: string, action: PublishingCommand, revision: number, when?: string | null) =>
+    mutate<PublishingPost>(`/posts/${idPath(id)}/${action}`, 'POST', {
+      revision, ...(action === 'schedule' ? { scheduledAt: when ?? null } : action === 'expiry' ? { removeAt: when ?? null } : {}),
+    }),
   async upload(file: File) {
     return withDeadline(async signal => {
       const session = await publishingSession(signal);
@@ -98,14 +110,14 @@ export const publishingApi = {
 };
 
 export function emptyPublishingDraft(): PublishingDraft {
-  return { title: '', slug: '', summary: '', body: '', imageUrl: '', author: '', facebookCaption: '', instagramCaption: '', channels: ['website'] };
+  return { title: '', slug: '', summary: '', body: '', imageUrl: '', author: '', facebookCaption: '', instagramCaption: '', channels: ['website'], removeAt: null };
 }
 
 export function publishingDraft(post: PublishingDraft): PublishingDraft {
   return {
     title: post.title, slug: post.slug, summary: post.summary, body: post.body,
     imageUrl: post.imageUrl, author: post.author, facebookCaption: post.facebookCaption,
-    instagramCaption: post.instagramCaption, channels: [...post.channels],
+    instagramCaption: post.instagramCaption, channels: [...post.channels], removeAt: post.removeAt ?? null,
   };
 }
 
@@ -125,9 +137,40 @@ export function publishingCaption(draft: PublishingDraft, channel: 'facebook' | 
     || [draft.title, draft.summary || draft.body].filter(Boolean).join('\n\n');
 }
 
-export function publishingStateLabel(post: PublishingPost): string {
+export function publishingHasExpired(post: PublishingPost, now = Date.now()): boolean {
+  return post.state === 'scheduled' && Boolean(post.removeAt && Number.isFinite(Date.parse(post.removeAt)) && Date.parse(post.removeAt) <= now);
+}
+
+export function publishingStateLabel(post: PublishingPost, now = Date.now()): string {
+  const published = post.deliveries.filter(delivery => delivery.status === 'published');
+  if (published.length && published.every(delivery => delivery.removalStatus === 'removed')) return 'Removed';
+  if (publishingHasExpired(post, now)) return 'Expired';
   if (post.deliveries.length && post.deliveries.every(delivery => delivery.status === 'published')) return 'Published';
   return { draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', cancelled: 'Cancelled' }[post.state];
+}
+
+export function publishingCanView(delivery: PublishingDelivery, post: PublishingPost, now = Date.now()): boolean {
+  if (delivery.removalStatus === 'removed') return false;
+  return delivery.channel !== 'website' || !(publishingHasExpired(post, now)
+    || delivery.expiresAt && Number.isFinite(Date.parse(delivery.expiresAt)) && Date.parse(delivery.expiresAt) <= now);
+}
+
+export function publishingDateInput(value: string | null | undefined): string {
+  if (!value) return '';
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return value;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Reject invalid calendar dates and daylight-saving gaps instead of shifting them. */
+export function publishingLocalIso(value: string): string | null {
+  const match = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/.exec(value);
+  if (!match) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime()) || date.getFullYear() !== Number(match[1]) || date.getMonth() + 1 !== Number(match[2])
+    || date.getDate() !== Number(match[3]) || date.getHours() !== Number(match[4]) || date.getMinutes() !== Number(match[5])) return null;
+  return date.toISOString();
 }
 
 export function publishingPublicLink(value: string | null | undefined, channel: PublishingChannel): string | null {
@@ -142,6 +185,10 @@ export function publishingPublicLink(value: string | null | undefined, channel: 
 
 export function publishingFailure(cause: unknown): string {
   if (cause instanceof ApiError) {
+    if (cause.code === 'publishing_expiry_locked') return 'The removal deadline has passed or removal has already started. This removal date can no longer be changed. Reload the channel results.';
+    if (/expiry.*(?:not_configured|permission|unavailable)|removal.*(?:not_configured|permission)/.test(cause.code)) return 'Automatic removal is not ready for every selected channel. Complete removal setup or keep the post without automatic removal.';
+    if (cause.code === 'publishing_setup_required') return 'Publishing database setup is incomplete. The station administrator must apply the pending CMS migration. Your draft is still here; nothing has been published.';
+    if (cause.code === 'publishing_storage_unavailable') return 'Saved publications are temporarily unavailable. Your draft is still here. Reload the saved list when the connection returns.';
     if (['sign_in_required', 'access_denied', 'unauthorized', 'unexpected_response'].includes(cause.code)) return 'Sign in with the authorized Google account to continue.';
     if (cause.code === 'csrf_token_invalid') return 'Your CMS session changed. Reload the saved list, then choose the action again. Nothing will be repeated automatically.';
     if (cause.status === 409) return 'This saved post changed or is no longer in that state. Your draft is still here. Reload the list and review the latest saved version before continuing.';

@@ -4,8 +4,9 @@ import { ApiError } from './api';
 import { preparePublishingImage } from './publishing-media';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
-  publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, PUBLISHING_CHANNELS,
-  type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus,
+  publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, publishingHasExpired,
+  publishingCanView, publishingDateInput, publishingLocalIso, PUBLISHING_CHANNELS,
+  type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery,
 } from './publishing';
 
 const channelNames: Record<PublishingChannel, string> = { website: 'Website', facebook: 'Facebook', instagram: 'Instagram' };
@@ -28,27 +29,46 @@ const conflict = ref(false);
 const signedOut = ref(false);
 const reviewed = ref(false);
 const localTime = ref('');
+const policyRemoveAt = ref<string | null>(null);
+const policyBaseline = ref<string | null>(null);
+const currentTime = ref(Date.now());
 const previewChannel = ref<PublishingChannel>('website');
 const fieldErrors = ref<Record<string, string>>({});
 let active = true;
 let destroyed = false;
 let readVersion = 0;
 let readController: AbortController | undefined;
+let clock: number | undefined;
 const timezone = new Intl.DateTimeFormat('en').resolvedOptions().timeZone || 'your device timezone';
-const dirty = computed(() => JSON.stringify(draft) !== baseline.value);
+const policyDirty = computed(() => policyRemoveAt.value !== policyBaseline.value);
+const dirty = computed(() => JSON.stringify(draft) !== baseline.value || policyDirty.value);
+const removalEnabled = computed({ get: () => draft.removeAt != null, set: (value: boolean) => { draft.removeAt = value ? '' : null; } });
+const removalLocalTime = computed({ get: () => publishingDateInput(draft.removeAt), set: (value: string) => { draft.removeAt = publishingLocalIso(value) || value; } });
+const policyEnabled = computed({ get: () => policyRemoveAt.value !== null, set: (value: boolean) => { policyRemoveAt.value = value ? '' : null; } });
+const policyLocalTime = computed({ get: () => publishingDateInput(policyRemoveAt.value), set: (value: string) => { policyRemoveAt.value = publishingLocalIso(value) || value; } });
 const busy = computed(() => loading.value || loadingOlder.value || Boolean(operation.value));
 const editable = computed(() => !selected.value || selected.value.state === 'draft');
 const editorDisabled = computed(() => !editable.value || busy.value || signedOut.value);
 const channelsReady = computed(() => Boolean(status.value && draft.channels.every(channel => status.value!.channels[channel]?.configured)));
-const canTransition = computed(() => Boolean(selected.value && !busy.value && !dirty.value && !conflict.value && !signedOut.value));
-const canSchedule = computed(() => canTransition.value && selected.value?.state === 'approved' && reviewed.value && status.value?.enabled && channelsReady.value);
+const removalReady = computed(() => Boolean(status.value?.expiry?.enabled && draft.channels.every(channel => status.value?.expiry?.channels[channel]?.configured)));
+const removalSetupMessage = 'Automatic removal is not ready for every selected channel. Complete removal setup or turn off automatic removal before approval and publication.';
+const canTransition = computed(() => Boolean(selected.value && !busy.value && !dirty.value && !conflict.value && !signedOut.value && status.value?.storage?.ready !== false));
+const canSchedule = computed(() => canTransition.value && selected.value?.state === 'approved' && reviewed.value && status.value?.enabled && channelsReady.value && (draft.removeAt == null || removalReady.value));
 const failedCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'failed').length || 0);
 const uncertainCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'uncertain').length || 0);
+const removalFailedCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.removalStatus === 'failed').length || 0);
+const removalRetryReady = computed(() => Boolean(status.value?.expiry?.enabled && selected.value?.deliveries.filter(delivery => delivery.removalStatus === 'failed').every(delivery => status.value?.expiry?.channels[delivery.channel]?.configured)));
+const policyLocked = computed(() => Boolean(selected.value && (publishingHasExpired(selected.value, currentTime.value)
+  || selected.value.deliveries.some(delivery => delivery.status === 'processing' || ['processing', 'removed', 'uncertain'].includes(delivery.removalStatus || '')
+    || delivery.removalStatus !== 'cancelled' && delivery.expiresAt && Date.parse(delivery.expiresAt) <= currentTime.value))));
+const canSavePolicy = computed(() => Boolean(selected.value?.state === 'scheduled' && policyDirty.value && !busy.value && !conflict.value && !signedOut.value
+  && !policyLocked.value && status.value?.storage?.ready !== false && (policyRemoveAt.value === null || removalReady.value)));
 const canCancel = computed(() => selected.value?.state === 'scheduled' && selected.value.deliveries.some(delivery => ['queued', 'waiting', 'failed'].includes(delivery.status))
   && !selected.value.deliveries.some(delivery => ['processing', 'uncertain', 'published'].includes(delivery.status)));
 const filteredPosts = computed(() => posts.value.filter(post => (filter.value === 'all' || post.state === filter.value)
   && `${post.title} ${post.slug}`.toLowerCase().includes(search.value.trim().toLowerCase())));
 const upcoming = computed(() => posts.value.filter(post => post.state === 'scheduled' && post.scheduledAt
+  && !publishingHasExpired(post, currentTime.value)
   && post.deliveries.some(delivery => ['queued', 'waiting', 'processing'].includes(delivery.status)))
   .sort((a, b) => Date.parse(a.scheduledAt!) - Date.parse(b.scheduledAt!)));
 const previewText = computed(() => previewChannel.value === 'website' ? draft.body : publishingCaption(draft, previewChannel.value));
@@ -68,6 +88,8 @@ function applyPost(post: PublishingPost) {
   selected.value = post;
   Object.assign(draft, publishingDraft(post));
   baseline.value = JSON.stringify(draft);
+  policyRemoveAt.value = post.removeAt ?? null;
+  policyBaseline.value = policyRemoveAt.value;
   fieldErrors.value = {};
   conflict.value = false;
   reviewed.value = false;
@@ -83,24 +105,30 @@ async function refresh() {
   const timeout = window.setTimeout(() => controller.abort(), 20000);
   readController = controller;
   const startDraft = JSON.stringify(draft);
+  const startPolicy = policyRemoveAt.value;
   const wasDirty = dirty.value;
   const id = selected.value?.id;
   loading.value = true;
   problem.value = '';
   try {
     await publishingSession(controller.signal);
-    const [connection, list, post] = await Promise.all([
-      publishingApi.status(controller.signal), publishingApi.list(controller.signal),
+    const connection = await publishingApi.status(controller.signal);
+    if (!active || destroyed || version !== readVersion) return;
+    status.value = connection;
+    signedOut.value = false;
+    if (connection.storage?.ready === false) throw new ApiError(503, connection.storage.reason === 'migration_required' ? 'publishing_setup_required' : 'publishing_storage_unavailable');
+    const [list, post] = await Promise.all([
+      publishingApi.list(controller.signal),
       id && !wasDirty ? publishingApi.get(id, controller.signal) : Promise.resolve(null),
     ]);
     if (!active || destroyed || version !== readVersion) return;
-    status.value = connection;
     posts.value = list.posts;
     nextOffset.value = Number.isSafeInteger(list.nextOffset) && list.nextOffset! > 0 ? list.nextOffset! : null;
     totalPosts.value = Number.isSafeInteger(list.total) && list.total! >= 0 ? list.total! : null;
     signedOut.value = false;
-    if (post && JSON.stringify(draft) === startDraft) applyPost(post);
-    if (wasDirty || JSON.stringify(draft) !== startDraft && !post) notice.value = 'Saved list refreshed. Your unsaved draft is still here.';
+    const unchanged = JSON.stringify(draft) === startDraft && policyRemoveAt.value === startPolicy;
+    if (post && unchanged) applyPost(post);
+    if (wasDirty || !unchanged) notice.value = 'Saved list refreshed. Your unsaved draft is still here.';
     else notice.value = 'Saved posts and channel status refreshed.';
   } catch (cause) {
     if (!active || destroyed || version !== readVersion) return;
@@ -165,6 +193,8 @@ function newDraft() {
   selected.value = null;
   Object.assign(draft, emptyPublishingDraft());
   baseline.value = JSON.stringify(draft);
+  policyRemoveAt.value = null;
+  policyBaseline.value = null;
   fieldErrors.value = {};
   conflict.value = false;
   reviewed.value = false;
@@ -176,7 +206,7 @@ function newDraft() {
 function discard() {
   if (busy.value) return;
   if (selected.value) applyPost(selected.value);
-  else { Object.assign(draft, emptyPublishingDraft()); baseline.value = JSON.stringify(draft); fieldErrors.value = {}; conflict.value = false; }
+  else { Object.assign(draft, emptyPublishingDraft()); baseline.value = JSON.stringify(draft); policyRemoveAt.value = null; policyBaseline.value = null; fieldErrors.value = {}; conflict.value = false; }
   problem.value = '';
   notice.value = 'Unsaved changes discarded. Reload the list to retrieve a newer saved version.';
 }
@@ -195,8 +225,44 @@ function validate() {
   if (!draft.channels.length) errors.channels = 'Choose at least one publishing channel.';
   if (draft.imageUrl && !publishingImage(draft.imageUrl)) errors.imageUrl = 'Use a public HTTPS /media/ image on rayanfm.net or admin.rayanfm.net, without a query or fragment.';
   if (draft.channels.includes('instagram') && !publishingImage(draft.imageUrl, true)) errors.imageUrl = 'Instagram requires a public JPEG (.jpg or .jpeg) in the station’s /media/ library.';
+  const removalError = validateRemoval(draft.removeAt ?? null);
+  if (removalError) errors.removeAt = removalError;
   fieldErrors.value = errors;
   return !Object.keys(errors).length;
+}
+
+function validateRemoval(value: string | null, publicationTime?: string | null): string {
+  if (value === null) return '';
+  const instant = Date.parse(value);
+  if (!/^\d{4}-\d\d-\d\dT.*Z$/.test(value) || !Number.isFinite(instant) || instant <= Date.now() || instant > Date.now() + 365 * 86400000) return 'Choose an exact future removal date within 365 days, or turn off automatic removal.';
+  if (publicationTime && instant <= Date.parse(publicationTime)) return 'The removal date must be after the publication time.';
+  return '';
+}
+
+function removalDescription(delivery: PublishingDelivery): string {
+  return delivery.removalStatus === 'removed' ? `Removal confirmed${delivery.removedAt ? ` on ${date(delivery.removedAt)}` : ''}.`
+    : delivery.removalStatus === 'failed' ? 'Removal failed. Retry only this known failure after checking the channel connection.'
+      : delivery.removalStatus === 'uncertain' ? 'The platform may have removed this post. Check it directly; automatic retry is blocked.'
+        : delivery.removalStatus === 'manual_required' ? 'Automatic removal is not supported or could not be verified. Remove this post on the platform manually.'
+          : delivery.removalStatus === 'processing' ? 'Removal is in progress. Check the channel results again shortly.'
+            : delivery.removalStatus === 'pending' ? `Automatic removal is due ${date(delivery.expiresAt || selected.value?.removeAt)}. Platform removal is confirmed separately.`
+              : delivery.removalStatus === 'cancelled' ? 'Automatic removal was cancelled. This post has no active removal job.' : 'No automatic removal job is recorded for this channel.';
+}
+
+async function saveRemovalPolicy() {
+  if (!canSavePolicy.value || !selected.value) return;
+  const invalid = validateRemoval(policyRemoveAt.value, selected.value.scheduledAt);
+  if (invalid) { problem.value = invalid; return; }
+  const current = selected.value;
+  operation.value = 'expiry'; problem.value = ''; notice.value = '';
+  readVersion++; readController?.abort();
+  try {
+    const result = await publishingApi.command(current.id, 'expiry', current.revision, policyRemoveAt.value);
+    if (destroyed) return;
+    remember(result);
+    notice.value = 'Removal policy saved. Publication content and delivery are unchanged.';
+  } catch (cause) { if (!destroyed) mutationFailure(cause); }
+  finally { operation.value = ''; }
 }
 
 async function uploadImage(event: Event) {
@@ -237,7 +303,7 @@ function mutationFailure(cause: unknown) {
 }
 
 async function save() {
-  if (busy.value || !editable.value || signedOut.value || conflict.value || !validate()) return;
+  if (busy.value || !editable.value || signedOut.value || conflict.value || status.value?.storage?.ready === false || !validate()) return;
   readVersion++;
   readController?.abort();
   operation.value = 'save';
@@ -261,18 +327,27 @@ async function command(action: PublishingCommand, now = false) {
   if (action === 'submit' && current.state !== 'draft' || action === 'approve' && current.state !== 'review'
     || action === 'return' && !['review', 'approved'].includes(current.state)
     || action === 'cancel' && !canCancel.value
-    || action === 'retry' && (!failedCount.value || uncertainCount.value || current.state !== 'scheduled')) return;
+    || action === 'retry' && (!failedCount.value || uncertainCount.value || current.state !== 'scheduled' || publishingHasExpired(current))
+    || action === 'retry-removal' && (!removalFailedCount.value || !removalRetryReady.value || current.state !== 'scheduled')
+    || action === 'expiry') return;
+  if (action === 'approve' && draft.removeAt != null) {
+    const invalid = validateRemoval(draft.removeAt);
+    if (invalid || !removalReady.value) { problem.value = invalid || removalSetupMessage; return; }
+  }
   let scheduledAt: string | null = null;
   if (action === 'schedule') {
     if (!canSchedule.value) return;
     if (!now) {
-      const instant = new Date(localTime.value).getTime();
+      const iso = publishingLocalIso(localTime.value);
+      const instant = iso ? Date.parse(iso) : NaN;
       if (!Number.isFinite(instant) || instant <= Date.now() || instant > Date.now() + 180 * 86400000) {
         problem.value = 'Choose a future publication time within 180 days, or use Publish now.';
         return;
       }
       scheduledAt = new Date(instant).toISOString();
     }
+    const invalid = validateRemoval(draft.removeAt ?? null, scheduledAt || new Date().toISOString());
+    if (invalid) { problem.value = invalid; return; }
   }
   operation.value = action;
   problem.value = '';
@@ -287,18 +362,22 @@ async function command(action: PublishingCommand, now = false) {
       : action === 'approve' ? 'Post approved. It will publish only after you confirm a publication time.'
         : action === 'submit' ? 'Draft sent for review. Check the content and channel previews before approval.'
           : action === 'return' ? 'Returned to draft. Previous approval has been cleared.'
-            : action === 'retry' ? 'Failed deliveries queued for retry. Published channels are not repeated.' : 'Remaining safe deliveries cancelled. Published posts remain on their platforms.';
+            : action === 'retry' ? 'Failed deliveries queued for retry. Published channels are not repeated.'
+              : action === 'retry-removal' ? 'Known failed removals queued for retry. Uncertain and manual actions are not repeated.' : 'Remaining safe deliveries cancelled. Published posts remain on their platforms.';
   } catch (cause) { if (!destroyed) mutationFailure(cause); }
   finally { operation.value = ''; }
 }
 
 watch(() => JSON.stringify(draft), () => { reviewed.value = false; notice.value = ''; }, { flush: 'sync' });
 watch(localTime, () => { reviewed.value = false; });
+watch(policyRemoveAt, () => { notice.value = ''; });
+function startClock() { currentTime.value = Date.now(); if (!clock) clock = window.setInterval(() => { currentTime.value = Date.now(); }, 30000); }
+function stopClock() { if (clock) window.clearInterval(clock); clock = undefined; }
 function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) { event.preventDefault(); event.returnValue = ''; } }
-onMounted(() => { localTime.value = defaultTime(); window.addEventListener('beforeunload', beforeUnload); void refresh(); });
-onActivated(() => { if (!active) { active = true; void refresh(); } });
-onDeactivated(() => { active = false; readVersion++; readController?.abort(); loading.value = false; loadingOlder.value = false; });
-onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readController?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
+onMounted(() => { localTime.value = defaultTime(); startClock(); window.addEventListener('beforeunload', beforeUnload); void refresh(); });
+onActivated(() => { if (!active) { active = true; startClock(); void refresh(); } });
+onDeactivated(() => { active = false; stopClock(); readVersion++; readController?.abort(); loading.value = false; loadingOlder.value = false; });
+onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersion++; readController?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
 </script>
 
 <template>
@@ -371,6 +450,9 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
           class="publishing-connection"
           :class="{ ready: status?.channels[channel]?.configured }"
         >{{ !status ? 'Not checked' : status.channels[channel]?.configured ? 'Ready' : 'Setup required' }}</span>
+        <p class="publishing-removal-readiness">
+          Automatic removal: {{ !status ? 'Not checked' : status.expiry?.enabled && status.expiry.channels[channel]?.configured ? 'Available' : 'Setup required' }}
+        </p>
       </article>
     </section>
     <p
@@ -438,7 +520,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
                 <span
                   class="publishing-state"
                   :class="`state-${post.state}`"
-                >{{ publishingStateLabel(post) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => channelNames[channel]).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
+                >{{ publishingStateLabel(post, currentTime) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => channelNames[channel]).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
               </button>
             </li>
           </ol>
@@ -499,7 +581,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
           </div><span
             class="publishing-state"
             :class="`state-${selected?.state || 'draft'}`"
-          >{{ selected ? publishingStateLabel(selected) : 'Draft' }}{{ dirty ? ' · Unsaved' : '' }}</span>
+          >{{ selected ? publishingStateLabel(selected, currentTime) : 'Draft' }}{{ dirty ? ' · Unsaved' : '' }}</span>
         </div>
         <p
           v-if="!editable"
@@ -652,6 +734,43 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
                 {{ fieldErrors.channels }}
               </p>
             </fieldset>
+            <div class="publishing-removal-editor">
+              <label class="publishing-removal-toggle"><input
+                id="publishing-removal-enabled"
+                v-model="removalEnabled"
+                type="checkbox"
+              ><span>Automatic removal</span></label>
+              <div
+                v-if="removalEnabled"
+                class="publishing-field"
+              >
+                <label for="publishing-remove-at">Remove on ({{ timezone }})</label><input
+                  id="publishing-remove-at"
+                  v-model="removalLocalTime"
+                  type="datetime-local"
+                  :aria-invalid="Boolean(fieldErrors.removeAt)"
+                  aria-describedby="publishing-removal-help"
+                >
+              </div>
+              <p
+                id="publishing-removal-help"
+                class="publishing-help"
+              >
+                {{ removalEnabled ? 'Choose a fixed date and time within 365 days, after publication. It is saved as an exact UTC time. Each channel has its own removal result.' : 'Never expires. This post stays published until you choose a removal date.' }}
+              </p>
+              <p
+                v-if="fieldErrors.removeAt"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.removeAt }}
+              </p>
+              <p
+                v-if="removalEnabled && !removalReady"
+                class="publishing-field-error"
+              >
+                {{ removalSetupMessage }} You can still save this draft.
+              </p>
+            </div>
             <div
               v-if="draft.channels.includes('facebook')"
               class="publishing-field"
@@ -696,7 +815,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
               v-if="editable"
               type="submit"
               class="button button-primary"
-              :disabled="busy || signedOut || conflict"
+              :disabled="busy || signedOut || conflict || status?.storage?.ready === false"
             >
               {{ operation === 'save' ? 'Saving…' : 'Save draft' }}
             </button><button
@@ -725,7 +844,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
           </button><button
             v-if="selected.state === 'review'"
             class="button button-primary"
-            :disabled="!canTransition"
+            :disabled="!canTransition || draft.removeAt != null && !removalReady"
             @click="command('approve')"
           >
             Approve saved version
@@ -811,7 +930,9 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
             FINAL PUBLICATION CHECK
           </p><h3 id="publishing-schedule-title">
             Choose when this version goes live
-          </h3><p>Selected channels: <strong>{{ selectedChannelNames }}</strong>. Approval alone does not publish this post.</p><label for="publishing-time">Publication time ({{ timezone }})</label><input
+          </h3><p>Selected channels: <strong>{{ selectedChannelNames }}</strong>. Approval alone does not publish this post.</p><p class="publishing-removal-summary">
+            Automatic removal: <strong>{{ selected.removeAt ? `${date(selected.removeAt)} · ${timezone}` : 'Never expires' }}</strong>.
+          </p><label for="publishing-time">Publication time ({{ timezone }})</label><input
             id="publishing-time"
             v-model="localTime"
             type="datetime-local"
@@ -822,7 +943,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
             v-model="reviewed"
             type="checkbox"
             :disabled="busy"
-          ><span>I reviewed this saved version, its image and captions, and the selected channels.</span></label><div class="publishing-schedule-actions">
+          ><span>I reviewed this saved version, its image and captions, the selected channels, and its removal date.</span></label><div class="publishing-schedule-actions">
             <button
               class="button button-primary"
               :disabled="!canSchedule"
@@ -842,6 +963,67 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
           >
             Complete setup for every selected channel, or return to draft to change the selection.
           </p>
+          <p
+            v-if="selected.removeAt && !removalReady"
+            class="publishing-field-error"
+          >
+            {{ removalSetupMessage }}
+          </p>
+        </section>
+
+        <section
+          v-if="selected?.state === 'scheduled'"
+          class="publishing-removal-policy"
+          aria-labelledby="publishing-removal-policy-title"
+        >
+          <h3 id="publishing-removal-policy-title">
+            Publication removal
+          </h3>
+          <p class="publishing-help">
+            Change only this version’s removal date. This does not edit its content or publish it again.
+          </p>
+          <fieldset :disabled="busy || signedOut || conflict || policyLocked || status?.storage?.ready === false">
+            <legend class="publishing-sr-only">
+              Saved publication removal policy
+            </legend>
+            <label class="publishing-removal-toggle"><input
+              id="publishing-policy-enabled"
+              v-model="policyEnabled"
+              type="checkbox"
+            ><span>Automatic removal</span></label>
+            <div
+              v-if="policyEnabled"
+              class="publishing-field"
+            >
+              <label for="publishing-policy-remove-at">Remove on ({{ timezone }})</label><input
+                id="publishing-policy-remove-at"
+                v-model="policyLocalTime"
+                type="datetime-local"
+              >
+            </div>
+            <p class="publishing-help">
+              {{ policyEnabled ? 'A fixed removal time, saved as UTC. It must be after publication and within 365 days.' : 'Never expires. No automatic removal is requested.' }}
+            </p>
+          </fieldset>
+          <p
+            v-if="policyLocked"
+            class="publishing-field-error"
+          >
+            {{ selected.deliveries.some(delivery => delivery.status === 'processing') ? 'A publication request is in progress. Wait for its result before changing the removal date.' : 'The removal deadline has passed or removal has started. The policy can no longer be changed. Check each channel’s removal result.' }}
+          </p>
+          <p
+            v-else-if="policyEnabled && !removalReady"
+            class="publishing-field-error"
+          >
+            {{ removalSetupMessage }}
+          </p>
+          <button
+            class="button button-secondary"
+            :disabled="!canSavePolicy"
+            @click="saveRemovalPolicy"
+          >
+            {{ operation === 'expiry' ? 'Saving removal date…' : 'Save removal date' }}
+          </button>
         </section>
 
         <section
@@ -878,17 +1060,24 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
                   :class="`delivery-${delivery.status}`"
                 >{{ delivery.status }}</span>
               </div><p>{{ delivery.status === 'uncertain' ? 'Check the platform before taking any further action.' : delivery.status === 'waiting' ? 'The platform is preparing the media. Check again shortly.' : delivery.status === 'failed' ? 'This delivery failed. Published channels are kept intact when failed deliveries are retried.' : delivery.status === 'published' ? 'Publication confirmed by the destination.' : delivery.status === 'cancelled' ? 'This queued delivery was cancelled.' : delivery.status === 'processing' ? 'Publication is in progress.' : 'Waiting for its publication time.' }}</p><a
-                v-if="publishingPublicLink(delivery.publicUrl, delivery.channel)"
+                v-if="publishingCanView(delivery, selected, currentTime) && publishingPublicLink(delivery.publicUrl, delivery.channel)"
                 :href="publishingPublicLink(delivery.publicUrl, delivery.channel)!"
                 target="_blank"
                 rel="noopener noreferrer"
               >View published post ↗</a><small>Attempts: {{ delivery.attempts }}</small>
+              <div class="publishing-removal-result">
+                <strong>Removal</strong><span
+                  class="publishing-delivery-status"
+                  :class="`removal-${delivery.removalStatus || 'none'}`"
+                >{{ delivery.removalStatus === 'manual_required' ? 'Manual action required' : delivery.removalStatus || 'none' }}</span>
+              </div>
+              <p>{{ removalDescription(delivery) }}</p><small v-if="delivery.removalAttempts">Removal attempts: {{ delivery.removalAttempts }}</small>
             </li>
           </ul><div class="publishing-delivery-actions">
             <button
               v-if="failedCount"
               class="button button-secondary"
-              :disabled="!canTransition || !!uncertainCount || selected.state !== 'scheduled'"
+              :disabled="!canTransition || !!uncertainCount || selected.state !== 'scheduled' || publishingHasExpired(selected, currentTime)"
               @click="command('retry')"
             >
               Retry failed deliveries
@@ -899,6 +1088,14 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
               @click="command('cancel')"
             >
               Cancel remaining deliveries
+            </button>
+            <button
+              v-if="removalFailedCount"
+              class="button button-secondary"
+              :disabled="!canTransition || !removalRetryReady || selected.state !== 'scheduled'"
+              @click="command('retry-removal')"
+            >
+              Retry failed removals
             </button>
           </div>
         </section>
@@ -912,5 +1109,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readCon
 @media(max-width:1150px){.publishing-layout{grid-template-columns:230px minmax(0,1fr);gap:18px}.publishing-channel-card{padding:15px;gap:9px}.publishing-channel-mark{width:30px;height:30px}.publishing-connection{margin-inline-start:0}.publishing-heading{flex-direction:column;gap:16px}.publishing-heading-actions{padding:0}.publishing-editor{padding:22px}.publishing-field-row{grid-template-columns:minmax(0,1fr);gap:0}}
 @media(max-width:800px){.publishing-channels{grid-template-columns:minmax(0,1fr)}.publishing-channel-card{flex-wrap:nowrap}.publishing-connection{margin-inline-start:auto}.publishing-layout{grid-template-columns:minmax(0,1fr)}.publishing-sidebar{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.publishing-post-list{max-height:260px}.publishing-heading-actions{width:100%}.publishing-heading-actions .button{flex:1}.publishing-editor-heading{align-items:start}.publishing-field input,.publishing-field textarea,.publishing-schedule>input{font-size:1rem}}
 @media(max-width:520px){.publishing-sidebar{grid-template-columns:minmax(0,1fr)}.publishing-editor{padding:20px 15px}.publishing-channel-card p{font-size:.625rem}.publishing-calendar{padding:16px}.publishing-editor-heading{flex-direction:column;gap:12px}.publishing-editor-actions,.publishing-schedule-actions,.publishing-delivery-actions{align-items:stretch;flex-direction:column}.publishing-editor-actions>.publishing-help{min-width:0}.publishing-schedule{padding:20px 15px}.publishing-preview-card{padding:17px}.publishing-preview-tabs{gap:5px}.publishing-preview-tabs button{flex:1;padding-inline:7px}.publishing-workflow>.button{flex:1}.publishing-field>label{font-size:.8125rem}}
-.publishing-load-older{width:100%;margin-top:14px}
+.publishing-load-older{width:100%;margin-top:14px}.publishing-removal-toggle{display:flex;align-items:center;gap:10px;margin:20px 0;font-size:.8125rem;color:#4c5f7e;line-height:1.8}.publishing-removal-toggle input{width:17px;height:17px;accent-color:#25397c}.publishing-removal-editor .publishing-removal-toggle{margin:0 0 12px}
+@media(max-width:800px){.publishing-channel-card{flex-wrap:wrap}}
+.publishing-channel-card .publishing-removal-readiness{flex-basis:100%;margin:0;color:#73819a}.publishing-removal-editor{padding:0 0 20px}.publishing-removal-editor .publishing-review-check{margin:0 0 12px}.publishing-removal-editor .publishing-field{margin-bottom:8px}.publishing-removal-policy{margin-top:28px;padding:22px;border:1px solid #dfe5ef;border-radius:12px;background:#fafbfd}.publishing-removal-policy h3{margin:0;color:#2d4065;font-size:.9375rem}.publishing-removal-policy fieldset{border:0;margin:0;padding:0;min-width:0}.publishing-removal-policy .publishing-field{max-width:360px;margin-bottom:0}.publishing-removal-policy>.button{margin-top:16px}.publishing-removal-result{margin-top:14px;padding-top:14px;border-top:1px solid #edf0f6}.removal-removed{background:#eaf6ef;color:#337555}.removal-failed,.removal-uncertain,.removal-manual_required{background:#fff0ec;color:#a55543}
 </style>

@@ -6,15 +6,16 @@ import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
 
 const migration = readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8');
+const expiryMigration = readFileSync(new URL('../../../deployment/cms/migrations/0014_publication_expiry.sql', import.meta.url), 'utf8');
 const actor = 'editor@example.test';
 const clock = Date.parse('2026-12-11T12:00:00Z');
 const errorCode = (code, status = 400) => error => error instanceof CmsError && error.code === `publishing_${code}` && error.status === status;
 const draft = (overrides = {}) => ({ title: 'A new programme', slug: 'a-new-programme', body: 'A public editorial announcement.', channels: ['website'], ...overrides });
 
-function fixture() {
+function fixture({ migrated = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON; CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES(\'preserved\');');
-  sqlite.exec(migration);
+  if (migrated) { sqlite.exec(migration); sqlite.exec(expiryMigration); }
   let at = clock, failAudit = false, failDeliveryId = null;
   const queries = [];
   const statement = (sql, args = []) => ({
@@ -32,7 +33,7 @@ function fixture() {
     async all() { return this.execute(); },
     async run() { const result = sqlite.prepare(sql).run(...args); return { meta: { changes: Number(result.changes) }, results: [] }; },
   });
-  const env = { CMS_PUBLISHING_ENABLED: 'true', CMS_DB: {
+  const env = { CMS_PUBLISHING_ENABLED: 'true', CMS_EXPIRY_ENABLED: 'true', CMS_DB: {
     prepare: sql => statement(sql),
     async batch(statements) {
       sqlite.exec('BEGIN');
@@ -41,9 +42,14 @@ function fixture() {
     },
   } };
   const readiness = { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } } };
+  const removalReadiness = { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } };
   const calls = [];
+  const removalCalls = [];
+  let remove = async () => ({ removed: true });
   let deliver = async (_env, post, delivery) => ({ status: 'published', externalId: `${delivery.channel}-${post.id}`, publicUrl: `https://example.test/${delivery.channel}/${post.id}` });
-  const provider = { status: () => readiness, deliver: async (...args) => {
+  const provider = { status: () => readiness, removalStatus: () => removalReadiness, remove: async (...args) => {
+    removalCalls.push({ post: args[1], delivery: args[2] }); return remove(...args);
+  }, deliver: async (...args) => {
     calls.push({ post: args[1], delivery: args[2] });
     return deliver(...args);
   } };
@@ -58,8 +64,9 @@ function fixture() {
     const post = await approve(input);
     return center.command(env, post.id, 'schedule', { revision: post.revision, scheduledAt }, actor);
   };
-  return { sqlite, env, center, readiness, calls, create, approve, schedule, queries,
+  return { sqlite, env, center, readiness, removalReadiness, removalCalls, calls, create, approve, schedule, queries,
     time: () => at, advance: ms => { at += ms; }, setDeliver: value => { deliver = value; },
+    setRemove: value => { remove = value; },
     failAudit: value => { failAudit = value; },
     failDelivery: id => { failDeliveryId = id; },
     auditCount: () => sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_audit').get().n,
@@ -67,6 +74,92 @@ function fixture() {
     close: () => sqlite.close(),
   };
 }
+
+test('status probes publishing storage without reading user data and fails closed until the migration is applied', async t => {
+  const f = fixture({ migrated: false }); t.after(f.close);
+  const status = await f.center.status(f.env);
+  assert.deepEqual(status, {
+    storage: { ready: false, reason: 'migration_required' }, enabled: false,
+    expiry: { enabled: false, channels: { website: { configured: false }, facebook: { configured: false }, instagram: { configured: false } } },
+    channels: { website: { configured: false }, facebook: { configured: false }, instagram: { configured: false } },
+  });
+  assert.equal(f.queries.length, 1, 'Status performs exactly one fixed read-only schema probe');
+  assert.match(f.queries[0], /^SELECT /);
+  assert.match(f.queries[0], /WHERE 0$/);
+  for (const table of ['posts', 'deliveries', 'audit']) assert.ok(f.queries[0].includes(`cms_publishing_${table}`));
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'cms_publishing_%'").get().n, 0,
+    'Readiness never creates tables or applies migrations');
+  for (const action of [() => f.center.list(f.env), () => f.create()]) {
+    let thrown;
+    try { await action(); } catch (error) { thrown = error; }
+    assert.ok(errorCode('setup_required', 503)(thrown));
+    assert.equal(JSON.stringify(thrown).includes('cms_publishing'), false);
+    assert.equal(thrown.message, 'publishing_setup_required');
+  }
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual(await f.center.tick(f.env), { processed: 0 });
+  assert.equal(f.sqlite.prepare('SELECT value FROM unrelated').get().value, 'preserved');
+
+  f.sqlite.exec(migration);
+  f.sqlite.exec(expiryMigration);
+  assert.deepEqual(await f.center.status(f.env), { storage: { ready: true, reason: null }, ...f.readiness, expiry: { enabled: true, channels: f.removalReadiness } });
+  assert.deepEqual(await f.center.list(f.env), { posts: [], total: 0, nextOffset: null });
+  const post = await f.create();
+  assert.equal(post.state, 'draft');
+  assert.equal((await f.center.list(f.env)).posts[0].id, post.id);
+  assert.equal(f.sqlite.prepare('SELECT value FROM unrelated').get().value, 'preserved');
+});
+
+test('storage readiness verifies required columns in every publishing table rather than trusting table presence', async t => {
+  const f = fixture(); t.after(f.close);
+  for (const [table, column] of [['posts', 'title'], ['deliveries', 'status'], ['audit', 'revision']]) {
+    f.sqlite.exec(`ALTER TABLE cms_publishing_${table} RENAME COLUMN ${column} TO missing_${column}`);
+    const status = await f.center.status(f.env);
+    assert.equal(status.enabled, false);
+    assert.deepEqual(status.storage, { ready: false, reason: 'migration_required' });
+    assert.ok(Object.values(status.channels).every(channel => channel.configured === false));
+    assert.equal(JSON.stringify(status).includes('no such column'), false);
+    f.sqlite.exec(`ALTER TABLE cms_publishing_${table} RENAME COLUMN missing_${column} TO ${column}`);
+    assert.deepEqual((await f.center.status(f.env)).storage, { ready: true, reason: null });
+  }
+});
+
+test('unconfigured storage and unrelated database errors retain distinct sanitized readiness reasons', async t => {
+  const f = fixture(); t.after(f.close);
+  const absent = await f.center.status({ CMS_PUBLISHING_ENABLED: 'true' });
+  assert.deepEqual(absent.storage, { ready: false, reason: 'not_configured' });
+  assert.equal(absent.enabled, false);
+  assert.ok(Object.values(absent.channels).every(channel => !channel.configured));
+  assert.equal(f.queries.length, 0);
+  for (const message of ['private database connection failed', 'no such table: unrelated_table']) {
+    const env = { ...f.env, CMS_DB: { ...f.env.CMS_DB, prepare() { throw new Error(message); } } };
+    const status = await f.center.status(env);
+    assert.deepEqual(status.storage, { ready: false, reason: 'unavailable' });
+    assert.equal(status.enabled, false);
+    assert.ok(Object.values(status.channels).every(channel => !channel.configured));
+    await assert.rejects(f.center.list(env), errorCode('storage_unavailable', 503));
+    assert.equal(JSON.stringify(status).includes(message), false);
+  }
+  const wrapped = { ...f.env, CMS_DB: { ...f.env.CMS_DB, prepare() {
+    throw new Error('private D1 request diagnostic', { cause: new Error('D1_ERROR: no such table: cms_publishing_audit: SQLITE_ERROR') });
+  } } };
+  assert.deepEqual((await f.center.status(wrapped)).storage, { ready: false, reason: 'migration_required' });
+  await assert.rejects(f.center.list(wrapped), errorCode('setup_required', 503));
+});
+
+test('a stalled schema probe has a bounded readiness deadline and cannot activate delivery', async t => {
+  const f = fixture(); t.after(f.close);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const env = { ...f.env, CMS_DB: { ...f.env.CMS_DB, prepare: () => ({ first: () => new Promise(() => {}) }) } };
+  const pending = f.center.status(env);
+  await Promise.resolve();
+  t.mock.timers.tick(3000);
+  const status = await pending;
+  assert.deepEqual(status.storage, { ready: false, reason: 'unavailable' });
+  assert.equal(status.enabled, false);
+  assert.ok(Object.values(status.channels).every(channel => !channel.configured));
+  assert.equal(f.calls.length, 0);
+});
 
 test('publishing migration is additive and validates durable delivery states and uniqueness', async t => {
   const f = fixture(); t.after(f.close);
@@ -384,12 +477,259 @@ test('cancellation loses atomically when a delivery already holds its processing
   assert.equal((await f.center.get(f.env, post.id)).deliveries[0].status, 'published');
 });
 
-test('each tick processes at most five due jobs with website ahead of social delivery', async t => {
+test('each tick bounds its due jobs to three with website ahead of social delivery', async t => {
   const f = fixture(); t.after(f.close);
   for (let index = 0; index < 6; index++) await f.schedule({ slug: `programme-${index}` });
-  assert.deepEqual(await f.center.tick(f.env), { processed: 5 });
-  assert.equal((await f.center.publicList(f.env)).posts.length, 5);
-  assert.deepEqual(await f.center.tick(f.env), { processed: 1 });
+  assert.deepEqual(await f.center.tick(f.env), { processed: 3 });
+  assert.equal((await f.center.publicList(f.env)).posts.length, 3);
+  assert.deepEqual(await f.center.tick(f.env), { processed: 3 });
+});
+
+test('expiry migration preserves previously published content, delivery history, audit and shared media', async t => {
+  const f = fixture({ migrated: false }); t.after(f.close);
+  f.sqlite.exec(migration);
+  f.sqlite.exec(`CREATE TABLE cms_media(key TEXT PRIMARY KEY,bytes BLOB); INSERT INTO cms_media VALUES('shared-image',X'010203');
+    INSERT INTO cms_publishing_posts(id,title,slug,body,channels_json,state,created_at,updated_at,updated_by,mutation_token)
+      VALUES('old-post','Old publication','old-publication','Preserved original text.','["website"]','scheduled',1,1,'original-editor','old');
+    INSERT INTO cms_publishing_deliveries(id,post_id,channel,status,next_attempt_at,published_at,created_at,updated_at,mutation_token)
+      VALUES('old-delivery','old-post','website','published',1,1,1,1,'old');
+    INSERT INTO cms_publishing_audit(id,post_id,revision,actor,action,at) VALUES('old-audit','old-post',1,'original-editor','published',1);`);
+  f.sqlite.exec(expiryMigration);
+  const saved = await f.center.get(f.env, 'old-post');
+  assert.equal(saved.removeAt, null); assert.equal(saved.deliveries[0].expiresAt, null); assert.equal(saved.deliveries[0].removalStatus, 'none');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 0);
+  f.advance(366 * 86400000); await f.center.expire(f.env);
+  assert.equal((await f.center.publicGet(f.env, 'old-publication')).body, 'Preserved original text.');
+  assert.equal(f.auditCount(), 1); assert.equal(f.deliveryCount(), 1);
+  assert.equal(f.sqlite.prepare("SELECT hex(bytes) AS bytes FROM cms_media WHERE key='shared-image'").get().bytes, '010203');
+});
+
+test('fixed removal dates are optional, exclusive of unsupported TTL fields, validated and preserved by old draft clients', async t => {
+  const f = fixture(); t.after(f.close);
+  for (const removeAt of ['invalid', '2027-02-31T12:00:00Z', new Date(clock).toISOString(), new Date(clock - 1).toISOString(), new Date(clock + 366 * 86400000).toISOString(), 123]) {
+    await assert.rejects(f.create({ removeAt }), errorCode('invalid_expiry'));
+  }
+  await assert.rejects(f.create({ ttlSeconds: 60 }), errorCode('invalid_input'));
+  const deadline = new Date(clock + 86400000).toISOString();
+  let saved = await f.create({ removeAt: deadline });
+  saved = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, title: 'Old client update' }), actor);
+  assert.equal(saved.removeAt, deadline);
+  saved = await f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'approve', { revision: saved.revision }, actor);
+  assert.equal(saved.removeAt, deadline);
+  await assert.rejects(f.center.update(f.env, saved.id, draft({ revision: saved.revision, removeAt: null }), actor), errorCode('draft_required', 409));
+});
+
+test('website content disappears at its exact fixed deadline before cleanup runs and is retained privately', async t => {
+  const f = fixture(); t.after(f.close);
+  const removeAt = new Date(clock + 60000).toISOString();
+  const post = await f.schedule({ removeAt });
+  await f.center.tick(f.env);
+  let saved = await f.center.get(f.env, post.id);
+  assert.equal(saved.deliveries[0].publishedAt, new Date(clock).toISOString());
+  assert.equal(saved.deliveries[0].expiresAt, removeAt); assert.equal(saved.deliveries[0].removalStatus, 'pending');
+  f.advance(59999); assert.equal((await f.center.publicList(f.env)).total, 1);
+  f.advance(1);
+  assert.deepEqual(await f.center.publicList(f.env), { posts: [], total: 0, nextOffset: null });
+  await assert.rejects(f.center.publicGet(f.env, post.slug), errorCode('expired', 410));
+  await assert.rejects(f.center.publicGet(f.env, 'unknown-article'), errorCode('not_found', 404));
+  saved = await f.center.get(f.env, post.id);
+  assert.equal(saved.body, post.body); assert.equal(saved.deliveries[0].removalStatus, 'pending');
+  await f.center.expire(f.env);
+  saved = await f.center.get(f.env, post.id);
+  assert.equal(saved.deliveries[0].status, 'published'); assert.equal(saved.deliveries[0].removalStatus, 'removed');
+  assert.equal(saved.deliveries[0].removedAt, removeAt); assert.equal(saved.deliveries[0].removalAttempts, 1);
+  assert.equal(f.deliveryCount(), 1); assert.equal(f.calls.length, 0); assert.equal(f.removalCalls.length, 0);
+});
+
+test('expiry readiness is independent of publishing and unavailable social deletion prevents false promises', async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.approve({ channels: ['facebook'], removeAt: new Date(clock + 60000).toISOString() });
+  f.removalReadiness.facebook.configured = false;
+  await assert.rejects(f.center.command(f.env, post.id, 'schedule', { revision: post.revision }, actor), errorCode('expiry_channel_not_configured', 409));
+  assert.equal(f.deliveryCount(), 0);
+  f.removalReadiness.facebook.configured = true; f.env.CMS_EXPIRY_ENABLED = 'false';
+  await assert.rejects(f.center.command(f.env, post.id, 'schedule', { revision: post.revision }, actor), errorCode('expiry_channel_not_configured', 409));
+  f.env.CMS_EXPIRY_ENABLED = 'true'; f.env.CMS_PUBLISHING_ENABLED = 'false';
+  const status = await f.center.status(f.env);
+  assert.equal(status.enabled, false); assert.equal(status.expiry.enabled, true);
+});
+
+test('all channels share the selected deadline despite different actual publication times', async t => {
+  const f = fixture(); t.after(f.close);
+  f.setDeliver(async (_env, _post, delivery) => delivery.channel === 'instagram' && !delivery.containerId
+    ? { status: 'waiting', containerId: 'deferred-container', delaySeconds: 30 }
+    : { status: 'published', externalId: delivery.channel + '-confirmed' });
+  const removeAt = new Date(clock + 60000).toISOString();
+  const post = await f.schedule({ channels: ['website', 'facebook', 'instagram'], imageUrl: 'https://admin.rayanfm.net/media/post.jpg', removeAt });
+  await f.center.tick(f.env); f.advance(30000); await f.center.tick(f.env);
+  const saved = await f.center.get(f.env, post.id);
+  assert.equal(saved.deliveries[0].publishedAt, new Date(clock).toISOString());
+  assert.equal(saved.deliveries[2].publishedAt, new Date(clock + 30000).toISOString());
+  assert.ok(saved.deliveries.every(delivery => delivery.expiresAt === removeAt));
+  f.advance(30000); await f.center.expire(f.env);
+  assert.deepEqual(f.removalCalls.map(call => call.delivery.channel).sort(), ['facebook', 'instagram']);
+  assert.ok((await f.center.get(f.env, post.id)).deliveries.every(delivery => delivery.removalStatus === 'removed'));
+});
+
+test('an existing publication can change or clear a future removal policy without reposting', async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.schedule(); await f.center.tick(f.env);
+  let saved = await f.center.command(f.env, post.id, 'expiry', { revision: post.revision, removeAt: new Date(clock + 60000).toISOString() }, actor);
+  assert.equal(saved.revision, post.revision + 1); assert.equal(saved.deliveries[0].removalStatus, 'pending');
+  const count = f.auditCount();
+  await assert.rejects(f.center.command(f.env, post.id, 'expiry', { revision: post.revision, removeAt: null }, actor), errorCode('revision_conflict', 409));
+  assert.equal(f.auditCount(), count);
+  saved = await f.center.command(f.env, post.id, 'expiry', { revision: saved.revision, removeAt: null }, actor);
+  assert.equal(saved.removeAt, null); assert.equal(saved.deliveries[0].expiresAt, null); assert.equal(saved.deliveries[0].removalStatus, 'cancelled');
+  saved = await f.center.command(f.env, post.id, 'expiry', { revision: saved.revision, removeAt: new Date(clock + 120000).toISOString() }, actor);
+  assert.equal(saved.deliveries[0].expiresAt, new Date(clock + 120000).toISOString());
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 1);
+  assert.equal(f.deliveryCount(), 1); assert.equal(saved.deliveries[0].attempts, 1);
+  await f.center.tick(f.env); assert.equal(f.calls.length, 0);
+});
+
+test('due or already started removals cannot be extended or disabled to resurrect website content', async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.schedule({ removeAt: new Date(clock + 60000).toISOString() }); await f.center.tick(f.env);
+  f.advance(60000);
+  for (const removeAt of [null, new Date(clock + 120000).toISOString()]) {
+    const count = f.auditCount();
+    await assert.rejects(f.center.command(f.env, post.id, 'expiry', { revision: post.revision, removeAt }, actor), errorCode('revision_conflict', 409));
+    assert.equal(f.auditCount(), count);
+  }
+  await f.center.expire(f.env);
+  await assert.rejects(f.center.command(f.env, post.id, 'expiry', { revision: post.revision, removeAt: null }, actor), errorCode('revision_conflict', 409));
+  await assert.rejects(f.center.publicGet(f.env, post.slug), errorCode('expired', 410));
+});
+
+test('expiry cancels late queued and waiting publications even while publishing is paused', async t => {
+  const f = fixture(); t.after(f.close);
+  f.setDeliver(async () => ({ status: 'waiting', containerId: 'unpublished-container', delaySeconds: 120 }));
+  const removeAt = new Date(clock + 60000).toISOString();
+  const waiting = await f.schedule({ channels: ['instagram'], imageUrl: 'https://admin.rayanfm.net/media/post.jpg', removeAt });
+  await f.center.tick(f.env);
+  const queued = await f.schedule({ slug: 'delayed-queue', removeAt });
+  f.env.CMS_PUBLISHING_ENABLED = 'false'; f.advance(60000);
+  await f.center.expire(f.env);
+  assert.equal((await f.center.get(f.env, waiting.id)).deliveries[0].status, 'cancelled');
+  assert.equal((await f.center.get(f.env, queued.id)).deliveries[0].status, 'cancelled');
+  f.env.CMS_PUBLISHING_ENABLED = 'true'; await f.center.tick(f.env);
+  assert.equal(f.calls.length, 1); assert.equal(f.removalCalls.length, 0);
+});
+
+test('scheduled publication time must precede its selected removal date', async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.approve({ removeAt: new Date(clock + 60000).toISOString() });
+  await assert.rejects(f.center.command(f.env, post.id, 'schedule', { revision: post.revision, scheduledAt: new Date(clock + 60000).toISOString() }, actor), errorCode('invalid_expiry'));
+  assert.equal(f.deliveryCount(), 0);
+});
+
+test('cleanup continues with publishing paused, never repeats publication, and requires its own switch', async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.schedule({ channels: ['facebook'], removeAt: new Date(clock + 60000).toISOString() }); await f.center.tick(f.env);
+  f.env.CMS_PUBLISHING_ENABLED = 'false'; f.env.CMS_EXPIRY_ENABLED = 'false'; f.advance(60000);
+  assert.deepEqual(await f.center.expire(f.env), { processed: 0 });
+  f.env.CMS_EXPIRY_ENABLED = 'true'; assert.deepEqual(await f.center.expire(f.env), { processed: 1 });
+  assert.equal(f.calls.length, 1); assert.equal(f.removalCalls.length, 1);
+  assert.equal((await f.center.get(f.env, post.id)).deliveries[0].removalStatus, 'removed');
+});
+
+test('known deletion failures need explicit revision-aware retry and uncertain outcomes are never replayed', async t => {
+  const f = fixture(); t.after(f.close);
+  f.setRemove(async (_env, _post, delivery) => {
+    const cause = new CmsError(delivery.channel === 'facebook' ? 'publishing_permission_denied' : 'publishing_removal_uncertain', 403);
+    if (delivery.channel === 'instagram') cause.ambiguous = true;
+    throw cause;
+  });
+  const post = await f.schedule({ channels: ['facebook', 'instagram'], imageUrl: 'https://admin.rayanfm.net/media/post.jpg', removeAt: new Date(clock + 60000).toISOString() });
+  await f.center.tick(f.env); f.advance(60000); await f.center.expire(f.env);
+  let saved = await f.center.get(f.env, post.id);
+  assert.deepEqual(saved.deliveries.map(delivery => delivery.removalStatus), ['failed', 'uncertain']);
+  await f.center.expire(f.env); assert.equal(f.removalCalls.length, 2);
+  saved = await f.center.command(f.env, post.id, 'retry-removal', { revision: saved.revision }, actor);
+  assert.deepEqual(saved.deliveries.map(delivery => delivery.removalStatus), ['pending', 'uncertain']);
+  f.setRemove(async () => ({ removed: true })); await f.center.expire(f.env);
+  saved = await f.center.get(f.env, post.id);
+  assert.deepEqual(saved.deliveries.map(delivery => delivery.removalStatus), ['removed', 'uncertain']);
+  await assert.rejects(f.center.command(f.env, post.id, 'retry-removal', { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+  assert.equal(f.calls.length, 2); assert.equal(f.removalCalls.length, 3);
+});
+
+test('unsupported removals are visible as manual work and cannot be reported as removed', async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.schedule({ channels: ['facebook'], removeAt: new Date(clock + 60000).toISOString() }); await f.center.tick(f.env);
+  f.removalReadiness.facebook.configured = false; f.advance(60000); await f.center.expire(f.env);
+  const saved = await f.center.get(f.env, post.id);
+  assert.equal(saved.deliveries[0].removalStatus, 'manual_required'); assert.equal(saved.deliveries[0].removedAt, null);
+  assert.equal(f.removalCalls.length, 0);
+});
+
+test('concurrent cleanup claims issue one removal and policy edits cannot beat an active lease', async t => {
+  const f = fixture(); t.after(f.close);
+  let release;
+  f.setRemove(() => new Promise(resolve => { release = resolve; }));
+  const post = await f.schedule({ channels: ['facebook'], removeAt: new Date(clock + 60000).toISOString() }); await f.center.tick(f.env); f.advance(60000);
+  const first = f.center.expire(f.env);
+  for (let attempt = 0; attempt < 50 && !release; attempt++) await Promise.resolve();
+  assert.equal(f.removalCalls.length, 1);
+  assert.deepEqual(await f.center.expire(f.env), { processed: 0 });
+  const count = f.auditCount();
+  await assert.rejects(f.center.command(f.env, post.id, 'expiry', { revision: post.revision, removeAt: null }, actor), errorCode('revision_conflict', 409));
+  assert.equal(f.auditCount(), count);
+  release({ removed: true }); await first;
+  assert.equal((await f.center.get(f.env, post.id)).deliveries[0].removalStatus, 'removed');
+});
+
+test('an interrupted social removal becomes uncertain but an interrupted local website removal completes safely', async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.schedule({ channels: ['website', 'facebook'], removeAt: new Date(clock + 60000).toISOString() }); await f.center.tick(f.env); f.advance(60000);
+  f.sqlite.prepare("UPDATE cms_publishing_removals SET status='processing',attempts=1,lease_token='interrupted',lease_until=?").run(f.time() - 1);
+  await f.center.expire(f.env);
+  const saved = await f.center.get(f.env, post.id);
+  assert.deepEqual(saved.deliveries.map(delivery => delivery.removalStatus), ['removed', 'uncertain']);
+  assert.equal(f.removalCalls.length, 0);
+});
+
+test('removal policy cannot change while an in-flight publication holds its approved deadline', async t => {
+  const f = fixture(); t.after(f.close);
+  let release;
+  f.setDeliver(() => new Promise(resolve => { release = resolve; }));
+  const originalDeadline = new Date(clock + 120000).toISOString();
+  const post = await f.schedule({ channels: ['facebook'], removeAt: originalDeadline });
+  const active = f.center.tick(f.env);
+  for (let attempt = 0; attempt < 50 && !release; attempt++) await Promise.resolve();
+  const removeAt = new Date(clock + 60000).toISOString();
+  const count = f.auditCount();
+  await assert.rejects(f.center.command(f.env, post.id, 'expiry', { revision: post.revision, removeAt }, actor), errorCode('revision_conflict', 409));
+  assert.equal(f.auditCount(), count);
+  release({ status: 'published', externalId: 'one-confirmed-post' }); await active;
+  const saved = await f.center.get(f.env, post.id);
+  assert.equal(saved.deliveries[0].expiresAt, originalDeadline); assert.equal(f.calls.length, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 1);
+});
+
+for (const unavailable of ['switch', 'channel']) test(`send-time expiry ${unavailable} readiness is rechecked before an external publishing request`, async t => {
+  const f = fixture(); t.after(f.close);
+  const post = await f.schedule({ channels: ['facebook'], removeAt: new Date(clock + 60000).toISOString() });
+  if (unavailable === 'switch') f.env.CMS_EXPIRY_ENABLED = 'false';
+  else f.removalReadiness.facebook.configured = false;
+  await f.center.tick(f.env);
+  const saved = await f.center.get(f.env, post.id);
+  assert.equal(saved.deliveries[0].status, 'failed');
+  assert.equal(saved.deliveries[0].error, 'publishing_expiry_channel_not_configured');
+  assert.equal(f.calls.length, 0); assert.equal(f.removalCalls.length, 0);
+});
+
+test('a minute publishing plus cleanup batch remains within fifty D1 queries', async t => {
+  const f = fixture(); t.after(f.close);
+  for (let index = 0; index < 3; index++) await f.schedule({ slug: `expiry-batch-${index}`, channels: ['facebook'], removeAt: new Date(clock + 60000).toISOString() });
+  await f.center.tick(f.env); f.advance(60000);
+  for (let index = 0; index < 3; index++) await f.schedule({ slug: `new-batch-${index}`, channels: ['facebook'], removeAt: new Date(clock + 120000).toISOString() });
+  f.queries.length = 0;
+  assert.deepEqual(await f.center.tick(f.env), { processed: 3 });
+  assert.deepEqual(await f.center.expire(f.env), { processed: 3 });
+  assert.ok(f.queries.length <= 50, `Combined invocation made ${f.queries.length} D1 queries`);
 });
 
 test('public archives paginate deterministically without leaking unpublished or social-only posts', async t => {

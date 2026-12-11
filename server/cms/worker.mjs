@@ -278,7 +278,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
               return respond(await publishingCenter.status(env));
             }
-            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry))?$/.exec(path);
+            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry|expiry|retry-removal))?$/.exec(path);
             if (!match || !match[1] && match[2]) throw new CmsError('not_found', 404);
             const [, id, action] = match;
             if (request.method === 'GET' && !action) return respond(id ? await publishingCenter.get(env, id) : await publishingCenter.list(env));
@@ -588,11 +588,16 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
       }
     },
     async scheduled(controller, env, context) {
-      if (env.CMS_PUBLISHING_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => publishingCenter.tick(env)).catch(() => {
-        logger.error(JSON.stringify({ event: 'cms_publishing_scheduled_failed' }));
-      }));
       // Publishing has its own minute cadence; preserve 15-minute reporting/import work.
-      if (controller.cron === '* * * * *') return;
+      if (controller.cron === '* * * * *') {
+        if (env.CMS_EXPIRY_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => publishingCenter.expire(env)).catch(() => {
+          logger.error(JSON.stringify({ event: 'cms_publication_expiry_failed' }));
+        }));
+        if (env.CMS_PUBLISHING_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => publishingCenter.tick(env)).catch(() => {
+          logger.error(JSON.stringify({ event: 'cms_publishing_scheduled_failed' }));
+        }));
+        return;
+      }
       const task = Promise.resolve().then(() => facebookComments.synchronize(env)).catch(error => {
         if (error?.code !== 'facebook_comments_sync_busy') logger.error(JSON.stringify({ event: 'cms_facebook_comments_scheduled_failed' }));
       });

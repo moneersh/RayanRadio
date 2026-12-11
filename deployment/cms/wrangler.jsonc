@@ -36,9 +36,12 @@
     "traces": { "enabled": false }
   },
   "vars": {
-    "CMS_PUBLISHING_ENABLED": "false",
+    "CMS_PUBLISHING_ENABLED": "true",
+    "CMS_EXPIRY_ENABLED": "true",
     "META_PUBLISHING_APPROVED": "false",
     "INSTAGRAM_PUBLISHING_APPROVED": "false",
+    "META_DELETION_APPROVED": "false",
+    "INSTAGRAM_DELETION_APPROVED": "false",
     "CMS_ADMIN_EMAIL": "rayanfm90.2@gmail.com",
     "CMS_PUBLIC_ORIGINS": "https://rayanfm.net,https://www.rayanfm.net",
     "CMS_ACCESS_TEAM_DOMAIN": "https://wild-truth-d022.cloudflareaccess.com",
