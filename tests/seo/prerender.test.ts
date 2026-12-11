@@ -86,6 +86,22 @@ for (const locale of ['ar', 'en'] as const) {
     assert.equal(new Set(descriptions).size, descriptions.length);
   });
 
+  test(`${locale}: the homepage includes the large crawlable news feature before client JavaScript runs`, () => {
+    const document = new JSDOM(readFileSync(path.join('dist', localizedPath('/', locale), 'index.html'), 'utf8')).window.document;
+    const feature = document.querySelector('main .home-news-feature');
+    assert.ok(feature, 'News must be present in the generated homepage HTML');
+    assert.ok(feature.querySelector('#home-news-title')?.textContent?.trim());
+    const expected = locale === 'en' ? '/news/?lang=en' : '/news/';
+    assert.equal(feature.querySelector('a.home-news-image-link')?.getAttribute('href'), expected);
+    assert.equal(feature.querySelector('a.home-news-cta')?.getAttribute('href'), expected);
+    const image = feature.querySelector('img.home-news-image');
+    assert.equal(image?.getAttribute('src'), '/assets/images/live-studio.webp');
+    assert.equal(image?.getAttribute('width'), '1200');
+    assert.equal(image?.getAttribute('height'), '675');
+    assert.equal(image?.getAttribute('alt'), '', 'The image is decorative within its named news link');
+    assert.ok(feature.querySelector('a.home-news-image-link')?.getAttribute('aria-label')?.trim());
+  });
+
   for (const route of ['/', '/programs']) {
     test(`${locale}: ${route} exposes all station programs as crawlable links without JavaScript`, () => {
       const document = new JSDOM(readFileSync(path.join('dist', localizedPath(route, locale), 'index.html'), 'utf8')).window.document;
@@ -104,9 +120,10 @@ for (const locale of ['ar', 'en'] as const) {
 test('sitemap covers all canonical pages and excludes errors and query duplicates', () => {
   const document = new JSDOM(readFileSync('dist/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
   const locations = [...document.querySelectorAll('loc')].map(item => item.textContent);
-  assert.equal(locations.length, indexablePaths.length * 2);
+  assert.equal(locations.length, indexablePaths.length * 2 + 1);
   assert.equal(new Set(locations).size, locations.length);
   for (const route of indexablePaths) for (const locale of ['ar', 'en']) assert.ok(locations.includes(SITE_URL + localizedPath(route, locale)));
+  assert.ok(locations.includes(`${SITE_URL}/news/`), 'The main sitemap must discover the live CMS news archive');
   assert.ok(locations.every(item => !item!.includes('?') && !item!.includes('404')));
   assert.ok(locations.every(item => !/\/programs\/\d+\//.test(item!)), 'Legacy numeric aliases must not be advertised as canonical pages');
 });
@@ -151,6 +168,8 @@ test('the optional AI-readable summary links to descriptive canonical program pa
   assert.ok(summary.startsWith('# Rayan FM'));
   for (const program of activePrograms) assert.ok(summary.includes(SITE_URL + localizedPath(programPath(program), 'en')));
   assert.ok(!/\/programs\/\d+\//.test(summary));
+  assert.ok(summary.includes(`${SITE_URL}/news/`));
+  assert.ok(summary.includes(`${SITE_URL}/news/sitemap.xml`));
 });
 
 test('search bots share public access restrictions and have a sitemap', () => {
@@ -158,6 +177,7 @@ test('search bots share public access restrictions and have a sitemap', () => {
   assert.ok(robots.includes('User-agent: *\nAllow: /'));
   assert.ok(robots.includes('Disallow: /api/'));
   assert.ok(robots.includes(`Sitemap: ${SITE_URL}/sitemap.xml`));
+  assert.ok(robots.includes(`Sitemap: ${SITE_URL}/news/sitemap.xml`));
   assert.ok(!robots.includes('Crawl-delay'));
 });
 

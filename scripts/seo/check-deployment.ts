@@ -130,13 +130,15 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   await inspect('/robots.txt', async () => {
     const robots = await get('/robots.txt');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/sitemap\.xml\s*$/i.test(line)), 'Sitemap is not advertised');
+    requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/news\/sitemap\.xml\s*$/i.test(line)), 'Live news sitemap is not advertised');
   });
   await inspect('/sitemap.xml', async () => {
     const dom = new JSDOM(await get('/sitemap.xml'), { contentType: 'application/xml' });
     try {
       const locations = [...dom.window.document.querySelectorAll('url > loc')].map(node => node.textContent);
-      requireValue(locations.length === pages.length && new Set(locations).size === locations.length, 'Sitemap has missing or duplicate pages');
+      requireValue(locations.length === pages.length + 1 && new Set(locations).size === locations.length, 'Sitemap has missing or duplicate pages');
       requireValue(pages.every(({ route, locale }) => locations.includes(SITE_URL + localizedPath(route, locale))), 'Sitemap does not cover every canonical page');
+      requireValue(locations.includes(`${SITE_URL}/news/`), 'Sitemap does not include the live news archive');
     } finally { dom.window.close(); }
   });
   await inspect('/404.html', async () => {

@@ -100,6 +100,69 @@ test('news archive has real empty state, older-page navigation and independently
   for (const path of ['/news/?page=0', '/news/?page=-1', '/news/?page=2&page=1', '/news/?page=3']) assert.equal((await f.read(path)).status, 404);
 });
 
+test('archive promotes one lead story and prioritizes its photo while keeping article links accessible', async () => {
+  const posts = [sample, { ...sample, slug: 'second-story', imageUrl: 'https://admin.rayanfm.net/media/second.png' }, { ...sample, slug: 'without-photo', imageUrl: '' }];
+  const response = await fixture(posts).read('/news/');
+  const document = new JSDOM(await response.text()).window.document;
+  const cards = [...document.querySelectorAll('.news-grid > .card')];
+  assert.equal(cards.length, 3);
+  assert.equal(document.querySelectorAll('.card-featured').length, 1);
+  assert.ok(cards[0].classList.contains('card-featured'));
+  assert.equal(cards[0].querySelector('.featured-label').textContent, 'أحدث الأخبار');
+  for (const card of cards) {
+    assert.equal(card.tagName, 'ARTICLE');
+    assert.equal(document.getElementById(card.getAttribute('aria-labelledby')), card.querySelector('h3'));
+    assert.equal(card.querySelector('.card-image-link').getAttribute('aria-hidden'), 'true');
+    assert.equal(card.querySelector('h3 a').href, card.querySelector('.read-link').href);
+  }
+  const lead = cards[0].querySelector('img'), later = cards[1].querySelector('img');
+  assert.equal(lead.src, sample.imageUrl);
+  assert.equal(lead.loading || lead.getAttribute('loading'), 'eager');
+  assert.equal(lead.getAttribute('fetchpriority'), 'high');
+  assert.equal(lead.getAttribute('decoding'), 'async');
+  assert.equal(later.getAttribute('loading'), 'lazy');
+  assert.equal(later.getAttribute('fetchpriority'), null);
+  assert.equal(lead.getAttribute('width'), null, 'Uploaded image dimensions are not guessed');
+  assert.equal(lead.getAttribute('height'), null);
+  assert.equal(cards[2].querySelector('img'), null);
+  assert.ok(cards[2].querySelector('.card-placeholder'));
+  assert.equal(document.querySelector('meta[name="robots"]').content, 'max-image-preview:large');
+  assert.equal(document.querySelector('meta[property="og:image"]').content, sample.imageUrl);
+});
+
+test('older archive pages retain editorial hierarchy and expose only their actual visible articles in structured data', async () => {
+  const posts = Array.from({ length: 102 }, (_, index) => ({ ...sample, slug: `news-${index}`, title: `Article ${index}` }));
+  const response = await fixture(posts).read('/news/?page=2&lang=en');
+  const document = new JSDOM(await response.text()).window.document;
+  assert.equal(document.querySelector('.featured-label').textContent, 'From the archive');
+  assert.equal(document.querySelectorAll('.news-grid > article').length, 2);
+  assert.equal(document.querySelector('.card-featured h3 a').href, 'https://rayanfm.net/news/news-100/?lang=en');
+  assert.equal(document.querySelector('meta[property="og:type"]').content, 'website');
+  const structured = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
+  assert.equal(structured['@type'], 'CollectionPage');
+  assert.equal(structured.url, 'https://rayanfm.net/news/?page=2');
+  assert.equal(structured.mainEntity['@type'], 'ItemList');
+  assert.equal(structured.mainEntity.numberOfItems, 2);
+  assert.deepEqual(structured.mainEntity.itemListElement.map(item => [item.position, item.url]), [
+    [101, 'https://rayanfm.net/news/news-100/'], [102, 'https://rayanfm.net/news/news-101/'],
+  ]);
+  assert.ok(document.querySelector('.news-pagination a').href.endsWith('/news/?lang=en'));
+});
+
+test('article photographs use the same uncropped large frame and missing images stay absent', async () => {
+  const document = new JSDOM(await (await fixture().read('/news/station-news/')).text()).window.document;
+  const hero = document.querySelector('.article-visual .hero');
+  assert.equal(hero.src, sample.imageUrl);
+  assert.equal(hero.getAttribute('loading'), 'eager');
+  assert.equal(hero.getAttribute('fetchpriority'), 'high');
+  assert.equal(hero.getAttribute('width'), null);
+  assert.match(document.querySelector('style').textContent, /\.article-visual \.hero\{[^}]*object-fit:contain/);
+  const missing = new JSDOM(await (await fixture([{ ...sample, imageUrl: 'https://untrusted.example/photo.jpg' }]).read('/news/station-news/')).text()).window.document;
+  assert.equal(missing.querySelector('.article-visual'), null);
+  assert.equal(missing.querySelector('meta[property="og:image"]'), null);
+  assert.equal(missing.querySelector('meta[name="twitter:card"]').content, 'summary');
+});
+
 test('RSS and paged sitemap contain only published public URLs and well-formed XML', async () => {
   const f = fixture(Array.from({ length: 101 }, (_, index) => ({ ...sample, slug: `news-${index}` })));
   const rss = await f.read('/news/rss.xml');

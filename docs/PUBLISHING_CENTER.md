@@ -18,6 +18,8 @@ Optional clickable links in article bodies and the **Add link** editor are deplo
 
 The existing Google-only Cloudflare Access identity remains the sole authorized administrator, `rayanfm90.2@gmail.com`. Review and approval are separate actions performed by that administrator. Employee accounts, distinct reviewer roles, and multi-person approval are future work. Existing analytics and Messenger connections retain their separate credentials and behavior.
 
+The refreshed news presentation, large homepage news feature and additional search-discovery support are implemented for the next reviewed release and remain pending deployment and production verification. The previous release records below do not establish that this redesign is live or that Google has indexed its pages.
+
 ## Editorial workflow
 
 | Post state  | Available workflow                                                        |
@@ -133,6 +135,18 @@ The public website is otherwise statically deployed. A JSON API alone would leav
 
 The website `robots.txt` references the news sitemap alongside the existing sitemap. Article slugs are unique lowercase ASCII words separated by hyphens. Published article text is escaped rather than interpreted as HTML. Drafts, editorial approvals, captions, audit records, credentials, and unpublished social-only posts are not returned by the public article queries. A website delivery must be published before its Facebook website link is distributed.
 
+### News presentation, homepage and search discovery — next release
+
+The homepage features a large, bilingual news section directly after its radio introduction. Its existing station-owned studio image is 1,200 × 675 pixels, with native dimensions declared to reserve space while it loads. The feature links to the server-rendered news archive through ordinary crawlable HTML anchors: `/news/` for Arabic and `/news/?lang=en` for English. It is an evergreen introduction to the newsroom, not a saved copy of a particular article or an automatically claimed latest story.
+
+Keeping individual posts out of the static homepage avoids stale titles and image links after a post expires, is unpublished or moves back to draft. The live archive remains the source of currently visible publications. The news archive and article layouts use larger images and responsive presentation; existing published artwork is retained rather than replaced with low-resolution logo thumbnails.
+
+Search discovery combines the homepage links, the canonical news archive entry in the main sitemap, the separate paged article sitemap, and indexable server-rendered article HTML. Published pages permit large image previews and expose sharing metadata using an approved article image, with the station's landscape preview asset as the fallback. Private APIs and unavailable/withdrawn articles retain their separate indexing restrictions.
+
+Public media must be crawlable as well as publicly downloadable. The public image response must not inherit the administration API's `X-Robots-Tag: noindex` directive; that directive can exclude an image from Google Search. Public media keeps its immutable cache policy, so replacing an image requires a new media key rather than overwriting bytes at the same URL. [Google image-indexing controls](https://developers.google.com/search/docs/crawling-indexing/prevent-images-on-your-page)
+
+Large source images and preview permissions improve eligibility; they do not guarantee indexing, ranking, Discover inclusion or the thumbnail Google selects. The five published image records inspected before this redesign were genuine 1,254 × 1,254 JPEGs, so their native width already supports a large presentation. Preserve the readability of square promotional artwork when choosing a displayed crop. Changes to crawler directives take effect when crawlers fetch the updated responses. [Google preview controls](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag)
+
 ## Configuration and Meta authorization
 
 These are server-side Worker settings in `deployment/cms/wrangler.jsonc`, not browser `VITE_` variables:
@@ -219,6 +233,8 @@ For the cancelled-post extension, verify return-to-draft on a deliberately cance
 For the Unpublish extension, verify a deliberately approved website-only test publication through explicit Unpublish, immediate public withdrawal, confirmed removal, and same-ID return to draft. Inspect the archived delivery and removal receipts and confirm that no new job exists before a new approval and schedule. Verify that unsafe partial removals, concurrent publishing/removal claims and stale revisions cannot return or delete a still-live version. Preserve unrelated publications and record this release's actual production checks separately; the existing 15-migration preflight remains required.
 
 For the optional-link extension, verify plain text, raw URLs, named Arabic/English links, malformed syntax and unsupported destinations in both preview and article HTML. Confirm escaped HTML, safe link attributes and matching caption limits at each exact boundary. Existing publication, removal and history behavior must retain its regression coverage. Record deployment and live verification separately; local parser and provider fixtures alone are not production evidence.
+
+For the news presentation and discovery release, verify that both prerendered homepages contain the image and correct archive link without JavaScript, that the main and article sitemaps expose their intended canonical URLs, and that public image responses permit indexing while private API responses remain protected. Inspect the homepage, archive and article at phone and desktop widths, including square article images and the no-image state. Confirm that expiry and Unpublish still remove articles from public lists and feeds. Record the actual deployed responses separately; local layout checks and sitemap entries are not proof of Google indexing.
 
 ## Production repair — December 11, 2026
 

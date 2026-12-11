@@ -10,6 +10,10 @@
 - [Privacy Policy | Rayan FM 90.2](https://rayanfm.net/en/privacy-policy/)
 - [Terms and Conditions | Rayan FM 90.2](https://rayanfm.net/en/terms-of-service/)
 
+## Station news
+- [News and announcements](https://rayanfm.net/news/)
+- [Live news sitemap](https://rayanfm.net/news/sitemap.xml)
+
 ## Official channels
 - [Facebook](https://www.facebook.com/RayanFMRadio)
 - [YouTube](https://www.youtube.com/@RayanFMRadio)

@@ -250,6 +250,9 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (!picture) throw new CmsError('not_found', 404);
           headers.set('Content-Type', picture.content_type);
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+          // Published photos are public assets used by article image previews.
+          // Keep the default noindex protection on APIs, admin pages and errors.
+          headers.delete('X-Robots-Tag');
           const imageBytes = Array.isArray(picture.bytes) ? Uint8Array.from(picture.bytes) : picture.bytes;
           return new Response(request.method === 'HEAD' ? null : imageBytes, { status: 200, headers });
         }

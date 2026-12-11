@@ -68,6 +68,8 @@
       </div>
     </section>
 
+    <NewsFeature />
+
     <section
       class="home-listen"
       aria-labelledby="home-listen-title"
@@ -209,6 +211,7 @@ import { useRandomBackground } from "../composables/useRandomBackground";
 import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.vue";
 import StationPrograms from "../components/programs/StationPrograms.vue";
 import ListenerVoices from "../components/home/ListenerVoices.vue";
+import NewsFeature from "../components/home/NewsFeature.vue";
 import { useI18n } from "vue-i18n";
 
 const playerStore = usePlayerStore();
