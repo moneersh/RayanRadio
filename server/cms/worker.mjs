@@ -269,16 +269,18 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             const base = '/api/admin/publishing';
             if (path === `${base}/posts` && request.method === 'GET') {
               const offset = url.searchParams.get('offset') ?? '0';
-              if ([...url.searchParams.keys()].some(key => key !== 'offset') || url.searchParams.getAll('offset').length > 1
+              const deleted = url.searchParams.has('deleted');
+              if ([...url.searchParams.keys()].some(key => !['offset', 'deleted'].includes(key)) || url.searchParams.getAll('offset').length > 1
+                || url.searchParams.getAll('deleted').length > 1 || deleted && url.searchParams.get('deleted') !== '1'
                 || !/^(?:0|[1-9]\d{0,6})$/.test(offset) || Number(offset) > 1000000) throw new CmsError('invalid_query', 400);
-              return respond(await publishingCenter.list(env, { offset: Number(offset) }));
+              return respond(await publishingCenter.list(env, { offset: Number(offset), deleted }));
             }
             if (url.search) throw new CmsError('invalid_query', 400);
             if (path === `${base}/status`) {
               if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
               return respond(await publishingCenter.status(env));
             }
-            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry|expiry|retry-removal))?$/.exec(path);
+            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry|expiry|retry-removal|delete|restore))?$/.exec(path);
             if (!match || !match[1] && match[2]) throw new CmsError('not_found', 404);
             const [, id, action] = match;
             if (request.method === 'GET' && !action) return respond(id ? await publishingCenter.get(env, id) : await publishingCenter.list(env));

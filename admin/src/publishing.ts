@@ -5,7 +5,7 @@ export const PUBLISHING_CHANNELS = ['website', 'facebook', 'instagram'] as const
 export type PublishingChannel = typeof PUBLISHING_CHANNELS[number];
 export type PublishingState = 'draft' | 'review' | 'approved' | 'scheduled' | 'cancelled';
 export type DeliveryStatus = 'queued' | 'processing' | 'waiting' | 'published' | 'failed' | 'uncertain' | 'cancelled';
-export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal';
+export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal' | 'delete' | 'restore';
 export type RemovalStatus = 'none' | 'pending' | 'processing' | 'removed' | 'failed' | 'uncertain' | 'manual_required' | 'cancelled';
 
 export interface PublishingStatus {
@@ -55,6 +55,7 @@ export interface PublishingPost extends PublishingDraft {
   createdAt: string;
   updatedAt: string;
   deliveries: PublishingDelivery[];
+  deletedAt?: string | null;
 }
 
 const endpoint = '/api/admin/publishing';
@@ -87,7 +88,10 @@ async function withDeadline<T>(action: (signal: AbortSignal) => Promise<T>): Pro
 
 export const publishingApi = {
   status: (signal?: AbortSignal) => request<PublishingStatus>(`${endpoint}/status`, { signal }),
-  list: (signal?: AbortSignal, offset = 0) => request<PublishingList>(`${endpoint}/posts${offset ? `?offset=${offset}` : ''}`, { signal }),
+  list: (signal?: AbortSignal, offset = 0, deleted = false) => {
+    const query = [deleted ? 'deleted=1' : '', offset ? `offset=${offset}` : ''].filter(Boolean).join('&');
+    return request<PublishingList>(`${endpoint}/posts${query ? `?${query}` : ''}`, { signal });
+  },
   get: (id: string, signal?: AbortSignal) => request<PublishingPost>(`${endpoint}/posts/${idPath(id)}`, { signal }),
   create: (draft: PublishingDraft) => mutate<PublishingPost>('/posts', 'POST', draft),
   update: (id: string, revision: number, draft: PublishingDraft) => mutate<PublishingPost>(`/posts/${idPath(id)}`, 'PUT', { ...draft, revision }),
@@ -142,6 +146,7 @@ export function publishingHasExpired(post: PublishingPost, now = Date.now()): bo
 }
 
 export function publishingStateLabel(post: PublishingPost, now = Date.now()): string {
+  if (post.deletedAt) return 'Deleted';
   const published = post.deliveries.filter(delivery => delivery.status === 'published');
   if (published.length && published.every(delivery => delivery.removalStatus === 'removed')) return 'Removed';
   if (publishingHasExpired(post, now)) return 'Expired';
@@ -150,9 +155,17 @@ export function publishingStateLabel(post: PublishingPost, now = Date.now()): st
 }
 
 export function publishingCanView(delivery: PublishingDelivery, post: PublishingPost, now = Date.now()): boolean {
+  if (post.deletedAt) return false;
   if (delivery.removalStatus === 'removed') return false;
   return delivery.channel !== 'website' || !(publishingHasExpired(post, now)
     || delivery.expiresAt && Number.isFinite(Date.parse(delivery.expiresAt)) && Date.parse(delivery.expiresAt) <= now);
+}
+
+/** Reopening a cancelled version must never repeat an external publication. */
+export function publishingCanReopen(post: PublishingPost): boolean {
+  return !post.deletedAt && (post.state === 'cancelled' || post.state === 'scheduled' && post.deliveries.length > 0 && post.deliveries.every(delivery => delivery.status === 'cancelled'))
+    && post.deliveries.every(delivery => delivery.status === 'cancelled' && !delivery.externalId && !delivery.publishedAt
+      && (delivery.removalStatus || 'none') === 'none');
 }
 
 export function publishingDateInput(value: string | null | undefined): string {

@@ -5,7 +5,7 @@ import { preparePublishingImage } from './publishing-media';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
   publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, publishingHasExpired,
-  publishingCanView, publishingDateInput, publishingLocalIso, PUBLISHING_CHANNELS,
+  publishingCanView, publishingCanReopen, publishingDateInput, publishingLocalIso, PUBLISHING_CHANNELS,
   type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery,
 } from './publishing';
 
@@ -21,6 +21,9 @@ const draft = reactive(emptyPublishingDraft());
 const baseline = ref(JSON.stringify(draft));
 const filter = ref('all');
 const search = ref('');
+const deletedView = ref(false);
+const confirmDelete = ref(false);
+const resultsCheckedAt = ref<string | null>(null);
 const loading = ref(true);
 const operation = ref('');
 const problem = ref('');
@@ -47,7 +50,7 @@ const removalLocalTime = computed({ get: () => publishingDateInput(draft.removeA
 const policyEnabled = computed({ get: () => policyRemoveAt.value !== null, set: (value: boolean) => { policyRemoveAt.value = value ? '' : null; } });
 const policyLocalTime = computed({ get: () => publishingDateInput(policyRemoveAt.value), set: (value: string) => { policyRemoveAt.value = publishingLocalIso(value) || value; } });
 const busy = computed(() => loading.value || loadingOlder.value || Boolean(operation.value));
-const editable = computed(() => !selected.value || selected.value.state === 'draft');
+const editable = computed(() => !selected.value || !selected.value.deletedAt && selected.value.state === 'draft');
 const editorDisabled = computed(() => !editable.value || busy.value || signedOut.value);
 const channelsReady = computed(() => Boolean(status.value && draft.channels.every(channel => status.value!.channels[channel]?.configured)));
 const removalReady = computed(() => Boolean(status.value?.expiry?.enabled && draft.channels.every(channel => status.value?.expiry?.channels[channel]?.configured)));
@@ -65,6 +68,10 @@ const canSavePolicy = computed(() => Boolean(selected.value?.state === 'schedule
   && !policyLocked.value && status.value?.storage?.ready !== false && (policyRemoveAt.value === null || removalReady.value)));
 const canCancel = computed(() => selected.value?.state === 'scheduled' && selected.value.deliveries.some(delivery => ['queued', 'waiting', 'failed'].includes(delivery.status))
   && !selected.value.deliveries.some(delivery => ['processing', 'uncertain', 'published'].includes(delivery.status)));
+const canReopen = computed(() => Boolean(selected.value && publishingCanReopen(selected.value)));
+const canDelete = canReopen;
+const hasPendingResults = computed(() => Boolean(selected.value && !selected.value.deletedAt && selected.value.deliveries.some(delivery => ['queued', 'processing', 'waiting'].includes(delivery.status)
+  || ['pending', 'processing'].includes(delivery.removalStatus || ''))));
 const filteredPosts = computed(() => posts.value.filter(post => (filter.value === 'all' || post.state === filter.value)
   && `${post.title} ${post.slug}`.toLowerCase().includes(search.value.trim().toLowerCase())));
 const upcoming = computed(() => posts.value.filter(post => post.state === 'scheduled' && post.scheduledAt
@@ -94,11 +101,13 @@ function applyPost(post: PublishingPost) {
   conflict.value = false;
   reviewed.value = false;
   localTime.value = defaultTime();
+  confirmDelete.value = false;
+  resultsCheckedAt.value = new Date().toISOString();
   if (!draft.channels.includes(previewChannel.value)) previewChannel.value = draft.channels[0] || 'website';
 }
 
-async function refresh() {
-  if (!active || operation.value) return;
+async function refresh(automatic = false) {
+  if (!active || operation.value || automatic && (busy.value || dirty.value || signedOut.value || conflict.value || confirmDelete.value)) return;
   const version = ++readVersion;
   readController?.abort();
   const controller = new AbortController();
@@ -107,9 +116,10 @@ async function refresh() {
   const startDraft = JSON.stringify(draft);
   const startPolicy = policyRemoveAt.value;
   const wasDirty = dirty.value;
+  const previousNotice = notice.value;
   const id = selected.value?.id;
   loading.value = true;
-  problem.value = '';
+  if (!automatic) problem.value = '';
   try {
     await publishingSession(controller.signal);
     const connection = await publishingApi.status(controller.signal);
@@ -118,7 +128,7 @@ async function refresh() {
     signedOut.value = false;
     if (connection.storage?.ready === false) throw new ApiError(503, connection.storage.reason === 'migration_required' ? 'publishing_setup_required' : 'publishing_storage_unavailable');
     const [list, post] = await Promise.all([
-      publishingApi.list(controller.signal),
+      publishingApi.list(controller.signal, 0, deletedView.value),
       id && !wasDirty ? publishingApi.get(id, controller.signal) : Promise.resolve(null),
     ]);
     if (!active || destroyed || version !== readVersion) return;
@@ -129,7 +139,8 @@ async function refresh() {
     const unchanged = JSON.stringify(draft) === startDraft && policyRemoveAt.value === startPolicy;
     if (post && unchanged) applyPost(post);
     if (wasDirty || !unchanged) notice.value = 'Saved list refreshed. Your unsaved draft is still here.';
-    else notice.value = 'Saved posts and channel status refreshed.';
+    else if (!automatic) notice.value = 'Saved posts and channel status refreshed.';
+    if (automatic) notice.value = previousNotice;
   } catch (cause) {
     if (!active || destroyed || version !== readVersion) return;
     problem.value = publishingFailure(cause);
@@ -149,7 +160,7 @@ async function loadOlderPosts() {
   problem.value = '';
   try {
     await publishingSession(controller.signal);
-    const page = await publishingApi.list(controller.signal, offset);
+    const page = await publishingApi.list(controller.signal, offset, deletedView.value);
     if (!active || destroyed || version !== readVersion) return;
     const ids = new Set(posts.value.map(post => post.id));
     const additions = page.posts.filter(post => {
@@ -201,6 +212,26 @@ function newDraft() {
   problem.value = '';
   notice.value = '';
   previewChannel.value = 'website';
+  confirmDelete.value = false;
+  if (deletedView.value) { deletedView.value = false; void refresh(); }
+}
+
+async function changeLibrary(deleted: boolean) {
+  if (busy.value || deletedView.value === deleted) return;
+  if (dirty.value) { problem.value = 'Save or discard your unsaved changes before switching the content library.'; return; }
+  selected.value = null;
+  Object.assign(draft, emptyPublishingDraft());
+  baseline.value = JSON.stringify(draft);
+  policyRemoveAt.value = null; policyBaseline.value = null;
+  confirmDelete.value = false; conflict.value = false; reviewed.value = false; fieldErrors.value = {};
+  deletedView.value = deleted;
+  await refresh();
+}
+
+async function restorePost(post: PublishingPost) {
+  if (busy.value || dirty.value) return;
+  await openPost(post);
+  if (selected.value?.id === post.id && selected.value.deletedAt) await command('restore');
 }
 
 function discard() {
@@ -245,8 +276,19 @@ function removalDescription(delivery: PublishingDelivery): string {
       : delivery.removalStatus === 'uncertain' ? 'The platform may have removed this post. Check it directly; automatic retry is blocked.'
         : delivery.removalStatus === 'manual_required' ? 'Automatic removal is not supported or could not be verified. Remove this post on the platform manually.'
           : delivery.removalStatus === 'processing' ? 'Removal is in progress. Check the channel results again shortly.'
-            : delivery.removalStatus === 'pending' ? `Automatic removal is due ${date(delivery.expiresAt || selected.value?.removeAt)}. Platform removal is confirmed separately.`
+            : delivery.removalStatus === 'pending' ? (removalDue(delivery) ? `The removal deadline has passed. Awaiting the next background cleanup; refresh results to confirm removal. Deadline: ${date(delivery.expiresAt || selected.value?.removeAt)} · ${timezone}.`
+              : `Automatic removal is scheduled for ${date(delivery.expiresAt || selected.value?.removeAt)} · ${timezone}. The removal time has not arrived yet.`)
               : delivery.removalStatus === 'cancelled' ? 'Automatic removal was cancelled. This post has no active removal job.' : 'No automatic removal job is recorded for this channel.';
+}
+
+function removalDue(delivery: PublishingDelivery): boolean {
+  const due = delivery.expiresAt || selected.value?.removeAt;
+  return Boolean(due && Number.isFinite(Date.parse(due)) && Date.parse(due) <= currentTime.value);
+}
+
+function removalLabel(delivery: PublishingDelivery): string {
+  return delivery.removalStatus === 'pending' ? removalDue(delivery) ? 'Awaiting cleanup' : 'Scheduled'
+    : delivery.removalStatus === 'manual_required' ? 'Manual action required' : delivery.removalStatus || 'none';
 }
 
 async function saveRemovalPolicy() {
@@ -293,7 +335,7 @@ async function uploadImage(event: Event) {
 
 function remember(post: PublishingPost) {
   applyPost(post);
-  posts.value = [post, ...posts.value.filter(value => value.id !== post.id)];
+  posts.value = [...(Boolean(post.deletedAt) === deletedView.value ? [post] : []), ...posts.value.filter(value => value.id !== post.id)];
 }
 
 function mutationFailure(cause: unknown) {
@@ -324,11 +366,13 @@ async function save() {
 async function command(action: PublishingCommand, now = false) {
   if (!canTransition.value || !selected.value) return;
   const current = selected.value;
+  if (current.deletedAt && action !== 'restore' || !current.deletedAt && action === 'restore') return;
   if (action === 'submit' && current.state !== 'draft' || action === 'approve' && current.state !== 'review'
-    || action === 'return' && !['review', 'approved'].includes(current.state)
+    || action === 'return' && !['review', 'approved'].includes(current.state) && !canReopen.value
     || action === 'cancel' && !canCancel.value
     || action === 'retry' && (!failedCount.value || uncertainCount.value || current.state !== 'scheduled' || publishingHasExpired(current))
     || action === 'retry-removal' && (!removalFailedCount.value || !removalRetryReady.value || current.state !== 'scheduled')
+    || action === 'delete' && (!canDelete.value || !confirmDelete.value)
     || action === 'expiry') return;
   if (action === 'approve' && draft.removeAt != null) {
     const invalid = validateRemoval(draft.removeAt);
@@ -357,11 +401,14 @@ async function command(action: PublishingCommand, now = false) {
   try {
     const result = await publishingApi.command(current.id, action, current.revision, scheduledAt);
     if (destroyed) return;
+    if (totalPosts.value !== null && Boolean(current.deletedAt) !== Boolean(result.deletedAt)) totalPosts.value = Math.max(0, totalPosts.value + (Boolean(result.deletedAt) === deletedView.value ? 1 : -1));
     remember(result);
     notice.value = action === 'schedule' ? 'Publication queued. Check each channel’s delivery result below.'
       : action === 'approve' ? 'Post approved. It will publish only after you confirm a publication time.'
         : action === 'submit' ? 'Draft sent for review. Check the content and channel previews before approval.'
-          : action === 'return' ? 'Returned to draft. Previous approval has been cleared.'
+          : action === 'return' ? 'Returned to draft. Previous approval and publication time have been cleared. Review and approve again before publishing.'
+            : action === 'delete' ? 'Moved to Deleted. You can restore this cancelled post; no content has been published.'
+              : action === 'restore' ? 'Post restored as cancelled. Return it to draft to edit, review and publish again.'
             : action === 'retry' ? 'Failed deliveries queued for retry. Published channels are not repeated.'
               : action === 'retry-removal' ? 'Known failed removals queued for retry. Uncertain and manual actions are not repeated.' : 'Remaining safe deliveries cancelled. Published posts remain on their platforms.';
   } catch (cause) { if (!destroyed) mutationFailure(cause); }
@@ -371,7 +418,7 @@ async function command(action: PublishingCommand, now = false) {
 watch(() => JSON.stringify(draft), () => { reviewed.value = false; notice.value = ''; }, { flush: 'sync' });
 watch(localTime, () => { reviewed.value = false; });
 watch(policyRemoveAt, () => { notice.value = ''; });
-function startClock() { currentTime.value = Date.now(); if (!clock) clock = window.setInterval(() => { currentTime.value = Date.now(); }, 30000); }
+function startClock() { currentTime.value = Date.now(); if (!clock) clock = window.setInterval(() => { currentTime.value = Date.now(); if (hasPendingResults.value && !document.hidden && !busy.value && !dirty.value) void refresh(true); }, 30000); }
 function stopClock() { if (clock) window.clearInterval(clock); clock = undefined; }
 function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) { event.preventDefault(); event.returnValue = ''; } }
 onMounted(() => { localTime.value = defaultTime(); startClock(); window.addEventListener('beforeunload', beforeUnload); void refresh(); });
@@ -392,7 +439,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
         <button
           class="button button-secondary"
           :disabled="busy"
-          @click="refresh"
+          @click="refresh()"
         >
           Reload saved list
         </button><button
@@ -478,6 +525,32 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           <div class="publishing-section-title">
             <h2>Content library</h2><span>{{ totalPosts === null ? posts.length : `${posts.length} / ${totalPosts}` }}</span>
           </div>
+          <div
+            class="publishing-library-tabs"
+            role="group"
+            aria-label="Content library view"
+          >
+            <button
+              :aria-pressed="!deletedView"
+              :disabled="busy"
+              @click="changeLibrary(false)"
+            >
+              Active posts
+            </button>
+            <button
+              :aria-pressed="deletedView"
+              :disabled="busy"
+              @click="changeLibrary(true)"
+            >
+              Deleted
+            </button>
+          </div>
+          <p
+            v-if="deletedView"
+            class="publishing-help"
+          >
+            Deleted posts are recoverable. Restore one as cancelled before editing or publishing again.
+          </p>
           <label
             for="publishing-search"
             class="publishing-sr-only"
@@ -522,13 +595,21 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                   :class="`state-${post.state}`"
                 >{{ publishingStateLabel(post, currentTime) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => channelNames[channel]).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
               </button>
+              <button
+                v-if="post.deletedAt"
+                class="publishing-restore"
+                :disabled="busy || dirty || signedOut || conflict"
+                @click="restorePost(post)"
+              >
+                Restore cancelled post
+              </button>
             </li>
           </ol>
           <p
             v-else
             class="publishing-empty"
           >
-            {{ posts.length ? 'No posts match this view.' : 'Your saved drafts will appear here.' }}
+            {{ posts.length ? 'No posts match this view.' : deletedView ? 'No deleted posts.' : 'Your saved drafts will appear here.' }}
           </p>
           <p class="publishing-help">
             Search and filters apply to the loaded posts.
@@ -591,7 +672,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             This saved version is {{ publishingStateLabel(selected).toLowerCase() }}. Return it to draft before editing. Approval is cleared when editing resumes.
           </template>
           <template v-else>
-            This version is read only. Review its delivery results below, or create a new draft to prepare another publication.
+            {{ selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below, or create a new draft to prepare another publication.' }}
           </template>
         </p>
         <form
@@ -849,14 +930,58 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           >
             Approve saved version
           </button><button
-            v-if="['review', 'approved'].includes(selected.state)"
+            v-if="!selected.deletedAt && (['review', 'approved'].includes(selected.state) || canReopen)"
             class="button button-secondary"
             :disabled="!canTransition"
             @click="command('return')"
           >
             Return to draft
           </button>
+          <button
+            v-if="canDelete && !confirmDelete"
+            class="button button-secondary"
+            :disabled="!canTransition"
+            @click="confirmDelete = true"
+          >
+            Delete cancelled post
+          </button>
+          <button
+            v-if="selected.deletedAt"
+            class="button button-secondary"
+            :disabled="!canTransition"
+            @click="command('restore')"
+          >
+            Restore cancelled post
+          </button>
         </div>
+        <div
+          v-if="confirmDelete && canDelete"
+          class="publishing-delete-confirm"
+          role="group"
+          aria-label="Confirm moving cancelled post to Deleted"
+        >
+          <p>Move this cancelled post to Deleted? Its saved content is kept and can be restored. This does not publish or permanently erase it.</p>
+          <button
+            class="button button-secondary"
+            :disabled="!canTransition"
+            @click="command('delete')"
+          >
+            Move to Deleted
+          </button>
+          <button
+            class="button button-secondary"
+            :disabled="busy"
+            @click="confirmDelete = false"
+          >
+            Keep cancelled post
+          </button>
+        </div>
+        <p
+          v-if="editable && draft.removeAt && Date.parse(draft.removeAt) <= currentTime"
+          class="publishing-field-error"
+        >
+          The previous removal date has passed. Choose a new date or turn off automatic removal before saving and publishing again.
+        </p>
 
         <section
           class="publishing-preview"
@@ -1037,12 +1162,17 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             </h3><button
               class="publishing-text-button"
               :disabled="busy"
-              @click="refresh"
+              @click="refresh()"
             >
               Refresh results
             </button>
           </div><p class="publishing-help">
             Scheduled for {{ date(selected.scheduledAt) }} · {{ timezone }}. Each channel reports its own result.
+          </p><p
+            v-if="resultsCheckedAt"
+            class="publishing-help publishing-results-checked"
+          >
+            Results last checked {{ date(resultsCheckedAt) }} · {{ timezone }}. {{ hasPendingResults ? 'Results refresh every 30 seconds while this view is active and has no unsaved changes.' : 'Use Refresh results for the latest channel confirmation.' }}
           </p><p
             v-if="uncertainCount"
             class="publishing-message publishing-error"
@@ -1069,7 +1199,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 <strong>Removal</strong><span
                   class="publishing-delivery-status"
                   :class="`removal-${delivery.removalStatus || 'none'}`"
-                >{{ delivery.removalStatus === 'manual_required' ? 'Manual action required' : delivery.removalStatus || 'none' }}</span>
+                >{{ removalLabel(delivery) }}</span>
               </div>
               <p>{{ removalDescription(delivery) }}</p><small v-if="delivery.removalAttempts">Removal attempts: {{ delivery.removalAttempts }}</small>
             </li>
@@ -1110,6 +1240,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
 @media(max-width:800px){.publishing-channels{grid-template-columns:minmax(0,1fr)}.publishing-channel-card{flex-wrap:nowrap}.publishing-connection{margin-inline-start:auto}.publishing-layout{grid-template-columns:minmax(0,1fr)}.publishing-sidebar{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.publishing-post-list{max-height:260px}.publishing-heading-actions{width:100%}.publishing-heading-actions .button{flex:1}.publishing-editor-heading{align-items:start}.publishing-field input,.publishing-field textarea,.publishing-schedule>input{font-size:1rem}}
 @media(max-width:520px){.publishing-sidebar{grid-template-columns:minmax(0,1fr)}.publishing-editor{padding:20px 15px}.publishing-channel-card p{font-size:.625rem}.publishing-calendar{padding:16px}.publishing-editor-heading{flex-direction:column;gap:12px}.publishing-editor-actions,.publishing-schedule-actions,.publishing-delivery-actions{align-items:stretch;flex-direction:column}.publishing-editor-actions>.publishing-help{min-width:0}.publishing-schedule{padding:20px 15px}.publishing-preview-card{padding:17px}.publishing-preview-tabs{gap:5px}.publishing-preview-tabs button{flex:1;padding-inline:7px}.publishing-workflow>.button{flex:1}.publishing-field>label{font-size:.8125rem}}
 .publishing-load-older{width:100%;margin-top:14px}.publishing-removal-toggle{display:flex;align-items:center;gap:10px;margin:20px 0;font-size:.8125rem;color:#4c5f7e;line-height:1.8}.publishing-removal-toggle input{width:17px;height:17px;accent-color:#25397c}.publishing-removal-editor .publishing-removal-toggle{margin:0 0 12px}
+.publishing-library-tabs{display:flex;gap:6px;margin-top:16px}.publishing-library-tabs button{flex:1;min-height:40px;border:1px solid #dce3ef;border-radius:7px;background:#fff;color:#68758e;font-size:.75rem}.publishing-library-tabs button[aria-pressed=true]{background:#edf2fc;border-color:#d1dcef;color:#25397c}.publishing-post-list .publishing-restore{width:auto;margin:0 10px 10px;padding:7px 10px;min-height:36px;border-color:#dce3ef;color:#25397c;font-size:.6875rem}.publishing-delete-confirm{margin-top:18px;padding:16px;border:1px solid #ead8c5;border-radius:10px;background:#fff9f2;font-size:.8125rem;line-height:1.8}.publishing-delete-confirm p{margin:0 0 12px}.publishing-delete-confirm .button{margin:0 8px 8px 0}
 @media(max-width:800px){.publishing-channel-card{flex-wrap:wrap}}
 .publishing-channel-card .publishing-removal-readiness{flex-basis:100%;margin:0;color:#73819a}.publishing-removal-editor{padding:0 0 20px}.publishing-removal-editor .publishing-review-check{margin:0 0 12px}.publishing-removal-editor .publishing-field{margin-bottom:8px}.publishing-removal-policy{margin-top:28px;padding:22px;border:1px solid #dfe5ef;border-radius:12px;background:#fafbfd}.publishing-removal-policy h3{margin:0;color:#2d4065;font-size:.9375rem}.publishing-removal-policy fieldset{border:0;margin:0;padding:0;min-width:0}.publishing-removal-policy .publishing-field{max-width:360px;margin-bottom:0}.publishing-removal-policy>.button{margin-top:16px}.publishing-removal-result{margin-top:14px;padding-top:14px;border-top:1px solid #edf0f6}.removal-removed{background:#eaf6ef;color:#337555}.removal-failed,.removal-uncertain,.removal-manual_required{background:#fff0ec;color:#a55543}
 </style>

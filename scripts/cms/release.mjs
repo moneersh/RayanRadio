@@ -15,10 +15,11 @@ export const CMS_RELEASE = Object.freeze({
   databaseName: 'rayan-fm-cms', databaseId: 'c557e6d2-021b-4e74-8e2b-5a3b87411e3c',
 });
 export const PUBLISHING_COLUMNS = Object.freeze({
-  cms_publishing_posts: ['id', 'revision', 'title', 'slug', 'summary', 'body', 'image_url', 'author', 'facebook_caption', 'instagram_caption', 'channels_json', 'state', 'scheduled_at', 'remove_at', 'approved_revision', 'approved_at', 'approved_by', 'created_at', 'updated_at', 'updated_by', 'mutation_token'],
+  cms_publishing_posts: ['id', 'revision', 'title', 'slug', 'summary', 'body', 'image_url', 'author', 'facebook_caption', 'instagram_caption', 'channels_json', 'state', 'scheduled_at', 'remove_at', 'deleted_at', 'approved_revision', 'approved_at', 'approved_by', 'created_at', 'updated_at', 'updated_by', 'mutation_token'],
   cms_publishing_deliveries: ['id', 'post_id', 'channel', 'status', 'attempts', 'next_attempt_at', 'lease_token', 'lease_until', 'external_id', 'public_url', 'container_id', 'error_code', 'published_at', 'created_at', 'updated_at', 'mutation_token'],
   cms_publishing_audit: ['id', 'post_id', 'delivery_id', 'revision', 'actor', 'action', 'code', 'at'],
   cms_publishing_removals: ['delivery_id', 'due_at', 'status', 'attempts', 'next_attempt_at', 'lease_token', 'lease_until', 'error_code', 'removed_at', 'created_at', 'updated_at', 'mutation_token'],
+  cms_publishing_delivery_history: ['id', 'post_id', 'revision', 'actor', 'archived_at', 'snapshot_json'],
 });
 
 /** Checked-in CMS configuration only; private variables and article data are never read. */
@@ -40,8 +41,8 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
     || path.resolve(path.dirname(configPath), database.migrations_dir || '') !== path.join(rootDir, 'deployment/cms/migrations')) {
     throw new Error('CMS release identity does not match the reviewed station account, Worker, and database.');
   }
-  if (!['0013_publishing.sql', '0014_publication_expiry.sql'].every(name => migrations.includes(name)) || migrations.some(name => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name))) {
-    throw new Error('CMS release requires valid local migration files, including the publishing and expiry migrations.');
+  if (!['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql'].every(name => migrations.includes(name)) || migrations.some(name => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name))) {
+    throw new Error('CMS release requires valid local publishing, expiry and archive migrations.');
   }
   return { ...CMS_RELEASE, configPath, migrations };
 }

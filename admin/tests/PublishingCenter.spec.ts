@@ -4,7 +4,7 @@ import { defineComponent, ref } from 'vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
-import { publishingImage, publishingPublicLink, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus } from '../src/publishing';
+import { publishingImage, publishingPublicLink, publishingCanReopen, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus } from '../src/publishing';
 
 const fixtures = vi.hoisted(() => ({ request: vi.fn(), prepareImage: vi.fn() }));
 vi.mock('../src/publishing-media', () => ({ preparePublishingImage: fixtures.prepareImage }));
@@ -54,6 +54,7 @@ function futureLocal(days = 2) { return publishingDateInput(new Date(Date.now() 
 function delivered(channel: 'website' | 'facebook' | 'instagram' = 'website') {
   return { id: `delivery-${channel}`, channel, status: 'published' as const, attempts: 1, externalId: '123', publicUrl: channel === 'website' ? 'https://rayanfm.net/news/station-news/' : `https://www.${channel}.com/station/post/123`, error: null, containerId: null };
 }
+function cancelledDelivery() { return { ...delivered(), status: 'cancelled' as const, publicUrl: null, externalId: null }; }
 
 beforeEach(() => {
   posts = [post()];
@@ -66,7 +67,10 @@ beforeEach(() => {
   fixtures.request.mockReset().mockImplementation(async (path: string, options?: RequestInit) => {
     if (path === '/api/admin/session') return { email: 'rayanfm90.2@gmail.com', csrfToken: `token-${++tokens}` };
     if (path === `${endpoint}/status`) return structuredClone(status);
-    if (path === `${endpoint}/posts` && !options?.method) return { posts: structuredClone(posts) };
+    if ((path === `${endpoint}/posts` || path.startsWith(`${endpoint}/posts?`)) && !options?.method) {
+      const deleted = new URL(path, 'https://admin.rayanfm.net').searchParams.get('deleted') === '1';
+      return { posts: structuredClone(posts.filter(value => Boolean(value.deletedAt) === deleted)) };
+    }
     if (options?.method && mutationError) throw mutationError;
     if (path === '/api/admin/media' && options?.method === 'POST') return { image: '/media/prepared-photo.jpg' };
     const payload = options?.body ? JSON.parse(String(options.body)) : {};
@@ -86,7 +90,9 @@ beforeEach(() => {
       const action = match[2];
       found.revision++;
       if (action === 'submit') found.state = 'review';
-      if (action === 'return') found.state = 'draft';
+      if (action === 'return') { found.state = 'draft'; found.scheduledAt = null; found.deliveries = []; }
+      if (action === 'delete') found.deletedAt = new Date().toISOString();
+      if (action === 'restore') { found.deletedAt = null; found.state = 'cancelled'; }
       if (action === 'approve') found.state = 'approved';
       if (action === 'schedule') {
         found.state = 'scheduled'; found.scheduledAt = payload.scheduledAt || new Date().toISOString();
@@ -655,5 +661,157 @@ describe('Publishing Center', () => {
     expect(posts[0].deliveries.map(delivery => delivery.removalStatus)).toEqual(['pending', 'uncertain', 'manual_required']);
     expect(posts[0].deliveries.every(delivery => delivery.status === 'published')).toBe(true);
     expect(wrapper.text()).not.toContain('PRIVATE_FAILURE');
+  });
+
+  it('returns a cancelled version to the same draft and requires a fresh review before publishing again', async () => {
+    const previousRemoval = new Date(Date.now() - 60000).toISOString();
+    posts = [post({ state: 'cancelled', scheduledAt: previousRemoval, removeAt: previousRemoval, deliveries: [cancelledDelivery()] })];
+    const wrapper = await open(); await select(wrapper);
+    await button(wrapper, 'Return to draft').trigger('click'); await flushPromises();
+    expect(posts[0].id).toBe('post-1');
+    expect(posts[0].state).toBe('draft');
+    expect(posts[0].scheduledAt).toBeNull();
+    expect(posts[0].deliveries).toEqual([]);
+    expect(posts[0].removeAt).toBe(previousRemoval);
+    expect(wrapper.text()).toContain('previous removal date has passed');
+    await wrapper.get('#publishing-title').setValue('Revised cancelled article');
+    await wrapper.get('#publishing-removal-enabled').setValue(false);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(writes().map(([path]) => path)).toEqual([`${endpoint}/posts/post-1/return`, `${endpoint}/posts/post-1`]);
+    await button(wrapper, 'Submit for review').trigger('click'); await flushPromises();
+    await button(wrapper, 'Approve saved version').trigger('click'); await flushPromises();
+    expect(button(wrapper, 'Publish now').attributes('disabled')).toBeDefined();
+    await wrapper.get('.publishing-schedule .publishing-review-check input').setValue(true);
+    await button(wrapper, 'Publish now').trigger('click'); await flushPromises();
+    expect(writes().at(-1)![0]).toBe(`${endpoint}/posts/post-1/schedule`);
+    expect(posts[0].deliveries[0].status).toBe('queued');
+    expect(posts[0].title).toBe('Revised cancelled article');
+    expect(posts[0].removeAt).toBeNull();
+  });
+
+  it('shows reopen only for strictly stopped unpublished deliveries', async () => {
+    const stopped = post({ state: 'scheduled', deliveries: [cancelledDelivery()] });
+    expect(publishingCanReopen(stopped)).toBe(true);
+    expect(publishingCanReopen(post({ state: 'cancelled' }))).toBe(true);
+    expect(publishingCanReopen(post({ state: 'scheduled' }))).toBe(false);
+    for (const delivery of [delivered(), { ...cancelledDelivery(), status: 'uncertain' as const }, { ...cancelledDelivery(), externalId: 'already-sent' },
+      { ...cancelledDelivery(), publishedAt: new Date().toISOString() }, { ...cancelledDelivery(), removalStatus: 'cancelled' as const }]) {
+      expect(publishingCanReopen(post({ state: 'cancelled', deliveries: [delivery] }))).toBe(false);
+    }
+    posts = [stopped];
+    const wrapper = await open(); await select(wrapper);
+    expect(button(wrapper, 'Return to draft').attributes('disabled')).toBeUndefined();
+    expect(button(wrapper, 'Delete cancelled post').attributes('disabled')).toBeUndefined();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('moves a cancelled post to Deleted only after confirmation and restores without publishing', async () => {
+    posts = [post({ state: 'cancelled', deliveries: [cancelledDelivery()] })];
+    const wrapper = await open(); await select(wrapper);
+    await button(wrapper, 'Delete cancelled post').trigger('click');
+    expect(wrapper.get('.publishing-delete-confirm').text()).toContain('does not publish or permanently erase');
+    expect(writes()).toHaveLength(0);
+    await button(wrapper, 'Keep cancelled post').trigger('click');
+    expect(wrapper.find('.publishing-delete-confirm').exists()).toBe(false);
+    await button(wrapper, 'Delete cancelled post').trigger('click');
+    await button(wrapper, 'Move to Deleted').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0][0]).toBe(`${endpoint}/posts/post-1/delete`);
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1 });
+    expect(wrapper.find('.publishing-post-list').exists()).toBe(false);
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Deleted');
+    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    await button(wrapper, 'Deleted').trigger('click'); await flushPromises();
+    expect(fixtures.request.mock.calls.some(([path]) => path === `${endpoint}/posts?deleted=1`)).toBe(true);
+    expect(wrapper.get('.publishing-post-list strong').text()).toBe(posts[0].title);
+    await button(wrapper, 'Restore cancelled post').trigger('click'); await flushPromises();
+    expect(posts[0].deletedAt).toBeNull();
+    expect(posts[0].state).toBe('cancelled');
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Cancelled');
+    expect(wrapper.find('.publishing-post-list').exists()).toBe(false);
+    expect(writes().map(([path]) => path)).toEqual([`${endpoint}/posts/post-1/delete`, `${endpoint}/posts/post-1/restore`]);
+    expect(writes().every(([, options]) => options.method === 'POST' && options.headers['X-CSRF-Token'])).toBe(true);
+  });
+
+  it('preserves unsaved removal changes when switching library views and fails stale delete safely', async () => {
+    posts = [post({ state: 'scheduled', deliveries: [delivered()] })];
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-policy-enabled').setValue(true);
+    const local = futureLocal();
+    await wrapper.get('#publishing-policy-remove-at').setValue(local);
+    await button(wrapper, 'Deleted').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-policy-remove-at').element).toHaveProperty('value', local);
+    expect(wrapper.get('[role="alert"]').text()).toContain('unsaved changes before switching');
+    expect(fixtures.request.mock.calls.some(([path]) => path === `${endpoint}/posts?deleted=1`)).toBe(false);
+    await button(wrapper, 'Discard unsaved changes').trigger('click');
+    posts[0] = post({ state: 'cancelled', deliveries: [cancelledDelivery()] });
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    await button(wrapper, 'Delete cancelled post').trigger('click');
+    posts[0].revision++;
+    await button(wrapper, 'Move to Deleted').trigger('click'); await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('This saved post changed');
+    expect(posts[0].deletedAt).toBeUndefined();
+    expect(wrapper.get('.publishing-post-list strong').text()).toBe(posts[0].title);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('labels future pending removal as Scheduled and a passed deadline as Awaiting cleanup', async () => {
+    const future = new Date(Date.now() + 86400000).toISOString();
+    posts = [post({ state: 'scheduled', removeAt: future, deliveries: [{ ...delivered(), removalStatus: 'pending', expiresAt: future }] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('.publishing-removal-result').text()).toBe('RemovalScheduled');
+    expect(wrapper.text()).toContain('removal time has not arrived yet');
+    expect(wrapper.text()).toContain('Results last checked');
+    const past = new Date(Date.now() - 60000).toISOString();
+    posts[0].removeAt = past; posts[0].deliveries[0].expiresAt = past;
+    await button(wrapper, 'Refresh results').trigger('click'); await flushPromises();
+    expect(wrapper.get('.publishing-removal-result').text()).toBe('RemovalAwaiting cleanup');
+    expect(wrapper.text()).toContain('Awaiting the next background cleanup');
+    expect(posts[0].deliveries[0].removalStatus).toBe('pending');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('polls pending results only while active and clean, preserving dirty policy edits', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const intervals = vi.spyOn(window, 'setInterval');
+    const clears = vi.spyOn(window, 'clearInterval');
+    const future = new Date(Date.now() + 86400000).toISOString();
+    posts = [post({ state: 'scheduled', removeAt: future, deliveries: [{ ...delivered(), removalStatus: 'pending', expiresAt: future }] })];
+    const wrapper = await open(KeepAliveHost); await select(wrapper);
+    const tick = intervals.mock.calls.at(-1)![0] as () => void;
+    const reads = fixtures.request.mock.calls.length;
+    tick(); await flushPromises();
+    expect(fixtures.request.mock.calls.length).toBeGreaterThan(reads);
+    const local = futureLocal(3);
+    await wrapper.get('#publishing-policy-remove-at').setValue(local);
+    const dirtyReads = fixtures.request.mock.calls.length;
+    tick(); await flushPromises();
+    expect(fixtures.request.mock.calls).toHaveLength(dirtyReads);
+    expect(wrapper.get('#publishing-policy-remove-at').element).toHaveProperty('value', local);
+    await button(wrapper, 'Switch view').trigger('click'); await flushPromises();
+    expect(clears).toHaveBeenCalled();
+    tick(); await flushPromises();
+    expect(fixtures.request.mock.calls).toHaveLength(dirtyReads);
+    await button(wrapper, 'Switch view').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-policy-remove-at').element).toHaveProperty('value', local);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('keeps the successful policy notice and selected post during quiet result polling', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const intervals = vi.spyOn(window, 'setInterval');
+    const future = new Date(Date.now() + 86400000).toISOString();
+    posts = [post({ state: 'scheduled', removeAt: future, deliveries: [{ ...delivered(), removalStatus: 'pending', expiresAt: future }] })];
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-policy-remove-at').setValue(futureLocal(3));
+    await button(wrapper, 'Save removal date').trigger('click'); await flushPromises();
+    const notice = wrapper.get('.publishing-notice').text();
+    const reads = fixtures.request.mock.calls.length;
+    const tick = intervals.mock.calls.at(-1)![0] as () => void;
+    tick(); await flushPromises();
+    expect(fixtures.request.mock.calls.length).toBeGreaterThan(reads);
+    expect(wrapper.get('.publishing-notice').text()).toBe(notice);
+    expect(wrapper.get('.publishing-post-list button[aria-current="true"] strong').text()).toBe(posts[0].title);
+    expect(writes()).toHaveLength(1);
   });
 });

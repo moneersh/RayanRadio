@@ -10,6 +10,8 @@ The Publishing Center and branded news pages are deployed to production. Website
 
 The fixed-date automatic-removal extension is deployed. Migration `0014_publication_expiry.sql` was applied to the existing production database, and the release preflight verified all 14 migrations and the required schema before deployment. Live CMS checks show website removal available; Facebook and Instagram removal remain setup-required. The deployment assigns no expiry to existing content.
 
+Cancelled-post reuse, the recoverable Deleted library, and clearer removal-status refresh are deployed. Migration `0015_publication_archive.sql` was applied to production before release; the preflight verified all 15 migrations and the required schema. Live CMS checks confirm the cancelled-post controls and the future-removal label. No existing publication was returned, deleted or rescheduled as a deployment test.
+
 The existing Google-only Cloudflare Access identity remains the sole authorized administrator, `rayanfm90.2@gmail.com`. Review and approval are separate actions performed by that administrator. Employee accounts, distinct reviewer roles, and multi-person approval are future work. Existing analytics and Messenger connections retain their separate credentials and behavior.
 
 ## Editorial workflow
@@ -20,7 +22,7 @@ The existing Google-only Cloudflare Access identity remains the sole authorized 
 | `review`    | Review the saved version; approve it or return it to draft.               |
 | `approved`  | Return to draft, or explicitly schedule the approved version.             |
 | `scheduled` | Delivery jobs run when due; inspect each channel's result.                |
-| `cancelled` | The eligible queued jobs were cancelled; no further delivery runs.        |
+| `cancelled` | Delivery stopped. Eligible never-published versions can return to draft or move to the recoverable Deleted library. |
 
 Approval does not publish content or contact Meta. Scheduling is the publishing action. The editor requires a final version-and-channel review before **Schedule publication** or **Publish now**. Publish now queues a due job; delivery still depends on the scheduler and destination.
 
@@ -29,6 +31,14 @@ Content edits are permitted only in draft. Returning an approved post to draft i
 The UI labels the browser's local timezone and converts the selected datetime to an exact UTC timestamp. Schedules may be up to 180 days ahead. Cron executes in UTC; delivery is not guaranteed at an exact second. The scheduling guard requires every selected channel to be configured and the master publishing switch to be enabled.
 
 The saved content library loads 100 records at a time. Use **Load older posts** to retrieve additional records without discarding an unsaved draft. Search, state filters, and the schedule list use the records currently loaded in the workspace. Reloading the saved list starts with the newest page.
+
+### Reuse or delete a cancelled version
+
+For an eligible cancelled version, **Return to draft** retains the same post ID and content, clears the previous approval and scheduled publication time, and requires a new review, approval and explicit schedule. The existing removal-date setting remains visible rather than silently changing; clear or update it if the old deadline has passed. This also covers a scheduled version whose deliveries were all automatically cancelled before publication.
+
+Reuse is permitted only when all delivery jobs are cancelled, no channel was published or has an external publication receipt, no job is in flight or uncertain, and no removal job exists. An ordinary published or uncertain publication cannot use this path to repeat delivery. Before removing the stopped jobs from the active queue, the same atomic operation snapshots them in `cms_publishing_delivery_history`, retaining their original delivery IDs and attempt details for the audit record. A later approved schedule creates fresh delivery IDs and Instagram containers; it does not reuse the cancelled attempt or discard its history.
+
+**Delete cancelled post** is recoverable removal from the active content library. It sets `post.deleted_at` and moves an eligible cancelled version to **Deleted**; it does not purge the article, audit trail, delivery history or media. Published, uncertain and in-flight posts cannot be deleted this way. Open **Deleted** and choose **Restore** to recover the same record in `cancelled` state. Restore never queues publication. Return the restored version to draft, review its content and dates, and complete approval and scheduling again if publication is intended.
 
 ## Delivery and recovery
 
@@ -74,6 +84,10 @@ The `cms_publishing_removals` outbox tracks removal separately from the original
 | `manual_required` | Automatic removal is unsupported, unconfigured or cannot target a confirmed publication; inspect the platform. |
 | `uncertain` | Removal may have happened. Inspect the platform; automatic retry is blocked. |
 | `cancelled` | An eligible future removal was cancelled or replaced. |
+
+The UI distinguishes the two meanings of a stored `pending` removal: **Scheduled** means the chosen datetime is still in the future; **Awaiting cleanup** means its deadline has passed and a scheduler claim is pending. A future scheduled removal is not a failed or overdue deletion. The displayed device timezone and the full date determine which case applies; tomorrow's deadline remains scheduled even when its clock time resembles today's.
+
+While the Publishing Center is active and visible, it checks pending results every 30 seconds. Background refresh pauses while a request is busy or the editor has unsaved changes, and stops when the section is inactive. This protects the current draft. Delivery and removal results remain separate; use **Refresh results** after saving or discarding changes if a fresh server result is needed. Dashboard refresh does not perform deletion or replace the scheduler.
 
 Removal claims use conditional updates and a 120-second lease. An interrupted social removal becomes `uncertain`; it is not automatically replayed. Only confirmed published delivery IDs are deletion targets, and their account ownership is checked before a DELETE. A valid explicit `success: true` response is required; a 404 or Meta code 100 is not proof that the publication was erased. Network failures, timeouts, malformed results and other ambiguous DELETE outcomes remain uncertain. **Retry failed removals** is a separate explicit action and never republishes content or retries uncertain removals. Removing a Facebook Page post does not promise erasure of its underlying photo asset or other copies.
 
@@ -159,18 +173,20 @@ npm run build:static
 npm run test:seo
 ```
 
-Migration `0013_publishing.sql` adds `cms_publishing_posts`, `cms_publishing_deliveries`, and `cms_publishing_audit` to the existing CMS database. The additive `0014_publication_expiry.sql` adds nullable `cms_publishing_posts.remove_at` and `cms_publishing_removals`. Existing posts retain no deadline, and neither migration purges content or alters the analytics or Messenger stores. D1 batches commit their statements together; do not replace them with unsupported explicit transaction statements. [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/)
+Migration `0013_publishing.sql` adds `cms_publishing_posts`, `cms_publishing_deliveries`, and `cms_publishing_audit` to the existing CMS database. The additive `0014_publication_expiry.sql` adds nullable `cms_publishing_posts.remove_at` and `cms_publishing_removals`. Migration `0015_publication_archive.sql` adds nullable `cms_publishing_posts.deleted_at` and `cms_publishing_delivery_history`; existing records remain active and no stopped job is moved without an explicit eligible return-to-draft action. These migrations do not purge content or alter the analytics or Messenger stores. D1 batches commit their statements together; do not replace them with unsupported explicit transaction statements. [D1 database API](https://developers.cloudflare.com/d1/worker-api/d1-database/)
 
-For an initial production launch, keep publishing disabled and both Meta publishing/deletion approvals false, apply the remote migrations, and deploy the CMS before the public website's new navigation and robots entry. For the removal extension upgrade, apply `0014_publication_expiry.sql` before deploying the Worker that reads its new column and table; preserve existing article records and reviewed authorization settings:
+For an initial production launch, keep publishing disabled and both Meta publishing/deletion approvals false, apply the remote migrations, and deploy the CMS before the public website's new navigation and robots entry. For upgrades, apply the new additive migration before deploying a Worker that reads its columns and tables: `0014_publication_expiry.sql` for removal, and `0015_publication_archive.sql` for cancelled-post reuse and Deleted. Preserve existing article records and reviewed authorization settings:
 
 ```sh
 npm run cms:d1:migrate:remote
 npm run cms:deploy
 ```
 
-`cms:deploy` builds the CMS and runs a read-only production preflight before deployment. The removal extension extends that preflight to verify the fixed account/Worker/database identity, every local migration including `0014` against remote history, and all required columns in all four publishing tables, including `remove_at`. Pending migrations, unexpected remote migrations, and incomplete schema block deployment. The release command never applies migrations or resets storage automatically.
+`cms:deploy` builds the CMS and runs a read-only production preflight before deployment. The cancelled-post extension requires all 15 migrations, including `0015`, against remote history and all required columns in the five publishing tables, including `remove_at`, `deleted_at` and the delivery-history schema. The fixed account, Worker and database identity are also checked. Pending migrations, unexpected remote migrations, and incomplete schema block deployment. The release command never applies migrations or resets storage automatically.
 
 Verify Access protection, draft privacy, `/news/` HTML, unknown-article 404s, RSS, and sitemap responses on the actual hostnames. Then release the public website through its existing deployment process. Keep publishing disabled throughout initial deployment checks. For the removal extension, also verify the schema/status response, that old posts have no deadline, and a deliberately approved website-only deadline through publication, expiry and HTTP 410 without changing unrelated posts. The minute cron runs publishing and independent removal; the existing 15-minute comments/history work retains its separate cadence. New Cron Trigger changes can take time to propagate. [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+
+For the cancelled-post extension, verify return-to-draft on a deliberately cancelled, never-published test version: its ID stays the same, stopped jobs remain in history, approval and schedule are cleared, and no new delivery is queued. Check recoverable deletion, the Deleted list and restore to cancelled without publishing. Confirm that published, uncertain and in-flight versions reject these actions. Record production verification separately after migration `0015` and deployment; passing local fixtures alone is not a live release record.
 
 ## Production repair — December 11, 2026
 
@@ -189,6 +205,14 @@ Removal has a separate switch: `CMS_EXPIRY_ENABLED = "true"` continues processin
 The expiry release passed 427 backend integration tests, 369 CMS UI tests, type checks, lint and the Worker build. Clock-driven HTTP tests verified article HTTP 410 and removal from the archive, RSS and sitemap at the exact deadline before cleanup runs, while preserving editorial history and shared media. Production checks verified the new controls, schema readiness and healthy public news/feed responses. No existing publication was given a deadline or deleted as a deployment test.
 
 Publishing and removal each process up to three jobs per minute invocation. Stale-lease recovery is batched so the combined worst-case fixture stays within 50 D1 queries. The separate 15-minute reporting invocation does not repeat publishing or removal work. Website visibility checks enforce the deadline directly; external deletion can wait for a scheduler claim or provider response.
+
+## Cancelled-post recovery release — December 11, 2026
+
+Migration `0015_publication_archive.sql` and the updated CMS Worker are deployed. Release checks verified the pinned production database, all 15 migrations, and the five publishing tables. The release passed 438 backend integration tests, 376 CMS UI tests, type checks, lint and the Worker build/dry run. SQLite-backed HTTP tests exercise cancelled → draft → edit → review → approval → fresh delivery, plus recoverable deletion and restore without publication. Regression coverage protects published or uncertain deliveries, atomic history preservation, concurrent actions, and public visibility.
+
+The authenticated production CMS shows **Return to draft** and **Delete cancelled post** for the existing cancelled YouTube promotion. The published lost-phone notice shows **Removal · Scheduled** with its latest saved deadline of December 12, 2026 at **2:01 AM America/Denver** (`2026-12-12T09:01:00.000Z`). At the check, this was still a future deadline: the removal row had zero attempts and no error. The earlier `pending` label did not mean an overdue or failed removal. The deployment did not change that deadline or either post's content or editorial state.
+
+Production news, RSS and sitemap responses remain HTTP 200, the published article remains available before expiry, unknown articles return HTTP 404, and unauthenticated Deleted-library requests remain protected by Cloudflare Access. Live verification was read-only; no test post was published or deleted and no social delivery or deletion was attempted. The new background refresh reports current results without overwriting an unsaved editor.
 
 ## Later phases
 

@@ -12,7 +12,7 @@ const endpoint = '/api/admin/publishing/posts';
 const identity = { email: 'rayanfm90.2@gmail.com', sub: 'expiry-test-manager', token: 'expiry-test-session' };
 async function fixture(t) {
   const sqlite = new DatabaseSync(':memory:'); t.after(() => sqlite.close());
-  for (const file of ['0001_cms.sql', '0013_publishing.sql', '0014_publication_expiry.sql']) {
+  for (const file of ['0001_cms.sql', '0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql']) {
     sqlite.exec(readFileSync(new URL(`../../../deployment/cms/migrations/${file}`, import.meta.url), 'utf8'));
   }
   sqlite.prepare('INSERT INTO cms_media(key,content_type,bytes,created_at,created_by) VALUES(?,?,?,?,?)')
@@ -37,7 +37,7 @@ async function fixture(t) {
   });
   const headers = { Origin: origin, 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken(identity, env) };
   const read = path => worker.fetch(new Request(origin + path), env);
-  const write = (path, input) => worker.fetch(new Request(origin + path, { method: 'POST', headers, body: JSON.stringify(input) }), env);
+  const write = (path, input, method = 'POST') => worker.fetch(new Request(origin + path, { method, headers, body: JSON.stringify(input) }), env);
   const publish = async (slug, removeAt) => {
     const created = await write(endpoint, { title: slug, slug, summary: 'Station announcement', body: 'Editorial content retained privately.', channels: ['website'], removeAt });
     assert.equal(created.status, 201);
@@ -104,4 +104,70 @@ test('updating an existing publication removal date requires its revision and do
   assert.equal((await cleared.json()).removeAt, null);
   f.advance(3600001);
   assert.equal((await f.read('/news/existing-publication/')).status, 200);
+});
+
+async function cancelledPost(f, slug) {
+  let response = await f.write(endpoint, { title: 'Original cancelled content', slug, body: 'The original cancelled article.', channels: ['website'] });
+  assert.equal(response.status, 201);
+  let post = await response.json();
+  for (const action of ['submit', 'approve', 'schedule', 'cancel']) {
+    response = await f.write(`${endpoint}/${post.id}/${action}`, { revision: post.revision,
+      ...(action === 'schedule' ? { scheduledAt: new Date(f.now() + 86400000).toISOString() } : {}) });
+    assert.equal(response.status, 200, action);
+    post = await response.json();
+  }
+  return post;
+}
+
+test('a cancelled publication returns to editing and publishes the edited version through a fresh approved cycle', async t => {
+  const f = await fixture(t);
+  let post = await cancelledPost(f, 'cancelled-to-edited');
+  const id = post.id, stoppedJobId = post.deliveries[0].id;
+  let response = await f.write(`${endpoint}/${id}/return`, { revision: post.revision });
+  assert.equal(response.status, 200);
+  post = await response.json();
+  assert.equal(post.id, id); assert.equal(post.state, 'draft');
+  assert.equal(post.scheduledAt, null); assert.deepEqual(post.deliveries, []);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history WHERE id=?').get(stoppedJobId).n, 1);
+  response = await f.write(`${endpoint}/${id}`, { title: 'Edited and reviewed content', slug: post.slug,
+    body: 'The replacement article.', channels: ['website'], removeAt: null, revision: post.revision }, 'PUT');
+  assert.equal(response.status, 200); post = await response.json();
+  assert.equal((await f.write(`${endpoint}/${id}/schedule`, { revision: post.revision })).status, 409);
+  for (const action of ['submit', 'approve', 'schedule']) {
+    response = await f.write(`${endpoint}/${id}/${action}`, { revision: post.revision });
+    assert.equal(response.status, 200, action); post = await response.json();
+  }
+  assert.notEqual(post.deliveries[0].id, stoppedJobId);
+  await f.center.tick(f.env);
+  const article = await f.read('/news/cancelled-to-edited/');
+  assert.equal(article.status, 200);
+  const body = await article.text();
+  assert.ok(body.includes('Edited and reviewed content'));
+  assert.equal(body.includes('The original cancelled article.'), false);
+  const saved = await (await f.read(`${endpoint}/${id}`)).json();
+  assert.equal(saved.deliveries.length, 1); assert.equal(saved.deliveries[0].status, 'published');
+  assert.equal((await f.write(`${endpoint}/${id}/return`, { revision: saved.revision })).status, 409);
+  assert.equal((await f.write(`${endpoint}/${id}/delete`, { revision: saved.revision })).status, 409);
+});
+
+test('deleting a cancelled post moves it to Deleted and restoring it never schedules a publication', async t => {
+  const f = await fixture(t);
+  const cancelled = await cancelledPost(f, 'cancelled-to-deleted');
+  const removed = await f.write(`${endpoint}/${cancelled.id}/delete`, { revision: cancelled.revision });
+  assert.equal(removed.status, 200);
+  const deleted = await removed.json();
+  assert.ok(deleted.deletedAt);
+  assert.equal((await (await f.read(endpoint)).json()).total, 0);
+  assert.equal((await (await f.read(`${endpoint}?deleted=1`)).json()).posts[0].id, cancelled.id);
+  assert.equal((await f.read('/news/cancelled-to-deleted/')).status, 404);
+  const restored = await f.write(`${endpoint}/${cancelled.id}/restore`, { revision: deleted.revision });
+  assert.equal(restored.status, 200);
+  const post = await restored.json();
+  assert.equal(post.deletedAt, null); assert.equal(post.state, 'cancelled');
+  assert.ok(post.deliveries.every(delivery => delivery.status === 'cancelled'));
+  await f.center.tick(f.env);
+  assert.equal((await f.read('/news/cancelled-to-deleted/')).status, 404);
+  assert.equal((await (await f.read(endpoint)).json()).total, 1);
+  assert.equal((await (await f.read(`${endpoint}?deleted=1`)).json()).total, 0);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_media').get().n, 1);
 });

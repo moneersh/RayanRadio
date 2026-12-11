@@ -42,7 +42,7 @@ function cloudflare({ pending = [], extraMigration, wrongDatabase, missingTable,
       if (sql === 'SELECT name FROM d1_migrations ORDER BY id') {
         return reply([...service.migrations.filter(name => !pending.includes(name)), ...(extraMigration ? [extraMigration] : [])].map(name => ({ name })));
       }
-      const table = /^PRAGMA table_info\((cms_publishing_[a-z]+)\)$/.exec(sql)?.[1];
+      const table = /^PRAGMA table_info\((cms_publishing_[a-z_]+)\)$/.exec(sql)?.[1];
       assert.ok(table && Object.hasOwn(PUBLISHING_COLUMNS, table), 'Only fixed schema metadata may be queried');
       return reply(table === missingTable ? [] : PUBLISHING_COLUMNS[table].filter(name => `${table}.${name}` !== missingColumn).map(name => ({ name })));
     }
@@ -111,7 +111,7 @@ test('CMS assets build and all metadata reads precede the single CMS deployment'
   const f = cloudflare();
   const result = await releaseCms({ env: {}, run: f.run, build: f.build, log: quiet });
   assert.equal(result.schemaReady, true); assert.equal(result.worker, 'rayan-fm-cms');
-  assert.deepEqual(f.events, ['build', ...Array(7).fill('read'), 'deploy']);
+  assert.deepEqual(f.events, ['build', ...Array(8).fill('read'), 'deploy']);
   assert.deepEqual(f.calls.at(-1), ['deploy', '--config', loadCmsRelease({ env: {} }).configPath]);
   assert.ok(f.calls.slice(0, -1).every(args => args[0] === 'd1' && args[2] === 'CMS_DB'));
   assert.equal(f.calls.some(args => ['secret', 'queues', 'kv', 'r2'].includes(args[0])), false);
@@ -120,7 +120,7 @@ test('CMS assets build and all metadata reads precede the single CMS deployment'
 test('standalone verification is read-only and uses schema metadata rather than publication values', async () => {
   const f = cloudflare();
   const result = await verifyCmsRelease({ env: {}, run: f.run });
-  assert.equal(result.schemaReady, true); assert.equal(f.calls.length, 7);
+  assert.equal(result.schemaReady, true); assert.equal(f.calls.length, 8);
   assert.ok(f.calls.every(args => args[0] === 'd1'));
   const sql = f.calls.filter(args => args[1] === 'execute').map(args => args[args.indexOf('--command') + 1]);
   assert.ok(sql.every(query => query.includes('sqlite_master') || query.includes('d1_migrations') || query.startsWith('PRAGMA table_info(')));
@@ -147,6 +147,7 @@ test('publishing schema requirements match the additive migration and cms:deploy
   try {
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0014_publication_expiry.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0015_publication_archive.sql', import.meta.url), 'utf8'));
     for (const [table, required] of Object.entries(PUBLISHING_COLUMNS)) {
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.ok(required.every(name => actual.includes(name)));

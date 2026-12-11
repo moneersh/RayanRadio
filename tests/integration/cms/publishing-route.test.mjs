@@ -48,13 +48,25 @@ test('publishing reads authenticate first and never expose CORS or provider conf
 test('private post pagination is bounded and cannot be applied to other routes or writes', async () => {
   const f = await fixture();
   assert.equal((await f.read(`${base}/posts?offset=100`)).status, 200);
-  assert.deepEqual(f.calls, [{ method: 'list', args: [{ offset: 100 }] }]);
+  assert.deepEqual(f.calls, [{ method: 'list', args: [{ offset: 100, deleted: false }] }]);
   f.calls.length = 0;
-  for (const query of ['offset=-1', 'offset=1000001', 'offset=0&offset=100', 'offset=abc', 'token=value', 'offset=1.5']) {
+  for (const query of ['offset=-1', 'offset=1000001', 'offset=0&offset=100', 'offset=abc', 'token=value', 'offset=1.5', 'deleted=0', 'deleted=1&deleted=1', 'deleted=true']) {
     assert.equal((await f.read(`${base}/posts?${query}`)).status, 400);
   }
   assert.equal((await f.write(`${base}/posts?offset=100`, draft)).status, 400);
   assert.equal((await f.read(`${base}/posts/post-1?offset=100`)).status, 400);
+  assert.deepEqual(f.calls, []);
+});
+
+test('the Deleted library is an authenticated read-only filter with its own pagination', async () => {
+  const f = await fixture();
+  assert.equal((await f.read(`${base}/posts?deleted=1&offset=100`)).status, 200);
+  assert.deepEqual(f.calls, [{ method: 'list', args: [{ offset: 100, deleted: true }] }]);
+  f.calls.length = 0;
+  f.setSignedIn(false);
+  assert.equal((await f.read(`${base}/posts?deleted=1`)).status, 401);
+  assert.equal((await f.write(`${base}/posts/post-1/delete`, { revision: 1 })).status, 401);
+  assert.equal((await f.write(`${base}/posts/post-1/restore`, { revision: 1 })).status, 401);
   assert.deepEqual(f.calls, []);
 });
 
@@ -71,11 +83,11 @@ test('every mutation requires same-origin session-bound CSRF and consumes the ex
   const created = await f.write(`${base}/posts`, draft);
   assert.equal(created.status, 201);
   await f.write(`${base}/posts/post-1`, { ...draft, revision: 1 }, { method: 'PUT' });
-  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
+  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
   const writes = f.calls.filter(item => ['create', 'update', 'command'].includes(item.method));
-  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(8).fill('command')]);
+  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(10).fill('command')]);
   assert.equal(writes.every(item => item.args.at(-1) === identity.email), true);
-  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal']);
+  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore']);
 });
 
 test('invalid routes, methods, cross-site reads, encoded bodies and oversized JSON fail before publishing', async () => {

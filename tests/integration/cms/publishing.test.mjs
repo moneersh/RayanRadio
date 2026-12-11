@@ -7,6 +7,7 @@ import { CmsError } from '../../../server/cms/errors.mjs';
 
 const migration = readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8');
 const expiryMigration = readFileSync(new URL('../../../deployment/cms/migrations/0014_publication_expiry.sql', import.meta.url), 'utf8');
+const archiveMigration = readFileSync(new URL('../../../deployment/cms/migrations/0015_publication_archive.sql', import.meta.url), 'utf8');
 const actor = 'editor@example.test';
 const clock = Date.parse('2026-12-11T12:00:00Z');
 const errorCode = (code, status = 400) => error => error instanceof CmsError && error.code === `publishing_${code}` && error.status === status;
@@ -15,14 +16,15 @@ const draft = (overrides = {}) => ({ title: 'A new programme', slug: 'a-new-prog
 function fixture({ migrated = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON; CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES(\'preserved\');');
-  if (migrated) { sqlite.exec(migration); sqlite.exec(expiryMigration); }
-  let at = clock, failAudit = false, failDeliveryId = null;
+  if (migrated) { sqlite.exec(migration); sqlite.exec(expiryMigration); sqlite.exec(archiveMigration); }
+  let at = clock, failAudit = false, failDeliveryId = null, failHistory = false;
   const queries = [];
   const statement = (sql, args = []) => ({
     bind: (...values) => statement(sql, values),
     execute() {
       queries.push(sql);
       if (failAudit && sql.startsWith('INSERT INTO cms_publishing_audit')) throw new Error('fixture audit unavailable');
+      if (failHistory && sql.startsWith('INSERT INTO cms_publishing_delivery_history')) throw new Error('fixture history unavailable');
       if (failDeliveryId && sql.startsWith('UPDATE cms_publishing_deliveries SET status=') && args[0] === 'published' && args[9] === failDeliveryId) {
         failDeliveryId = null;
         throw new Error('fixture website commit unavailable');
@@ -68,6 +70,7 @@ function fixture({ migrated = true } = {}) {
     time: () => at, advance: ms => { at += ms; }, setDeliver: value => { deliver = value; },
     setRemove: value => { remove = value; },
     failAudit: value => { failAudit = value; },
+    failHistory: value => { failHistory = value; },
     failDelivery: id => { failDeliveryId = id; },
     auditCount: () => sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_audit').get().n,
     deliveryCount: () => sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_deliveries').get().n,
@@ -102,6 +105,7 @@ test('status probes publishing storage without reading user data and fails close
 
   f.sqlite.exec(migration);
   f.sqlite.exec(expiryMigration);
+  f.sqlite.exec(archiveMigration);
   assert.deepEqual(await f.center.status(f.env), { storage: { ready: true, reason: null }, ...f.readiness, expiry: { enabled: true, channels: f.removalReadiness } });
   assert.deepEqual(await f.center.list(f.env), { posts: [], total: 0, nextOffset: null });
   const post = await f.create();
@@ -112,7 +116,7 @@ test('status probes publishing storage without reading user data and fails close
 
 test('storage readiness verifies required columns in every publishing table rather than trusting table presence', async t => {
   const f = fixture(); t.after(f.close);
-  for (const [table, column] of [['posts', 'title'], ['deliveries', 'status'], ['audit', 'revision']]) {
+  for (const [table, column] of [['posts', 'title'], ['posts', 'deleted_at'], ['deliveries', 'status'], ['audit', 'revision'], ['delivery_history', 'snapshot_json']]) {
     f.sqlite.exec(`ALTER TABLE cms_publishing_${table} RENAME COLUMN ${column} TO missing_${column}`);
     const status = await f.center.status(f.env);
     assert.equal(status.enabled, false);
@@ -122,6 +126,153 @@ test('storage readiness verifies required columns in every publishing table rath
     f.sqlite.exec(`ALTER TABLE cms_publishing_${table} RENAME COLUMN missing_${column} TO ${column}`);
     assert.deepEqual((await f.center.status(f.env)).storage, { ready: true, reason: null });
   }
+});
+
+test('a cancelled post returns to editing and republishes with fresh jobs without reusing old Instagram content', async t => {
+  const f = fixture(); t.after(f.close);
+  f.setDeliver(async (_env, _post, delivery) => {
+    if (delivery.channel === 'facebook') throw new CmsError('publishing_permission_denied', 403);
+    return { status: 'waiting', containerId: 'old-instagram-container', delaySeconds: 30 };
+  });
+  let saved = await f.schedule({ channels: ['facebook', 'instagram'], imageUrl: 'https://admin.rayanfm.net/media/post.jpg' });
+  await f.center.tick(f.env);
+  saved = await f.center.get(f.env, saved.id);
+  const oldIds = saved.deliveries.map(delivery => delivery.id);
+  saved = await f.center.command(f.env, saved.id, 'cancel', { revision: saved.revision }, actor);
+  const oldAuditCount = f.auditCount();
+  saved = await f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'draft'); assert.equal(saved.scheduledAt, null); assert.deepEqual(saved.deliveries, []);
+  assert.equal(f.auditCount(), oldAuditCount + 1);
+  const history = f.sqlite.prepare('SELECT * FROM cms_publishing_delivery_history ORDER BY id').all();
+  assert.deepEqual(history.map(row => row.id).sort(), [...oldIds].sort());
+  assert.ok(history.every(row => row.post_id === saved.id && row.actor === actor && row.revision === saved.revision));
+  const previousInstagram = history.map(row => JSON.parse(row.snapshot_json)).find(row => row.channel === 'instagram');
+  assert.equal(previousInstagram.container_id, 'old-instagram-container'); assert.equal(previousInstagram.attempts, 1);
+  assert.equal(previousInstagram.status, 'cancelled'); assert.equal(f.deliveryCount(), 0);
+  saved = await f.center.update(f.env, saved.id, draft({ title: 'Edited after cancellation', channels: ['instagram'],
+    imageUrl: saved.imageUrl, instagramCaption: 'The new reviewed caption.', revision: saved.revision }), actor);
+  saved = await f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'approve', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'schedule', { revision: saved.revision }, actor);
+  assert.equal(saved.deliveries.length, 1); assert.equal(saved.deliveries[0].channel, 'instagram');
+  assert.equal(oldIds.includes(saved.deliveries[0].id), false); assert.equal(saved.deliveries[0].containerId, null);
+  f.setDeliver(async (_env, post, delivery) => {
+    assert.equal(post.instagramCaption, 'The new reviewed caption.'); assert.equal(delivery.containerId, null);
+    return { status: 'published', externalId: 'new-instagram-publication' };
+  });
+  await f.center.tick(f.env);
+  assert.equal((await f.center.get(f.env, saved.id)).deliveries[0].status, 'published');
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history').get().n, 2);
+  const preservedIds = f.sqlite.prepare('SELECT DISTINCT delivery_id FROM cms_publishing_audit WHERE delivery_id IS NOT NULL').all().map(row => row.delivery_id);
+  assert.ok(oldIds.every(id => preservedIds.includes(id)), 'Old delivery audit references remain resolvable through history IDs');
+});
+
+test('automatic deadline cancellation can return to draft but preserves the old removal policy until explicitly replaced', async t => {
+  const f = fixture(); t.after(f.close);
+  const deadline = new Date(clock + 60000).toISOString();
+  let saved = await f.schedule({ removeAt: deadline });
+  f.advance(60000); await f.center.expire(f.env);
+  saved = await f.center.get(f.env, saved.id);
+  assert.equal(saved.state, 'scheduled'); assert.equal(saved.deliveries[0].status, 'cancelled');
+  saved = await f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'draft'); assert.equal(saved.removeAt, deadline); assert.equal(saved.scheduledAt, null);
+  saved = await f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'approve', { revision: saved.revision }, actor);
+  await assert.rejects(f.center.command(f.env, saved.id, 'schedule', { revision: saved.revision }, actor), errorCode('invalid_expiry'));
+  saved = await f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor);
+  saved = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, removeAt: null }), actor);
+  saved = await f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'approve', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'schedule', { revision: saved.revision }, actor);
+  await f.center.tick(f.env);
+  assert.equal((await f.center.get(f.env, saved.id)).deliveries[0].status, 'published');
+});
+
+test('soft deletion separates Trash from saved posts and restoring never resumes a cancelled job', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.schedule({}, new Date(clock + 60000).toISOString());
+  saved = await f.center.command(f.env, saved.id, 'cancel', { revision: saved.revision }, actor);
+  saved = await f.center.command(f.env, saved.id, 'delete', { revision: saved.revision }, actor);
+  assert.equal(saved.deletedAt, new Date(clock).toISOString());
+  assert.equal((await f.center.list(f.env)).total, 0);
+  assert.equal((await f.center.list(f.env, { deleted: true })).posts[0].id, saved.id);
+  assert.equal((await f.center.get(f.env, saved.id)).body, saved.body);
+  for (const action of ['return', 'delete', 'submit', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal']) {
+    await assert.rejects(f.center.command(f.env, saved.id, action, { revision: saved.revision }, actor), errorCode('deleted', 409));
+  }
+  await assert.rejects(f.center.update(f.env, saved.id, draft({ revision: saved.revision }), actor), errorCode('deleted', 409));
+  saved = await f.center.command(f.env, saved.id, 'restore', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'cancelled'); assert.equal(saved.deletedAt, null);
+  assert.equal(saved.deliveries[0].status, 'cancelled'); assert.equal((await f.center.list(f.env)).total, 1);
+  assert.equal((await f.center.list(f.env, { deleted: true })).total, 0);
+  f.advance(60000); await f.center.tick(f.env); assert.equal(f.calls.length, 0);
+  assert.equal((await f.center.publicList(f.env)).total, 0);
+  for (const deleted of ['true', 1, null]) await assert.rejects(f.center.list(f.env, { deleted }), errorCode('invalid_deleted_filter'));
+});
+
+test('published or uncertain posts cannot be reopened or soft deleted', async t => {
+  const f = fixture(); t.after(f.close);
+  const published = await f.schedule(); await f.center.tick(f.env);
+  f.setDeliver(async () => { const cause = new CmsError('publishing_delivery_uncertain', 502); cause.ambiguous = true; throw cause; });
+  const uncertain = await f.schedule({ slug: 'uncertain-post', channels: ['facebook'] }); await f.center.tick(f.env);
+  for (const post of [published, uncertain]) for (const action of ['return', 'delete']) {
+    const count = f.auditCount();
+    await assert.rejects(f.center.command(f.env, post.id, action, { revision: post.revision }, actor), errorCode('revision_conflict', 409));
+    assert.equal(f.auditCount(), count);
+  }
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history').get().n, 0);
+  assert.equal((await f.center.publicGet(f.env, published.slug)).body, published.body);
+});
+
+test('cancelled rows retaining any publication evidence or removal history cannot be reused', async t => {
+  const f = fixture(); t.after(f.close);
+  for (const evidence of ['external-id', 'published-at', 'removal-row']) {
+    let saved = await f.schedule({ slug: `cancelled-${evidence}` });
+    saved = await f.center.command(f.env, saved.id, 'cancel', { revision: saved.revision }, actor);
+    if (evidence === 'external-id') f.sqlite.prepare("UPDATE cms_publishing_deliveries SET external_id='possibly-published' WHERE post_id=?").run(saved.id);
+    else if (evidence === 'published-at') f.sqlite.prepare('UPDATE cms_publishing_deliveries SET published_at=? WHERE post_id=?').run(clock, saved.id);
+    else f.sqlite.prepare(`INSERT INTO cms_publishing_removals(delivery_id,due_at,status,next_attempt_at,created_at,updated_at,mutation_token)
+      VALUES(?,?,'cancelled',?,?,?,'old-removal')`).run(saved.deliveries[0].id, clock + 60000, clock + 60000, clock, clock);
+    for (const action of ['return', 'delete']) await assert.rejects(f.center.command(f.env, saved.id, action, { revision: saved.revision }, actor), errorCode('revision_conflict', 409));
+    assert.equal((await f.center.get(f.env, saved.id)).state, 'cancelled');
+  }
+});
+
+test('concurrent returns have one winner and snapshot each old cancelled job once', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.schedule(); saved = await f.center.command(f.env, saved.id, 'cancel', { revision: saved.revision }, actor);
+  const count = f.auditCount();
+  const results = await Promise.allSettled([1, 2].map(() => f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor)));
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(results.find(result => result.status === 'rejected').reason.code, 'publishing_revision_conflict');
+  assert.equal(f.auditCount(), count + 1); assert.equal(f.deliveryCount(), 0);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history').get().n, 1);
+});
+
+test('a failed history snapshot rolls back approval reset, audit and safe-job cleanup together', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.schedule(); saved = await f.center.command(f.env, saved.id, 'cancel', { revision: saved.revision }, actor);
+  const count = f.auditCount(); f.failHistory(true);
+  await assert.rejects(f.center.command(f.env, saved.id, 'return', { revision: saved.revision }, actor), errorCode('storage_unavailable', 503));
+  f.failHistory(false);
+  const current = await f.center.get(f.env, saved.id);
+  assert.equal(current.state, 'cancelled'); assert.equal(current.revision, saved.revision);
+  assert.equal(f.auditCount(), count); assert.equal(f.deliveryCount(), 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history').get().n, 0);
+});
+
+test('archived rows are defensively excluded from public pages and background publication or removal', async t => {
+  const f = fixture(); t.after(f.close);
+  const published = await f.schedule({ removeAt: new Date(clock + 60000).toISOString() }); await f.center.tick(f.env);
+  const queued = await f.schedule({ slug: 'archived-queued', channels: ['facebook'] });
+  // The API forbids archiving these states; still defend against legacy/manual rows.
+  f.sqlite.prepare('UPDATE cms_publishing_posts SET deleted_at=? WHERE id IN (?,?)').run(clock, published.id, queued.id);
+  assert.deepEqual(await f.center.publicList(f.env), { posts: [], total: 0, nextOffset: null });
+  await assert.rejects(f.center.publicGet(f.env, published.slug), errorCode('not_found', 404));
+  await f.center.tick(f.env); f.advance(60000); await f.center.expire(f.env);
+  assert.equal(f.calls.length, 0); assert.equal(f.removalCalls.length, 0);
+  assert.equal((await f.center.get(f.env, published.id)).deliveries[0].removalStatus, 'pending');
+  assert.equal((await f.center.get(f.env, queued.id)).deliveries[0].status, 'queued');
 });
 
 test('unconfigured storage and unrelated database errors retain distinct sanitized readiness reasons', async t => {
@@ -495,7 +646,10 @@ test('expiry migration preserves previously published content, delivery history,
       VALUES('old-delivery','old-post','website','published',1,1,1,1,'old');
     INSERT INTO cms_publishing_audit(id,post_id,revision,actor,action,at) VALUES('old-audit','old-post',1,'original-editor','published',1);`);
   f.sqlite.exec(expiryMigration);
+  f.sqlite.exec(archiveMigration);
   const saved = await f.center.get(f.env, 'old-post');
+  assert.equal(saved.deletedAt, null);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history').get().n, 0);
   assert.equal(saved.removeAt, null); assert.equal(saved.deliveries[0].expiresAt, null); assert.equal(saved.deliveries[0].removalStatus, 'none');
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_removals').get().n, 0);
   f.advance(366 * 86400000); await f.center.expire(f.env);
