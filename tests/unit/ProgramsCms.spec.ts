@@ -10,7 +10,9 @@ import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
 
 const program = (extra = {}) => ({ id: 'cms-program', slug: 'cms-program', title: 'برنامج من الإدارة', titleEn: 'CMS Program',
-  description: 'وصف من لوحة الإدارة', host: '', schedule: '', category: '', image: '', isActive: true, tags: ['ثقافة'], tagsEn: [], sortOrder: 0, ...extra });
+  description: 'وصف من لوحة الإدارة', descriptionEn: 'Description from the CMS', host: 'مقدم البرنامج', hostEn: 'CMS presenter',
+  schedule: 'كل أربعاء مساءً', scheduleEn: 'Every Wednesday evening', category: 'heritage', image: '/media/program.webp',
+  isActive: true, tags: ['ثقافة'], tagsEn: [], sortOrder: 0, ...extra });
 const copy = { title: 'برامج الإذاعة', titleEn: 'Station programs', description: 'المقدمة المنشورة', descriptionEn: 'Published introduction', note: 'ملاحظة منشورة', noteEn: 'Published note', revision: 1 };
 const document = (programs = [program()], page = copy) => ({ programs, page });
 const reply = (data: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data }) as Response;
@@ -87,7 +89,7 @@ describe('CMS station programs', () => {
 
   it.each(['ar', 'en'])('reflects CMS names, headings, tags, ordering and link edits in the directory (%s)', async locale => {
     const fetchMock = vi.fn().mockResolvedValueOnce(reply(document())).mockResolvedValueOnce(reply(document([
-      program({ title: 'اسم جديد', titleEn: 'New title', slug: 'new-program', tags: ['تراث جديد'], tagsEn: ['New heritage'], sortOrder: 2 }),
+      program({ title: 'اسم جديد', titleEn: 'New title', slug: 'new-program', image: '/media/updated-program.webp', tags: ['تراث جديد'], tagsEn: ['New heritage'], sortOrder: 2 }),
       program({ id: 'first', slug: 'first', title: 'أولاً', titleEn: 'First', sortOrder: 1 }),
     ], { ...copy, title: 'عنوان جديد', titleEn: 'New heading', description: 'مقدمة جديدة', descriptionEn: 'New introduction', note: '', noteEn: '', revision: 2 })));
     vi.stubGlobal('fetch', fetchMock);
@@ -98,6 +100,12 @@ describe('CMS station programs', () => {
     wrappers.push(wrapper);
     await flushPromises();
     expect(wrapper.text()).toContain('#ثقافة');
+    const card = wrapper.get('.station-program-link');
+    expect(card.get('img').attributes('src')).toBe('https://admin.rayanfm.net/media/program.webp');
+    expect(card.get('img').attributes('alt')).toBe(locale === 'ar' ? program().title : program().titleEn);
+    expect(card.get('.program-description').text()).toBe(locale === 'ar' ? program().description : program().descriptionEn);
+    expect(card.get('.program-host').text()).toContain(locale === 'ar' ? program().host : program().hostEn);
+    expect(card.get('.program-schedule').text()).toContain(locale === 'ar' ? program().schedule : program().scheduleEn);
     await useProgramsStore().fetchPrograms();
     await flushPromises();
     expect(wrapper.get('h2').text()).toBe(locale === 'ar' ? 'عنوان جديد' : 'New heading');
@@ -105,6 +113,7 @@ describe('CMS station programs', () => {
     expect(wrapper.findAll('h3').map(heading => heading.text())).toEqual(locale === 'ar' ? ['أولاً', 'اسم جديد'] : ['First', 'New title']);
     expect(wrapper.findAll('.station-program-link')[1].attributes('href')).toBe(`${locale === 'en' ? '/en' : ''}/programs/new-program/`);
     expect(wrapper.text()).toContain(locale === 'ar' ? '#تراث_جديد' : '#New_heritage');
+    expect(wrapper.findAll('.station-program-link')[1].get('img').attributes('src')).toBe('https://admin.rayanfm.net/media/updated-program.webp');
     expect(wrapper.find('.station-programs-note').exists()).toBe(false);
     expect(wrapper.text()).not.toContain(locale === 'ar' ? program().title : program().titleEn);
   });

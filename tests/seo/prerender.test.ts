@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath, programPath, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
-import { parseProgramsDocument } from '../../src/utils/programsApi';
+import { parseProgramsDocument, programImageUrl } from '../../src/utils/programsApi';
 import type { Program } from '../../src/types/content';
 
 // Metadata expectations must use the same published CMS document as the build.
@@ -124,6 +124,8 @@ for (const locale of ['ar', 'en'] as const) {
         const link = links.find(anchor => anchor.getAttribute('href') === href);
         assert.ok(link, `No crawlable link to ${href}`);
         assert.ok(link.textContent?.includes(programTitle(program, locale)), `Missing descriptive anchor text for ${href}`);
+        if (program.image) assert.equal(link.querySelector('img')?.getAttribute('src'), programImageUrl(program.image), `Missing CMS artwork for ${href}`);
+        if (programDescription(program, locale)) assert.equal(link.querySelector('.program-description')?.textContent?.trim(), programDescription(program, locale), `Missing CMS description for ${href}`);
       }
       assert.ok(!document.querySelector('iframe[src*="youtube"]'), 'Public program links must be available before a video player is loaded');
     });
