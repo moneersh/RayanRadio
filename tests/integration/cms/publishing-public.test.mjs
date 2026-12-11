@@ -140,7 +140,7 @@ test('older archive pages retain editorial hierarchy and expose only their actua
   assert.equal(document.querySelector('meta[property="og:type"]').content, 'website');
   const structured = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
   assert.equal(structured['@type'], 'CollectionPage');
-  assert.equal(structured.url, 'https://rayanfm.net/news/?page=2');
+  assert.equal(structured.url, 'https://rayanfm.net/news/?page=2&lang=en');
   assert.equal(structured.mainEntity['@type'], 'ItemList');
   assert.equal(structured.mainEntity.numberOfItems, 2);
   assert.deepEqual(structured.mainEntity.itemListElement.map(item => [item.position, item.url]), [
@@ -234,7 +234,7 @@ test('Arabic archive and empty state share the station logo, navigation, social 
   assert.ok(document.querySelector('link[rel="stylesheet"]').href.startsWith('https://fonts.googleapis.com/css2?family=Cairo'));
 });
 
-test('English interface switch preserves archive page and published article language without translating content', async () => {
+test('English interface preserves pagination and falls back to the original when no translation is available', async () => {
   const posts = Array.from({ length: 101 }, (_, index) => ({ ...sample, slug: `news-${index}` }));
   const f = fixture(posts);
   const english = new JSDOM(await (await f.read('/news/?page=2&lang=en')).text()).window.document;
@@ -245,7 +245,7 @@ test('English interface switch preserves archive page and published article lang
   assert.equal(english.querySelector('.language-button').href, 'https://rayanfm.net/news/?page=2');
   assert.equal(english.querySelector('.news-pagination a').href, 'https://rayanfm.net/news/?lang=en');
   assert.equal(english.querySelector('.card h3 a').href, 'https://rayanfm.net/news/news-100/?lang=en');
-  assert.equal(english.querySelector('link[rel="canonical"]').href, 'https://rayanfm.net/news/?page=2');
+  assert.equal(english.querySelector('link[rel="canonical"]').href, 'https://rayanfm.net/news/?page=2&lang=en');
   const arabic = new JSDOM(await (await f.read('/news/?page=2')).text()).window.document;
   assert.equal(arabic.querySelector('.language-button').href, 'https://rayanfm.net/news/?page=2&lang=en');
   const article = new JSDOM(await (await f.read('/news/news-0/?lang=en')).text()).window.document;

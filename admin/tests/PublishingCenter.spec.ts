@@ -4,7 +4,8 @@ import { defineComponent, ref } from 'vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
-import { publishingImage, publishingPublicLink, publishingCanReopen, publishingCanUnpublish, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus } from '../src/publishing';
+import { detectArticleLanguage } from '../../shared/article-language.mjs';
+import { publishingImage, publishingPublicLink, publishingCanReopen, publishingCanUnpublish, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus, type PublishingTranslation } from '../src/publishing';
 
 const fixtures = vi.hoisted(() => ({ request: vi.fn(), prepareImage: vi.fn() }));
 vi.mock('../src/publishing-media', () => ({ preparePublishingImage: fixtures.prepareImage }));
@@ -20,6 +21,7 @@ let posts: PublishingPost[];
 let status: PublishingStatus;
 let tokens: number;
 let mutationError: ApiError | null;
+let translationResult: PublishingTranslation | null;
 
 function post(overrides: Partial<PublishingPost> = {}): PublishingPost {
   return {
@@ -55,12 +57,20 @@ function delivered(channel: 'website' | 'facebook' | 'instagram' = 'website') {
   return { id: `delivery-${channel}`, channel, status: 'published' as const, attempts: 1, externalId: '123', publishedAt: '2026-12-11T10:00:00.000Z', publicUrl: channel === 'website' ? 'https://rayanfm.net/news/station-news/' : `https://www.${channel}.com/station/post/123`, error: null, containerId: null };
 }
 function cancelledDelivery() { return { ...delivered(), status: 'cancelled' as const, publicUrl: null, externalId: null, publishedAt: null }; }
+function translation(overrides: Partial<PublishingTranslation> = {}): PublishingTranslation {
+  return { language: 'en', title: 'News from Rayan FM', summary: 'An update from the station.', body: 'Read the station announcement. Call +963 940 780 144 or visit https://rayanfm.net/contact/.', author: 'فريق الإذاعة', status: 'current', ...overrides };
+}
+function generateTranslation(value: PublishingPost) {
+  if (translationResult) { value.sourceLanguage = detectArticleLanguage(value); value.translation = structuredClone(translationResult); }
+}
 
 beforeEach(() => {
   posts = [post()];
   status = { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } }, expiry: { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } } } };
   tokens = 0;
   mutationError = null;
+  translationResult = null;
+  status.translation = { configured: true };
   fixtures.prepareImage.mockReset().mockResolvedValue(new File([new Uint8Array([255, 216, 255])], 'publication.jpg', { type: 'image/jpeg' }));
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   window.history.replaceState(null, '', '/');
@@ -76,6 +86,7 @@ beforeEach(() => {
     const payload = options?.body ? JSON.parse(String(options.body)) : {};
     if (path === `${endpoint}/posts` && options?.method === 'POST') {
       const value = post({ ...payload, id: 'new-post', author: payload.author || '', revision: 1, state: 'draft' });
+      generateTranslation(value);
       posts.unshift(value);
       return structuredClone(value);
     }
@@ -85,7 +96,7 @@ beforeEach(() => {
     if (!found) throw new ApiError(404, 'publishing_post_not_found');
     if (!options?.method) return structuredClone(found);
     if (payload.revision !== found.revision) throw new ApiError(409, 'publishing_revision_conflict');
-    if (options.method === 'PUT') Object.assign(found, payload, { revision: found.revision + 1 });
+    if (options.method === 'PUT') { Object.assign(found, payload, { revision: found.revision + 1 }); generateTranslation(found); }
     else {
       const action = match[2];
       found.revision++;
@@ -94,6 +105,7 @@ beforeEach(() => {
       if (action === 'delete') found.deletedAt = new Date().toISOString();
       if (action === 'restore') { found.deletedAt = null; found.state = 'cancelled'; }
       if (action === 'approve') found.state = 'approved';
+      if (action === 'translate') { generateTranslation(found); if (['review', 'approved'].includes(found.state)) found.state = 'draft'; }
       if (action === 'schedule') {
         found.state = 'scheduled'; found.scheduledAt = payload.scheduledAt || new Date().toISOString();
         found.deliveries = found.channels.map(channel => ({ id: `${found.id}-${channel}`, channel, status: 'queued', attempts: 0, externalId: null, publicUrl: null, error: null, containerId: null }));
@@ -381,6 +393,8 @@ describe('Publishing Center', () => {
       await wrapper.get('#publishing-title').setValue('An article to preserve');
       await wrapper.get('form').trigger('submit');
       await vi.advanceTimersByTimeAsync(20001);
+      expect(writes()[0][1].signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(190000);
       expect(writes()).toHaveLength(1);
       expect(writes()[0][1].signal.aborted).toBe(true);
       expect(wrapper.get('[role="alert"]').text()).toContain('The request could not be confirmed.');
@@ -1136,5 +1150,167 @@ describe('Publishing Center', () => {
     expect(wrapper.get('label[for="publishing-facebook"] span').text()).toBe('22 / 5,000');
     await wrapper.get('form').trigger('submit'); await flushPromises();
     expect(writes()).toHaveLength(1);
+  });
+
+  it('detects English writing live and saves its original before showing the automatic Arabic website version', async () => {
+    posts = [];
+    translationResult = translation({ language: 'ar', title: 'أخبار إذاعة الريان', summary: 'ملخص مترجم', body: 'تفاصيل الخبر باللغة العربية. +963 940 780 144 https://rayanfm.net/contact/', author: '' });
+    const wrapper = await open();
+    await wrapper.get('#publishing-title').setValue('Community news');
+    await wrapper.get('#publishing-slug').setValue('community-news');
+    const original = 'The radio station is sharing a new community announcement. Contact +963 940 780 144 at https://rayanfm.net/contact/.';
+    await wrapper.get('#publishing-body').setValue(original);
+    expect(wrapper.get('.publishing-language-detected').text()).toContain('English');
+    expect(wrapper.get('.publishing-language').text()).toContain('automatically prepares the Arabic website version');
+    expect(writes()).toHaveLength(0);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[0][1].body).body).toBe(original);
+    expect(posts[0].sourceLanguage).toBe('en');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    expect(wrapper.get('.publishing-preview-copy').text()).toBe(original);
+    await button(wrapper, 'العربية').trigger('click');
+    expect(wrapper.get('.publishing-preview-card').attributes('lang')).toBe('ar');
+    expect(wrapper.get('.publishing-preview-card').attributes('dir')).toBe('rtl');
+    expect(wrapper.get('.publishing-preview-card h4').text()).toBe('أخبار إذاعة الريان');
+    expect(wrapper.get('.publishing-preview-copy').text()).toContain('+963 940 780 144');
+    expect(wrapper.get('.publishing-preview-copy a').attributes('href')).toBe('https://rayanfm.net/contact/');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('previews Arabic originals and escaped English translations without changing authored social captions', async () => {
+    const original = 'خبر من إذاعة الريان للمجتمع المحلي وتفاصيل الموعد الجديد.';
+    posts = [post({ body: original, channels: ['website', 'facebook'], facebookCaption: 'تعليق أصلي https://rayanfm.net/contact/' })];
+    translationResult = translation({ title: '<img src=x onerror=alert(1)>', body: 'English translated news. <script>alert(1)</script>\n\nhttps://rayanfm.net/contact/' });
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('.publishing-language-detected').text()).toContain('Arabic');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    await button(wrapper, 'English').trigger('click');
+    expect(wrapper.get('.publishing-preview-card').attributes('lang')).toBe('en');
+    expect(wrapper.get('.publishing-preview-card').attributes('dir')).toBe('ltr');
+    expect(wrapper.get('.publishing-preview-card h4').text()).toBe('<img src=x onerror=alert(1)>');
+    expect(wrapper.get('.publishing-preview-copy').text()).toContain('<script>alert(1)</script>');
+    expect(wrapper.find('.publishing-preview-card script,.publishing-preview-card [onerror]').exists()).toBe(false);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    await button(wrapper, 'Facebook').trigger('click');
+    expect(wrapper.find('.publishing-preview-languages').exists()).toBe(false);
+    expect(wrapper.get('.publishing-preview-copy').text()).toBe(posts[0].facebookCaption);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('keeps the source saved after translation failure and retries with a fresh revision-bound request', async () => {
+    translationResult = translation({ status: 'failed', title: '', summary: '', body: '', author: '' });
+    const wrapper = await open(); await select(wrapper);
+    const original = posts[0].body;
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(wrapper.get('.publishing-notice').text()).toContain('Draft saved. Automatic translation failed');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    expect(button(wrapper, 'Submit for review').attributes('disabled')).toBeDefined();
+    await button(wrapper, 'English').trigger('click');
+    expect(wrapper.get('.publishing-translation-placeholder').text()).toContain('Translation failed');
+    status.translation!.configured = false;
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(button(wrapper, 'Retry translation').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('.publishing-language').text()).toContain('Translation setup is required');
+    status.translation!.configured = true;
+    translationResult = translation();
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    await button(wrapper, 'Retry translation').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1][0]).toBe(`${endpoint}/posts/post-1/translate`);
+    expect(JSON.parse(writes()[1][1].body)).toEqual({ revision: 2 });
+    const position = fixtures.request.mock.calls.indexOf(writes()[1]);
+    expect(fixtures.request.mock.calls[position - 1][0]).toBe('/api/admin/session');
+    expect(writes()[1][1].headers['X-CSRF-Token']).toMatch(/^token-/);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    expect(button(wrapper, 'Submit for review').attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('.publishing-preview-copy').text()).toContain('Read the station announcement');
+  });
+
+  it('returns an approved version to draft when translation is regenerated and uses the normal review actions', async () => {
+    posts = [post({ state: 'approved', sourceLanguage: 'ar', translation: translation({ status: 'failed', body: '' }) })];
+    translationResult = translation();
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('.publishing-review-check input').setValue(true);
+    expect(button(wrapper, 'Publish now').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('.publishing-language').text()).toContain('returns this version to draft and clears its approval');
+    await button(wrapper, 'Retry translation').trigger('click'); await flushPromises();
+    expect(posts[0].state).toBe('draft');
+    expect(wrapper.find('.publishing-schedule').exists()).toBe(false);
+    await button(wrapper, 'Submit for review').trigger('click'); await flushPromises();
+    await button(wrapper, 'Approve saved version').trigger('click'); await flushPromises();
+    expect(posts[0].state).toBe('approved');
+    expect(writes().map(([path]) => path)).toEqual([`${endpoint}/posts/post-1/translate`, `${endpoint}/posts/post-1/submit`, `${endpoint}/posts/post-1/approve`]);
+    expect(wrapper.get('.publishing-review-check').text()).toContain('Arabic and English');
+  });
+
+  it('backfills a published website translation without republishing or changing removal policy', async () => {
+    const deadline = new Date(Date.now() + 86400000).toISOString();
+    posts = [post({ state: 'scheduled', removeAt: deadline, deliveries: [delivered()] })];
+    translationResult = translation();
+    const wrapper = await open(); await select(wrapper);
+    const original = posts[0].body;
+    const receipt = structuredClone(posts[0].deliveries);
+    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    await wrapper.get('#publishing-policy-remove-at').setValue(futureLocal(3));
+    expect(button(wrapper, 'Generate translation').attributes('disabled')).toBeDefined();
+    await button(wrapper, 'Discard unsaved changes').trigger('click');
+    await button(wrapper, 'Generate translation').trigger('click'); await flushPromises();
+    expect(posts[0].state).toBe('scheduled');
+    expect(posts[0].body).toBe(original);
+    expect(posts[0].removeAt).toBe(deadline);
+    expect(posts[0].deliveries).toEqual(receipt);
+    expect(writes().map(([path]) => path)).toEqual([`${endpoint}/posts/post-1/translate`]);
+    expect(wrapper.get('.publishing-notice').text()).toContain('Website translation updated');
+    await button(wrapper, 'English').trigger('click');
+    expect(wrapper.get('.publishing-preview-copy').text()).toContain('Read the station announcement');
+  });
+
+  it('waits for the full translation budget and preserves newer unsaved source text when its result arrives', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = await open(); await select(wrapper);
+      const originalRequest = fixtures.request.getMockImplementation()!;
+      let finish!: (value: PublishingPost) => void;
+      fixtures.request.mockImplementation((path: string, options?: RequestInit) => options?.method === 'PUT'
+        ? new Promise(resolve => { finish = resolve; }) : originalRequest(path, options));
+      const saved = 'هذا نص عربي محفوظ قبل انتهاء عملية الترجمة التلقائية.';
+      await wrapper.get('#publishing-body').setValue(saved);
+      await wrapper.get('form').trigger('submit'); await flushPromises();
+      expect(wrapper.get('.publishing-translation-progress').text()).toContain('up to three minutes');
+      await vi.advanceTimersByTimeAsync(180000);
+      expect(writes()[0][1].signal.aborted).toBe(false);
+      const newer = 'هذا نص أحدث لم يُحفظ بعد ويجب أن يظل في المحرر.';
+      await wrapper.get('#publishing-body').setValue(newer);
+      finish(post({ body: saved, revision: 2, sourceLanguage: 'ar', translation: translation() })); await flushPromises();
+      expect(wrapper.get('#publishing-body').element).toHaveProperty('value', newer);
+      expect(wrapper.get('.publishing-notice').text()).toContain('newer unsaved changes are still here');
+      expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toContain('Unsaved');
+      await button(wrapper, 'English').trigger('click');
+      expect(wrapper.get('.publishing-translation-placeholder').text()).toContain('current source text');
+      expect(wrapper.get('.publishing-preview-copy').text()).not.toContain('Read the station announcement');
+      expect(writes()).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('never replays a conflicting translation action and retains the saved source for review', async () => {
+    posts = [post({ sourceLanguage: 'ar', translation: translation({ status: 'failed', body: '' }) })];
+    const wrapper = await open(); await select(wrapper);
+    mutationError = new ApiError(409, 'publishing_revision_conflict');
+    await button(wrapper, 'Retry translation').trigger('click'); await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('This saved post changed');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', posts[0].body);
+    expect(button(wrapper, 'Retry translation').attributes('disabled')).toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('keeps undetected originals readable while blocking unsupported translation and review', async () => {
+    posts = [post({ title: '1234', summary: '', body: '+963 940 780 144', author: '', sourceLanguage: null, translation: translation({ language: null, status: 'none', title: '', summary: '', body: '', author: '' }) })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('.publishing-language-detected').text()).toContain('Not detected yet');
+    expect(wrapper.get('.publishing-preview-copy').text()).toBe('+963 940 780 144');
+    expect(button(wrapper, 'Generate translation').attributes('disabled')).toBeDefined();
+    expect(button(wrapper, 'Submit for review').attributes('disabled')).toBeDefined();
+    expect(writes()).toHaveLength(0);
   });
 });

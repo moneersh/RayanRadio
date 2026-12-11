@@ -148,6 +148,7 @@ test('publishing schema requirements match the additive migration and cms:deploy
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0014_publication_expiry.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0015_publication_archive.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0016_publication_translations.sql', import.meta.url), 'utf8'));
     for (const [table, required] of Object.entries(PUBLISHING_COLUMNS)) {
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.ok(required.every(name => actual.includes(name)));

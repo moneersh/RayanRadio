@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { articleLinkMarkup, articleLinkUrl, articleTextSegments } from '../../shared/article-links.mjs';
+import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { ApiError } from './api';
 import { preparePublishingImage } from './publishing-media';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
   publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, publishingHasExpired,
   publishingCanView, publishingCanReopen, publishingCanUnpublish, publishingRemovalConfirmed, publishingDateInput, publishingLocalIso, PUBLISHING_CHANNELS,
-  type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery,
+  type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery, type PublishingLanguage,
 } from './publishing';
 
 const channelNames: Record<PublishingChannel, string> = { website: 'Website', facebook: 'Facebook', instagram: 'Instagram' };
@@ -38,6 +39,7 @@ const policyRemoveAt = ref<string | null>(null);
 const policyBaseline = ref<string | null>(null);
 const currentTime = ref(Date.now());
 const previewChannel = ref<PublishingChannel>('website');
+const previewLanguage = ref<PublishingLanguage | null>(null);
 const fieldErrors = ref<Record<string, string>>({});
 const bodyEditor = ref<InstanceType<typeof window.HTMLTextAreaElement> | null>(null);
 const linkLabelInput = ref<HTMLInputElement | null>(null);
@@ -67,7 +69,9 @@ const channelsReady = computed(() => Boolean(status.value && draft.channels.ever
 const removalReady = computed(() => Boolean(status.value?.expiry?.enabled && draft.channels.every(channel => status.value?.expiry?.channels[channel]?.configured)));
 const removalSetupMessage = 'Automatic removal is not ready for every selected channel. Complete removal setup or turn off automatic removal before approval and publication.';
 const canTransition = computed(() => Boolean(selected.value && !busy.value && !dirty.value && !conflict.value && !signedOut.value && status.value?.storage?.ready !== false));
-const canSchedule = computed(() => canTransition.value && selected.value?.state === 'approved' && reviewed.value && status.value?.enabled && channelsReady.value && (draft.removeAt == null || removalReady.value));
+const translationBlocksWorkflow = computed(() => Boolean(selected.value && selected.value.translation !== undefined
+  && (!selected.value.sourceLanguage || selected.value.translation?.status !== 'current')));
+const canSchedule = computed(() => canTransition.value && !translationBlocksWorkflow.value && selected.value?.state === 'approved' && reviewed.value && status.value?.enabled && channelsReady.value && (draft.removeAt == null || removalReady.value));
 const failedCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'failed').length || 0);
 const uncertainCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'uncertain').length || 0);
 const removalFailedCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.removalStatus === 'failed').length || 0);
@@ -94,8 +98,20 @@ const upcoming = computed(() => posts.value.filter(post => post.state === 'sched
   && !publishingHasExpired(post, currentTime.value)
   && post.deliveries.some(delivery => ['queued', 'waiting', 'processing'].includes(delivery.status)))
   .sort((a, b) => Date.parse(a.scheduledAt!) - Date.parse(b.scheduledAt!)));
-const previewText = computed(() => previewChannel.value === 'website' ? draft.body : publishingCaption(draft, previewChannel.value));
-const websiteSegments = computed(() => articleTextSegments(draft.body));
+const detectedLanguage = computed(() => detectArticleLanguage(draft));
+const languageNames = { ar: 'Arabic', en: 'English' };
+const websiteLanguage = computed(() => previewLanguage.value || detectedLanguage.value || 'ar');
+const sourceTextMatches = computed(() => Boolean(selected.value && (['title', 'summary', 'body', 'author'] as const).every(key => draft[key] === selected.value![key])));
+const translatedPreview = computed(() => Boolean(detectedLanguage.value && websiteLanguage.value !== detectedLanguage.value));
+const translationCurrent = computed(() => Boolean(sourceTextMatches.value && selected.value?.translation?.status === 'current'
+  && selected.value.translation.language === websiteLanguage.value));
+const websitePreview = computed(() => !translatedPreview.value ? draft : translationCurrent.value ? selected.value!.translation! : null);
+const previewText = computed(() => previewChannel.value === 'website' ? websitePreview.value?.body || '' : publishingCaption(draft, previewChannel.value));
+const websiteSegments = computed(() => articleTextSegments(websitePreview.value?.body || ''));
+const translationReady = computed(() => status.value?.translation?.configured === true);
+const canTranslate = computed(() => Boolean(canTransition.value && selected.value && !selected.value.deletedAt && detectedLanguage.value
+  && translationReady.value));
+const translationWorking = computed(() => operation.value === 'save' || operation.value === 'translate');
 const socialLengths = computed(() => ({ facebook: publishingCaption(draft, 'facebook').length, instagram: publishingCaption(draft, 'instagram').length }));
 const imageValid = computed(() => publishingImage(draft.imageUrl));
 const selectedChannelNames = computed(() => draft.channels.map(channel => channelNames[channel]).join(', '));
@@ -110,6 +126,7 @@ function defaultTime() {
 
 function applyPost(post: PublishingPost) {
   if (!post || typeof post.id !== 'string' || !Number.isSafeInteger(post.revision) || !Array.isArray(post.channels) || !Array.isArray(post.deliveries)) throw new ApiError(503, 'unexpected_response');
+  if (selected.value?.id !== post.id) previewLanguage.value = null;
   selected.value = post;
   Object.assign(draft, publishingDraft(post));
   baseline.value = JSON.stringify(draft);
@@ -234,6 +251,7 @@ function newDraft() {
   problem.value = '';
   notice.value = '';
   previewChannel.value = 'website';
+  previewLanguage.value = null;
   confirmDelete.value = false;
   confirmUnpublish.value = false;
   resetLinkEditor();
@@ -244,6 +262,7 @@ async function changeLibrary(deleted: boolean) {
   if (busy.value || deletedView.value === deleted) return;
   if (dirty.value) { problem.value = 'Save or discard your unsaved changes before switching the content library.'; return; }
   selected.value = null;
+  previewLanguage.value = null;
   Object.assign(draft, emptyPublishingDraft());
   baseline.value = JSON.stringify(draft);
   policyRemoveAt.value = null; policyBaseline.value = null;
@@ -409,8 +428,14 @@ async function uploadImage(event: Event) {
   finally { operation.value = ''; }
 }
 
-function remember(post: PublishingPost) {
-  applyPost(post);
+function editingSnapshot() { return JSON.stringify([draft, policyRemoveAt.value, linkEditorOpen.value, linkLabel.value, linkUrl.value]); }
+
+function remember(post: PublishingPost, preserveDraft = false) {
+  if (preserveDraft) {
+    selected.value = post;
+    baseline.value = JSON.stringify(publishingDraft(post));
+    policyBaseline.value = post.removeAt ?? null;
+  } else applyPost(post);
   posts.value = [...(Boolean(post.deletedAt) === deletedView.value ? [post] : []), ...posts.value.filter(value => value.id !== post.id)];
 }
 
@@ -431,12 +456,15 @@ async function save() {
   notice.value = '';
   try {
     const input = publishingDraft(draft);
+    const snapshot = editingSnapshot();
     const creating = !selected.value;
     const result = selected.value ? await publishingApi.update(selected.value.id, selected.value.revision, input) : await publishingApi.create(input);
     if (destroyed) return;
     if (creating && totalPosts.value !== null) totalPosts.value++;
-    remember(result);
-    notice.value = 'Draft saved. Nothing has been published.';
+    const changed = editingSnapshot() !== snapshot;
+    remember(result, changed);
+    notice.value = changed ? 'Saved source text. Your newer unsaved changes are still here; save again to translate them.'
+      : result.translation?.status === 'failed' ? 'Draft saved. Automatic translation failed; your original text is kept. Retry translation when the service is ready.' : 'Draft saved. Nothing has been published.';
   } catch (cause) { if (!destroyed) mutationFailure(cause); }
   finally { operation.value = ''; }
 }
@@ -452,7 +480,9 @@ async function command(action: PublishingCommand, now = false) {
     || action === 'retry-removal' && (!removalFailedCount.value || !removalRetryReady.value || current.state !== 'scheduled')
     || action === 'delete' && (!canDelete.value || !confirmDelete.value)
     || action === 'unpublish' && (!canUnpublish.value || !withdrawalReady.value || !confirmUnpublish.value)
+    || action === 'translate' && !canTranslate.value
     || action === 'expiry') return;
+  if (['submit', 'approve', 'schedule'].includes(action) && translationBlocksWorkflow.value) { problem.value = 'Generate the other language and review both website versions before continuing.'; return; }
   if (action === 'approve' && draft.removeAt != null) {
     const invalid = validateRemoval(draft.removeAt);
     if (invalid || !removalReady.value) { problem.value = invalid || removalSetupMessage; return; }
@@ -477,12 +507,18 @@ async function command(action: PublishingCommand, now = false) {
   notice.value = '';
   readVersion++;
   readController?.abort();
+  const snapshot = editingSnapshot();
   try {
     const result = await publishingApi.command(current.id, action, current.revision, scheduledAt);
     if (destroyed) return;
     if (totalPosts.value !== null && Boolean(current.deletedAt) !== Boolean(result.deletedAt)) totalPosts.value = Math.max(0, totalPosts.value + (Boolean(result.deletedAt) === deletedView.value ? 1 : -1));
-    remember(result);
-    notice.value = action === 'schedule' ? 'Publication queued. Check each channel’s delivery result below.'
+    const changed = action === 'translate' && editingSnapshot() !== snapshot;
+    remember(result, changed);
+    notice.value = changed ? 'Translation completed for the saved source. Your newer unsaved changes are still here; save again to translate them.'
+      : action === 'translate' ? result.translation?.status === 'failed' ? 'Automatic translation failed. Your original text is kept; retry when the service is ready.'
+        : current.state === 'scheduled' ? 'Website translation updated. Publication deliveries and removal times are kept.'
+          : ['review', 'approved'].includes(current.state) ? 'Translation regenerated. This version returned to draft; review both languages before approval.' : 'Translation generated. Review both website language versions before publication.'
+        : action === 'schedule' ? 'Publication queued. Check each channel’s delivery result below.'
       : action === 'approve' ? 'Post approved. It will publish only after you confirm a publication time.'
         : action === 'submit' ? 'Draft sent for review. Check the content and channel previews before approval.'
           : action === 'return' ? 'Returned to draft. Previous approval and publication time have been cleared. Review and approve again before publishing.'
@@ -755,6 +791,71 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             {{ selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? hasPublishedEvidence ? 'Removal is confirmed for every previously published channel. Return this version to draft for editing and a new review, or move it to Deleted. Nothing is republished automatically.' : 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below. Published content must be unpublished and its removal confirmed before editing or deletion.' }}
           </template>
         </p>
+        <section
+          class="publishing-language"
+          aria-labelledby="publishing-language-title"
+        >
+          <div class="publishing-section-title">
+            <h3 id="publishing-language-title">
+              Article languages
+            </h3><span>{{ !status?.translation ? 'Not checked' : translationReady ? 'Automatic translation ready' : 'Translation setup required' }}</span>
+          </div>
+          <p
+            class="publishing-language-detected"
+            aria-live="polite"
+          >
+            Detected writing language: <strong>{{ detectedLanguage ? languageNames[detectedLanguage] : 'Not detected yet' }}</strong>
+          </p>
+          <p class="publishing-help">
+            {{ detectedLanguage ? `Save keeps your ${languageNames[detectedLanguage]} original and automatically prepares the ${languageNames[detectedLanguage === 'ar' ? 'en' : 'ar']} website version. Review both languages before publication.` : 'Write in Arabic or English to detect the source language and prepare its other website version.' }} Social captions stay as written.
+          </p>
+          <p
+            v-if="translationWorking"
+            class="publishing-translation-progress"
+            role="status"
+          >
+            {{ operation === 'save' ? 'Saving your original and preparing its translation…' : 'Preparing the other website language…' }} This can take up to three minutes.
+          </p>
+          <p
+            v-else-if="selected?.translation?.status === 'failed'"
+            class="publishing-field-error"
+          >
+            Automatic translation failed. Your original is saved. Retry when the translation service is ready.
+          </p>
+          <p
+            v-else-if="selected?.translation?.status === 'current'"
+            class="publishing-help"
+          >
+            {{ sourceTextMatches ? 'The automatic translation is ready. Use the website language tabs to review both versions.' : 'The source text has unsaved changes. Save to generate a translation for this version.' }}
+          </p>
+          <p
+            v-if="status?.translation && !translationReady"
+            class="publishing-help"
+          >
+            Translation setup is required from the station administrator. You can still save your original text.
+          </p>
+          <button
+            v-if="selected && !selected.deletedAt && selected.translation?.status !== 'current'"
+            type="button"
+            class="button button-secondary publishing-translate-button"
+            :disabled="!canTranslate"
+            @click="command('translate')"
+          >
+            {{ selected.translation?.status === 'failed' ? 'Retry translation' : 'Generate translation' }}
+          </button>
+          <p
+            v-if="selected && ['review', 'approved'].includes(selected.state) && selected.translation?.status !== 'current'"
+            class="publishing-help"
+          >
+            Regenerating the translation returns this version to draft and clears its approval.
+          </p>
+          <p
+            v-if="translationBlocksWorkflow"
+            class="publishing-help"
+          >
+            A current Arabic and English version is needed before review, approval and publication.
+          </p>
+        </section>
         <form
           class="publishing-form"
           @submit.prevent="save"
@@ -1075,14 +1176,14 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           <button
             v-if="selected.state === 'draft'"
             class="button button-secondary"
-            :disabled="!canTransition"
+            :disabled="!canTransition || translationBlocksWorkflow"
             @click="command('submit')"
           >
             Submit for review
           </button><button
             v-if="selected.state === 'review'"
             class="button button-primary"
-            :disabled="!canTransition || draft.removeAt != null && !removalReady"
+            :disabled="!canTransition || translationBlocksWorkflow || draft.removeAt != null && !removalReady"
             @click="command('approve')"
           >
             Approve saved version
@@ -1204,9 +1305,42 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             >
               {{ channelNames[channel] }}
             </button>
-          </div><article
+          </div>
+          <div
+            v-if="previewChannel === 'website'"
+            class="publishing-preview-languages"
+            role="group"
+            aria-label="Website preview language"
+          >
+            <button
+              type="button"
+              lang="ar"
+              :aria-pressed="websiteLanguage === 'ar'"
+              @click="previewLanguage = 'ar'"
+            >
+              العربية
+            </button>
+            <button
+              type="button"
+              lang="en"
+              :aria-pressed="websiteLanguage === 'en'"
+              @click="previewLanguage = 'en'"
+            >
+              English
+            </button>
+            <span class="publishing-help">{{ languageNames[websiteLanguage] }} · {{ !translatedPreview ? 'Original source' : translationCurrent ? 'Automatic translation' : 'Translation not generated for this source' }}</span>
+          </div>
+          <p
+            v-if="previewChannel === 'website' && translatedPreview && !translationCurrent"
+            class="publishing-translation-placeholder"
+          >
+            {{ sourceTextMatches && selected?.translation?.status === 'failed' ? 'Translation failed. Your original remains available; retry translation to prepare this language.' : 'This language is not available for the current source text. Save your changes or generate its translation, then review it here.' }}
+          </p>
+          <article
             class="publishing-preview-card"
             :class="`preview-${previewChannel}`"
+            :lang="previewChannel === 'website' ? websiteLanguage : undefined"
+            :dir="previewChannel === 'website' ? websiteLanguage === 'ar' ? 'rtl' : 'ltr' : undefined"
           >
             <div class="publishing-preview-brand">
               <span aria-hidden="true">R</span><div><strong>Rayan FM 90.2</strong><small>{{ channelNames[previewChannel] }} preview · Not published</small></div>
@@ -1216,22 +1350,22 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               :alt="draft.title"
               loading="lazy"
             ><p
-              v-if="previewChannel === 'website' && draft.author"
+              v-if="previewChannel === 'website' && websitePreview?.author"
               class="publishing-preview-author"
               dir="auto"
             >
-              {{ draft.author }}
+              {{ websitePreview?.author }}
             </p><h4
               v-if="previewChannel === 'website'"
               dir="auto"
             >
-              {{ draft.title || 'Your article title' }}
+              {{ websitePreview?.title || (translatedPreview ? 'Translation not ready' : 'Your article title') }}
             </h4><p
-              v-if="previewChannel === 'website' && draft.summary"
+              v-if="previewChannel === 'website' && websitePreview?.summary"
               class="publishing-preview-summary"
               dir="auto"
             >
-              {{ draft.summary }}
+              {{ websitePreview?.summary }}
             </p><p
               class="publishing-preview-copy"
               dir="auto"
@@ -1287,7 +1421,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             v-model="reviewed"
             type="checkbox"
             :disabled="busy"
-          ><span>I reviewed this saved version, its image and captions, the selected channels, and its removal date.</span></label><div class="publishing-schedule-actions">
+          ><span>I reviewed this saved version in Arabic and English, its image and captions, the selected channels, and its removal date.</span></label><div class="publishing-schedule-actions">
             <button
               class="button button-primary"
               :disabled="!canSchedule"
@@ -1461,6 +1595,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
 .publishing-load-older{width:100%;margin-top:14px}.publishing-removal-toggle{display:flex;align-items:center;gap:10px;margin:20px 0;font-size:.8125rem;color:#4c5f7e;line-height:1.8}.publishing-removal-toggle input{width:17px;height:17px;accent-color:#25397c}.publishing-removal-editor .publishing-removal-toggle{margin:0 0 12px}
 .publishing-library-tabs{display:flex;gap:6px;margin-top:16px}.publishing-library-tabs button{flex:1;min-height:40px;border:1px solid #dce3ef;border-radius:7px;background:#fff;color:#68758e;font-size:.75rem}.publishing-library-tabs button[aria-pressed=true]{background:#edf2fc;border-color:#d1dcef;color:#25397c}.publishing-post-list .publishing-restore{width:auto;margin:0 10px 10px;padding:7px 10px;min-height:36px;border-color:#dce3ef;color:#25397c;font-size:.6875rem}.publishing-delete-confirm{margin-top:18px;padding:16px;border:1px solid #ead8c5;border-radius:10px;background:#fff9f2;font-size:.8125rem;line-height:1.8}.publishing-delete-confirm p{margin:0 0 12px}.publishing-delete-confirm .button{margin:0 8px 8px 0}
 .publishing-unpublish-confirm{margin-top:18px;padding:18px;border:1px solid #d3deef;border-radius:10px;background:#f3f7fe;font-size:.8125rem;line-height:1.8}.publishing-unpublish-confirm p{margin:0 0 12px}.publishing-unpublish-confirm .button{margin:0 8px 8px 0}
+.publishing-language{margin:0 0 25px;padding:19px 20px;border:1px solid #dfe5ef;border-radius:11px;background:#f7faff}.publishing-language h3{margin:0;font-size:.875rem;color:#25397c}.publishing-language .publishing-section-title>span{font-size:.625rem;background:#eaf0fb;line-height:1.7}.publishing-language-detected{font-size:.8125rem;line-height:1.8;margin:12px 0 0;color:#596c8c}.publishing-translate-button{margin-top:14px}.publishing-translation-progress{margin:14px 0 0;font-size:.8125rem;line-height:1.8;color:#365f9a}.publishing-preview-languages{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 16px}.publishing-preview-languages button{min-height:40px;border:1px solid #dce3ef;border-radius:7px;background:#fff;color:#68758e;font-size:.75rem;padding:8px 15px}.publishing-preview-languages button[aria-pressed=true]{background:#25397c;color:#fff;border-color:#25397c}.publishing-preview-languages .publishing-help{margin:0;flex:1;min-width:170px}.publishing-translation-placeholder{padding:14px 16px;background:#fff8ef;border:1px solid #f0dfc8;border-radius:9px;color:#886646;font-size:.8125rem;line-height:1.9}
 .publishing-add-link{margin-top:7px;padding-inline:0}.publishing-link-editor{margin-top:10px;padding:18px;border:1px solid #dce4f1;border-radius:10px;background:#f6f9fe}.publishing-link-editor>.publishing-help{margin-top:0;margin-bottom:15px}.publishing-link-editor .publishing-field{margin-bottom:12px}.publishing-link-editor .publishing-field-row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.publishing-link-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:13px}.publishing-preview-copy a{color:#25397c;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}.publishing-preview-copy a:focus-visible{outline:2px solid #b3561e;outline-offset:3px}@media(max-width:650px){.publishing-link-editor .publishing-field-row{grid-template-columns:minmax(0,1fr)}.publishing-link-editor{padding:14px}}
 @media(max-width:800px){.publishing-channel-card{flex-wrap:wrap}}
 .publishing-channel-card .publishing-removal-readiness{flex-basis:100%;margin:0;color:#73819a}.publishing-removal-editor{padding:0 0 20px}.publishing-removal-editor .publishing-review-check{margin:0 0 12px}.publishing-removal-editor .publishing-field{margin-bottom:8px}.publishing-removal-policy{margin-top:28px;padding:22px;border:1px solid #dfe5ef;border-radius:12px;background:#fafbfd}.publishing-removal-policy h3{margin:0;color:#2d4065;font-size:.9375rem}.publishing-removal-policy fieldset{border:0;margin:0;padding:0;min-width:0}.publishing-removal-policy .publishing-field{max-width:360px;margin-bottom:0}.publishing-removal-policy>.button{margin-top:16px}.publishing-removal-result{margin-top:14px;padding-top:14px;border-top:1px solid #edf0f6}.removal-removed{background:#eaf6ef;color:#337555}.removal-failed,.removal-uncertain,.removal-manual_required{background:#fff0ec;color:#a55543}

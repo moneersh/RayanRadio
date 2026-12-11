@@ -13,7 +13,7 @@ const endpoint = '/api/admin/publishing/posts';
 const identity = { email: 'rayanfm90.2@gmail.com', sub: 'expiry-test-manager', token: 'expiry-test-session' };
 async function fixture(t) {
   const sqlite = new DatabaseSync(':memory:'); t.after(() => sqlite.close());
-  for (const file of ['0001_cms.sql', '0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql']) {
+  for (const file of ['0001_cms.sql', '0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql']) {
     sqlite.exec(readFileSync(new URL(`../../../deployment/cms/migrations/${file}`, import.meta.url), 'utf8'));
   }
   sqlite.prepare('INSERT INTO cms_media(key,content_type,bytes,created_at,created_by) VALUES(?,?,?,?,?)')
@@ -31,8 +31,18 @@ async function fixture(t) {
   } };
   let at = Date.parse('2026-12-11T12:00:00.000Z');
   const env = { CMS_DB: database, CMS_PUBLISHING_ENABLED: 'true', CMS_EXPIRY_ENABLED: 'true',
+    AI: { run() { throw new Error('Use the injected article translator; no external AI calls are allowed'); } },
     CMS_CSRF_SECRET: 'publication-expiry-route-secret-at-least-32-characters' };
-  const center = createPublishingCenter({ now: () => at, provider: createPublishingProvider({ fetchImpl() { throw new Error('No external publishing is allowed in this fixture'); } }) });
+  let translationCalls = 0, translationFailure = false;
+  const center = createPublishingCenter({ now: () => at,
+    translate: async (_ai, source, language) => {
+      translationCalls++;
+      if (translationFailure) throw new Error('Fixture translation failure');
+      return { language: language === 'ar' ? 'en' : 'ar',
+        title: language === 'ar' ? 'Station news' : 'أخبار المحطة', summary: source.summary ? language === 'ar' ? 'Station update' : 'تحديث المحطة' : '',
+        body: language === 'ar' ? 'Translated station announcement.' : 'خبر المحطة المترجم.', author: source.author ? language === 'ar' ? 'Editorial team' : 'فريق التحرير' : '' };
+    },
+    provider: createPublishingProvider({ fetchImpl() { throw new Error('No external publishing is allowed in this fixture'); } }) });
   const worker = createCmsWorker({ publishingCenter: center, authenticate: async () => identity,
     storeFactory: () => ({ async consumeWriteRate() {} }), logger: { error() {} },
   });
@@ -51,7 +61,8 @@ async function fixture(t) {
     await center.tick(env);
     return (await read(`${endpoint}/${post.id}`)).json();
   };
-  return { sqlite, env, center, worker, read, write, publish, now: () => at, advance: ms => { at += ms; } };
+  return { sqlite, env, center, worker, read, write, publish, now: () => at, advance: ms => { at += ms; },
+    translationCalls: () => translationCalls, failTranslation: value => { translationFailure = value; } };
 }
 
 test('a selected removal date hides the article, feeds and sitemap at its exact deadline before cleanup runs', async t => {
@@ -140,7 +151,7 @@ test('a cancelled publication returns to editing and publishes the edited versio
   }
   assert.notEqual(post.deliveries[0].id, stoppedJobId);
   await f.center.tick(f.env);
-  const article = await f.read('/news/cancelled-to-edited/');
+  const article = await f.read('/news/cancelled-to-edited/?lang=en');
   assert.equal(article.status, 200);
   const body = await article.text();
   assert.ok(body.includes('Edited and reviewed content'));
@@ -220,7 +231,7 @@ test('unpublish withdraws a live article immediately and permits editing and a f
   }
   assert.notEqual(post.deliveries[0].id, oldJob);
   await f.center.tick(f.env);
-  const article = await f.read('/news/unpublish-edit-publish/');
+  const article = await f.read('/news/unpublish-edit-publish/?lang=en');
   assert.equal(article.status, 200); assert.ok((await article.text()).includes('Revised after unpublishing'));
   const retained = await (await f.read(`${endpoint}/${permanent.id}`)).json();
   assert.equal(retained.deliveries[0].removalStatus, 'none');
@@ -273,4 +284,75 @@ test('approved article text retains saved links and renders safe clickable label
   assert.ok(article.textContent.includes('<script>alert("unsafe")</script>'));
   assert.equal((await (await f.read(`${endpoint}/${post.id}`)).json()).body, body);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_media').get().n, 1);
+});
+
+test('saving Arabic generates a stored English version that publishes and expires with the same article without public AI calls', async t => {
+  const f = await fixture(t);
+  const source = { title: 'أخبار جديدة من الإذاعة', slug: 'bilingual-arabic', summary: 'ملخص خبر المحطة.',
+    body: 'تفاصيل الخبر الأصلي من إذاعة الريان إلى الجمهور.', author: 'فريق التحرير', channels: ['website'],
+    removeAt: new Date(f.now() + 60000).toISOString() };
+  let response = await f.write(endpoint, source);
+  assert.equal(response.status, 201); let post = await response.json();
+  assert.equal(post.sourceLanguage, 'ar'); assert.equal(post.translation.language, 'en');
+  assert.equal(post.translation.status, 'current'); assert.equal(post.body, source.body);
+  assert.equal(f.translationCalls(), 1);
+  response = await f.write(`${endpoint}/${post.id}`, { ...source, revision: post.revision }, 'PUT');
+  assert.equal(response.status, 200); post = await response.json();
+  assert.equal(f.translationCalls(), 1, 'Saving the same source reuses its current translation');
+  for (const action of ['submit', 'approve', 'schedule']) {
+    response = await f.write(`${endpoint}/${post.id}/${action}`, { revision: post.revision });
+    assert.equal(response.status, 200); post = await response.json();
+  }
+  await f.center.tick(f.env);
+  const arabic = new JSDOM(await (await f.read('/news/bilingual-arabic/')).text()).window.document;
+  const english = new JSDOM(await (await f.read('/news/bilingual-arabic/?lang=en')).text()).window.document;
+  assert.equal(arabic.querySelector('h1').textContent, source.title);
+  assert.equal(english.querySelector('h1').textContent, 'Station news');
+  assert.equal(english.querySelector('article').lang, 'en');
+  assert.equal(english.querySelector('article').dir, 'ltr');
+  assert.equal(english.querySelector('link[rel="canonical"]').href, 'https://rayanfm.net/news/bilingual-arabic/?lang=en');
+  assert.equal(english.querySelector('link[hreflang="ar"]').href, 'https://rayanfm.net/news/bilingual-arabic/');
+  assert.ok(english.querySelector('.translation-note').textContent.includes('Automatically translated'));
+  assert.ok((await (await f.read('/news/rss.xml?lang=en')).text()).includes('Station news'));
+  const sitemap = await (await f.read('/news/sitemap-1.xml')).text();
+  assert.ok(sitemap.includes('/news/bilingual-arabic/?lang=en'));
+  assert.equal(f.translationCalls(), 1, 'Readers, feeds and sitemap never invoke AI');
+  f.advance(60000);
+  for (const path of ['/news/bilingual-arabic/', '/news/bilingual-arabic/?lang=en']) assert.equal((await f.read(path)).status, 410);
+  for (const path of ['/news/', '/news/?lang=en', '/news/rss.xml', '/news/rss.xml?lang=en', '/news/sitemap-1.xml']) {
+    assert.equal((await (await f.read(path)).text()).includes('/news/bilingual-arabic/'), false, path);
+  }
+  assert.equal(f.translationCalls(), 1);
+});
+
+test('translation failure saves the source and authenticated retry/backfill adds both languages without republishing', async t => {
+  const f = await fixture(t);
+  f.failTranslation(true);
+  let response = await f.write(endpoint, { title: 'الأخبار المحلية', slug: 'translation-retry', body: 'خبر مهم من المحطة إلى المستمعين.', channels: ['website'] });
+  assert.equal(response.status, 201); let failed = await response.json();
+  assert.equal(failed.translation.status, 'failed'); assert.equal(failed.body, 'خبر مهم من المحطة إلى المستمعين.');
+  assert.equal((await f.write(`${endpoint}/${failed.id}/submit`, { revision: failed.revision })).status, 409);
+  f.failTranslation(false);
+  response = await f.write(`${endpoint}/${failed.id}/translate`, { revision: failed.revision });
+  assert.equal(response.status, 200); failed = await response.json();
+  assert.equal(failed.translation.status, 'current'); assert.equal(failed.state, 'draft');
+  const published = await f.publish('legacy-english-news', new Date(f.now() + 86400000).toISOString());
+  const receipt = published.deliveries[0];
+  f.sqlite.prepare("UPDATE cms_publishing_posts SET source_language=NULL,translation_language=NULL,translated_title='',translated_summary='',translated_body='',translated_author='',translation_status='none',translation_source_hash=NULL WHERE id=?").run(published.id);
+  const beforeCalls = f.translationCalls();
+  const fallback = new JSDOM(await (await f.read('/news/legacy-english-news/')).text()).window.document;
+  assert.equal(fallback.querySelector('article').lang, 'en');
+  assert.equal(f.translationCalls(), beforeCalls);
+  response = await f.write(`${endpoint}/${published.id}/translate`, { revision: published.revision });
+  assert.equal(response.status, 200); const translated = await response.json();
+  assert.equal(translated.sourceLanguage, 'en'); assert.equal(translated.translation.language, 'ar');
+  assert.equal(translated.state, 'scheduled'); assert.equal(translated.removeAt, published.removeAt);
+  assert.equal(translated.deliveries[0].id, receipt.id); assert.equal(translated.deliveries[0].externalId, receipt.externalId);
+  assert.equal(translated.deliveries[0].attempts, receipt.attempts);
+  const arabic = new JSDOM(await (await f.read('/news/legacy-english-news/')).text()).window.document;
+  const english = new JSDOM(await (await f.read('/news/legacy-english-news/?lang=en')).text()).window.document;
+  assert.equal(arabic.querySelector('h1').textContent, 'أخبار المحطة'); assert.equal(arabic.querySelector('article').dir, 'rtl');
+  assert.equal(english.querySelector('h1').textContent, 'legacy-english-news');
+  await f.center.tick(f.env);
+  assert.equal(f.sqlite.prepare('SELECT attempts FROM cms_publishing_deliveries WHERE id=?').get(receipt.id).attempts, receipt.attempts);
 });

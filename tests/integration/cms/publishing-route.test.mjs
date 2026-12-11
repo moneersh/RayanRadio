@@ -83,11 +83,11 @@ test('every mutation requires same-origin session-bound CSRF and consumes the ex
   const created = await f.write(`${base}/posts`, draft);
   assert.equal(created.status, 201);
   await f.write(`${base}/posts/post-1`, { ...draft, revision: 1 }, { method: 'PUT' });
-  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
+  for (const action of ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish', 'translate']) await f.write(`${base}/posts/post-1/${action}`, { revision: 1 });
   const writes = f.calls.filter(item => ['create', 'update', 'command'].includes(item.method));
-  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(11).fill('command')]);
+  assert.deepEqual(writes.map(item => item.method), ['create', 'update', ...Array(12).fill('command')]);
   assert.equal(writes.every(item => item.args.at(-1) === identity.email), true);
-  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish']);
+  assert.deepEqual(writes.filter(item => item.method === 'command').map(item => item.args[1]), ['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish', 'translate']);
 });
 
 test('invalid routes, methods, cross-site reads, encoded bodies and oversized JSON fail before publishing', async () => {

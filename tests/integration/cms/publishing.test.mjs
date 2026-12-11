@@ -8,6 +8,7 @@ import { CmsError } from '../../../server/cms/errors.mjs';
 const migration = readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8');
 const expiryMigration = readFileSync(new URL('../../../deployment/cms/migrations/0014_publication_expiry.sql', import.meta.url), 'utf8');
 const archiveMigration = readFileSync(new URL('../../../deployment/cms/migrations/0015_publication_archive.sql', import.meta.url), 'utf8');
+const translationMigration = readFileSync(new URL('../../../deployment/cms/migrations/0016_publication_translations.sql', import.meta.url), 'utf8');
 const actor = 'editor@example.test';
 const clock = Date.parse('2026-12-11T12:00:00Z');
 const errorCode = (code, status = 400) => error => error instanceof CmsError && error.code === `publishing_${code}` && error.status === status;
@@ -16,7 +17,7 @@ const draft = (overrides = {}) => ({ title: 'A new programme', slug: 'a-new-prog
 function fixture({ migrated = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON; CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES(\'preserved\');');
-  if (migrated) { sqlite.exec(migration); sqlite.exec(expiryMigration); sqlite.exec(archiveMigration); }
+  if (migrated) { sqlite.exec(migration); sqlite.exec(expiryMigration); sqlite.exec(archiveMigration); sqlite.exec(translationMigration); }
   let at = clock, failAudit = false, failDeliveryId = null, failHistory = false;
   const queries = [];
   const statement = (sql, args = []) => ({
@@ -35,7 +36,7 @@ function fixture({ migrated = true } = {}) {
     async all() { return this.execute(); },
     async run() { const result = sqlite.prepare(sql).run(...args); return { meta: { changes: Number(result.changes) }, results: [] }; },
   });
-  const env = { CMS_PUBLISHING_ENABLED: 'true', CMS_EXPIRY_ENABLED: 'true', CMS_DB: {
+  const env = { CMS_PUBLISHING_ENABLED: 'true', CMS_EXPIRY_ENABLED: 'true', AI: { async run() {} }, CMS_DB: {
     prepare: sql => statement(sql),
     async batch(statements) {
       sqlite.exec('BEGIN');
@@ -55,7 +56,15 @@ function fixture({ migrated = true } = {}) {
     calls.push({ post: args[1], delivery: args[2] });
     return deliver(...args);
   } };
-  const center = createPublishingCenter({ now: () => at, provider });
+  const translationCalls = [];
+  let translate = async (_ai, source, language) => ({ language: language === 'ar' ? 'en' : 'ar',
+    title: language === 'ar' ? 'Translated article' : 'عنوان الخبر المترجم',
+    summary: source.summary ? language === 'ar' ? 'Translated summary.' : 'ملخص الخبر المترجم.' : '',
+    body: language === 'ar' ? 'The translated article body.' : 'نص الخبر المترجم.',
+    author: source.author ? language === 'ar' ? 'Translated author' : 'اسم الكاتب' : '' });
+  const center = createPublishingCenter({ now: () => at, provider, translate: async (...args) => {
+    translationCalls.push({ source: structuredClone(args[1]), language: args[2] }); return translate(...args);
+  } });
   const create = input => center.create(env, draft(input), actor);
   const approve = async input => {
     let post = await create(input);
@@ -66,9 +75,10 @@ function fixture({ migrated = true } = {}) {
     const post = await approve(input);
     return center.command(env, post.id, 'schedule', { revision: post.revision, scheduledAt }, actor);
   };
-  return { sqlite, env, center, provider, readiness, removalReadiness, removalCalls, calls, create, approve, schedule, queries,
+  return { sqlite, env, center, provider, readiness, removalReadiness, removalCalls, translationCalls, calls, create, approve, schedule, queries,
     time: () => at, advance: ms => { at += ms; }, setDeliver: value => { deliver = value; },
     setRemove: value => { remove = value; },
+    setTranslate: value => { translate = value; },
     failAudit: value => { failAudit = value; },
     failHistory: value => { failHistory = value; },
     failDelivery: id => { failDeliveryId = id; },
@@ -83,6 +93,7 @@ test('status probes publishing storage without reading user data and fails close
   const status = await f.center.status(f.env);
   assert.deepEqual(status, {
     storage: { ready: false, reason: 'migration_required' }, enabled: false,
+    translation: { configured: false },
     expiry: { enabled: false, channels: { website: { configured: false }, facebook: { configured: false }, instagram: { configured: false } } },
     channels: { website: { configured: false }, facebook: { configured: false }, instagram: { configured: false } },
   });
@@ -106,7 +117,8 @@ test('status probes publishing storage without reading user data and fails close
   f.sqlite.exec(migration);
   f.sqlite.exec(expiryMigration);
   f.sqlite.exec(archiveMigration);
-  assert.deepEqual(await f.center.status(f.env), { storage: { ready: true, reason: null }, ...f.readiness, expiry: { enabled: true, channels: f.removalReadiness } });
+  f.sqlite.exec(translationMigration);
+  assert.deepEqual(await f.center.status(f.env), { storage: { ready: true, reason: null }, ...f.readiness, expiry: { enabled: true, channels: f.removalReadiness }, translation: { configured: true } });
   assert.deepEqual(await f.center.list(f.env), { posts: [], total: 0, nextOffset: null });
   const post = await f.create();
   assert.equal(post.state, 'draft');
@@ -116,7 +128,7 @@ test('status probes publishing storage without reading user data and fails close
 
 test('storage readiness verifies required columns in every publishing table rather than trusting table presence', async t => {
   const f = fixture(); t.after(f.close);
-  for (const [table, column] of [['posts', 'title'], ['posts', 'deleted_at'], ['deliveries', 'status'], ['audit', 'revision'], ['delivery_history', 'snapshot_json']]) {
+  for (const [table, column] of [['posts', 'title'], ['posts', 'deleted_at'], ['posts', 'translation_source_hash'], ['deliveries', 'status'], ['audit', 'revision'], ['delivery_history', 'snapshot_json']]) {
     f.sqlite.exec(`ALTER TABLE cms_publishing_${table} RENAME COLUMN ${column} TO missing_${column}`);
     const status = await f.center.status(f.env);
     assert.equal(status.enabled, false);
@@ -126,6 +138,152 @@ test('storage readiness verifies required columns in every publishing table rath
     f.sqlite.exec(`ALTER TABLE cms_publishing_${table} RENAME COLUMN missing_${column} TO ${column}`);
     assert.deepEqual((await f.center.status(f.env)).storage, { ready: true, reason: null });
   }
+});
+
+test('draft creation detects Arabic and English, keeps source text intact and saves the complete opposite-language version', async t => {
+  const f = fixture(); t.after(f.close);
+  const source = { title: 'خبر جديد من إذاعة الريان', summary: 'تفاصيل الخبر من المجتمع.', body: 'نص الخبر الأصلي من الإذاعة.\n\n[تفاصيل](https://rayanfm.net/news/)', author: 'إذاعة الريان' };
+  const arabic = await f.create(source);
+  assert.equal(arabic.sourceLanguage, 'ar'); assert.equal(arabic.translation.language, 'en'); assert.equal(arabic.translation.status, 'current');
+  for (const field of ['title', 'summary', 'body', 'author']) assert.equal(arabic[field], source[field]);
+  assert.deepEqual(f.translationCalls[0], { source, language: 'ar' });
+  const english = await f.create({ slug: 'english-source' });
+  assert.equal(english.sourceLanguage, 'en'); assert.equal(english.translation.language, 'ar');
+  assert.equal(english.translation.status, 'current'); assert.equal(english.translation.summary, ''); assert.equal(english.translation.author, '');
+  assert.equal(f.deliveryCount(), 0); assert.equal(f.calls.length, 0);
+});
+
+test('translation failure saves the editable original and current revision while blocking review until an explicit successful retry', async t => {
+  const f = fixture(); t.after(f.close);
+  f.setTranslate(async () => { throw new Error('private model diagnostic'); });
+  let saved = await f.create();
+  assert.equal(saved.title, draft().title); assert.equal(saved.body, draft().body);
+  assert.equal(saved.state, 'draft'); assert.equal(saved.translation.status, 'failed'); assert.equal(saved.translation.body, '');
+  await assert.rejects(f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor), errorCode('translation_required', 409));
+  const count = f.auditCount();
+  await assert.rejects(f.center.command(f.env, saved.id, 'translate', { revision: saved.revision - 1 }, actor), errorCode('revision_required'));
+  assert.equal(f.auditCount(), count); assert.equal(f.translationCalls.length, 1);
+  f.setTranslate(async () => ({ language: 'ar', title: 'عنوان مترجم', summary: '', body: 'نص مترجم.', author: '' }));
+  const before = saved.revision;
+  saved = await f.center.command(f.env, saved.id, 'translate', { revision: saved.revision }, actor);
+  assert.equal(saved.revision, before + 1); assert.equal(saved.translation.status, 'current'); assert.equal(saved.body, draft().body);
+  saved = await f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'review'); assert.equal(f.deliveryCount(), 0); assert.equal(f.calls.length, 0);
+});
+
+test('non-text edits reuse the saved translation while any original text edit replaces it atomically even when AI fails', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.create();
+  const originalTranslation = saved.translation;
+  saved = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, slug: 'renamed-route', imageUrl: 'https://admin.rayanfm.net/media/news.jpg',
+    channels: ['website', 'facebook'], facebookCaption: 'Explicit caption', removeAt: new Date(clock + 60000).toISOString() }), actor);
+  assert.equal(f.translationCalls.length, 1); assert.deepEqual(saved.translation, originalTranslation);
+  f.setTranslate(async () => { throw new CmsError('publishing_translation_unavailable', 503); });
+  saved = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, body: 'New original body with corrected facts.' }), actor);
+  assert.equal(f.translationCalls.length, 2); assert.equal(saved.body, 'New original body with corrected facts.');
+  assert.equal(saved.translation.status, 'failed'); assert.equal(saved.translation.title, ''); assert.equal(saved.translation.body, '');
+  saved = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, body: saved.body, slug: 'another-route' }), actor);
+  assert.equal(f.translationCalls.length, 2, 'Unchanged failed text needs the explicit retry action, not unrelated save retries');
+  assert.equal(saved.translation.status, 'failed');
+});
+
+test('translation retry invalidates an editorial approval and stale AI completion cannot overwrite a newer draft', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.approve();
+  saved = await f.center.command(f.env, saved.id, 'translate', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'draft');
+  const row = f.sqlite.prepare('SELECT approved_revision,approved_at,approved_by FROM cms_publishing_posts WHERE id=?').get(saved.id);
+  assert.deepEqual({ ...row }, { approved_revision: null, approved_at: null, approved_by: null });
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  f.setTranslate(async () => { started(); return new Promise(resolve => { release = resolve; }); });
+  const stale = f.center.command(f.env, saved.id, 'translate', { revision: saved.revision }, actor);
+  await ready;
+  const newer = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, slug: 'newer-draft' }), actor);
+  const count = f.auditCount();
+  release({ language: 'ar', title: 'عنوان قديم', summary: '', body: 'ترجمة قديمة.', author: '' });
+  await assert.rejects(stale, errorCode('revision_conflict', 409));
+  const current = await f.center.get(f.env, saved.id);
+  assert.equal(current.revision, newer.revision); assert.equal(current.slug, 'newer-draft'); assert.equal(f.auditCount(), count);
+  assert.deepEqual(current.translation, newer.translation);
+});
+
+test('authenticated translation backfill of published text preserves all delivery receipts, deadlines and public privacy', async t => {
+  const f = fixture(); t.after(f.close);
+  let saved = await f.schedule({ channels: ['website', 'facebook'], removeAt: new Date(clock + 60000).toISOString() });
+  await f.center.tick(f.env);
+  f.sqlite.prepare("UPDATE cms_publishing_posts SET source_language=NULL,translation_language=NULL,translation_status='none',translation_source_hash=NULL,translated_title='',translated_summary='',translated_body='',translated_author='' WHERE id=?").run(saved.id);
+  const beforeJobs = f.sqlite.prepare('SELECT * FROM cms_publishing_deliveries ORDER BY id').all();
+  const beforeRemovals = f.sqlite.prepare('SELECT * FROM cms_publishing_removals ORDER BY delivery_id').all();
+  assert.equal((await f.center.publicGet(f.env, saved.slug)).translation, null);
+  const callCount = f.translationCalls.length;
+  await f.center.publicList(f.env); await f.center.publicGet(f.env, saved.slug);
+  assert.equal(f.translationCalls.length, callCount, 'Public requests never trigger AI work');
+  const oldRevision = saved.revision;
+  saved = await f.center.command(f.env, saved.id, 'translate', { revision: saved.revision }, actor);
+  assert.equal(saved.state, 'scheduled'); assert.equal(saved.revision, oldRevision + 1);
+  assert.equal(saved.removeAt, new Date(clock + 60000).toISOString());
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_deliveries ORDER BY id').all(), beforeJobs);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_removals ORDER BY delivery_id').all(), beforeRemovals);
+  await f.center.tick(f.env); assert.equal(f.calls.length, 1); assert.equal(f.translationCalls.length, callCount + 1);
+  const visible = await f.center.publicGet(f.env, saved.slug);
+  assert.equal(visible.body, saved.body); assert.equal(visible.sourceLanguage, 'en'); assert.deepEqual(visible.translation, saved.translation);
+  assert.equal(JSON.stringify(visible).includes('translation_source_hash'), false);
+  assert.equal('deliveries' in visible, false); assert.equal('facebookCaption' in visible, false);
+  f.advance(60000);
+  await assert.rejects(f.center.publicGet(f.env, saved.slug), errorCode('expired', 410));
+  assert.equal((await f.center.publicList(f.env)).total, 0);
+  await f.center.expire(f.env); assert.equal(f.removalCalls.length, 1);
+});
+
+test('already scheduled legacy jobs continue publishing their approved originals without translation or public AI work', async t => {
+  const f = fixture(); t.after(f.close);
+  const saved = await f.schedule({ channels: ['facebook'] });
+  f.sqlite.prepare("UPDATE cms_publishing_posts SET source_language=NULL,translation_language=NULL,translation_status='none',translation_source_hash=NULL,translated_title='',translated_summary='',translated_body='',translated_author='' WHERE id=?").run(saved.id);
+  f.translationCalls.length = 0; delete f.env.AI;
+  await f.center.tick(f.env);
+  const current = await f.center.get(f.env, saved.id);
+  assert.equal(current.deliveries[0].status, 'published'); assert.equal(current.translation.status, 'none');
+  assert.equal(f.calls.length, 1); assert.equal(f.calls[0].post.title, saved.title); assert.equal(f.calls[0].post.body, saved.body);
+  assert.equal(f.translationCalls.length, 0); assert.equal(f.auditCount(), 5);
+});
+
+test('unknown language and malformed or stale translations never pass normal editorial approval', async t => {
+  const f = fixture(); t.after(f.close);
+  const unknown = await f.create({ title: '12345', body: '67890' });
+  assert.equal(unknown.sourceLanguage, null); assert.equal(unknown.translation.status, 'none');
+  assert.equal(f.translationCalls.length, 0);
+  await assert.rejects(f.center.command(f.env, unknown.id, 'submit', { revision: unknown.revision }, actor), errorCode('language_required', 409));
+  f.setTranslate(async () => ({ language: 'ar', title: '', summary: '', body: 'نص مترجم', author: '' }));
+  const malformed = await f.create({ slug: 'invalid-model-result' });
+  assert.equal(malformed.translation.status, 'failed'); assert.equal(malformed.body, draft().body);
+  await assert.rejects(f.center.command(f.env, malformed.id, 'submit', { revision: malformed.revision }, actor), errorCode('translation_required', 409));
+  f.setTranslate(async () => ({ language: 'ar', title: 'عنوان مترجم', summary: '', body: 'نص مترجم', author: '' }));
+  const approved = await f.approve({ slug: 'stale-hash' });
+  f.sqlite.prepare("UPDATE cms_publishing_posts SET body='Changed behind the old translation hash.' WHERE id=?").run(approved.id);
+  assert.equal((await f.center.get(f.env, approved.id)).translation.status, 'failed');
+  await assert.rejects(f.center.command(f.env, approved.id, 'schedule', { revision: approved.revision }, actor), errorCode('translation_required', 409));
+});
+
+test('translation schema migration preserves legacy published originals, receipts and audits without running AI', async t => {
+  const f = fixture({ migrated: false }); t.after(f.close);
+  f.sqlite.exec(migration); f.sqlite.exec(expiryMigration); f.sqlite.exec(archiveMigration);
+  f.sqlite.exec(`INSERT INTO cms_publishing_posts(id,title,slug,summary,body,author,channels_json,state,created_at,updated_at,updated_by,mutation_token)
+      VALUES('legacy','Legacy original','legacy-original','An existing summary.','Existing original body.','Original author','["website"]','scheduled',1,2,'editor','legacy-token');
+    INSERT INTO cms_publishing_deliveries(id,post_id,channel,status,next_attempt_at,published_at,external_id,created_at,updated_at,mutation_token)
+      VALUES('legacy-job','legacy','website','published',1,1,'legacy',1,1,'receipt-token');
+    INSERT INTO cms_publishing_audit(id,post_id,delivery_id,revision,actor,action,at) VALUES('legacy-audit','legacy','legacy-job',1,'editor','published',1);`);
+  const original = f.sqlite.prepare("SELECT * FROM cms_publishing_posts WHERE id='legacy'").get();
+  const jobs = f.sqlite.prepare('SELECT * FROM cms_publishing_deliveries').all(), audits = f.sqlite.prepare('SELECT * FROM cms_publishing_audit').all();
+  f.sqlite.exec(translationMigration);
+  const migrated = f.sqlite.prepare("SELECT * FROM cms_publishing_posts WHERE id='legacy'").get();
+  for (const [field, value] of Object.entries(original)) assert.equal(migrated[field], value);
+  assert.equal(migrated.source_language, null); assert.equal(migrated.translation_status, 'none'); assert.equal(migrated.translation_source_hash, null);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_deliveries').all(), jobs);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_audit').all(), audits);
+  const visible = await f.center.publicGet(f.env, 'legacy-original');
+  assert.equal(visible.body, original.body); assert.equal(visible.sourceLanguage, null); assert.equal(visible.translation, null);
+  assert.equal(f.translationCalls.length, 0); assert.equal(f.calls.length, 0);
 });
 
 test('a cancelled post returns to editing and republishes with fresh jobs without reusing old Instagram content', async t => {
@@ -674,7 +832,7 @@ test('future website publication remains private until due and returns a sanitiz
   f.advance(60000);
   assert.deepEqual(await f.center.tick(f.env), { processed: 1 });
   const published = await f.center.publicGet(f.env, post.slug);
-  assert.deepEqual(Object.keys(published).sort(), ['author', 'body', 'id', 'imageUrl', 'publicUrl', 'publishedAt', 'slug', 'summary', 'title', 'updatedAt']);
+  assert.deepEqual(Object.keys(published).sort(), ['author', 'body', 'id', 'imageUrl', 'publicUrl', 'publishedAt', 'slug', 'sourceLanguage', 'summary', 'title', 'translation', 'updatedAt']);
   assert.equal(published.publicUrl, `https://rayanfm.net/news/${post.slug}/`);
   assert.equal(published.publishedAt, new Date(clock + 60000).toISOString());
   assert.equal(JSON.stringify(published).includes('Private channel variant'), false);
@@ -684,11 +842,12 @@ test('future website publication remains private until due and returns a sanitiz
 
 test('concurrent ticks claim one social delivery and never issue a duplicate publish', async t => {
   const f = fixture(); t.after(f.close);
-  let release;
-  f.setDeliver(() => new Promise(resolve => { release = resolve; }));
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  f.setDeliver(() => new Promise(resolve => { release = resolve; started(); }));
   const post = await f.schedule({ channels: ['facebook'] });
   const first = f.center.tick(f.env);
-  for (let attempt = 0; attempt < 30 && !release; attempt++) await Promise.resolve();
+  await ready;
   assert.equal(f.calls.length, 1);
   const second = await f.center.tick(f.env);
   assert.deepEqual(second, { processed: 0 });
@@ -755,11 +914,12 @@ test('expired processing leases become uncertain instead of blindly replaying an
 
 test('a late worker completion cannot overwrite an expired lease or publish the job again', async t => {
   const f = fixture(); t.after(f.close);
-  let release;
-  f.setDeliver(() => new Promise(resolve => { release = resolve; }));
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  f.setDeliver(() => new Promise(resolve => { release = resolve; started(); }));
   const post = await f.schedule({ channels: ['facebook'] });
   const active = f.center.tick(f.env);
-  for (let attempt = 0; attempt < 30 && !release; attempt++) await Promise.resolve();
+  await ready;
   assert.equal(f.calls.length, 1);
   f.advance(121000);
   await f.center.tick(f.env);
@@ -830,11 +990,12 @@ test('queued jobs can be cancelled while active or published deliveries prevent 
 
 test('cancellation loses atomically when a delivery already holds its processing lease', async t => {
   const f = fixture(); t.after(f.close);
-  let release;
-  f.setDeliver(() => new Promise(resolve => { release = resolve; }));
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  f.setDeliver(() => new Promise(resolve => { release = resolve; started(); }));
   const post = await f.schedule({ channels: ['facebook'] });
   const active = f.center.tick(f.env);
-  for (let attempt = 0; attempt < 30 && !release; attempt++) await Promise.resolve();
+  await ready;
   const count = f.auditCount();
   await assert.rejects(f.center.command(f.env, post.id, 'cancel', { revision: post.revision }, actor), errorCode('revision_conflict', 409));
   assert.equal(f.auditCount(), count);
@@ -862,6 +1023,7 @@ test('expiry migration preserves previously published content, delivery history,
     INSERT INTO cms_publishing_audit(id,post_id,revision,actor,action,at) VALUES('old-audit','old-post',1,'original-editor','published',1);`);
   f.sqlite.exec(expiryMigration);
   f.sqlite.exec(archiveMigration);
+  f.sqlite.exec(translationMigration);
   const saved = await f.center.get(f.env, 'old-post');
   assert.equal(saved.deletedAt, null);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_publishing_delivery_history').get().n, 0);
@@ -1036,11 +1198,12 @@ test('unsupported removals are visible as manual work and cannot be reported as 
 
 test('concurrent cleanup claims issue one removal and policy edits cannot beat an active lease', async t => {
   const f = fixture(); t.after(f.close);
-  let release;
-  f.setRemove(() => new Promise(resolve => { release = resolve; }));
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  f.setRemove(() => new Promise(resolve => { release = resolve; started(); }));
   const post = await f.schedule({ channels: ['facebook'], removeAt: new Date(clock + 60000).toISOString() }); await f.center.tick(f.env); f.advance(60000);
   const first = f.center.expire(f.env);
-  for (let attempt = 0; attempt < 50 && !release; attempt++) await Promise.resolve();
+  await ready;
   assert.equal(f.removalCalls.length, 1);
   assert.deepEqual(await f.center.expire(f.env), { processed: 0 });
   const count = f.auditCount();
@@ -1062,12 +1225,13 @@ test('an interrupted social removal becomes uncertain but an interrupted local w
 
 test('removal policy cannot change while an in-flight publication holds its approved deadline', async t => {
   const f = fixture(); t.after(f.close);
-  let release;
-  f.setDeliver(() => new Promise(resolve => { release = resolve; }));
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  f.setDeliver(() => new Promise(resolve => { release = resolve; started(); }));
   const originalDeadline = new Date(clock + 120000).toISOString();
   const post = await f.schedule({ channels: ['facebook'], removeAt: originalDeadline });
   const active = f.center.tick(f.env);
-  for (let attempt = 0; attempt < 50 && !release; attempt++) await Promise.resolve();
+  await ready;
   const removeAt = new Date(clock + 60000).toISOString();
   const count = f.auditCount();
   await assert.rejects(f.center.command(f.env, post.id, 'expiry', { revision: post.revision, removeAt }, actor), errorCode('revision_conflict', 409));

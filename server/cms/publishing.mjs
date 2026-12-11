@@ -1,5 +1,7 @@
 import { CmsError } from './errors.mjs';
 import { articlePlainText } from '../../shared/article-links.mjs';
+import { detectArticleLanguage } from '../../shared/article-language.mjs';
+import { translateArticle } from './publishing-translation.mjs';
 
 const CHANNELS = ['website', 'facebook', 'instagram'];
 const FIELDS = ['title', 'slug', 'summary', 'body', 'imageUrl', 'author', 'facebookCaption', 'instagramCaption', 'channels', 'removeAt'];
@@ -11,6 +13,7 @@ const JOBS_PER_RUN = 3;
 const SCHEMA_PROBE_MS = 3000;
 // WHERE 0 validates the required schema without reading any publication or audit data.
 const SCHEMA_PROBE = `SELECT p.id,p.revision,p.title,p.slug,p.summary,p.body,p.image_url,p.author,p.facebook_caption,p.instagram_caption,
+  p.source_language,p.translation_language,p.translated_title,p.translated_summary,p.translated_body,p.translated_author,p.translation_status,p.translation_source_hash,
   p.channels_json,p.state,p.scheduled_at,p.remove_at,p.deleted_at,p.approved_revision,p.approved_at,p.approved_by,p.created_at,p.updated_at,p.updated_by,p.mutation_token,
   d.id,d.post_id,d.channel,d.status,d.attempts,d.next_attempt_at,d.lease_token,d.lease_until,d.external_id,d.public_url,d.container_id,
   d.error_code,d.published_at,d.created_at,d.updated_at,d.mutation_token,a.id,a.post_id,a.delivery_id,a.revision,a.actor,a.action,a.code,a.at,
@@ -37,6 +40,25 @@ const fail = (code, status = 400) => { throw new CmsError(`publishing_${code}`, 
 const iso = value => value === null || value === undefined ? null : new Date(value).toISOString();
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 const validSlug = value => typeof value === 'string' && value.length <= 100 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const opposite = language => language === 'ar' ? 'en' : language === 'en' ? 'ar' : null;
+const sourceText = value => ({ title: value.title, summary: value.summary || '', body: value.body, author: value.author || '' });
+const sourceHash = async (value, language) => [...new Uint8Array(await crypto.subtle.digest('SHA-256',
+  new TextEncoder().encode(JSON.stringify({ language, ...sourceText(value) }))))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+const emptyTranslation = (language = null, status = 'none') => ({ language, title: '', summary: '', body: '', author: '', status });
+const validTranslation = value => object(value) && ['ar', 'en'].includes(value.language)
+  && Object.entries({ title: 720, summary: 1280, body: 80000, author: 480 }).every(([field, maximum]) =>
+    typeof value[field] === 'string' && value[field].length <= maximum && (['summary', 'author'].includes(field) || value[field].trim())
+      && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value[field])
+      && (field === 'body' || !/[\r\n\t]/u.test(value[field])));
+const storedTranslation = row => ({ language: row.translation_language, title: row.translated_title, summary: row.translated_summary,
+  body: row.translated_body, author: row.translated_author, status: row.translation_status });
+const currentTranslation = async row => {
+  const value = storedTranslation(row);
+  return value.status === 'current' && value.language === opposite(row.source_language) && validTranslation(value)
+    && row.translation_source_hash === await sourceHash(row, row.source_language) ? value : null;
+};
+const TRANSLATION_COLUMNS = 'source_language=?,translation_language=?,translated_title=?,translated_summary=?,translated_body=?,translated_author=?,translation_status=?,translation_source_hash=?';
+const translationValues = value => [value.sourceLanguage, value.language, value.title, value.summary, value.body, value.author, value.status, value.hash];
 
 function missingPublishingSchema(cause, schemaProbe = false) {
   // D1 can wrap the SQLite diagnostic in Error.cause. Never return that diagnostic to callers.
@@ -129,21 +151,23 @@ const delivery = row => ({
   removalAttempts: row.removal_attempts || 0, removalError: row.removal_error || null,
 });
 
-const post = (row, deliveries) => ({
+const post = async (row, deliveries) => ({
   id: row.id, revision: row.revision, title: row.title, slug: row.slug, summary: row.summary,
   body: row.body, imageUrl: row.image_url, author: row.author, facebookCaption: row.facebook_caption,
   instagramCaption: row.instagram_caption, channels: JSON.parse(row.channels_json), state: row.state,
+  sourceLanguage: row.source_language, translation: await currentTranslation(row) || emptyTranslation(opposite(row.source_language), row.translation_status === 'none' ? 'none' : 'failed'),
   scheduledAt: iso(row.scheduled_at), removeAt: iso(row.remove_at), deletedAt: iso(row.deleted_at), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), deliveries,
 });
 
-const publicPost = row => ({
+const publicPost = async row => ({
   id: row.id, title: row.title, slug: row.slug, summary: row.summary, body: row.body,
   imageUrl: row.image_url, author: row.author, publishedAt: iso(row.published_at),
   updatedAt: iso(row.published_at), publicUrl: `https://rayanfm.net/news/${row.slug}/`,
+  sourceLanguage: row.source_language, translation: await currentTranslation(row),
 });
 
 /** Revision-bound editorial approval and durable, independently tracked deliveries. */
-export function createPublishingCenter({ now = Date.now, provider } = {}) {
+export function createPublishingCenter({ now = Date.now, provider, translate = translateArticle } = {}) {
   const database = env => {
     if (typeof env?.CMS_DB?.prepare !== 'function' || typeof env.CMS_DB.batch !== 'function') fail('not_configured', 503);
     return env.CMS_DB;
@@ -202,6 +226,7 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
     try { removal = provider?.removalStatus ? await provider.removalStatus(env) : null; } catch { removal = null; }
     return {
       storage,
+      translation: { configured: storage.ready && typeof env?.AI?.run === 'function' },
       enabled: storage.ready && env?.CMS_PUBLISHING_ENABLED === 'true' && current?.enabled === true,
       expiry: { enabled: storage.ready && env?.CMS_EXPIRY_ENABLED === 'true',
         channels: Object.fromEntries(CHANNELS.map(channel => [channel, { configured: Boolean(storage.ready && (channel === 'website' || removal?.[channel]?.configured)) }])) },
@@ -209,6 +234,25 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
         configured: Boolean(storage.ready && current?.channels?.[channel]?.configured),
       }])),
     };
+  };
+  const prepareTranslation = async (env, value, current = null, force = false) => {
+    const source = sourceText(value), sourceLanguage = detectArticleLanguage(source);
+    if (!sourceLanguage) return { ...emptyTranslation(), sourceLanguage: null, hash: null };
+    const hash = await sourceHash(source, sourceLanguage);
+    if (!force && current?.source_language === sourceLanguage && current.translation_source_hash === hash) {
+      const translated = await currentTranslation(current);
+      return { ...(translated || emptyTranslation(opposite(sourceLanguage), current.translation_status === 'none' ? 'none' : 'failed')), sourceLanguage, hash };
+    }
+    try {
+      if (typeof env?.AI?.run !== 'function') throw new Error('translation_not_configured');
+      const translated = await translate(env?.AI, source, sourceLanguage);
+      if (!validTranslation(translated) || translated.language !== opposite(sourceLanguage)) throw new Error('invalid_translation');
+      return { ...translated, status: 'current', sourceLanguage, hash };
+    } catch { return { ...emptyTranslation(opposite(sourceLanguage), 'failed'), sourceLanguage, hash }; }
+  };
+  const requireTranslation = async row => {
+    if (!opposite(row.source_language)) fail('language_required', 409);
+    if (!await currentTranslation(row)) fail('translation_required', 409);
   };
   const requireRemovalReady = async (env, channels) => {
     let readiness;
@@ -227,10 +271,12 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
   const create = (env, input, actor) => safe(async () => {
     const value = content(input, false), id = crypto.randomUUID(), token = crypto.randomUUID(), at = now();
     const removeAt = removalTime(input.removeAt, at);
+    const translated = await prepareTranslation(env, value);
     await mutate(env, [statement(env, `INSERT INTO cms_publishing_posts
-      (id,title,slug,summary,body,image_url,author,facebook_caption,instagram_caption,channels_json,created_at,updated_at,updated_by,mutation_token,remove_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, id, value.title, value.slug, value.summary, value.body, value.imageUrl,
-    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, at, actor, token, removeAt), audit(env, token, actor, 'create', at)]);
+      (id,title,slug,summary,body,image_url,author,facebook_caption,instagram_caption,channels_json,created_at,updated_at,updated_by,mutation_token,remove_at,
+       source_language,translation_language,translated_title,translated_summary,translated_body,translated_author,translation_status,translation_source_hash)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, id, value.title, value.slug, value.summary, value.body, value.imageUrl,
+    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, at, actor, token, removeAt, ...translationValues(translated)), audit(env, token, actor, 'create', at)]);
     return get(env, id);
   });
   const update = (env, id, input, actor) => safe(async () => {
@@ -240,21 +286,27 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
     if (current.deleted_at !== null) fail('deleted', 409);
     if (current.state !== 'draft') fail('draft_required', 409);
     const removeAt = Object.hasOwn(input, 'removeAt') ? removalTime(input.removeAt, at) : current.remove_at;
+    const translated = await prepareTranslation(env, value, current);
     await mutate(env, [statement(env, `UPDATE cms_publishing_posts SET title=?,slug=?,summary=?,body=?,image_url=?,author=?,
-      facebook_caption=?,instagram_caption=?,channels_json=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?,remove_at=?
+      facebook_caption=?,instagram_caption=?,channels_json=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?,remove_at=?,${TRANSLATION_COLUMNS}
       WHERE id=? AND revision=? AND state='draft' AND deleted_at IS NULL RETURNING id`, value.title, value.slug, value.summary, value.body, value.imageUrl,
-    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, actor, token, removeAt, id, input.revision), audit(env, token, actor, 'update', at)]);
+    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, actor, token, removeAt, ...translationValues(translated), id, input.revision), audit(env, token, actor, 'update', at)]);
     return get(env, id);
   });
   const command = (env, id, action, input, actor) => safe(async () => {
-    if (!['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish'].includes(action)) fail('invalid_action');
+    if (!['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish', 'translate'].includes(action)) fail('invalid_action');
     only(input, action === 'schedule' ? ['revision', 'scheduledAt'] : action === 'expiry' ? ['revision', 'removeAt'] : ['revision']);
     const expected = revision(input.revision), current = await raw(env, id), token = crypto.randomUUID(), at = now();
     if (current.revision !== expected) fail('revision_conflict', 409);
     if (current.deleted_at !== null && action !== 'restore') fail('deleted', 409);
     let next, extra = '', args = [], guard = '', guardArgs = [];
     const after = [];
-    if (action === 'submit' && current.state === 'draft') { effectiveCaptions(current); next = 'review'; }
+    if (action === 'translate') {
+      const translated = await prepareTranslation(env, current, null, true);
+      next = ['review', 'approved'].includes(current.state) ? 'draft' : current.state;
+      extra = `,${TRANSLATION_COLUMNS}${['review', 'approved'].includes(current.state) ? ',approved_revision=NULL,approved_at=NULL,approved_by=NULL' : ''}`;
+      args = translationValues(translated);
+    } else if (action === 'submit' && current.state === 'draft') { effectiveCaptions(current); await requireTranslation(current); next = 'review'; }
     else if (action === 'return' && ['review', 'approved'].includes(current.state)) {
       next = 'draft'; extra = ',approved_revision=NULL,approved_at=NULL,approved_by=NULL';
     } else if (action === 'return' && ['cancelled', 'scheduled'].includes(current.state)) {
@@ -279,10 +331,12 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
     } else if (action === 'restore' && current.deleted_at !== null) {
       next = 'cancelled'; guard = ` AND ${REUSABLE_CANCELLED}`; extra = ',deleted_at=NULL';
     } else if (action === 'approve' && current.state === 'review') {
+      await requireTranslation(current);
       next = 'approved'; extra = ',approved_revision=revision+1,approved_at=?,approved_by=?'; args = [at, actor];
     } else if (action === 'schedule' && current.state === 'approved') {
       if (current.approved_revision !== current.revision) fail('approval_required', 409);
       effectiveCaptions(current);
+      await requireTranslation(current);
       const scheduledAt = scheduleTime(input.scheduledAt, at), readiness = await status(env);
       if (!readiness.enabled) fail('disabled', 409);
       const channels = JSON.parse(current.channels_json);
@@ -532,16 +586,16 @@ export function createPublishingCenter({ now = Date.now, provider } = {}) {
         ORDER BY d.post_id,CASE d.channel WHEN 'website' THEN 0 WHEN 'facebook' THEN 1 ELSE 2 END`, JSON.stringify(page.map(row => row.id))) : [];
       const grouped = new Map(page.map(row => [row.id, []]));
       for (const job of jobs) grouped.get(job.post_id)?.push(delivery(job));
-      return { posts: page.map(row => post(row, grouped.get(row.id))), total, nextOffset: offset + page.length < total ? offset + page.length : null };
+      return { posts: await Promise.all(page.map(row => post(row, grouped.get(row.id)))), total, nextOffset: offset + page.length < total ? offset + page.length : null };
     }),
     publicList: (env, { offset = 0 } = {}) => safe(async () => {
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) fail('invalid_offset');
       const at = now();
       const total = (await statement(env, `SELECT COUNT(*) AS total FROM cms_publishing_deliveries d JOIN cms_publishing_posts p ON p.id=d.post_id
         LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id WHERE d.channel='website' AND d.status='published' AND ${VISIBLE_WEBSITE}`, at, at).first()).total;
-      const posts = (await rows(env, `SELECT p.*,d.published_at FROM cms_publishing_posts p JOIN cms_publishing_deliveries d
+      const posts = await Promise.all((await rows(env, `SELECT p.*,d.published_at FROM cms_publishing_posts p JOIN cms_publishing_deliveries d
         ON d.post_id=p.id AND d.channel='website' AND d.status='published' LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id
-        WHERE ${VISIBLE_WEBSITE} ORDER BY d.published_at DESC,p.id LIMIT 100 OFFSET ?`, at, at, offset)).map(publicPost);
+        WHERE ${VISIBLE_WEBSITE} ORDER BY d.published_at DESC,p.id LIMIT 100 OFFSET ?`, at, at, offset)).map(publicPost));
       return { posts, total, nextOffset: offset + posts.length < total ? offset + posts.length : null };
     }),
     publicGet: (env, slug) => safe(async () => {

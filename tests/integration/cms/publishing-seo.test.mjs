@@ -144,7 +144,7 @@ test('paged news sitemaps advertise only validated representative images without
   assert.equal(second.getElementsByTagNameNS(imageNamespace, 'loc').length, 1);
   assert.ok([...second.querySelectorAll('url > loc')].some(node => node.textContent === `${origin}/news/news-100/`));
   const secondArchive = await documentOf(await f.read('/news/?page=2&lang=en'));
-  assert.equal(secondArchive.querySelector('link[rel="canonical"]').href, `${origin}/news/?page=2`);
+  assert.equal(secondArchive.querySelector('link[rel="canonical"]').href, `${origin}/news/?page=2&lang=en`);
 });
 
 test('large image permission never overrides preview, missing or expired page exclusions', async () => {

@@ -6,14 +6,24 @@ export const PUBLISHING_CHANNELS = ['website', 'facebook', 'instagram'] as const
 export type PublishingChannel = typeof PUBLISHING_CHANNELS[number];
 export type PublishingState = 'draft' | 'review' | 'approved' | 'scheduled' | 'cancelled';
 export type DeliveryStatus = 'queued' | 'processing' | 'waiting' | 'published' | 'failed' | 'uncertain' | 'cancelled';
-export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal' | 'delete' | 'restore' | 'unpublish';
+export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal' | 'delete' | 'restore' | 'unpublish' | 'translate';
 export type RemovalStatus = 'none' | 'pending' | 'processing' | 'removed' | 'failed' | 'uncertain' | 'manual_required' | 'cancelled';
+export type PublishingLanguage = 'ar' | 'en';
+export interface PublishingTranslation {
+  language: PublishingLanguage | null;
+  title: string;
+  summary: string;
+  body: string;
+  author: string;
+  status: 'none' | 'current' | 'failed';
+}
 
 export interface PublishingStatus {
   enabled: boolean;
   channels: Record<PublishingChannel, { configured: boolean }>;
   storage?: { ready: boolean; reason: 'migration_required' | 'unavailable' | 'not_configured' | null };
   expiry?: { enabled: boolean; channels: Record<PublishingChannel, { configured: boolean }> };
+  translation?: { configured: boolean };
 }
 export interface PublishingList {
   posts: PublishingPost[];
@@ -57,9 +67,12 @@ export interface PublishingPost extends PublishingDraft {
   updatedAt: string;
   deliveries: PublishingDelivery[];
   deletedAt?: string | null;
+  sourceLanguage?: PublishingLanguage | null;
+  translation?: PublishingTranslation | null;
 }
 
 const endpoint = '/api/admin/publishing';
+const translationDeadlineMs = 210000;
 const idPath = (id: string) => encodeURIComponent(id);
 
 export async function publishingSession(signal?: AbortSignal): Promise<AdminSession> {
@@ -69,7 +82,7 @@ export async function publishingSession(signal?: AbortSignal): Promise<AdminSess
   return session;
 }
 
-async function mutate<T>(path: string, method: string, body: unknown): Promise<T> {
+async function mutate<T>(path: string, method: string, body: unknown, timeoutMs = 20000): Promise<T> {
   return withDeadline(async signal => {
     const session = await publishingSession(signal);
     return request<T>(endpoint + path, {
@@ -77,12 +90,12 @@ async function mutate<T>(path: string, method: string, body: unknown): Promise<T
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
       body: JSON.stringify(body),
     });
-  });
+  }, timeoutMs);
 }
 
-async function withDeadline<T>(action: (signal: AbortSignal) => Promise<T>): Promise<T> {
+async function withDeadline<T>(action: (signal: AbortSignal) => Promise<T>, timeoutMs = 20000): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try { return await action(controller.signal); }
   finally { clearTimeout(timeout); }
 }
@@ -94,12 +107,12 @@ export const publishingApi = {
     return request<PublishingList>(`${endpoint}/posts${query ? `?${query}` : ''}`, { signal });
   },
   get: (id: string, signal?: AbortSignal) => request<PublishingPost>(`${endpoint}/posts/${idPath(id)}`, { signal }),
-  create: (draft: PublishingDraft) => mutate<PublishingPost>('/posts', 'POST', draft),
-  update: (id: string, revision: number, draft: PublishingDraft) => mutate<PublishingPost>(`/posts/${idPath(id)}`, 'PUT', { ...draft, revision }),
+  create: (draft: PublishingDraft) => mutate<PublishingPost>('/posts', 'POST', draft, translationDeadlineMs),
+  update: (id: string, revision: number, draft: PublishingDraft) => mutate<PublishingPost>(`/posts/${idPath(id)}`, 'PUT', { ...draft, revision }, translationDeadlineMs),
   command: (id: string, action: PublishingCommand, revision: number, when?: string | null) =>
     mutate<PublishingPost>(`/posts/${idPath(id)}/${action}`, 'POST', {
       revision, ...(action === 'schedule' ? { scheduledAt: when ?? null } : action === 'expiry' ? { removeAt: when ?? null } : {}),
-    }),
+    }, action === 'translate' ? translationDeadlineMs : 20000),
   async upload(file: File) {
     return withDeadline(async signal => {
       const session = await publishingSession(signal);
@@ -214,6 +227,8 @@ export function publishingPublicLink(value: string | null | undefined, channel: 
 
 export function publishingFailure(cause: unknown): string {
   if (cause instanceof ApiError) {
+    if (cause.code === 'publishing_translation_required') return 'Save or regenerate the other language, then review both versions before continuing. Your source text is kept.';
+    if (cause.code === 'publishing_language_required') return 'The writing language could not be identified as Arabic or English. Review the source text before translation and publication.';
     if (cause.code === 'publishing_expiry_locked') return 'The removal deadline has passed or removal has already started. This removal date can no longer be changed. Reload the channel results.';
     if (/expiry.*(?:not_configured|permission|unavailable)|removal.*(?:not_configured|permission)/.test(cause.code)) return 'Automatic removal is not ready for every selected channel. Complete removal setup or keep the post without automatic removal.';
     if (cause.code === 'publishing_setup_required') return 'Publishing database setup is incomplete. The station administrator must apply the pending CMS migration. Your draft is still here; nothing has been published.';
