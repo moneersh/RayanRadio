@@ -52,6 +52,12 @@
         >
           {{ t(item.key) }}
         </router-link>
+        <a
+          href="/news/"
+          class="nav-link"
+        >
+          {{ isArabic ? 'الأخبار' : 'News' }}
+        </a>
       </nav>
 
       <div class="header-actions">
@@ -146,6 +152,13 @@
             <path d="m9 5 7 7-7 7" />
           </svg>
         </router-link>
+        <a
+          href="/news/"
+          class="mobile-link"
+          @click="closeMobileMenu"
+        >
+          {{ isArabic ? 'الأخبار' : 'News' }}
+        </a>
       </nav>
     </transition>
   </header>

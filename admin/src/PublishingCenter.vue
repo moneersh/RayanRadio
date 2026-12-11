@@ -1,0 +1,916 @@
+<script setup lang="ts">
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
+import { ApiError } from './api';
+import { preparePublishingImage } from './publishing-media';
+import {
+  emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
+  publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, PUBLISHING_CHANNELS,
+  type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus,
+} from './publishing';
+
+const channelNames: Record<PublishingChannel, string> = { website: 'Website', facebook: 'Facebook', instagram: 'Instagram' };
+const stateNames = { draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', cancelled: 'Cancelled' };
+const status = ref<PublishingStatus | null>(null);
+const posts = ref<PublishingPost[]>([]);
+const nextOffset = ref<number | null>(null);
+const totalPosts = ref<number | null>(null);
+const loadingOlder = ref(false);
+const selected = ref<PublishingPost | null>(null);
+const draft = reactive(emptyPublishingDraft());
+const baseline = ref(JSON.stringify(draft));
+const filter = ref('all');
+const search = ref('');
+const loading = ref(true);
+const operation = ref('');
+const problem = ref('');
+const notice = ref('');
+const conflict = ref(false);
+const signedOut = ref(false);
+const reviewed = ref(false);
+const localTime = ref('');
+const previewChannel = ref<PublishingChannel>('website');
+const fieldErrors = ref<Record<string, string>>({});
+let active = true;
+let destroyed = false;
+let readVersion = 0;
+let readController: AbortController | undefined;
+const timezone = new Intl.DateTimeFormat('en').resolvedOptions().timeZone || 'your device timezone';
+const dirty = computed(() => JSON.stringify(draft) !== baseline.value);
+const busy = computed(() => loading.value || loadingOlder.value || Boolean(operation.value));
+const editable = computed(() => !selected.value || selected.value.state === 'draft');
+const editorDisabled = computed(() => !editable.value || busy.value || signedOut.value);
+const channelsReady = computed(() => Boolean(status.value && draft.channels.every(channel => status.value!.channels[channel]?.configured)));
+const canTransition = computed(() => Boolean(selected.value && !busy.value && !dirty.value && !conflict.value && !signedOut.value));
+const canSchedule = computed(() => canTransition.value && selected.value?.state === 'approved' && reviewed.value && status.value?.enabled && channelsReady.value);
+const failedCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'failed').length || 0);
+const uncertainCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'uncertain').length || 0);
+const canCancel = computed(() => selected.value?.state === 'scheduled' && selected.value.deliveries.some(delivery => ['queued', 'waiting', 'failed'].includes(delivery.status))
+  && !selected.value.deliveries.some(delivery => ['processing', 'uncertain', 'published'].includes(delivery.status)));
+const filteredPosts = computed(() => posts.value.filter(post => (filter.value === 'all' || post.state === filter.value)
+  && `${post.title} ${post.slug}`.toLowerCase().includes(search.value.trim().toLowerCase())));
+const upcoming = computed(() => posts.value.filter(post => post.state === 'scheduled' && post.scheduledAt
+  && post.deliveries.some(delivery => ['queued', 'waiting', 'processing'].includes(delivery.status)))
+  .sort((a, b) => Date.parse(a.scheduledAt!) - Date.parse(b.scheduledAt!)));
+const previewText = computed(() => previewChannel.value === 'website' ? draft.body : publishingCaption(draft, previewChannel.value));
+const imageValid = computed(() => publishingImage(draft.imageUrl));
+const selectedChannelNames = computed(() => draft.channels.map(channel => channelNames[channel]).join(', '));
+const date = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
+  ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Not scheduled';
+const day = (value: string) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(value));
+
+function defaultTime() {
+  const value = new Date(Date.now() + 10 * 60000);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}T${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+}
+
+function applyPost(post: PublishingPost) {
+  if (!post || typeof post.id !== 'string' || !Number.isSafeInteger(post.revision) || !Array.isArray(post.channels) || !Array.isArray(post.deliveries)) throw new ApiError(503, 'unexpected_response');
+  selected.value = post;
+  Object.assign(draft, publishingDraft(post));
+  baseline.value = JSON.stringify(draft);
+  fieldErrors.value = {};
+  conflict.value = false;
+  reviewed.value = false;
+  localTime.value = defaultTime();
+  if (!draft.channels.includes(previewChannel.value)) previewChannel.value = draft.channels[0] || 'website';
+}
+
+async function refresh() {
+  if (!active || operation.value) return;
+  const version = ++readVersion;
+  readController?.abort();
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  readController = controller;
+  const startDraft = JSON.stringify(draft);
+  const wasDirty = dirty.value;
+  const id = selected.value?.id;
+  loading.value = true;
+  problem.value = '';
+  try {
+    await publishingSession(controller.signal);
+    const [connection, list, post] = await Promise.all([
+      publishingApi.status(controller.signal), publishingApi.list(controller.signal),
+      id && !wasDirty ? publishingApi.get(id, controller.signal) : Promise.resolve(null),
+    ]);
+    if (!active || destroyed || version !== readVersion) return;
+    status.value = connection;
+    posts.value = list.posts;
+    nextOffset.value = Number.isSafeInteger(list.nextOffset) && list.nextOffset! > 0 ? list.nextOffset! : null;
+    totalPosts.value = Number.isSafeInteger(list.total) && list.total! >= 0 ? list.total! : null;
+    signedOut.value = false;
+    if (post && JSON.stringify(draft) === startDraft) applyPost(post);
+    if (wasDirty || JSON.stringify(draft) !== startDraft && !post) notice.value = 'Saved list refreshed. Your unsaved draft is still here.';
+    else notice.value = 'Saved posts and channel status refreshed.';
+  } catch (cause) {
+    if (!active || destroyed || version !== readVersion) return;
+    problem.value = publishingFailure(cause);
+    if (cause instanceof ApiError && ['sign_in_required', 'access_denied', 'unauthorized', 'unexpected_response'].includes(cause.code)) signedOut.value = true;
+  } finally { window.clearTimeout(timeout); if (version === readVersion) loading.value = false; }
+}
+
+async function loadOlderPosts() {
+  if (!active || busy.value || nextOffset.value === null) return;
+  const offset = nextOffset.value;
+  const version = ++readVersion;
+  readController?.abort();
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  readController = controller;
+  loadingOlder.value = true;
+  problem.value = '';
+  try {
+    await publishingSession(controller.signal);
+    const page = await publishingApi.list(controller.signal, offset);
+    if (!active || destroyed || version !== readVersion) return;
+    const ids = new Set(posts.value.map(post => post.id));
+    const additions = page.posts.filter(post => {
+      if (ids.has(post.id)) return false;
+      ids.add(post.id);
+      return true;
+    });
+    posts.value = [...posts.value, ...additions];
+    nextOffset.value = Number.isSafeInteger(page.nextOffset) && page.nextOffset! > offset ? page.nextOffset! : null;
+    if (Number.isSafeInteger(page.total) && page.total! >= 0) totalPosts.value = page.total!;
+    notice.value = 'Older posts loaded. Your current draft has been kept.';
+  } catch (cause) {
+    if (active && !destroyed && version === readVersion) problem.value = publishingFailure(cause);
+  } finally {
+    window.clearTimeout(timeout);
+    if (version === readVersion) loadingOlder.value = false;
+  }
+}
+
+async function openPost(post: PublishingPost) {
+  if (busy.value || selected.value?.id === post.id) return;
+  if (dirty.value) { problem.value = 'Save or discard your unsaved draft before opening another post.'; return; }
+  const version = ++readVersion;
+  readController?.abort();
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 20000);
+  readController = controller;
+  loading.value = true;
+  problem.value = '';
+  notice.value = '';
+  try {
+    const value = await publishingApi.get(post.id, controller.signal);
+    if (active && !destroyed && version === readVersion) applyPost(value);
+  } catch (cause) { if (active && version === readVersion) problem.value = publishingFailure(cause); }
+  finally { window.clearTimeout(timeout); if (version === readVersion) loading.value = false; }
+}
+
+function newDraft() {
+  if (busy.value) return;
+  if (dirty.value) { problem.value = 'Save or discard your unsaved draft before starting another post.'; return; }
+  selected.value = null;
+  Object.assign(draft, emptyPublishingDraft());
+  baseline.value = JSON.stringify(draft);
+  fieldErrors.value = {};
+  conflict.value = false;
+  reviewed.value = false;
+  problem.value = '';
+  notice.value = '';
+  previewChannel.value = 'website';
+}
+
+function discard() {
+  if (busy.value) return;
+  if (selected.value) applyPost(selected.value);
+  else { Object.assign(draft, emptyPublishingDraft()); baseline.value = JSON.stringify(draft); fieldErrors.value = {}; conflict.value = false; }
+  problem.value = '';
+  notice.value = 'Unsaved changes discarded. Reload the list to retrieve a newer saved version.';
+}
+
+function validate() {
+  const errors: Record<string, string> = {};
+  if (!draft.title.trim() || draft.title.length > 180) errors.title = 'Enter a title within 180 characters.';
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug) || draft.slug.length > 100) errors.slug = 'Use lowercase English letters, numbers and single hyphens, within 100 characters.';
+  if (!draft.body.trim() || draft.body.length > 20000) errors.body = 'Enter the article text within 20,000 characters.';
+  if (draft.summary.length > 320) errors.summary = 'Keep the summary within 320 characters.';
+  if (draft.author.length > 120) errors.author = 'Keep the author name within 120 characters.';
+  if (draft.facebookCaption.length > 5000) errors.facebookCaption = 'Keep the Facebook caption within 5,000 characters.';
+  if (draft.instagramCaption.length > 2200) errors.instagramCaption = 'Keep the Instagram caption within 2,200 characters.';
+  if (draft.channels.includes('facebook') && publishingCaption(draft, 'facebook').length > 5000) errors.facebookCaption = 'The Facebook caption, including its title and summary fallback, must stay within 5,000 characters. Enter a shorter caption.';
+  if (draft.channels.includes('instagram') && publishingCaption(draft, 'instagram').length > 2200) errors.instagramCaption = 'The Instagram caption, including its title and summary fallback, must stay within 2,200 characters. Enter a shorter caption.';
+  if (!draft.channels.length) errors.channels = 'Choose at least one publishing channel.';
+  if (draft.imageUrl && !publishingImage(draft.imageUrl)) errors.imageUrl = 'Use a public HTTPS /media/ image on rayanfm.net or admin.rayanfm.net, without a query or fragment.';
+  if (draft.channels.includes('instagram') && !publishingImage(draft.imageUrl, true)) errors.imageUrl = 'Instagram requires a public JPEG (.jpg or .jpeg) in the station’s /media/ library.';
+  fieldErrors.value = errors;
+  return !Object.keys(errors).length;
+}
+
+async function uploadImage(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || editorDisabled.value) return;
+  operation.value = 'upload';
+  problem.value = '';
+  notice.value = '';
+  fieldErrors.value = { ...fieldErrors.value, imageUrl: '' };
+  let prepared: Awaited<ReturnType<typeof preparePublishingImage>>;
+  try { prepared = await preparePublishingImage(file); }
+  catch (cause) {
+    if (!destroyed) fieldErrors.value = { ...fieldErrors.value, imageUrl: cause instanceof Error ? cause.message : 'This image could not be prepared. Choose another image.' };
+    operation.value = '';
+    return;
+  }
+  try {
+    if (destroyed) return;
+    const url = await publishingApi.upload(prepared);
+    if (destroyed) return;
+    draft.imageUrl = url;
+    notice.value = 'JPEG uploaded. Save the draft to include this image. Nothing has been published.';
+  } catch (cause) { if (!destroyed) mutationFailure(cause); }
+  finally { operation.value = ''; }
+}
+
+function remember(post: PublishingPost) {
+  applyPost(post);
+  posts.value = [post, ...posts.value.filter(value => value.id !== post.id)];
+}
+
+function mutationFailure(cause: unknown) {
+  problem.value = publishingFailure(cause);
+  if (cause instanceof ApiError && cause.status === 409) conflict.value = true;
+  if (cause instanceof ApiError && ['sign_in_required', 'access_denied', 'unauthorized', 'unexpected_response'].includes(cause.code)) signedOut.value = true;
+}
+
+async function save() {
+  if (busy.value || !editable.value || signedOut.value || conflict.value || !validate()) return;
+  readVersion++;
+  readController?.abort();
+  operation.value = 'save';
+  problem.value = '';
+  notice.value = '';
+  try {
+    const input = publishingDraft(draft);
+    const creating = !selected.value;
+    const result = selected.value ? await publishingApi.update(selected.value.id, selected.value.revision, input) : await publishingApi.create(input);
+    if (destroyed) return;
+    if (creating && totalPosts.value !== null) totalPosts.value++;
+    remember(result);
+    notice.value = 'Draft saved. Nothing has been published.';
+  } catch (cause) { if (!destroyed) mutationFailure(cause); }
+  finally { operation.value = ''; }
+}
+
+async function command(action: PublishingCommand, now = false) {
+  if (!canTransition.value || !selected.value) return;
+  const current = selected.value;
+  if (action === 'submit' && current.state !== 'draft' || action === 'approve' && current.state !== 'review'
+    || action === 'return' && !['review', 'approved'].includes(current.state)
+    || action === 'cancel' && !canCancel.value
+    || action === 'retry' && (!failedCount.value || uncertainCount.value || current.state !== 'scheduled')) return;
+  let scheduledAt: string | null = null;
+  if (action === 'schedule') {
+    if (!canSchedule.value) return;
+    if (!now) {
+      const instant = new Date(localTime.value).getTime();
+      if (!Number.isFinite(instant) || instant <= Date.now() || instant > Date.now() + 180 * 86400000) {
+        problem.value = 'Choose a future publication time within 180 days, or use Publish now.';
+        return;
+      }
+      scheduledAt = new Date(instant).toISOString();
+    }
+  }
+  operation.value = action;
+  problem.value = '';
+  notice.value = '';
+  readVersion++;
+  readController?.abort();
+  try {
+    const result = await publishingApi.command(current.id, action, current.revision, scheduledAt);
+    if (destroyed) return;
+    remember(result);
+    notice.value = action === 'schedule' ? 'Publication queued. Check each channel’s delivery result below.'
+      : action === 'approve' ? 'Post approved. It will publish only after you confirm a publication time.'
+        : action === 'submit' ? 'Draft sent for review. Check the content and channel previews before approval.'
+          : action === 'return' ? 'Returned to draft. Previous approval has been cleared.'
+            : action === 'retry' ? 'Failed deliveries queued for retry. Published channels are not repeated.' : 'Remaining safe deliveries cancelled. Published posts remain on their platforms.';
+  } catch (cause) { if (!destroyed) mutationFailure(cause); }
+  finally { operation.value = ''; }
+}
+
+watch(() => JSON.stringify(draft), () => { reviewed.value = false; notice.value = ''; }, { flush: 'sync' });
+watch(localTime, () => { reviewed.value = false; });
+function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) { event.preventDefault(); event.returnValue = ''; } }
+onMounted(() => { localTime.value = defaultTime(); window.addEventListener('beforeunload', beforeUnload); void refresh(); });
+onActivated(() => { if (!active) { active = true; void refresh(); } });
+onDeactivated(() => { active = false; readVersion++; readController?.abort(); loading.value = false; loadingOlder.value = false; });
+onBeforeUnmount(() => { destroyed = true; active = false; readVersion++; readController?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
+</script>
+
+<template>
+  <main class="publishing-page">
+    <header class="publishing-heading">
+      <div>
+        <p class="publishing-eyebrow">
+          RAYAN FM · EDITORIAL WORKSPACE
+        </p><h1>Publishing Center</h1><p>Write once. Review each channel. Publish with a clear delivery record.</p>
+      </div>
+      <div class="publishing-heading-actions">
+        <button
+          class="button button-secondary"
+          :disabled="busy"
+          @click="refresh"
+        >
+          Reload saved list
+        </button><button
+          class="button button-primary"
+          :disabled="busy"
+          @click="newDraft"
+        >
+          New draft
+        </button>
+      </div>
+    </header>
+
+    <p
+      v-if="problem"
+      class="publishing-message publishing-error"
+      role="alert"
+    >
+      {{ problem }}
+    </p>
+    <p
+      v-if="notice"
+      class="publishing-message publishing-notice"
+      role="status"
+    >
+      {{ notice }}
+    </p>
+    <p
+      v-if="loading"
+      class="publishing-loading"
+      role="status"
+    >
+      Loading the publishing workspace…
+    </p>
+    <a
+      v-if="signedOut"
+      href="/api/admin/login"
+      class="publishing-sign-in"
+    >Sign in with Google</a>
+
+    <section
+      class="publishing-channels"
+      aria-label="Publishing channel status"
+    >
+      <article
+        v-for="channel in PUBLISHING_CHANNELS"
+        :key="channel"
+        class="publishing-channel-card"
+      >
+        <span
+          class="publishing-channel-mark"
+          aria-hidden="true"
+        >{{ channel === 'website' ? 'W' : channel === 'facebook' ? 'f' : '◎' }}</span>
+        <div><h2>{{ channelNames[channel] }}</h2><p>{{ channel === 'website' ? 'Station news and articles' : channel === 'facebook' ? 'Rayan FM Facebook Page' : '@rayanfm.90.2' }}</p></div>
+        <span
+          class="publishing-connection"
+          :class="{ ready: status?.channels[channel]?.configured }"
+        >{{ !status ? 'Not checked' : status.channels[channel]?.configured ? 'Ready' : 'Setup required' }}</span>
+      </article>
+    </section>
+    <p
+      v-if="status && !status.enabled"
+      class="publishing-setup"
+      role="status"
+    >
+      Publishing is currently disabled. You can prepare and review drafts; scheduling stays locked until publishing is enabled.
+    </p>
+    <p
+      v-if="status && (!status.channels.facebook.configured || !status.channels.instagram.configured)"
+      class="publishing-setup"
+    >
+      A social channel marked “Setup required” needs its publishing connection completed by the station owner. Analytics access alone does not enable posting.
+    </p>
+
+    <div class="publishing-layout">
+      <aside
+        class="publishing-sidebar"
+        aria-label="Saved content"
+      >
+        <section class="publishing-library">
+          <div class="publishing-section-title">
+            <h2>Content library</h2><span>{{ totalPosts === null ? posts.length : `${posts.length} / ${totalPosts}` }}</span>
+          </div>
+          <label
+            for="publishing-search"
+            class="publishing-sr-only"
+          >Search saved posts</label><input
+            id="publishing-search"
+            v-model="search"
+            type="search"
+            placeholder="Search saved posts"
+          >
+          <label
+            for="publishing-filter"
+            class="publishing-sr-only"
+          >Filter by editorial state</label><select
+            id="publishing-filter"
+            v-model="filter"
+          >
+            <option value="all">
+              All states
+            </option><option
+              v-for="(label, value) in stateNames"
+              :key="value"
+              :value="value"
+            >
+              {{ label }}
+            </option>
+          </select>
+          <ol
+            v-if="filteredPosts.length"
+            class="publishing-post-list"
+          >
+            <li
+              v-for="post in filteredPosts"
+              :key="post.id"
+            >
+              <button
+                :aria-current="selected?.id === post.id ? 'true' : undefined"
+                :disabled="busy"
+                @click="openPost(post)"
+              >
+                <span
+                  class="publishing-state"
+                  :class="`state-${post.state}`"
+                >{{ publishingStateLabel(post) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => channelNames[channel]).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
+              </button>
+            </li>
+          </ol>
+          <p
+            v-else
+            class="publishing-empty"
+          >
+            {{ posts.length ? 'No posts match this view.' : 'Your saved drafts will appear here.' }}
+          </p>
+          <p class="publishing-help">
+            Search and filters apply to the loaded posts.
+          </p>
+          <button
+            v-if="nextOffset !== null"
+            type="button"
+            class="button button-secondary publishing-load-older"
+            :disabled="busy"
+            @click="loadOlderPosts"
+          >
+            {{ loadingOlder ? 'Loading older posts…' : 'Load older posts' }}
+          </button>
+        </section>
+        <section
+          class="publishing-calendar"
+          aria-labelledby="publishing-calendar-title"
+        >
+          <h2 id="publishing-calendar-title">
+            Publication calendar
+          </h2><p class="publishing-muted">
+            {{ timezone }}
+          </p><ol v-if="upcoming.length">
+            <li
+              v-for="post in upcoming"
+              :key="post.id"
+            >
+              <time>{{ day(post.scheduledAt!) }}</time><div><strong dir="auto">{{ post.title }}</strong><span>{{ date(post.scheduledAt) }}</span></div>
+            </li>
+          </ol><p
+            v-else
+            class="publishing-empty"
+          >
+            No publications scheduled.
+          </p>
+        </section>
+      </aside>
+
+      <section
+        class="publishing-editor"
+        aria-labelledby="publishing-editor-title"
+      >
+        <div class="publishing-editor-heading">
+          <div>
+            <p class="publishing-eyebrow">
+              {{ selected ? `REVISION ${selected.revision}` : 'NEW CONTENT' }}
+            </p><h2 id="publishing-editor-title">
+              {{ selected ? 'Edit and review post' : 'Create a draft' }}
+            </h2>
+          </div><span
+            class="publishing-state"
+            :class="`state-${selected?.state || 'draft'}`"
+          >{{ selected ? publishingStateLabel(selected) : 'Draft' }}{{ dirty ? ' · Unsaved' : '' }}</span>
+        </div>
+        <p
+          v-if="!editable"
+          class="publishing-readonly"
+        >
+          <template v-if="selected && ['review', 'approved'].includes(selected.state)">
+            This saved version is {{ publishingStateLabel(selected).toLowerCase() }}. Return it to draft before editing. Approval is cleared when editing resumes.
+          </template>
+          <template v-else>
+            This version is read only. Review its delivery results below, or create a new draft to prepare another publication.
+          </template>
+        </p>
+        <form
+          class="publishing-form"
+          @submit.prevent="save"
+        >
+          <fieldset :disabled="editorDisabled">
+            <legend class="publishing-sr-only">
+              Post content
+            </legend>
+            <div class="publishing-field">
+              <label for="publishing-title">Title <span>{{ draft.title.length }} / 180</span></label><input
+                id="publishing-title"
+                v-model="draft.title"
+                dir="auto"
+                maxlength="180"
+                :aria-invalid="Boolean(fieldErrors.title)"
+                :aria-describedby="fieldErrors.title ? 'publishing-title-error' : undefined"
+              ><p
+                v-if="fieldErrors.title"
+                id="publishing-title-error"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.title }}
+              </p>
+            </div>
+            <div class="publishing-field-row">
+              <div class="publishing-field">
+                <label for="publishing-slug">Website slug</label><input
+                  id="publishing-slug"
+                  v-model="draft.slug"
+                  dir="ltr"
+                  maxlength="100"
+                  placeholder="station-news"
+                  :aria-invalid="Boolean(fieldErrors.slug)"
+                  aria-describedby="publishing-slug-help"
+                ><p
+                  id="publishing-slug-help"
+                  class="publishing-help"
+                >
+                  Lowercase English letters, numbers and hyphens.
+                </p><p
+                  v-if="fieldErrors.slug"
+                  class="publishing-field-error"
+                >
+                  {{ fieldErrors.slug }}
+                </p>
+              </div><div class="publishing-field">
+                <label for="publishing-author">Author <span>Optional</span></label><input
+                  id="publishing-author"
+                  v-model="draft.author"
+                  dir="auto"
+                  maxlength="120"
+                ><p
+                  v-if="fieldErrors.author"
+                  class="publishing-field-error"
+                >
+                  {{ fieldErrors.author }}
+                </p>
+              </div>
+            </div>
+            <div class="publishing-field">
+              <label for="publishing-summary">Summary <span>{{ draft.summary.length }} / 320</span></label><textarea
+                id="publishing-summary"
+                v-model="draft.summary"
+                dir="auto"
+                maxlength="320"
+                rows="2"
+              /><p
+                v-if="fieldErrors.summary"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.summary }}
+              </p>
+            </div>
+            <div class="publishing-field">
+              <label for="publishing-body">Article text <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label><textarea
+                id="publishing-body"
+                v-model="draft.body"
+                dir="auto"
+                maxlength="20000"
+                rows="10"
+                :aria-invalid="Boolean(fieldErrors.body)"
+              /><p
+                v-if="fieldErrors.body"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.body }}
+              </p><p class="publishing-help">
+                Plain text. Paragraph breaks are preserved on the website.
+              </p>
+            </div>
+            <div class="publishing-field">
+              <label for="publishing-image">Public image URL <span>Optional except Instagram</span></label><input
+                id="publishing-image"
+                v-model="draft.imageUrl"
+                type="url"
+                dir="ltr"
+                maxlength="300"
+                placeholder="https://admin.rayanfm.net/media/photo.jpg"
+                :aria-invalid="Boolean(fieldErrors.imageUrl)"
+                aria-describedby="publishing-image-help"
+              ><p
+                id="publishing-image-help"
+                class="publishing-help"
+              >
+                Upload an image below or use an existing public image from the station’s /media/ library. Instagram requires JPEG; PNG and WebP can be used on the website or Facebook.
+              </p><p
+                v-if="fieldErrors.imageUrl"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.imageUrl }}
+              </p>
+              <label
+                class="publishing-upload-label"
+                for="publishing-upload"
+              >Upload publication image</label>
+              <input
+                id="publishing-upload"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                @change="uploadImage"
+              >
+              <p class="publishing-help">
+                Your image is prepared as a JPEG for all three channels. Choose a portrait, square or landscape image with a width of at least 320 pixels.
+              </p>
+            </div>
+            <fieldset class="publishing-destinations">
+              <legend>Publish to</legend><label
+                v-for="channel in PUBLISHING_CHANNELS"
+                :key="channel"
+              ><input
+                v-model="draft.channels"
+                type="checkbox"
+                :value="channel"
+              ><span>{{ channelNames[channel] }}</span><small v-if="status && !status.channels[channel]?.configured">Setup required</small></label><p
+                v-if="fieldErrors.channels"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.channels }}
+              </p>
+            </fieldset>
+            <div
+              v-if="draft.channels.includes('facebook')"
+              class="publishing-field"
+            >
+              <label for="publishing-facebook">Facebook caption <span>{{ draft.facebookCaption.length }} / 5,000</span></label><textarea
+                id="publishing-facebook"
+                v-model="draft.facebookCaption"
+                dir="auto"
+                maxlength="5000"
+                rows="4"
+              /><p class="publishing-help">
+                Leave blank to use the title followed by the summary, or article text when there is no summary.
+              </p><p
+                v-if="fieldErrors.facebookCaption"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.facebookCaption }}
+              </p>
+            </div>
+            <div
+              v-if="draft.channels.includes('instagram')"
+              class="publishing-field"
+            >
+              <label for="publishing-instagram">Instagram caption <span>{{ draft.instagramCaption.length }} / 2,200</span></label><textarea
+                id="publishing-instagram"
+                v-model="draft.instagramCaption"
+                dir="auto"
+                maxlength="2200"
+                rows="4"
+              /><p class="publishing-help">
+                Leave blank to use the title followed by the summary, or article text when there is no summary. Caption links are plain text.
+              </p><p
+                v-if="fieldErrors.instagramCaption"
+                class="publishing-field-error"
+              >
+                {{ fieldErrors.instagramCaption }}
+              </p>
+            </div>
+          </fieldset>
+          <div class="publishing-editor-actions">
+            <button
+              v-if="editable"
+              type="submit"
+              class="button button-primary"
+              :disabled="busy || signedOut || conflict"
+            >
+              {{ operation === 'save' ? 'Saving…' : 'Save draft' }}
+            </button><button
+              v-if="dirty"
+              type="button"
+              class="button button-secondary"
+              :disabled="busy"
+              @click="discard"
+            >
+              Discard unsaved changes
+            </button><span class="publishing-help">{{ dirty ? 'Save your changes before review.' : 'Only saved versions can move through review.' }}</span>
+          </div>
+        </form>
+        <div
+          v-if="selected"
+          class="publishing-workflow"
+          aria-label="Editorial actions"
+        >
+          <button
+            v-if="selected.state === 'draft'"
+            class="button button-secondary"
+            :disabled="!canTransition"
+            @click="command('submit')"
+          >
+            Submit for review
+          </button><button
+            v-if="selected.state === 'review'"
+            class="button button-primary"
+            :disabled="!canTransition"
+            @click="command('approve')"
+          >
+            Approve saved version
+          </button><button
+            v-if="['review', 'approved'].includes(selected.state)"
+            class="button button-secondary"
+            :disabled="!canTransition"
+            @click="command('return')"
+          >
+            Return to draft
+          </button>
+        </div>
+
+        <section
+          class="publishing-preview"
+          aria-labelledby="publishing-preview-title"
+        >
+          <div class="publishing-preview-heading">
+            <h3 id="publishing-preview-title">
+              Channel preview
+            </h3><span>{{ dirty ? 'Unsaved preview' : 'Saved version' }}</span>
+          </div><div
+            class="publishing-preview-tabs"
+            role="group"
+            aria-label="Preview channel"
+          >
+            <button
+              v-for="channel in PUBLISHING_CHANNELS"
+              :key="channel"
+              :aria-pressed="previewChannel === channel"
+              @click="previewChannel = channel"
+            >
+              {{ channelNames[channel] }}
+            </button>
+          </div><article
+            class="publishing-preview-card"
+            :class="`preview-${previewChannel}`"
+          >
+            <div class="publishing-preview-brand">
+              <span aria-hidden="true">R</span><div><strong>Rayan FM 90.2</strong><small>{{ channelNames[previewChannel] }} preview · Not published</small></div>
+            </div><img
+              v-if="imageValid"
+              :src="draft.imageUrl"
+              :alt="draft.title"
+              loading="lazy"
+            ><p
+              v-if="previewChannel === 'website' && draft.author"
+              class="publishing-preview-author"
+              dir="auto"
+            >
+              {{ draft.author }}
+            </p><h4
+              v-if="previewChannel === 'website'"
+              dir="auto"
+            >
+              {{ draft.title || 'Your article title' }}
+            </h4><p
+              v-if="previewChannel === 'website' && draft.summary"
+              class="publishing-preview-summary"
+              dir="auto"
+            >
+              {{ draft.summary }}
+            </p><p
+              class="publishing-preview-copy"
+              dir="auto"
+            >
+              {{ previewText || 'Your content preview will appear here.' }}
+            </p><p
+              v-if="previewChannel !== 'website' && !draft.channels.includes(previewChannel)"
+              class="publishing-help"
+            >
+              This channel is not selected for publication.
+            </p>
+          </article>
+        </section>
+
+        <section
+          v-if="selected?.state === 'approved'"
+          class="publishing-schedule"
+          aria-labelledby="publishing-schedule-title"
+        >
+          <p class="publishing-eyebrow">
+            FINAL PUBLICATION CHECK
+          </p><h3 id="publishing-schedule-title">
+            Choose when this version goes live
+          </h3><p>Selected channels: <strong>{{ selectedChannelNames }}</strong>. Approval alone does not publish this post.</p><label for="publishing-time">Publication time ({{ timezone }})</label><input
+            id="publishing-time"
+            v-model="localTime"
+            type="datetime-local"
+            :disabled="busy"
+          ><p class="publishing-help">
+            The time above uses {{ timezone }} and is saved as an exact UTC time. Schedule within 180 days.
+          </p><label class="publishing-review-check"><input
+            v-model="reviewed"
+            type="checkbox"
+            :disabled="busy"
+          ><span>I reviewed this saved version, its image and captions, and the selected channels.</span></label><div class="publishing-schedule-actions">
+            <button
+              class="button button-primary"
+              :disabled="!canSchedule"
+              @click="command('schedule')"
+            >
+              Schedule publication
+            </button><button
+              class="button button-secondary"
+              :disabled="!canSchedule"
+              @click="command('schedule', true)"
+            >
+              Publish now
+            </button>
+          </div><p
+            v-if="!channelsReady"
+            class="publishing-help"
+          >
+            Complete setup for every selected channel, or return to draft to change the selection.
+          </p>
+        </section>
+
+        <section
+          v-if="selected && (selected.deliveries.length || selected.state === 'scheduled' || selected.state === 'cancelled')"
+          class="publishing-deliveries"
+          aria-labelledby="publishing-deliveries-title"
+        >
+          <div class="publishing-section-title">
+            <h3 id="publishing-deliveries-title">
+              Delivery results
+            </h3><button
+              class="publishing-text-button"
+              :disabled="busy"
+              @click="refresh"
+            >
+              Refresh results
+            </button>
+          </div><p class="publishing-help">
+            Scheduled for {{ date(selected.scheduledAt) }} · {{ timezone }}. Each channel reports its own result.
+          </p><p
+            v-if="uncertainCount"
+            class="publishing-message publishing-error"
+            role="alert"
+          >
+            A platform may already have received this post. Check that platform directly. Automatic retry is blocked for uncertain deliveries to prevent duplicates.
+          </p><ul>
+            <li
+              v-for="delivery in selected.deliveries"
+              :key="delivery.id"
+            >
+              <div>
+                <strong>{{ channelNames[delivery.channel] }}</strong><span
+                  class="publishing-delivery-status"
+                  :class="`delivery-${delivery.status}`"
+                >{{ delivery.status }}</span>
+              </div><p>{{ delivery.status === 'uncertain' ? 'Check the platform before taking any further action.' : delivery.status === 'waiting' ? 'The platform is preparing the media. Check again shortly.' : delivery.status === 'failed' ? 'This delivery failed. Published channels are kept intact when failed deliveries are retried.' : delivery.status === 'published' ? 'Publication confirmed by the destination.' : delivery.status === 'cancelled' ? 'This queued delivery was cancelled.' : delivery.status === 'processing' ? 'Publication is in progress.' : 'Waiting for its publication time.' }}</p><a
+                v-if="publishingPublicLink(delivery.publicUrl, delivery.channel)"
+                :href="publishingPublicLink(delivery.publicUrl, delivery.channel)!"
+                target="_blank"
+                rel="noopener noreferrer"
+              >View published post ↗</a><small>Attempts: {{ delivery.attempts }}</small>
+            </li>
+          </ul><div class="publishing-delivery-actions">
+            <button
+              v-if="failedCount"
+              class="button button-secondary"
+              :disabled="!canTransition || !!uncertainCount || selected.state !== 'scheduled'"
+              @click="command('retry')"
+            >
+              Retry failed deliveries
+            </button><button
+              v-if="canCancel"
+              class="button button-secondary"
+              :disabled="!canTransition"
+              @click="command('cancel')"
+            >
+              Cancel remaining deliveries
+            </button>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.publishing-page{color:#25334b;min-width:0}.publishing-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:28px}.publishing-eyebrow{margin:0 0 8px;color:#a8480c;font-size:.6875rem;font-weight:750;letter-spacing:.12em}.publishing-heading h1{margin:0;color:#25397c;font-size:clamp(1.75rem,3vw,2.35rem);letter-spacing:-.04em}.publishing-heading>div>p:last-child{margin:12px 0 0;color:#6b7890;line-height:1.7;font-size:.9375rem}.publishing-heading-actions{display:flex;flex-wrap:wrap;gap:10px;padding-top:4px}.publishing-page .button{font-size:.8125rem;min-height:44px;white-space:nowrap}.publishing-message{margin:0 0 20px;padding:15px 18px;border:1px solid;border-radius:10px;font-size:.875rem;line-height:1.7;overflow-wrap:anywhere}.publishing-error{background:#fff7f5;border-color:#eccfc9;color:#994b41}.publishing-notice{background:#f3fbf7;border-color:#cce6d7;color:#327255}.publishing-loading,.publishing-sign-in{display:block;margin-bottom:18px;font-size:.875rem}.publishing-channels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.publishing-channel-card{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:18px;border:1px solid #dfe5f0;border-radius:12px;background:#fff}.publishing-channel-mark{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border-radius:10px;background:#edf1f9;color:#25397c;font-size:1.35rem;font-weight:750}.publishing-channel-card h2{margin:0;font-size:.875rem}.publishing-channel-card p{margin:5px 0 0;color:#7b869b;font-size:.6875rem;line-height:1.5}.publishing-connection{margin-inline-start:auto;border-radius:20px;background:#fff4e9;padding:6px 9px;color:#9a632c;font-size:.625rem;font-weight:700;white-space:nowrap}.publishing-connection.ready{color:#2c7656;background:#eaf6ef}.publishing-setup{margin:12px 0 0;font-size:.8125rem;color:#7a6656;line-height:1.8}.publishing-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:24px;align-items:start;margin-top:28px}.publishing-sidebar{display:grid;gap:20px;min-width:0}.publishing-library,.publishing-calendar{border:1px solid #dfe5ef;border-radius:12px;background:#fff;padding:18px}.publishing-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px}.publishing-section-title h2,.publishing-calendar h2{margin:0;font-size:.875rem}.publishing-section-title>span{font-size:.6875rem;background:#edf1f8;border-radius:15px;padding:4px 8px}.publishing-sidebar input,.publishing-sidebar select{width:100%;min-height:40px;border:1px solid #dce3ed;border-radius:7px;background:#fff;padding:9px 11px;color:#536178;font:inherit;font-size:.75rem}.publishing-sidebar input{margin-top:18px}.publishing-sidebar select{margin-top:9px}.publishing-post-list{list-style:none;padding:0;margin:15px -7px -7px;max-height:590px;overflow:auto}.publishing-post-list li{margin:4px 0}.publishing-post-list button{width:100%;display:flex;align-items:start;flex-direction:column;gap:8px;padding:13px 11px;border:1px solid transparent;border-radius:9px;background:#fff;text-align:start;color:#334462}.publishing-post-list button:hover{background:#f5f7fc}.publishing-post-list button[aria-current=true]{border-color:#dbe4f4;background:#f0f4fc}.publishing-post-list strong{font-size:.8125rem;line-height:1.6;overflow-wrap:anywhere}.publishing-post-list small,.publishing-post-list time{color:#8b94a4;font-size:.625rem;line-height:1.5}.publishing-state{display:inline-flex;align-items:center;width:fit-content;border-radius:20px;padding:5px 9px;background:#eff1f5;color:#6b7588;font-size:.625rem;font-weight:700;white-space:nowrap}.state-review{background:#fff3e7;color:#996325}.state-approved{background:#eaf6ef;color:#307654}.state-scheduled{background:#e9f0fc;color:#36589b}.state-cancelled{background:#f3eeee;color:#8a6565}.publishing-empty{margin:20px 0 5px;color:#8b95a7;font-size:.75rem;line-height:1.8}.publishing-muted{color:#8b95a7;font-size:.6875rem;line-height:1.5}.publishing-calendar ol{padding:0;list-style:none;margin:18px 0 0}.publishing-calendar li{display:flex;gap:11px;border-top:1px solid #edf0f6;padding:12px 0}.publishing-calendar time{flex-shrink:0;min-width:45px;color:#a8480c;font-size:.6875rem;font-weight:700}.publishing-calendar strong{display:block;font-size:.6875rem;line-height:1.6;overflow-wrap:anywhere}.publishing-calendar li span{display:block;margin-top:5px;color:#929bad;font-size:.625rem;line-height:1.5}.publishing-editor{padding:clamp(20px,3vw,32px);background:#fff;border:1px solid #dfe5ef;border-radius:14px;min-width:0}.publishing-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:25px}.publishing-editor-heading h2{margin:0;font-size:1.25rem;letter-spacing:-.025em;color:#25397c}.publishing-readonly{padding:12px 15px;border-radius:8px;background:#f3f6fc;color:#65748d;font-size:.8125rem;line-height:1.75;margin:0 0 22px}.publishing-form>fieldset{padding:0;margin:0;border:0;min-width:0}.publishing-field{min-width:0;margin-bottom:21px}.publishing-field>label{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.8125rem;font-weight:650;margin-bottom:9px}.publishing-field>label>span{color:#929cad;font-size:.625rem;font-weight:400}.publishing-field input,.publishing-field textarea,.publishing-schedule>input{width:100%;box-sizing:border-box;border:1px solid #dbe2ed;background:#fff;border-radius:8px;padding:12px 13px;color:#293c60;font-size:.9375rem;line-height:1.65;min-width:0}.publishing-field textarea{resize:vertical;min-height:70px}.publishing-field input:disabled,.publishing-field textarea:disabled{background:#f9fafc;opacity:1;color:#66738a}.publishing-field input[aria-invalid=true],.publishing-field textarea[aria-invalid=true]{border-color:#cf8b7c}.publishing-field-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}.publishing-help{display:block;margin:8px 0 0;font-size:.6875rem;color:#8591a6;line-height:1.8}.publishing-field-error{margin:8px 0 0;color:#a94f44;font-size:.75rem;line-height:1.7}.publishing-destinations{margin:0 0 22px;padding:16px;border:1px solid #e2e7f0;border-radius:10px}.publishing-destinations legend{padding:0 6px;font-size:.8125rem;font-weight:650}.publishing-destinations label{display:flex;align-items:center;gap:9px;padding:7px 0;font-size:.8125rem;min-height:36px}.publishing-destinations input,.publishing-review-check input{width:17px;height:17px;flex-shrink:0;accent-color:#25397c}.publishing-destinations small{margin-inline-start:auto;color:#9b7551;font-size:.625rem}.publishing-editor-actions,.publishing-workflow,.publishing-schedule-actions,.publishing-delivery-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.publishing-editor-actions>.publishing-help{margin:0;flex:1;min-width:150px}.publishing-workflow{margin-top:18px}.publishing-preview{margin-top:30px;border-top:1px solid #e7ebf3;padding-top:26px}.publishing-preview-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.publishing-preview h3,.publishing-schedule h3,.publishing-deliveries h3{margin:0;color:#2d4065;font-size:.9375rem}.publishing-preview-heading>span{font-size:.625rem;color:#8c96a7}.publishing-preview-tabs{display:flex;gap:7px;margin:16px 0}.publishing-preview-tabs button{min-height:40px;padding:8px 12px;border:1px solid #dce3ef;border-radius:7px;background:#fff;color:#68758e;font-size:.75rem}.publishing-preview-tabs button[aria-pressed=true]{background:#edf2fc;border-color:#d1dcef;color:#25397c}.publishing-preview-card{max-width:600px;padding:22px;border:1px solid #e0e5ef;border-radius:11px;background:#fafbfd;overflow-wrap:anywhere}.publishing-preview-brand{display:flex;align-items:center;gap:10px;margin-bottom:20px}.publishing-preview-brand>span{display:grid;place-items:center;width:35px;height:35px;border-radius:50%;background:#25397c;color:#fff;font-weight:750}.publishing-preview-brand strong{display:block;font-size:.75rem}.publishing-preview-brand small{display:block;color:#919bae;font-size:.625rem;margin-top:4px}.publishing-preview-card img{display:block;max-width:100%;width:100%;max-height:360px;object-fit:contain;border-radius:7px;margin:0 0 20px;background:#eef1f7}.publishing-preview-card h4{font-size:1.25rem;line-height:1.7;margin:0 0 12px;color:#25397c}.publishing-preview-author{font-size:.6875rem;color:#8a95a8;margin:0 0 8px}.publishing-preview-summary{font-size:.875rem;font-weight:650;line-height:1.9;margin:0 0 16px}.publishing-preview-copy{white-space:pre-wrap;font-size:.875rem;line-height:2;margin:0;color:#5e6e88}.publishing-schedule{margin-top:28px;padding:24px;border:1px solid #d4dfef;border-radius:12px;background:#f6f9ff}.publishing-schedule>p:not(.publishing-eyebrow):not(.publishing-help){color:#687a97;font-size:.8125rem;line-height:1.8}.publishing-schedule>label:not(.publishing-review-check){display:block;font-size:.75rem;font-weight:650;margin:20px 0 8px}.publishing-schedule>input{max-width:330px;background:#fff}.publishing-review-check{display:flex;align-items:flex-start;gap:10px;margin:22px 0;font-size:.8125rem;color:#4c5f7e;line-height:1.8}.publishing-review-check input{margin-top:4px}.publishing-deliveries{margin-top:30px;border-top:1px solid #e5eaf3;padding-top:25px}.publishing-text-button{border:0;background:none;color:#25397c;font-size:.75rem;text-decoration:underline;min-height:40px;padding:7px}.publishing-deliveries ul{list-style:none;padding:0;margin:18px 0}.publishing-deliveries li{padding:16px;border:1px solid #e1e6f0;border-radius:9px;margin:10px 0}.publishing-deliveries li>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.publishing-deliveries li strong{font-size:.8125rem}.publishing-deliveries li p{font-size:.75rem;line-height:1.8;color:#738098;margin:10px 0}.publishing-deliveries li a{display:inline-flex;align-items:center;min-height:40px;color:#25397c;font-size:.75rem}.publishing-deliveries li>small{display:block;font-size:.625rem;color:#929cad}.publishing-delivery-status{font-size:.625rem;border-radius:20px;padding:5px 9px;background:#edf1f8;color:#6d7b94;text-transform:capitalize}.delivery-published{background:#eaf6ef;color:#337555}.delivery-failed,.delivery-uncertain{background:#fff0ec;color:#a55543}.publishing-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:1150px){.publishing-layout{grid-template-columns:230px minmax(0,1fr);gap:18px}.publishing-channel-card{padding:15px;gap:9px}.publishing-channel-mark{width:30px;height:30px}.publishing-connection{margin-inline-start:0}.publishing-heading{flex-direction:column;gap:16px}.publishing-heading-actions{padding:0}.publishing-editor{padding:22px}.publishing-field-row{grid-template-columns:minmax(0,1fr);gap:0}}
+@media(max-width:800px){.publishing-channels{grid-template-columns:minmax(0,1fr)}.publishing-channel-card{flex-wrap:nowrap}.publishing-connection{margin-inline-start:auto}.publishing-layout{grid-template-columns:minmax(0,1fr)}.publishing-sidebar{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.publishing-post-list{max-height:260px}.publishing-heading-actions{width:100%}.publishing-heading-actions .button{flex:1}.publishing-editor-heading{align-items:start}.publishing-field input,.publishing-field textarea,.publishing-schedule>input{font-size:1rem}}
+@media(max-width:520px){.publishing-sidebar{grid-template-columns:minmax(0,1fr)}.publishing-editor{padding:20px 15px}.publishing-channel-card p{font-size:.625rem}.publishing-calendar{padding:16px}.publishing-editor-heading{flex-direction:column;gap:12px}.publishing-editor-actions,.publishing-schedule-actions,.publishing-delivery-actions{align-items:stretch;flex-direction:column}.publishing-editor-actions>.publishing-help{min-width:0}.publishing-schedule{padding:20px 15px}.publishing-preview-card{padding:17px}.publishing-preview-tabs{gap:5px}.publishing-preview-tabs button{flex:1;padding-inline:7px}.publishing-workflow>.button{flex:1}.publishing-field>label{font-size:.8125rem}}
+.publishing-load-older{width:100%;margin-top:14px}
+</style>

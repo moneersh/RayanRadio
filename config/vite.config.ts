@@ -33,6 +33,7 @@ export default defineConfig(({ command, mode }) => {
       host: true,
       port: 3000,
       proxy: {
+        "/news": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/api/radio": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/api/staff": publicCmsProxy,
         "/api/public/chairman-message": publicCmsProxy,

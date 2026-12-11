@@ -58,6 +58,9 @@
             {{ t('footer.quickLinks') }}
           </h2>
           <ul class="footer-links">
+            <li>
+              <a href="/news/">{{ locale === 'ar' ? 'الأخبار' : 'News' }}</a>
+            </li>
             <li
               v-for="link in quickLinks"
               :key="link.path"

@@ -18,6 +18,9 @@ import { createFacebookComments } from './facebook-comments.mjs';
 import { createMessengerAdminProxy } from './messenger.mjs';
 import { createInstagramAnalytics, instagramConfigurationStatus } from './instagram-analytics.mjs';
 import { chairmanInput, chairmanCommand, translatedChairmanInput } from './chairman.mjs';
+import { createPublishingCenter } from './publishing.mjs';
+import { createPublishingProvider } from './publishing-provider.mjs';
+import { renderPublishingPublic } from './publishing-public.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
@@ -138,6 +141,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   facebookComments = createFacebookComments({ logger }),
   messengerAdmin = createMessengerAdminProxy(),
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
+  publishingCenter = createPublishingCenter({ provider: createPublishingProvider() }),
 } = {}) {
   return {
     async fetch(request, env, context) {
@@ -153,6 +157,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === '/news' || path.startsWith('/news/')) return await renderPublishingPublic(request, env, publishingCenter);
         if (path === '/api/internal/broadcast-sync/report') {
           if (request.method !== 'POST') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
@@ -213,7 +218,8 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
           });
         }
-        if (path === '/api/staff' || path === '/api/public/chairman-message' || path === '/api/public/facebook-comments') {
+        if (path === '/api/staff' || path === '/api/public/chairman-message' || path === '/api/public/facebook-comments'
+          || /^\/api\/public\/publications(?:\/[a-z0-9-]{1,100})?$/.test(path)) {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
           if (origin && origin !== url.origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
@@ -228,6 +234,8 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
           if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+          if (path === '/api/public/publications') return respond(await publishingCenter.publicList(env));
+          if (path.startsWith('/api/public/publications/')) return respond(await publishingCenter.publicGet(env, path.slice('/api/public/publications/'.length)));
           if (path === '/api/public/facebook-comments') return respond(await facebookComments.publicData(env));
           headers.set('Cache-Control', 'no-cache');
           const store = storeFactory(env);
@@ -254,6 +262,39 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return new Response(null, { status: 302, headers });
           }
           if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (path === '/api/admin/publishing' || path.startsWith('/api/admin/publishing/')) {
+            headers.set('Cache-Control', 'private, no-store');
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            const base = '/api/admin/publishing';
+            if (path === `${base}/posts` && request.method === 'GET') {
+              const offset = url.searchParams.get('offset') ?? '0';
+              if ([...url.searchParams.keys()].some(key => key !== 'offset') || url.searchParams.getAll('offset').length > 1
+                || !/^(?:0|[1-9]\d{0,6})$/.test(offset) || Number(offset) > 1000000) throw new CmsError('invalid_query', 400);
+              return respond(await publishingCenter.list(env, { offset: Number(offset) }));
+            }
+            if (url.search) throw new CmsError('invalid_query', 400);
+            if (path === `${base}/status`) {
+              if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+              return respond(await publishingCenter.status(env));
+            }
+            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry))?$/.exec(path);
+            if (!match || !match[1] && match[2]) throw new CmsError('not_found', 404);
+            const [, id, action] = match;
+            if (request.method === 'GET' && !action) return respond(id ? await publishingCenter.get(env, id) : await publishingCenter.list(env));
+            const creating = !id && !action && request.method === 'POST';
+            const updating = id && !action && request.method === 'PUT';
+            const commanding = id && action && request.method === 'POST';
+            if (!creating && !updating && !commanding) throw new CmsError('method_not_allowed', 405);
+            await assertMutation(request, identity, env);
+            const input = await bodyJson(request, 256 * 1024);
+            if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+            await storeFactory(env).consumeWriteRate(identity.email);
+            const post = creating ? await publishingCenter.create(env, input, identity.email)
+              : updating ? await publishingCenter.update(env, id, input, identity.email)
+                : await publishingCenter.command(env, id, action, input, identity.email);
+            return respond(post, creating ? 201 : 200);
+          }
           if (path === '/api/admin/messenger' || path.startsWith('/api/admin/messenger/')) {
             headers.set('Cache-Control', 'private, no-store');
             const origin = request.headers.get('Origin');
@@ -546,7 +587,12 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return respond({ error: 'cms_unavailable' }, 503);
       }
     },
-    async scheduled(_controller, env, context) {
+    async scheduled(controller, env, context) {
+      if (env.CMS_PUBLISHING_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => publishingCenter.tick(env)).catch(() => {
+        logger.error(JSON.stringify({ event: 'cms_publishing_scheduled_failed' }));
+      }));
+      // Publishing has its own minute cadence; preserve 15-minute reporting/import work.
+      if (controller.cron === '* * * * *') return;
       const task = Promise.resolve().then(() => facebookComments.synchronize(env)).catch(error => {
         if (error?.code !== 'facebook_comments_sync_busy') logger.error(JSON.stringify({ event: 'cms_facebook_comments_scheduled_failed' }));
       });
