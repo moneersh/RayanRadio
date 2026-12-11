@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { JSDOM } from 'jsdom';
 import { checkSeoDeployment } from '../../scripts/seo/check-deployment';
 import { SITE_URL, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/utils/programsApi';
@@ -39,6 +40,14 @@ function builtSite(change?: (pathname: string, html: string) => { body?: string;
   return fetcher;
 }
 
+function changeXml(xml: string, change: (document: Document) => void) {
+  const dom = new JSDOM(xml, { contentType: 'application/xml' });
+  try {
+    change(dom.window.document);
+    return dom.serialize();
+  } finally { dom.window.close(); }
+}
+
 test('public deployment smoke check accepts the complete generated site', async () => {
   const result = await checkSeoDeployment(builtSite());
   assert.equal(result.pagesChecked, result.expectedPages);
@@ -73,6 +82,42 @@ test('public deployment check catches an incorrect canonical on a discovered int
   assert.equal(result.pagesChecked, result.expectedPages);
   assert.equal(result.aliasesChecked, result.expectedAliases - 1);
   assert.deepEqual(result.failures, [`${alias}: Incorrect alias canonical URL`]);
+});
+
+test('public deployment check accepts permanent program alias redirects without indexing their source', { skip: !buildPrograms.length }, async () => {
+  for (const status of [301, 308]) {
+    const requests: string[] = [];
+    const aliases = new Map(buildPrograms.flatMap(program => [
+      [`/programs/${program.id}/`, `/programs/${program.slug}/`],
+      [`/en/programs/${program.id}/`, `/en/programs/${program.slug}/`],
+    ]));
+    const serve = builtSite(pathname => aliases.has(pathname)
+      ? { status, body: '', headers: { Location: aliases.get(pathname)!, 'X-Robots-Tag': 'noindex' } }
+      : {});
+    const result = await checkSeoDeployment(async (input, init) => {
+      requests.push(new URL(String(input)).pathname);
+      return serve(input, init);
+    });
+    assert.equal(result.aliasesChecked, result.expectedAliases);
+    assert.deepEqual(result.failures, []);
+    for (const target of aliases.values()) assert.equal(requests.filter(pathname => pathname === target).length, 1);
+  }
+});
+
+test('public deployment check rejects temporary, missing, and wrong program alias redirect destinations', { skip: !buildPrograms.length }, async () => {
+  const program = buildPrograms[0];
+  const alias = `/programs/${program.id}/`;
+  const cases: { status: number; headers: Record<string, string>; message: string }[] = [
+    { status: 302, headers: { Location: `/programs/${program.slug}/` }, message: 'Expected a permanent program alias redirect' },
+    { status: 307, headers: { Location: `/programs/${program.slug}/` }, message: 'Expected a permanent program alias redirect' },
+    { status: 301, headers: {}, message: 'Incorrect program alias redirect destination' },
+    { status: 308, headers: { Location: `${SITE_URL}/programs/` }, message: 'Incorrect program alias redirect destination' },
+  ];
+  for (const item of cases) {
+    const result = await checkSeoDeployment(builtSite(pathname => pathname === alias ? item : {}));
+    assert.equal(result.aliasesChecked, result.expectedAliases - 1);
+    assert.deepEqual(result.failures, [`${alias}: ${item.message}`]);
+  }
 });
 
 test('public deployment check rejects noindex on legacy aliases in HTML and hosting headers', async () => {
@@ -145,4 +190,122 @@ test('public deployment check reports a missing snapshot instead of falling back
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: HTTP 404'));
   assert.equal(result.expectedAliases, legacyPageAliases.length);
+});
+
+test('public deployment check rejects a null snapshot instead of accepting a failed CMS read as an empty directory', async () => {
+  const result = await checkSeoDeployment(builtSite(pathname => pathname === '/programs-snapshot.json'
+    ? { body: 'null' }
+    : {}));
+  assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
+  assert.equal(result.expectedPages, 12);
+  assert.equal(result.expectedAliases, legacyPageAliases.length);
+});
+
+test('public deployment check accepts a valid empty CMS document and empty program sitemap', async () => {
+  const emptyDocument = {
+    programs: [],
+    page: { title: 'البرامج', titleEn: 'Programs', description: '', descriptionEn: '', note: '', noteEn: '', revision: 1 },
+  };
+  const result = await checkSeoDeployment(builtSite((pathname, html) => {
+    if (pathname === '/programs-snapshot.json') return { body: JSON.stringify(emptyDocument) };
+    if (pathname === '/programs-sitemap.xml') return { body: '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>' };
+    if (pathname === '/sitemap.xml') return { body: changeXml(html, document => {
+      for (const entry of [...document.querySelectorAll('url')]) {
+        if (/\/programs\/[^/]+\/$/.test(entry.querySelector('loc')?.textContent || '')) entry.remove();
+      }
+    }) };
+    return {};
+  }));
+  assert.equal(result.expectedPages, 12);
+  assert.equal(result.expectedAliases, legacyPageAliases.length);
+  assert.deepEqual(result.failures, []);
+});
+
+test('public deployment check requires the live program sitemap in robots.txt', async () => {
+  const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === '/robots.txt'
+    ? { body: html.replace(/^Sitemap:\s*https:\/\/rayanfm\.net\/programs-sitemap\.xml\s*$/gim, '') }
+    : {}));
+  assert.deepEqual(result.failures, ['/robots.txt: Live program sitemap is not advertised']);
+});
+
+test('public deployment check requires a readable program sitemap', async () => {
+  const result = await checkSeoDeployment(builtSite(pathname => pathname === '/programs-sitemap.xml'
+    ? { status: 404 }
+    : {}));
+  assert.deepEqual(result.failures, ['/programs-sitemap.xml: HTTP 404']);
+});
+
+test('public deployment check rejects missing, duplicate, or unpublished program sitemap URLs', { skip: !buildPrograms.length }, async () => {
+  const changes = [
+    (document: Document) => document.querySelector('url')!.remove(),
+    (document: Document) => document.documentElement.append(document.querySelector('url')!.cloneNode(true)),
+    (document: Document) => { document.querySelector('loc')!.textContent = `${SITE_URL}/programs/unpublished/`; },
+  ];
+  for (const change of changes) {
+    const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === '/programs-sitemap.xml'
+      ? { body: changeXml(html, change) }
+      : {}));
+    assert.deepEqual(result.failures, ['/programs-sitemap.xml: Program sitemap must contain exactly the published localized program URLs']);
+  }
+});
+
+test('public deployment check rejects program sitemap artwork or language alternates that do not match the CMS', { skip: !buildPrograms.length }, async () => {
+  const cases = [
+    { namespace: 'http://www.google.com/schemas/sitemap-image/1.1', tag: 'loc', message: 'Program sitemap has missing or incorrect artwork' },
+    { namespace: 'http://www.w3.org/1999/xhtml', tag: 'link', message: 'Program sitemap has missing or incorrect language alternates' },
+  ];
+  for (const item of cases) {
+    const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === '/programs-sitemap.xml'
+      ? { body: changeXml(html, document => document.getElementsByTagNameNS(item.namespace, item.tag)[0].remove()) }
+      : {}));
+    assert.deepEqual(result.failures, [`/programs-sitemap.xml: ${item.message}`]);
+  }
+});
+
+test('public deployment check only accepts program sitemap lastmod values from saved nonfuture CMS updates', { skip: !buildPrograms.length }, async () => {
+  const namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+  const savedUpdate = '2025-01-02T03:04:05.000Z';
+  for (const value of [savedUpdate, '2000-01-01T00:00:00.000Z', 'Thu, 02 Jan 2025 03:04:05 GMT', undefined]) {
+    const result = await checkSeoDeployment(builtSite((pathname, html) => {
+      if (pathname === '/programs-snapshot.json') {
+        const document = JSON.parse(html);
+        document.programs[0].updatedAt = savedUpdate;
+        return { body: JSON.stringify(document) };
+      }
+      if (pathname === '/programs-sitemap.xml') return { body: changeXml(html, document => {
+        for (const entry of [...document.getElementsByTagNameNS(namespace, 'url')]) {
+          if (!entry.getElementsByTagNameNS(namespace, 'loc')[0].textContent?.endsWith(`/programs/${buildPrograms[0].slug}/`)) continue;
+          for (const old of [...entry.getElementsByTagNameNS(namespace, 'lastmod')]) old.remove();
+          if (value) {
+            const lastmod = document.createElementNS(namespace, 'lastmod');
+            lastmod.textContent = value;
+            entry.append(lastmod);
+          }
+        }
+      }) };
+      return {};
+    }));
+    assert.deepEqual(result.failures, value === savedUpdate ? [] : ['/programs-sitemap.xml: Program sitemap lastmod must match the saved program update time']);
+  }
+});
+
+test('public deployment check rejects fabricated lastmod values when the CMS has no saved program update', { skip: !buildPrograms.length }, async () => {
+  for (const savedUpdate of [undefined, '2999-01-01T00:00:00.000Z']) {
+    const result = await checkSeoDeployment(builtSite((pathname, html) => {
+      if (pathname === '/programs-snapshot.json') {
+        const document = JSON.parse(html);
+        document.programs[0].updatedAt = savedUpdate;
+        return { body: JSON.stringify(document) };
+      }
+      if (pathname === '/programs-sitemap.xml') return { body: changeXml(html, document => {
+        const entry = document.querySelector('url')!;
+        entry.querySelector('lastmod')?.remove();
+        const lastmod = document.createElementNS('http://www.sitemaps.org/schemas/sitemap/0.9', 'lastmod');
+        lastmod.textContent = savedUpdate || '2025-01-02T03:04:05.000Z';
+        entry.append(lastmod);
+      }) };
+      return {};
+    }));
+    assert.deepEqual(result.failures, ['/programs-sitemap.xml: Program sitemap lastmod must match the saved program update time']);
+  }
 });

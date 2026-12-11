@@ -23,6 +23,8 @@ import { createPublishingProvider } from './publishing-provider.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
 import { createPublishingDiscovery } from './publishing-discovery.mjs';
 import { ProgramsStore, programInput, programRevision, programsPageInput, createProgramPlaylists } from './programs.mjs';
+import { renderProgramsPublic } from './programs-public.mjs';
+import { renderContentPublic } from './content-public.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
@@ -165,6 +167,14 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname)
+          && (path === '/programs' || path.startsWith('/programs/') || path === '/en/programs' || path.startsWith('/en/programs/')
+            || ['/sitemap.xml', '/programs-sitemap.xml', '/programs-snapshot.json'].includes(path))) {
+          return await renderProgramsPublic(request, env, programsStoreFactory(env), { contentStore: storeFactory(env) });
+        }
+        if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && ['/', '/en/', '/about/', '/en/about/'].includes(path)) {
+          return await renderContentPublic(request, env, storeFactory(env), { programsStore: programsStoreFactory(env) });
+        }
         if (path === '/news' || path.startsWith('/news/')) return await renderPublishingPublic(request, env, publishingCenter);
         if (path === '/api/internal/broadcast-sync/report') {
           if (request.method !== 'POST') throw new CmsError('method_not_allowed', 405);

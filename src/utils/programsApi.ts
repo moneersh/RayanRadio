@@ -5,6 +5,7 @@ import { resolveStaffApiOrigin } from './staffApi';
 type Data = Record<string, unknown>;
 const object = (value: unknown): value is Data => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value: unknown, max = 20000): value is string => typeof value === 'string' && value.length <= max;
+const timestamp = (value: unknown) => value === undefined || text(value, 50) && Number.isFinite(Date.parse(value));
 const invalid = (): never => { throw new Error('invalid_programs_response'); };
 
 export function programImageUrl(value: string): string {
@@ -24,7 +25,7 @@ export function parseProgramsDocument(value: unknown): ProgramsDocument {
   if (!object(value) || !object(value.page) || !Array.isArray(value.programs) || value.programs.length > 1000) return invalid();
   const page = value.page;
   if (!['title', 'titleEn', 'description', 'descriptionEn', 'note', 'noteEn'].every(key => text(page[key]))
-    || !Number.isSafeInteger(page.revision) || Number(page.revision) < 1) return invalid();
+    || !Number.isSafeInteger(page.revision) || Number(page.revision) < 1 || !timestamp(page.updatedAt) || !timestamp(value.updatedAt)) return invalid();
   const ids = new Set<string>();
   const slugs = new Set<string>();
   const programs = value.programs.map((entry): Program => {
@@ -36,7 +37,7 @@ export function parseProgramsDocument(value: unknown): ProgramsDocument {
       || ['tags', 'tagsEn'].some(key => entry[key] !== undefined && (!Array.isArray(entry[key]) || entry[key].length > 30 || !entry[key].every(tag => text(tag, 100))))
       || entry.playlistId !== undefined && (!text(entry.playlistId, 160) || entry.playlistId !== '' && !/^[A-Za-z0-9_-]{10,150}$/.test(entry.playlistId))
       || entry.sortOrder !== undefined && (!Number.isSafeInteger(entry.sortOrder) || Number(entry.sortOrder) < 0)
-      || entry.revision !== undefined && (!Number.isSafeInteger(entry.revision) || Number(entry.revision) < 1)) return invalid();
+      || entry.revision !== undefined && (!Number.isSafeInteger(entry.revision) || Number(entry.revision) < 1) || !timestamp(entry.updatedAt)) return invalid();
     ids.add(entry.id);
     slugs.add(entry.slug);
     return { ...entry } as unknown as Program;
@@ -44,6 +45,7 @@ export function parseProgramsDocument(value: unknown): ProgramsDocument {
   return {
     programs: programs.filter(program => program.isActive).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
     page: { ...page } as unknown as ProgramsPageContent,
+    ...(value.updatedAt !== undefined ? { updatedAt: value.updatedAt as string } : {}),
   };
 }
 

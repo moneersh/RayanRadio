@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { transformVNodeArgs } from 'vue';
 import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms, programPath, resolveProgram, localizedPath, indexablePaths, legacyPageAliases } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
-import { fetchPrerenderContent, latestContentDate } from '../../src/seo/prerender-content';
+import { fetchPrerenderContent, latestContentDate, requirePublishedPrograms } from '../../src/seo/prerender-content';
 import seed from '../../deployment/cms/seed/staff.json';
 import { render } from '../../src/entry-prerender';
 
@@ -114,6 +114,8 @@ describe('published content for search-engine HTML', () => {
     expect(content.warnings).toEqual([]);
     expect(request).toHaveBeenCalledTimes(3);
     expect(request.mock.calls.every(([, options]) => options?.credentials === 'omit' && !('Authorization' in (options.headers || {})))).toBe(true);
+    expect(request.mock.calls.every(([, options]) => options?.redirect === 'manual'
+      && options.headers && new Headers(options.headers).get('User-Agent') === 'RayanFM-Prerender/1.0')).toBe(true);
     // Vue Test Utils leaves its global VNode stub transformer installed after
     // mounting. This direct SSR render must use the real page components.
     transformVNodeArgs();
@@ -131,6 +133,80 @@ describe('published content for search-engine HTML', () => {
     expect(content.staff).toBeUndefined();
     expect(content.chairman).toBeUndefined();
     expect(content.warnings).toHaveLength(3);
+  });
+
+  const programDocument = { programs: programSeed, page: { ...programsPage, revision: 1 } };
+  const publicDocument = (url: RequestInfo | URL) => String(url).endsWith('/api/staff') ? seed
+    : String(url).endsWith('/api/station-programs') ? programDocument : { message: chairman };
+  const publicResponse = (url: RequestInfo | URL) => new Response(JSON.stringify(publicDocument(url)), {
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  it.each(['network', 'timeout', 429, 503] as const)('retries one transient program-feed failure (%s) and retains validated public content', async failure => {
+    const signals: AbortSignal[] = [];
+    let attempts = 0;
+    const request = vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+      if (String(url).endsWith('/api/station-programs')) {
+        attempts++;
+        signals.push(options!.signal as AbortSignal);
+        if (attempts === 1) {
+          if (typeof failure === 'number') return new Response('private upstream details', { status: failure });
+          throw Object.assign(new Error('private upstream details'), { name: failure === 'timeout' ? 'TimeoutError' : 'TypeError' });
+        }
+      }
+      return publicResponse(url);
+    });
+    const content = await fetchPrerenderContent('https://rayanfm.net', request);
+    expect(attempts).toBe(2);
+    expect(signals[0]).not.toBe(signals[1]);
+    expect(signals.every(signal => signal instanceof AbortSignal)).toBe(true);
+    expect(requirePublishedPrograms(content)).toEqual(programDocument);
+    expect(content.staff).toMatchObject(seed);
+    expect(content.chairman?.name_en).toBe(chairman.name_en);
+    expect(content.warnings).toEqual([]);
+  });
+
+  it.each([
+    { status: 401, body: 'private upstream details', reason: 'HTTP 401' },
+    { status: 302, body: 'private upstream details', reason: 'redirect' },
+    { status: 200, body: '<html>private upstream details</html>', reason: 'invalid_response' },
+    { status: 200, body: JSON.stringify({ programs: [] }), reason: 'invalid_response' },
+  ])('does not retry a rejected or invalid public document ($status, $reason)', async ({ status, body, reason }) => {
+    let attempts = 0;
+    const request = vi.fn(async (url: RequestInfo | URL) => {
+      if (!String(url).endsWith('/api/station-programs')) return publicResponse(url);
+      attempts++;
+      return new Response(body, { status, headers: { Location: 'https://untrusted.example/private?secret=hidden' } });
+    });
+    const content = await fetchPrerenderContent('https://rayanfm.net', request);
+    expect(attempts).toBe(1);
+    expect(content.programs).toBeUndefined();
+    expect(content.warnings).toEqual([`Published programs unavailable (${reason}); no program content will be prerendered.`]);
+    expect(() => requirePublishedPrograms(content)).toThrow('static deployment is blocked');
+    expect(JSON.stringify(content)).not.toMatch(/private|secret|untrusted/);
+  });
+
+  it.each(['network', 'timeout', 'HTTP 503'] as const)('bounds failed program reads to two attempts and reports only the safe reason (%s)', async reason => {
+    let attempts = 0;
+    const request = vi.fn(async (url: RequestInfo | URL) => {
+      if (!String(url).endsWith('/api/station-programs')) return publicResponse(url);
+      attempts++;
+      if (reason === 'HTTP 503') return new Response('private upstream details', { status: 503 });
+      throw Object.assign(new Error('https://provider.invalid/?secret=hidden'), { name: reason === 'timeout' ? 'TimeoutError' : 'TypeError' });
+    });
+    const content = await fetchPrerenderContent('https://rayanfm.net', request);
+    expect(attempts).toBe(2);
+    expect(content.warnings).toEqual([`Published programs unavailable (${reason}); no program content will be prerendered.`]);
+    expect(() => requirePublishedPrograms(content)).toThrow('static deployment is blocked');
+    expect(JSON.stringify(content)).not.toMatch(/private|provider|secret/);
+  });
+
+  it('accepts a validated empty published directory without restoring initialization content', async () => {
+    const empty = { programs: [], page: { ...programsPage, revision: 1 } };
+    const content = await fetchPrerenderContent('https://rayanfm.net', async url => String(url).endsWith('/api/station-programs')
+      ? new Response(JSON.stringify(empty)) : publicResponse(url));
+    expect(requirePublishedPrograms(content)).toEqual(empty);
+    expect(content.warnings).toEqual([]);
   });
 
   it('uses only valid, non-future content dates and never manufactures freshness', () => {

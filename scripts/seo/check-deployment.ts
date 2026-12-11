@@ -15,14 +15,14 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     signal: AbortSignal.timeout(15000), redirect, credentials: 'omit',
     headers: { 'Cache-Control': 'no-cache' },
   });
-  const get = async (pathname: string) => {
-    const response = await request(pathname);
+  const readIndexable = async (response: Response, pathname: string) => {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     if (/\bnoindex\b/i.test(response.headers.get('x-robots-tag') || '') && pathname !== '/404.html') {
       throw new Error('The hosting X-Robots-Tag forbids indexing');
     }
     return response.text();
   };
+  const get = async (pathname: string) => readIndexable(await request(pathname), pathname);
   const inspect = async (label: string, action: () => Promise<void>) => {
     try { await action(); } catch (error) {
       failures.push(`${label}: ${error instanceof Error ? error.message : 'Check failed'}`);
@@ -47,7 +47,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     } finally { dom.window.close(); }
   };
 
-  // Inspect the exact public program document used by this deployment's build.
+  // Inspect the public program document serving this deployment's current pages.
   // A missing or invalid snapshot is a failure, never a reason to reuse a local
   // seed or the program registry left by a previous check in this process.
   setPublishedPrograms([]);
@@ -56,15 +56,15 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     requireValue(response.ok, `HTTP ${response.status}`);
     try {
       const snapshot: unknown = await response.json();
-      setPublishedPrograms(snapshot === null ? [] : parseProgramsDocument(snapshot).programs);
+      setPublishedPrograms(parseProgramsDocument(snapshot).programs);
     } catch { throw new Error('Invalid published program snapshot'); }
   });
   const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
   const aliases = [
     ...activePrograms.flatMap(program => (['ar', 'en'] as const).map(locale => ({
-      path: `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`, target: programPath(program), locale,
+      path: `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`, target: programPath(program), locale, canRedirect: true,
     }))),
-    ...legacyPageAliases,
+    ...legacyPageAliases.map(alias => ({ ...alias, canRedirect: false })),
   ];
 
   // Bound requests to four at a time, including all localized program pages.
@@ -107,7 +107,17 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   for (const alias of aliases) {
     await inspect(alias.path, async () => {
       const expected = pageSeo(alias.target, alias.locale);
-      const dom = new JSDOM(await get(alias.path));
+      const response = await request(alias.path, 'manual');
+      if (alias.canRedirect && response.status >= 300 && response.status < 400) {
+        requireValue(response.status === 301 || response.status === 308, 'Expected a permanent program alias redirect');
+        const location = response.headers.get('location');
+        requireValue(location && new URL(location, SITE_URL + alias.path).href === expected.url, 'Incorrect program alias redirect destination');
+        // The canonical destination is checked independently above. Redirect
+        // responses do not need indexable HTML or indexable source headers.
+        aliasesChecked++;
+        return;
+      }
+      const dom = new JSDOM(await readIndexable(response, alias.path));
       try {
         const document = dom.window.document;
         requireValue(document.querySelectorAll('link[rel="canonical"]').length === 1
@@ -145,6 +155,39 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     const robots = await get('/robots.txt');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/sitemap\.xml\s*$/i.test(line)), 'Sitemap is not advertised');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/news\/sitemap\.xml\s*$/i.test(line)), 'Live news sitemap is not advertised');
+    requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/programs-sitemap\.xml\s*$/i.test(line)), 'Live program sitemap is not advertised');
+  });
+  await inspect('/programs-sitemap.xml', async () => {
+    const dom = new JSDOM(await get('/programs-sitemap.xml'), { contentType: 'application/xml' });
+    try {
+      const document = dom.window.document;
+      const namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+      const imageNamespace = 'http://www.google.com/schemas/sitemap-image/1.1';
+      const alternateNamespace = 'http://www.w3.org/1999/xhtml';
+      requireValue(document.documentElement.localName === 'urlset' && document.documentElement.namespaceURI === namespace, 'Program sitemap must be a sitemap XML urlset');
+      const entries = [...document.getElementsByTagNameNS(namespace, 'url')];
+      const expected = activePrograms.flatMap(program => (['ar', 'en'] as const).map(locale => ({ program, seo: pageSeo(programPath(program), locale) })));
+      const locations = entries.map(entry => entry.getElementsByTagNameNS(namespace, 'loc')[0]?.textContent || '');
+      requireValue(locations.length === expected.length && new Set(locations).size === locations.length
+        && expected.every(item => locations.includes(item.seo.url)), 'Program sitemap must contain exactly the published localized program URLs');
+      for (const { program, seo } of expected) {
+        const entry = entries[locations.indexOf(seo.url)];
+        requireValue(entry.getElementsByTagNameNS(namespace, 'loc').length === 1, 'Program sitemap entry has duplicate canonical URLs');
+        const images = [...entry.getElementsByTagNameNS(imageNamespace, 'loc')];
+        requireValue(images.length === 1 && images[0].textContent === seo.image, 'Program sitemap has missing or incorrect artwork');
+        const alternates = [...entry.getElementsByTagNameNS(alternateNamespace, 'link')];
+        requireValue(alternates.length === seo.alternates.length && seo.alternates.every(alternate => alternates.some(link =>
+          link.getAttribute('rel') === 'alternate' && link.getAttribute('hreflang') === alternate.hreflang
+            && link.getAttribute('href') === alternate.href)), 'Program sitemap has missing or incorrect language alternates');
+        const lastmods = [...entry.getElementsByTagNameNS(namespace, 'lastmod')];
+        const savedUpdate = program.updatedAt ? Date.parse(program.updatedAt) : NaN;
+        const hasSavedUpdate = Number.isFinite(savedUpdate) && savedUpdate <= Date.now();
+        const lastmod = lastmods[0]?.textContent || '';
+        requireValue(hasSavedUpdate
+          ? lastmods.length === 1 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(lastmod) && Date.parse(lastmod) === savedUpdate
+          : lastmods.length === 0, 'Program sitemap lastmod must match the saved program update time');
+      }
+    } finally { dom.window.close(); }
   });
   await inspect('/sitemap.xml', async () => {
     const dom = new JSDOM(await get('/sitemap.xml'), { contentType: 'application/xml' });

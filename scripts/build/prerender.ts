@@ -8,7 +8,6 @@ import { execFileSync } from 'node:child_process';
 import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
-import { STAFF_CMS_ORIGIN } from '../../src/utils/staffApi';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 const dist = path.resolve('dist');
@@ -26,6 +25,7 @@ const server = await createServer({
   server: { middlewareMode: true, hmr: { server: middlewareServer } },
 });
 const urls: string[] = [];
+const programUrls: string[] = [];
 let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
 const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
@@ -54,22 +54,26 @@ const allCss = (entry: string, visited = new Set<string>()): string[] => {
 };
 try {
   const { render } = await server.ssrLoadModule('/src/entry-prerender.ts');
-  const { fetchPrerenderContent } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
+  const { fetchPrerenderContent, requirePublishedPrograms } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
   // Every build uses published CMS content for staff and the chairman statement.
   // A failed public read leaves those profiles absent instead of restoring a seed.
-  const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || process.env.VITE_STAFF_API_BASE_URL || STAFF_CMS_ORIGIN;
+  const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || process.env.VITE_STAFF_API_BASE_URL || SITE_URL;
   const content: PrerenderContent = await fetchPrerenderContent(cmsOrigin);
-  setPublishedPrograms(content.programs?.programs || []);
-  // Records the public content used by this build for deployment verification.
-  await writeFile(path.join(dist, 'programs-snapshot.json'), JSON.stringify(content.programs || null));
   for (const warning of content?.warnings || []) process.stderr.write(`SEO content: ${warning}\n`);
+  const programs = requirePublishedPrograms(content);
+  setPublishedPrograms(programs.programs);
+  // Records the public content used by this build for deployment verification.
+  await writeFile(path.join(dist, 'programs-snapshot.json'), JSON.stringify(programs));
   if (content?.staff) process.stdout.write(`SEO content: refreshed ${content.staff.members.length} published staff profiles.\n`);
   for (const route of indexablePaths) {
     const sourceUpdate = committedUpdate(route);
-    const lastmod = sourceUpdate ? latestContentDate([
+    const program = activePrograms.find(item => route === programPath(item));
+    const lastmod = latestContentDate([
       sourceUpdate,
       ...(route === '/about' ? [content?.staff?.metadata.lastUpdated, content?.chairman?.updated_at] : []),
-    ]) : undefined;
+      ...(['/', '/programs'].includes(route) ? [programs.updatedAt, programs.page.updatedAt] : []),
+      program?.updatedAt,
+    ]);
     for (const locale of ['ar', 'en'] as const) {
       const routePath = localizedPath(route, locale);
       const seo = pageSeo(route, locale);
@@ -100,22 +104,26 @@ try {
       }
       // GitHub Pages cannot issue custom HTTP redirects. Keep full crawlable
       // legacy pages, with the descriptive URL as their shared canonical.
-      const program = activePrograms.find(item => route === programPath(item));
       if (program) {
         const aliasDirectory = path.join(dist, locale === 'en' ? 'en' : '', 'programs', program.id);
         await mkdir(aliasDirectory, { recursive: true });
         await writeFile(path.join(aliasDirectory, 'index.html'), html);
         legacyAliases++;
       }
-      urls.push(`  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}</url>`);
+      const entry = `  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${program ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`;
+      urls.push(entry);
+      const programModified = program && latestContentDate([program.updatedAt]);
+      if (program) programUrls.push(`  <url><loc>${escape(seo.url)}</loc>${programModified ? `<lastmod>${programModified}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}<image:image><image:loc>${escape(seo.image)}</image:loc></image:image></url>`);
     }
   }
 } finally { await server.close(); }
 // News HTML and expiring article URLs are maintained by the CMS Worker. Link
 // its canonical archive here; robots.txt advertises its live article sitemap.
 urls.push(`  <url><loc>${SITE_URL}/news/</loc></url>`);
-const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`;
+const xml = (entries: string[]) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${entries.join('\n')}\n</urlset>\n`;
+const sitemap = xml(urls);
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);
+await writeFile(path.join(dist, 'programs-sitemap.xml'), xml(programUrls));
 await writeFile('public/sitemap.xml', sitemap);
 const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/programs\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Station news\n- [News and announcements](${SITE_URL}/news/)\n- [Live news sitemap](${SITE_URL}/news/sitemap.xml)\n\n## Official channels\n${SOCIAL_CHANNELS.map(channel => `- [${channel.name}](${channel.url})`).join('\n')}\n\n## Listen live\n- [Direct station stream](${LIVE_STREAM_URL})\n${LISTENING_PLATFORMS.map(platform => `- [${platform.nameEn}](${platform.url})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => `- [${program.titleEn} — ${program.title}](${SITE_URL + localizedPath(programPath(program), 'en')}): ${program.descriptionEn}`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
 await writeFile('public/llms.txt', llms);

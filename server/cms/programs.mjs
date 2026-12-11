@@ -70,8 +70,9 @@ export function programsPageInput(value) {
   return { ...page, revision: programRevision(value.revision) };
 }
 
-const program = row => ({ ...JSON.parse(row.content_json), id: row.id, slug: row.slug, isActive: row.active === 1, sortOrder: row.sort_order, revision: row.revision });
-const page = row => ({ ...JSON.parse(row.content_json), revision: row.revision });
+const modified = value => Number.isFinite(Number(value)) && Number(value) > 0 ? new Date(Number(value)).toISOString() : undefined;
+const program = row => ({ ...JSON.parse(row.content_json), id: row.id, slug: row.slug, isActive: row.active === 1, sortOrder: row.sort_order, revision: row.revision, updatedAt: modified(row.updated_at) });
+const page = row => ({ ...JSON.parse(row.content_json), revision: row.revision, updatedAt: modified(row.updated_at) });
 const content = input => Object.fromEntries(Object.entries(input).filter(([key]) => !['id', 'revision', 'sortOrder', 'isActive', 'slug'].includes(key)));
 
 /** Program content is stored independently of the YouTube catalog and its sync jobs. */
@@ -90,16 +91,17 @@ export class ProgramsStore {
   }
   async data({ publicOnly = false, origin } = {}) {
     return this.safe(async () => {
-      const [rows, settings] = await Promise.all([
+      const [rows, settings, latest] = await Promise.all([
         this.statement(`SELECT * FROM cms_programs WHERE deleted=0${publicOnly ? ' AND active=1' : ''} ORDER BY sort_order,id`).all(),
         this.statement('SELECT * FROM cms_programs_page WHERE id=1').first(),
+        this.statement('SELECT MAX(updated_at) AS updated_at FROM cms_programs').first(),
       ]);
       if (!settings) throw new CmsError('programs_seed_required');
       return { programs: rows.results.map(row => {
         const item = program(row);
         if (publicOnly && origin && item.image.startsWith('/media/')) item.image = `${origin}${item.image}`;
         return item;
-      }), page: page(settings) };
+      }), page: page(settings), updatedAt: modified(Math.max(Number(settings.updated_at) || 0, Number(latest?.updated_at) || 0)) };
     });
   }
   get(id) {

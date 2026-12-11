@@ -23,6 +23,7 @@ export interface Program {
   playlistId?: string;
   sortOrder?: number;
   revision?: number;
+  updatedAt?: string;
   tags?: string[];
   tagsEn?: string[];
   episodes?: Episode[];
@@ -50,11 +51,13 @@ export interface ProgramsPageContent {
   note: string;
   noteEn: string;
   revision: number;
+  updatedAt?: string;
 }
 
 export interface ProgramsDocument {
   programs: Program[];
   page: ProgramsPageContent;
+  updatedAt?: string;
 }
 
 export interface Platform {

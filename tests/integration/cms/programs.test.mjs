@@ -39,7 +39,7 @@ async function setup() {
     method, headers: { ...(method !== 'GET' ? { Origin: origin, 'X-CSRF-Token': csrf } : {}), ...(data ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: data ? JSON.stringify(data) : undefined,
   }), env);
-  const editable = item => Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'id'));
+  const editable = item => Object.fromEntries(Object.entries(item).filter(([key]) => !['id', 'updatedAt'].includes(key)));
   return { database, env, worker, call, editable };
 }
 
@@ -48,12 +48,14 @@ test('program migration preserves all Arabic content and idempotent imports reta
   try {
     const { programs, page } = await (await context.call('/api/admin/programs')).json();
     assert.equal(programs.length, seed.length);
-    assert.deepEqual(page, { ...pageSeed, revision: 1 });
+    assert.deepEqual(page, { ...pageSeed, revision: 1, updatedAt: page.updatedAt });
+    assert.ok(Number.isFinite(Date.parse(page.updatedAt)));
     assert.equal(programs.find(item => item.id === '4').playlistId, 'PLv5me99cOqznn7b8YlDq8eUD4vipFQxBK');
     assert.ok(programs.filter(item => ['2', '7', '10'].includes(item.id)).every(item => item.playlistId === ''), 'Programs without a verified playlist remain unlinked');
     for (const source of seed) {
       const item = programs.find(value => value.id === source.id);
-      assert.deepEqual(item, { ...source, revision: 1 });
+      assert.deepEqual(item, { ...source, revision: 1, updatedAt: item.updatedAt });
+      assert.ok(Number.isFinite(Date.parse(item.updatedAt)));
     }
     context.database.prepare("UPDATE cms_programs SET content_json=json_set(content_json,'$.title','اسم معدّل'),revision=revision+1 WHERE id=?").run(seed[0].id);
     context.database.prepare('UPDATE cms_programs SET deleted=1,active=0 WHERE id=?').run(seed[1].id);
@@ -108,7 +110,7 @@ test('inactive and archived programs disappear from public feeds and archives ar
 test('page introduction and note remain editable and conflict-safe', async () => {
   const context = await setup();
   try {
-    const page = (await (await context.call('/api/admin/programs')).json()).page;
+    const page = context.editable((await (await context.call('/api/admin/programs')).json()).page);
     const saved = await context.call('/api/admin/programs-page', { method: 'PUT', data: { ...page, title: 'برامجنا', description: '', note: 'شاهد حلقات البرامج هنا' } });
     assert.equal(saved.status, 200);
     const updated = (await saved.json()).page;
@@ -116,6 +118,30 @@ test('page introduction and note remain editable and conflict-safe', async () =>
     assert.equal(updated.description, '');
     assert.deepEqual((await (await context.call('/api/station-programs')).json()).page, updated);
     assert.equal((await context.call('/api/admin/programs-page', { method: 'PUT', data: page })).status, 409);
+  } finally { context.database.close(); }
+});
+
+test('public content dates follow saved edits and removals instead of reads', async () => {
+  const context = await setup();
+  try {
+    let now = Date.now() + 60_000;
+    const store = new ProgramsStore(context.env.CMS_DB, { now: () => now });
+    const original = await store.get(seed[0].id);
+    const changed = await store.update(original.id, { ...context.editable(original), title: 'اسم جديد' }, ADMIN_EMAIL);
+    assert.equal(changed.updatedAt, new Date(now).toISOString());
+    const first = await store.data({ publicOnly: true });
+    assert.equal(first.updatedAt, changed.updatedAt);
+    now += 60_000;
+    assert.deepEqual(await store.data({ publicOnly: true }), first, 'reading does not change dates');
+    await store.archive(changed.id, changed.revision, ADMIN_EMAIL);
+    const archived = await store.data({ publicOnly: true });
+    assert.equal(archived.updatedAt, new Date(now).toISOString());
+    assert.equal(archived.programs.some(item => item.id === changed.id), false);
+    now += 60_000;
+    const page = context.editable(archived.page);
+    const updatedPage = await store.savePage({ ...page, title: 'برامج الإذاعة' }, ADMIN_EMAIL);
+    assert.equal(updatedPage.updatedAt, new Date(now).toISOString());
+    assert.equal((await store.data({ publicOnly: true })).updatedAt, updatedPage.updatedAt);
   } finally { context.database.close(); }
 });
 
@@ -173,6 +199,24 @@ test('authentication, CSRF, origin policy and query validation protect every pro
     assert.equal((await context.call('/api/admin/programs?all=1')).status, 400);
     assert.equal((await context.call('/api/station-programs', { method: 'POST', data })).status, 405);
     assert.equal((await context.call('/api/admin/program-playlists')).status, 200);
+  } finally { context.database.close(); }
+});
+
+test('primary-origin build feeds expose only the same published program content without authentication', async () => {
+  const context = await setup();
+  try {
+    const anonymous = createCmsWorker({ authenticate: async () => { throw new Error('Public read must not authenticate'); }, logger: { error() {} } });
+    const program = (await new ProgramsStore(context.env.CMS_DB).data()).programs[0];
+    context.database.prepare("UPDATE cms_programs SET content_json=json_set(content_json,'$.image','/media/public-program.webp') WHERE id=?").run(program.id);
+    for (const host of ['https://rayanfm.net', 'https://www.rayanfm.net']) {
+      const response = await anonymous.fetch(new Request(host + '/api/station-programs'), context.env);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
+      const body = await response.json();
+      assert.equal(body.programs.find(item => item.id === program.id).image, host + '/media/public-program.webp');
+      assert.ok(body.programs.every(item => item.isActive));
+      assert.ok(Number.isFinite(Date.parse(body.updatedAt)));
+    }
   } finally { context.database.close(); }
 });
 

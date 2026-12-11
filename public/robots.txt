@@ -8,6 +8,7 @@ Disallow: /admin/
 Disallow: /_headers
 
 Sitemap: https://rayanfm.net/sitemap.xml
+Sitemap: https://rayanfm.net/programs-sitemap.xml
 Sitemap: https://rayanfm.net/news/sitemap.xml
 
 User-agent: AhrefsBot

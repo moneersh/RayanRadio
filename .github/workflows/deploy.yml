@@ -34,7 +34,7 @@ jobs:
       PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       VITE_CONTACT_API_BASE_URL: ${{ inputs.contact_api_base_url || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
       VITE_YOUTUBE_API_BASE_URL: ${{ inputs.youtube_api_base_url || 'https://rayan-fm-youtube-api.rayanfm902.workers.dev' }}
-      PRERENDER_CMS_ORIGIN: "https://admin.rayanfm.net"
+      PRERENDER_CMS_ORIGIN: "https://rayanfm.net"
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
