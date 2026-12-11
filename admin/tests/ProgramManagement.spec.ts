@@ -10,7 +10,7 @@ const makeProgram = (): ManagedProgram => ({ ...emptyProgram(), id: '4', revisio
 const makePage = (): ProgramsPage => ({ title: 'اكتشف برامج إذاعة الريان', titleEn: '', description: 'أصوات الإذاعة وبرامجها', descriptionEn: '', note: 'مواعيد بث البرامج', noteEn: '', revision: 2 });
 const playlist = { id: 'PLabcdefghijklmno', title: 'نباهم — جميع الحلقات', videoCount: 34 };
 
-describe('Arabic program management', () => {
+describe('English program management with Arabic content', () => {
   let view: VueWrapper | undefined;
   let programs: ManagedProgram[];
   let page: ProgramsPage;
@@ -45,13 +45,16 @@ describe('Arabic program management', () => {
     sessionStatus = status;
     const wrapper = await open();
     expect(wrapper.find('#program-title').exists()).toBe(false);
-    expect(wrapper.get('a[href="/api/admin/login"]').text()).toContain('تسجيل الدخول');
+    expect(wrapper.get('a[href="/api/admin/login"]').text()).toBe('Continue with Google');
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('saves Arabic content, visibility, order and the selected YouTube playlist using the current revision and CSRF', async () => {
     const wrapper = await open();
-    expect(wrapper.get('.program-manager').attributes()).toMatchObject({ dir: 'rtl', lang: 'ar' });
+    expect(wrapper.get('.program-manager').attributes()).toMatchObject({ dir: 'ltr', lang: 'en' });
+    expect(wrapper.get('h1').text()).toBe('Program management');
+    expect(wrapper.get('#program-title').attributes()).toMatchObject({ dir: 'rtl', lang: 'ar' });
+    expect(wrapper.get('#program-description').attributes()).toMatchObject({ dir: 'rtl', lang: 'ar' });
     expect(wrapper.get('#program-playlist-select').text()).toContain(playlist.title);
     await wrapper.get('#program-title').setValue('نباهم — الاسم الجديد');
     await wrapper.get('#program-description').setValue('وصف عربي جديد للبرنامج');
@@ -61,22 +64,22 @@ describe('Arabic program management', () => {
     await wrapper.get('#program-playlist-select').setValue(playlist.id);
     await wrapper.get('#program-sort').setValue(7);
     await wrapper.get('#program-active').setValue(false);
-    await wrapper.get('form[aria-label="بيانات البرنامج"]').trigger('submit'); await flushPromises();
+    await wrapper.get('.program-editor').trigger('submit'); await flushPromises();
     expect(mutations).toHaveLength(1);
     expect(mutations[0]).toMatchObject({ path: '/api/admin/programs/4', method: 'PUT', headers: { 'X-CSRF-Token': 'test-csrf' }, body: { title: 'نباهم — الاسم الجديد', description: 'وصف عربي جديد للبرنامج', schedule: 'كل جمعة الساعة السادسة', categoryLabel: 'شعر نبطي', tags: ['شعر نبطي', 'تراث'], playlistId: playlist.id, sortOrder: 7, isActive: false, revision: 3 } });
     expect(mutations[0].body).not.toHaveProperty('id');
-    expect(wrapper.text()).toContain('حُفظ البرنامج وهو مخفي');
+    expect(wrapper.text()).toContain('Program saved. It is hidden from the website.');
   });
 
   it('creates a new program and normalizes a manually entered playlist URL even when playlist discovery is unavailable', async () => {
     playlistStatus = 503;
     const wrapper = await open();
-    expect(wrapper.text()).toContain('يمكنك لصق رابط القائمة أدناه');
-    await wrapper.findAll('button').find(button => button.text() === 'إضافة برنامج')!.trigger('click');
+    expect(wrapper.text()).toContain('You can paste a playlist URL below.');
+    await wrapper.findAll('button').find(button => button.text() === 'Add program')!.trigger('click');
     await wrapper.get('#program-title').setValue('برنامج جديد');
     await wrapper.get('#program-slug').setValue('new-show');
     await wrapper.get('#program-playlist').setValue(`https://www.youtube.com/playlist?list=${playlist.id}`);
-    await wrapper.get('form[aria-label="بيانات البرنامج"]').trigger('submit'); await flushPromises();
+    await wrapper.get('.program-editor').trigger('submit'); await flushPromises();
     expect(mutations[0]).toMatchObject({ path: '/api/admin/programs', method: 'POST', body: { title: 'برنامج جديد', playlistId: playlist.id, isActive: false } });
     expect(mutations[0].body).not.toHaveProperty('revision');
   });
@@ -86,7 +89,7 @@ describe('Arabic program management', () => {
     const wrapper = await open();
     expect(wrapper.get('#program-playlist-select').element).toHaveProperty('value', playlist.id);
     await wrapper.get('#program-title').setValue('نباهم — عنوان معدل');
-    await wrapper.get('form[aria-label="بيانات البرنامج"]').trigger('submit'); await flushPromises();
+    await wrapper.get('.program-editor').trigger('submit'); await flushPromises();
     expect(wrapper.get('#program-playlist-select').element).toHaveProperty('value', playlist.id);
     await wrapper.findAll('.program-item')[1].trigger('click');
     expect(wrapper.get('#program-playlist-select').element).toHaveProperty('value', '');
@@ -98,10 +101,10 @@ describe('Arabic program management', () => {
     programs[0].playlistId = 'PLsavedlistnotincatalog';
     const wrapper = await open();
     expect(wrapper.get('#program-playlist-select').element).toHaveProperty('value', 'PLsavedlistnotincatalog');
-    expect(wrapper.get('#program-playlist-select').text()).toContain('قائمة التشغيل المرتبطة حالياً');
+    expect(wrapper.get('#program-playlist-select').text()).toContain('Currently linked playlist');
     await wrapper.get('#program-playlist').setValue(`https://www.youtube.com/playlist?list=${playlist.id}`);
     expect(wrapper.get('#program-playlist-select').element).toHaveProperty('value', playlist.id);
-    expect(wrapper.get('#program-playlist-select').text()).not.toContain('قائمة التشغيل المرتبطة حالياً');
+    expect(wrapper.get('#program-playlist-select').text()).not.toContain('Currently linked playlist');
   });
 
   it('retains an unsaved draft when changing selection is cancelled', async () => {
@@ -118,8 +121,8 @@ describe('Arabic program management', () => {
     mutationStatus = 409;
     const wrapper = await open();
     await wrapper.get('#program-description').setValue('تعديلات لم تحفظ بسبب التعارض');
-    await wrapper.get('form[aria-label="بيانات البرنامج"]').trigger('submit'); await flushPromises();
-    expect(wrapper.text()).toContain('عُدّل هذا المحتوى في جلسة أخرى');
+    await wrapper.get('.program-editor').trigger('submit'); await flushPromises();
+    expect(wrapper.text()).toContain('This content was updated in another session');
     expect(wrapper.get('.program-editor fieldset').attributes('disabled')).toBeDefined();
     expect(wrapper.get('#program-description').element).toHaveProperty('value', 'تعديلات لم تحفظ بسبب التعارض');
     await wrapper.get('.reload-button').trigger('click'); await flushPromises();
@@ -132,7 +135,7 @@ describe('Arabic program management', () => {
     await wrapper.get('#program-title').setValue('تعديل البرنامج لم يحفظ');
     await wrapper.get('#programs-page-title').setValue('برامج إذاعة الريان');
     await wrapper.get('#programs-page-note').setValue('يمكنك مشاهدة حلقات البرامج هنا');
-    await wrapper.get('form[aria-label="مقدمة صفحة البرامج"]').trigger('submit'); await flushPromises();
+    await wrapper.get('.page-settings form').trigger('submit'); await flushPromises();
     expect(mutations[0]).toMatchObject({ path: '/api/admin/programs-page', method: 'PUT', body: { title: 'برامج إذاعة الريان', note: 'يمكنك مشاهدة حلقات البرامج هنا', revision: 2 } });
     expect(wrapper.get('#program-title').element).toHaveProperty('value', 'تعديل البرنامج لم يحفظ');
   });
@@ -141,10 +144,10 @@ describe('Arabic program management', () => {
     const wrapper = await open();
     await wrapper.get('#program-playlist').setValue(`https://example.com/playlist?list=${playlist.id}`);
     await wrapper.get('#program-slug').setValue('../program');
-    await wrapper.get('form[aria-label="بيانات البرنامج"]').trigger('submit'); await flushPromises();
+    await wrapper.get('.program-editor').trigger('submit'); await flushPromises();
     expect(mutations).toHaveLength(0);
-    expect(wrapper.text()).toContain('رابط قائمة تشغيل YouTube صحيحاً');
-    expect(wrapper.text()).toContain('بحروف إنجليزية صغيرة');
+    expect(wrapper.text()).toContain('Enter a valid YouTube playlist URL or playlist ID.');
+    expect(wrapper.text()).toContain('Use lowercase English letters');
   });
 
   it('removes a program only after confirmation and submits its current revision', async () => {
@@ -166,7 +169,7 @@ describe('Arabic program management', () => {
     expect(optimizePhoto).toHaveBeenCalledWith(file);
     expect(fetch).toHaveBeenCalledWith('/api/admin/media', expect.objectContaining({ method: 'POST', headers: { 'X-CSRF-Token': 'test-csrf' }, body: expect.any(FormData) }));
     expect(wrapper.get('.artwork-editor img').attributes('src')).toBe('/media/program-photo.webp');
-    expect(wrapper.text()).toContain('احفظ البرنامج لنشرها');
+    expect(wrapper.text()).toContain('Save the program to publish it.');
     expect(mutations).toHaveLength(0);
   });
 });

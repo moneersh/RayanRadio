@@ -284,7 +284,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             if (url.search) throw new CmsError('invalid_query', 400);
             if (path === '/api/admin/program-playlists') {
               if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
-              return respond(await programPlaylists());
+              return respond(await programPlaylists(env));
             }
             if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
             const programs = programsStoreFactory(env);

@@ -141,11 +141,16 @@ export class ProgramsStore {
 }
 
 export function createProgramPlaylists({ fetchImpl = globalThis.fetch } = {}) {
-  return async () => {
+  return async (env = {}) => {
     try {
-      const response = await fetchImpl('https://rayan-fm-youtube-api.rayanfm902.workers.dev/api/programs', {
-        headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(15000),
-      });
+      // Same-account Workers use a service binding; public workers.dev fetches
+      // can fail with 1042 from inside another Worker.
+      // This Worker's compatibility date predates redirect:"error" support.
+      // Reject the returned 3xx below instead of following it.
+      const options = { headers: { Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(15000) };
+      const response = typeof env.YOUTUBE_CATALOG?.fetch === 'function'
+        ? await env.YOUTUBE_CATALOG.fetch(new Request('https://youtube-catalog.internal/api/programs', options))
+        : await fetchImpl('https://rayan-fm-youtube-api.rayanfm902.workers.dev/api/programs', options);
       if (!response.ok) throw new Error('unavailable');
       const data = await response.json();
       if (!Array.isArray(data?.categories) || data.categories.length > 1000) throw new Error('invalid_catalog');

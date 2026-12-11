@@ -298,7 +298,7 @@ onBeforeUnmount(() => {
           href="#/programs"
           :aria-current="section === 'programs' ? 'page' : undefined"
           @click="navigate('programs', $event)"
-        >البرامج</a>
+        >Programs</a>
         <a
           href="#/chairman-message"
           :aria-current="section === 'chairman' ? 'page' : undefined"

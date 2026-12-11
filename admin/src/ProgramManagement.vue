@@ -62,17 +62,17 @@ function setPage(value: ProgramsPage) {
 }
 function selectProgram(program?: ManagedProgram) {
   if (busy.value || locked.value || program && program.id === selectedId.value) return;
-  if (dirty.value && !window.confirm('هل تريد تجاهل تعديلات البرنامج غير المحفوظة؟')) return;
+  if (dirty.value && !window.confirm('Discard your unsaved program changes?')) return;
   setDraft(program);
 }
 function handleFailure(failure: unknown) {
-  error.value = failure instanceof ApiError && failure.code === 'program_slug_exists' ? 'رابط البرنامج مستخدم بالفعل. اختر رابطاً آخر.'
-    : failure instanceof ApiError && failure.code === 'program_capacity' ? 'وصلت قائمة البرامج إلى الحد الأقصى. احذف برنامجاً قديماً لإضافة برنامج جديد.'
-    : failure instanceof ApiError && failure.status === 409 ? 'عُدّل هذا المحتوى في جلسة أخرى. حمّل النسخة المحفوظة قبل المتابعة.'
-    : failure instanceof ApiError && [401, 403].includes(failure.status) ? 'انتهت جلسة الدخول أو لا تملك صلاحية التعديل. سجّل الدخول مجدداً.'
-    : failure instanceof ApiError && [400, 422].includes(failure.status) ? 'تحقق من الحقول ورابط قائمة YouTube ثم أعد المحاولة.'
-    : failure instanceof ApiError && failure.status === 413 ? 'حجم الملف أو المحتوى كبير جداً. اختر صورة أصغر أو اختصر النص.'
-    : 'تعذّر إتمام العملية. تعديلاتك محفوظة في النموذج؛ حاول مجدداً.';
+  error.value = failure instanceof ApiError && failure.code === 'program_slug_exists' ? 'This program URL is already in use. Choose another URL.'
+    : failure instanceof ApiError && failure.code === 'program_capacity' ? 'The program limit has been reached. Delete an existing program before adding another.'
+    : failure instanceof ApiError && failure.status === 409 ? 'This content was updated in another session. Load the saved version before continuing.'
+    : failure instanceof ApiError && [401, 403].includes(failure.status) ? 'Your session expired or you do not have editing permission. Sign in again.'
+    : failure instanceof ApiError && [400, 422].includes(failure.status) ? 'Check the fields and YouTube playlist URL, then try again.'
+    : failure instanceof ApiError && failure.status === 413 ? 'The file or content is too large. Choose a smaller image or shorten the text.'
+    : 'The action could not be completed. Your changes are still in the form; please try again.';
   if (failure instanceof ApiError && [401, 403].includes(failure.status)) locked.value = true;
 }
 function verifyResult(result: { programs: ManagedProgram[]; page: ProgramsPage }) {
@@ -114,13 +114,13 @@ async function loadPlaylists() {
 const headers = () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': session.value!.csrfToken });
 function validate() {
   const next: string[] = [];
-  if (!draft.title.trim() || draft.title.trim().length > 160 || !/\p{Script=Arabic}/u.test(draft.title)) next.push('أدخل اسم البرنامج بالعربية ضمن ١٦٠ حرفاً.');
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug) || draft.slug.length > 100) next.push('اكتب رابط البرنامج بحروف إنجليزية صغيرة وأرقام وشرطات، مثل nabahm.');
-  if (!Number.isSafeInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1000) next.push('اختر ترتيب العرض بين ٠ و١٠٠٠.');
-  if (draft.image && !imageUrl.value) next.push('ارفع صورة البرنامج أو أدخل مسار صورة برنامج موجودة.');
-  if ([draft.description, draft.descriptionEn].some(value => value.length > 12000)) next.push('يجب ألا يتجاوز وصف البرنامج ١٢٠٠٠ حرف لكل لغة.');
-  if ([draft.tags, draft.tagsEn].some(tags => tags.length > 20 || tags.some(tag => tag.length > 80))) next.push('أدخل حتى ٢٠ وسماً لكل لغة، ضمن ٨٠ حرفاً لكل وسم.');
-  if (playlistId(draft.playlistId) === null) next.push('أدخل رابط قائمة تشغيل YouTube صحيحاً أو معرّف القائمة.');
+  if (!draft.title.trim() || draft.title.trim().length > 160 || !/\p{Script=Arabic}/u.test(draft.title)) next.push('Enter the Arabic program name, up to 160 characters.');
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug) || draft.slug.length > 100) next.push('Use lowercase English letters, numbers and hyphens for the program URL, such as nabahm.');
+  if (!Number.isSafeInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1000) next.push('Choose a display order between 0 and 1000.');
+  if (draft.image && !imageUrl.value) next.push('Upload program artwork or enter the path of an existing program image.');
+  if ([draft.description, draft.descriptionEn].some(value => value.length > 12000)) next.push('Keep the program description within 12,000 characters per language.');
+  if ([draft.tags, draft.tagsEn].some(tags => tags.length > 20 || tags.some(tag => tag.length > 80))) next.push('Enter up to 20 hashtags per language, with up to 80 characters each.');
+  if (playlistId(draft.playlistId) === null) next.push('Enter a valid YouTube playlist URL or playlist ID.');
   fields.value = next;
   return next.length === 0;
 }
@@ -135,7 +135,7 @@ async function save() {
     if (!result.program?.id || !Number.isSafeInteger(result.program.revision)) throw new ApiError(503, 'unexpected_response');
     programs.value = ordered([...programs.value.filter(item => item.id !== result.program.id), result.program]);
     setDraft(result.program);
-    notice.value = result.program.isActive ? 'حُفظ البرنامج ونُشر على الموقع.' : 'حُفظ البرنامج وهو مخفي عن الموقع.';
+    notice.value = result.program.isActive ? 'Program saved and published on the website.' : 'Program saved. It is hidden from the website.';
   } catch (failure) { handleFailure(failure); if (failure instanceof ApiError && failure.code === 'revision_conflict') conflict.value = true; }
   finally { operation.value = ''; }
 }
@@ -146,12 +146,12 @@ async function savePage() {
     const result = await request<{ page: ProgramsPage }>('/api/admin/programs-page', { method: 'PUT', headers: headers(), body: JSON.stringify({ ...pageDraft, revision: page.value.revision }) });
     if (!result.page || !Number.isSafeInteger(result.page.revision)) throw new ApiError(503, 'unexpected_response');
     setPage(result.page);
-    notice.value = 'حُفظت مقدمة صفحة البرامج ونُشرت على الموقع.';
+    notice.value = 'Programs page introduction saved and published on the website.';
   } catch (failure) { handleFailure(failure); if (failure instanceof ApiError && failure.status === 409) pageConflict.value = true; }
   finally { operation.value = ''; }
 }
 async function reload(kind: 'program' | 'page') {
-  if (busy.value || locked.value || (kind === 'program' ? dirty.value : pageDirty.value) && !window.confirm('هل تريد استبدال التعديلات غير المحفوظة بالنسخة المحفوظة؟')) return;
+  if (busy.value || locked.value || (kind === 'program' ? dirty.value : pageDirty.value) && !window.confirm('Replace your unsaved changes with the saved version?')) return;
   operation.value = 'reload'; error.value = '';
   try {
     const result = await request<{ programs: ManagedProgram[]; page: ProgramsPage }>(endpoint);
@@ -159,20 +159,20 @@ async function reload(kind: 'program' | 'page') {
     programs.value = ordered(result.programs);
     if (kind === 'page') setPage(result.page);
     else setDraft(programs.value.find(item => item.id === selectedId.value));
-    notice.value = 'حُمّلت النسخة المحفوظة.';
+    notice.value = 'Saved version loaded.';
   } catch (failure) { handleFailure(failure); }
   finally { operation.value = ''; }
 }
 async function deleteProgram() {
   const current = selected.value;
-  if (!current || disabled.value || !session.value || !window.confirm(`هل تريد حذف «${current.title}» من الموقع؟`)) return;
+  if (!current || disabled.value || !session.value || !window.confirm(`Delete “${current.title}” from the website?`)) return;
   operation.value = 'delete'; error.value = ''; notice.value = '';
   try {
     const result = await request<{ ok: boolean }>(`${endpoint}/${encodeURIComponent(current.id)}`, { method: 'DELETE', headers: headers(), body: JSON.stringify({ revision: current.revision }) });
     if (result.ok !== true) throw new ApiError(503, 'unexpected_response');
     programs.value = programs.value.filter(item => item.id !== current.id);
     setDraft(programs.value[0]);
-    notice.value = 'حُذف البرنامج من الموقع.';
+    notice.value = 'Program deleted from the website.';
   } catch (failure) { handleFailure(failure); if (failure instanceof ApiError && (failure.status === 409 || failure.status === 0 || failure.status >= 500)) conflict.value = true; }
   finally { operation.value = ''; }
 }
@@ -186,7 +186,7 @@ async function uploadPhoto(event: Event) {
     const result = await request<{ image: string }>('/api/admin/media', { method: 'POST', headers: { 'X-CSRF-Token': session.value.csrfToken }, body });
     if (!/^\/media\/[A-Za-z0-9._-]+$/.test(result.image)) throw new ApiError(503, 'unexpected_response');
     draft.image = result.image;
-    notice.value = 'رُفعت الصورة. احفظ البرنامج لنشرها.';
+    notice.value = 'Image uploaded. Save the program to publish it.';
   } catch (failure) { handleFailure(failure); }
   finally { operation.value = ''; }
 }
@@ -198,49 +198,49 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 <template>
   <section
     class="program-manager"
-    dir="rtl"
-    lang="ar"
+    dir="ltr"
+    lang="en"
     aria-labelledby="program-manager-title"
   >
     <header class="manager-heading">
       <div>
         <p class="eyebrow">
-          إذاعة الريّان 90.2
+          Rayan FM 90.2
         </p><h1 id="program-manager-title">
-          إدارة البرامج
-        </h1><p>عدّل معلومات البرامج ومواعيد بثها، واربط كل برنامج بقائمة حلقاته على YouTube.</p>
+          Program management
+        </h1><p>Edit program details and broadcast schedules, and link each program to its YouTube episode playlist.</p>
       </div>
       <a
         href="https://rayanfm.net/programs/"
         target="_blank"
         rel="noopener noreferrer"
-      >عرض صفحة البرامج ↗</a>
+      >View programs page ↗</a>
     </header>
     <p
       v-if="phase === 'loading'"
       role="status"
     >
-      جارٍ تحميل البرامج…
+      Loading programs…
     </p>
     <div
       v-else-if="phase !== 'ready'"
       class="message-card"
     >
       <p role="alert">
-        {{ error || 'سجّل الدخول بحساب الإدارة للمتابعة.' }}
+        {{ error || 'Sign in with your administrator account to continue.' }}
       </p>
       <a
         v-if="phase === 'signed-out' || phase === 'forbidden'"
         class="button button-primary"
         href="/api/admin/login"
-      >تسجيل الدخول باستخدام Google</a>
+      >Continue with Google</a>
       <button
         v-else
         type="button"
         class="button button-secondary"
         @click="initialize"
       >
-        إعادة المحاولة
+        Try again
       </button>
     </div>
     <template v-else>
@@ -262,33 +262,39 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         v-if="locked"
         class="button button-primary"
         href="/api/admin/login"
-      >تسجيل الدخول مجدداً</a>
+      >Sign in again</a>
       <details class="page-settings">
-        <summary>مقدمة صفحة البرامج <span v-if="pageDirty">· تعديلات غير محفوظة</span></summary>
+        <summary>Programs page introduction <span v-if="pageDirty">· Unsaved changes</span></summary>
         <form
-          aria-label="مقدمة صفحة البرامج"
+          aria-label="Programs page introduction"
           @submit.prevent="savePage"
         >
           <fieldset :disabled="busy || locked || pageConflict">
-            <label for="programs-page-title">عنوان القسم</label><input
+            <label for="programs-page-title">Section title (Arabic)</label><input
               id="programs-page-title"
               v-model="pageDraft.title"
+              dir="rtl"
+              lang="ar"
               maxlength="200"
             >
-            <label for="programs-page-description">النص التعريفي</label><textarea
+            <label for="programs-page-description">Introduction (Arabic)</label><textarea
               id="programs-page-description"
               v-model="pageDraft.description"
+              dir="rtl"
+              lang="ar"
               rows="3"
               maxlength="3000"
             />
-            <label for="programs-page-note">ملاحظة أسفل قائمة البرامج</label><textarea
+            <label for="programs-page-note">Note below the program list (Arabic)</label><textarea
               id="programs-page-note"
               v-model="pageDraft.note"
+              dir="rtl"
+              lang="ar"
               rows="2"
               maxlength="3000"
             />
             <details class="english-fields">
-              <summary>النصوص الإنجليزية (اختياري)</summary><div
+              <summary>English content (optional)</summary><div
                 lang="en"
                 dir="ltr"
               >
@@ -313,7 +319,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               type="submit"
               class="button button-primary"
             >
-              {{ operation === 'page' ? 'جارٍ الحفظ…' : 'حفظ مقدمة الصفحة' }}
+              {{ operation === 'page' ? 'Saving…' : 'Save page introduction' }}
             </button>
           </fieldset>
           <button
@@ -323,30 +329,31 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             :disabled="busy || locked"
             @click="reload('page')"
           >
-            تحميل مقدمة الصفحة المحفوظة
+            Load saved page introduction
           </button>
         </form>
       </details>
       <div class="manager-layout">
         <aside
           class="program-directory"
-          aria-label="قائمة البرامج"
+          aria-label="Program list"
         >
           <div class="directory-top">
-            <h2>البرامج <span>({{ programs.length }})</span></h2><button
+            <h2>Programs <span>({{ programs.length }})</span></h2><button
               type="button"
               class="button button-secondary"
               :disabled="busy || locked"
               @click="selectProgram()"
             >
-              إضافة برنامج
+              Add program
             </button>
           </div>
-          <label for="program-search">بحث عن برنامج</label><input
+          <label for="program-search">Search programs</label><input
             id="program-search"
             v-model="search"
+            dir="auto"
             type="search"
-            placeholder="اسم البرنامج…"
+            placeholder="Program name…"
           >
           <div
             class="program-list"
@@ -365,21 +372,24 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                 :disabled="busy || locked"
                 @click="selectProgram(program)"
               >
-                <strong>{{ program.title }}</strong><span>{{ program.isActive ? 'منشور' : 'مخفي' }}</span>
+                <strong
+                  dir="auto"
+                  lang="ar"
+                >{{ program.title }}</strong><span>{{ program.isActive ? 'Published' : 'Hidden' }}</span>
               </button>
             </div>
             <p v-if="!filtered.length">
-              لا توجد برامج مطابقة.
+              No matching programs.
             </p>
           </div>
         </aside>
         <form
           class="program-editor"
-          aria-label="بيانات البرنامج"
+          aria-label="Program details"
           @submit.prevent="save"
         >
           <div class="editor-title">
-            <h2>{{ selected ? 'تعديل البرنامج' : 'برنامج جديد' }}</h2><span>{{ dirty ? 'تعديلات غير محفوظة' : 'النسخة المحفوظة' }}</span>
+            <h2>{{ selected ? 'Edit program' : 'New program' }}</h2><span>{{ dirty ? 'Unsaved changes' : 'Saved version' }}</span>
           </div>
           <ul
             v-if="fields.length"
@@ -394,13 +404,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             </li>
           </ul>
           <fieldset :disabled="disabled">
-            <label for="program-title">اسم البرنامج بالعربية <span>*</span></label><input
+            <label for="program-title">Program name (Arabic) <span>*</span></label><input
               id="program-title"
               v-model="draft.title"
+              dir="rtl"
+              lang="ar"
               required
               maxlength="160"
             >
-            <label for="program-slug">رابط البرنامج <span>*</span></label><input
+            <label for="program-slug">Program URL slug <span>*</span></label><input
               id="program-slug"
               v-model="draft.slug"
               dir="ltr"
@@ -408,64 +420,80 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               maxlength="100"
               placeholder="nabahm"
             ><p class="field-help">
-              يظهر بعد /programs/ في عنوان صفحة البرنامج. تغيير الرابط يغيّر عنوان الصفحة.
+              Appears after /programs/ in the program page URL. Changing the slug changes the page address.
             </p>
             <div class="field-grid">
               <div>
-                <label for="program-host">مقدّم البرنامج</label><input
+                <label for="program-host">Presenter (Arabic)</label><input
                   id="program-host"
                   v-model="draft.host"
+                  dir="rtl"
+                  lang="ar"
                   maxlength="300"
                 >
               </div><div>
-                <label for="program-category-label">الفئة</label><input
+                <label for="program-category-label">Category (Arabic)</label><input
                   id="program-category-label"
                   v-model="draft.categoryLabel"
+                  dir="rtl"
+                  lang="ar"
                   maxlength="120"
-                  placeholder="تراث"
+                  placeholder="Enter the category in Arabic"
                 >
               </div>
             </div>
-            <label for="program-schedule">مواعيد البث</label><textarea
+            <label for="program-schedule">Broadcast schedule (Arabic)</label><textarea
               id="program-schedule"
               v-model="draft.schedule"
+              dir="rtl"
+              lang="ar"
               rows="2"
               maxlength="1000"
-              placeholder="كل يوم أربعاء من الساعة 6:00 إلى 7:00 مساءً"
+              placeholder="Enter the broadcast schedule in Arabic"
             />
             <div class="field-grid">
               <div>
-                <label for="program-duration">المدة</label><input
+                <label for="program-duration">Duration (Arabic)</label><input
                   id="program-duration"
                   v-model="draft.duration"
+                  dir="rtl"
+                  lang="ar"
                   maxlength="120"
-                  placeholder="ساعة واحدة"
+                  placeholder="Enter the duration in Arabic"
                 >
               </div><div>
-                <label for="program-frequency">التكرار</label><input
+                <label for="program-frequency">Frequency (Arabic)</label><input
                   id="program-frequency"
                   v-model="draft.frequency"
+                  dir="rtl"
+                  lang="ar"
                   maxlength="120"
-                  placeholder="أسبوعياً"
+                  placeholder="Enter the frequency in Arabic"
                 >
               </div>
             </div>
-            <label for="program-description">عن البرنامج</label><textarea
+            <label for="program-description">About the program (Arabic)</label><textarea
               id="program-description"
               v-model="draft.description"
+              dir="rtl"
+              lang="ar"
               rows="6"
               maxlength="12000"
             />
-            <label for="program-tags">وسوم البرنامج</label><input
+            <label for="program-tags">Hashtags (Arabic)</label><input
               id="program-tags"
               v-model="tagsText"
-              placeholder="شعر نبطي، تراث، ثقافة"
+              dir="rtl"
+              lang="ar"
+              placeholder="Enter Arabic hashtags, separated by commas"
             ><p class="field-help">
-              افصل الوسوم بفاصلة؛ تُضاف علامة # تلقائياً.
+              Separate hashtags with commas. The # symbol is added automatically.
             </p>
-            <label for="program-seo-description">وصف نتائج البحث</label><textarea
+            <label for="program-seo-description">Search description (Arabic)</label><textarea
               id="program-seo-description"
               v-model="draft.seoDescription"
+              dir="rtl"
+              lang="ar"
               rows="2"
               maxlength="500"
             />
@@ -475,26 +503,26 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             >
               <div>
                 <h3 id="program-artwork-title">
-                  صورة البرنامج
+                  Program artwork
                 </h3><img
                   v-if="imageUrl && brokenImage !== imageUrl"
                   :src="imageUrl"
-                  :alt="draft.title || 'صورة البرنامج'"
+                  :alt="draft.title || 'Program artwork'"
                   @error="brokenImage = imageUrl"
                 ><p
                   v-else
                   class="image-placeholder"
                 >
-                  بلا صورة
+                  No image
                 </p>
               </div>
               <div class="artwork-controls">
-                <label for="program-photo">رفع صورة JPG أو PNG أو WebP</label><input
+                <label for="program-photo">Upload a JPG, PNG or WebP image</label><input
                   id="program-photo"
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   @change="uploadPhoto"
-                ><label for="program-image">مسار الصورة</label><input
+                ><label for="program-image">Image path</label><input
                   id="program-image"
                   v-model="draft.image"
                   dir="ltr"
@@ -505,7 +533,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                   class="text-link"
                   @click="draft.image = ''"
                 >
-                  إزالة الصورة
+                  Remove image
                 </button>
               </div>
             </section>
@@ -514,39 +542,40 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               aria-labelledby="program-playlist-title"
             >
               <h3 id="program-playlist-title">
-                حلقات البرنامج على YouTube
-              </h3><p>اختر قائمة تشغيل البرنامج لتظهر حلقاتها داخل صفحة البرنامج.</p>
-              <label for="program-playlist-select">قوائم تشغيل الإذاعة</label><select
+                Program episodes on YouTube
+              </h3><p>Choose a playlist to display its episodes on the program page.</p>
+              <label for="program-playlist-select">Station playlists</label><select
                 id="program-playlist-select"
                 v-model="playlistChoice"
                 :disabled="playlistsLoading"
               >
                 <option value="">
-                  {{ playlistsLoading ? 'جارٍ تحميل القوائم…' : 'اختر قائمة تشغيل' }}
+                  {{ playlistsLoading ? 'Loading playlists…' : 'Choose a playlist' }}
                 </option>
                 <option
                   v-if="unlistedPlaylist"
                   :value="playlistChoice"
                 >
-                  قائمة التشغيل المرتبطة حالياً
+                  Currently linked playlist
                 </option><option
                   v-for="playlist in playlists"
                   :key="playlist.id"
                   :value="playlist.id"
+                  dir="auto"
                 >
-                  {{ playlist.title }} ({{ playlist.videoCount }} حلقة)
+                  {{ playlist.title }} ({{ playlist.videoCount }} {{ playlist.videoCount === 1 ? 'episode' : 'episodes' }})
                 </option>
               </select>
               <p
                 v-if="playlistsError"
                 class="field-help"
               >
-                تعذّر تحميل قوائم الإذاعة. يمكنك لصق رابط القائمة أدناه.
+                Station playlists could not be loaded. You can paste a playlist URL below.
               </p><p
                 v-else-if="!playlistsLoading && !playlists.length"
                 class="field-help"
               >
-                لا توجد قوائم متاحة حالياً. يمكنك لصق رابط القائمة أدناه.
+                No playlists are currently available. You can paste a playlist URL below.
               </p>
               <button
                 type="button"
@@ -554,9 +583,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                 :disabled="playlistsLoading"
                 @click="loadPlaylists"
               >
-                تحديث قوائم YouTube
+                Refresh YouTube playlists
               </button>
-              <label for="program-playlist">رابط قائمة التشغيل أو معرّفها</label><input
+              <label for="program-playlist">Playlist URL or ID</label><input
                 id="program-playlist"
                 v-model="draft.playlistId"
                 dir="ltr"
@@ -568,11 +597,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                 class="text-link"
                 @click="draft.playlistId = ''"
               >
-                إزالة قائمة التشغيل
+                Remove playlist
               </button>
             </section>
             <details class="english-fields">
-              <summary>النصوص الإنجليزية (اختياري)</summary><div
+              <summary>English content (optional)</summary><div
                 dir="ltr"
                 lang="en"
               >
@@ -625,7 +654,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             </details>
             <div class="publication-settings">
               <div>
-                <label for="program-sort">ترتيب العرض</label><input
+                <label for="program-sort">Display order</label><input
                   id="program-sort"
                   v-model.number="draft.sortOrder"
                   type="number"
@@ -640,21 +669,21 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                 id="program-active"
                 v-model="draft.isActive"
                 type="checkbox"
-              >نشر البرنامج على الموقع</label>
+              >Publish program on the website</label>
             </div>
             <div class="save-actions">
               <button
                 type="submit"
                 class="button button-primary"
               >
-                {{ operation === 'save' ? 'جارٍ الحفظ…' : 'حفظ البرنامج' }}
+                {{ operation === 'save' ? 'Saving…' : 'Save program' }}
               </button><button
                 v-if="selected"
                 type="button"
                 class="button button-danger"
                 @click="deleteProgram"
               >
-                حذف البرنامج من الموقع
+                Delete program
               </button>
             </div>
           </fieldset>
@@ -664,7 +693,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             :disabled="busy || locked"
             @click="reload('program')"
           >
-            تحميل البرنامج المحفوظ
+            Load saved program
           </button>
         </form>
       </div>
@@ -679,7 +708,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 .manager-heading a { flex-shrink: 0; min-height: 44px; display: flex; align-items: center; text-underline-offset: 4px; }
 .manager-error, .manager-notice, .message-card { margin: 20px 0; padding: 18px 22px; border-radius: 12px; border: 1px solid #dfc2bd; background: #fff7f5; line-height: 1.9; color: #8c352e; }.manager-error li { margin-inline-start: 20px; }.manager-notice { border-color: #bad4c7; background: #f0faf4; color: #26543d; }
 .manager-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 24px; align-items: start; }.program-directory, .program-editor, .page-settings { min-width: 0; padding: 24px; background: #fff; border: 1px solid #dce3ef; border-radius: 16px; }.program-directory { position: sticky; top: calc(var(--cms-navigation-height, 124px) + 20px); }.directory-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 20px; }.directory-top h2 { font-size: 1.1rem; }.directory-top h2 span { font-weight: 400; }.directory-top .button { padding: 9px 12px; font-size: .85rem; }
-.program-list { max-height: 560px; overflow-y: auto; margin-top: 18px; display: grid; gap: 8px; padding: 3px; }.program-item { width: 100%; display: grid; gap: 4px; padding: 14px; min-height: 64px; border: 1px solid transparent; border-radius: 10px; text-align: start; color: #25397c; background: #f5f7fc; cursor: pointer; overflow-wrap: anywhere; }.program-item.selected { border-color: #25397c; background: #edf2fc; box-shadow: inset -3px 0 #f57e20; }.program-item span { font-size: .8rem; color: #53627b; }
+.program-list { max-height: 560px; overflow-y: auto; margin-top: 18px; display: grid; gap: 8px; padding: 3px; }.program-item { width: 100%; display: grid; gap: 4px; padding: 14px; min-height: 64px; border: 1px solid transparent; border-radius: 10px; text-align: start; color: #25397c; background: #f5f7fc; cursor: pointer; overflow-wrap: anywhere; }.program-item.selected { border-color: #25397c; background: #edf2fc; box-shadow: inset 3px 0 #f57e20; }.program-item span { font-size: .8rem; color: #53627b; }
 .editor-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 24px; }.editor-title h2 { font-size: 1.4rem; }.editor-title span { font-size: .8rem; color: #77674d; }
 fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }label { display: block; font-size: .9rem; font-weight: 650; margin: 18px 0 8px; }label span { color: #a8480c; }input:not([type="checkbox"]), textarea, select { display: block; width: 100%; min-height: 46px; padding: 11px 12px; border: 1px solid #cfd8e7; border-radius: 8px; color: #25397c; background: #fff; font: inherit; font-size: 1rem; }textarea { resize: vertical; line-height: 1.9; }input[type="file"] { font-size: .8rem; }input[type="checkbox"] { width: 20px; height: 20px; accent-color: #25397c; flex-shrink: 0; }.field-help { margin: 7px 0 12px; font-size: .8rem; line-height: 1.9; color: #66758d; }.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .artwork-editor { display: flex; align-items: start; gap: 24px; margin-top: 28px; padding-top: 24px; border-top: 1px solid #e1e6ef; }.artwork-editor h3, .playlist-editor h3 { margin: 0 0 12px; font-size: 1rem; }.artwork-editor img, .image-placeholder { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; background: #f3f5fa; }.image-placeholder { display: grid; place-items: center; color: #66758d; font-size: .8rem; }.artwork-controls { flex: 1; min-width: 0; }.artwork-controls label:first-child { margin-top: 0; }.playlist-editor { margin-top: 28px; padding: 22px; border: 1px solid #dce3ef; border-radius: 12px; background: #f7f9fd; }.playlist-editor p { font-size: .9rem; line-height: 1.9; }.text-link { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: transparent; color: #25397c; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; font: inherit; font-size: .85rem; }

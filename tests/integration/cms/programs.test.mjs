@@ -202,9 +202,35 @@ test('playlist catalog proxy fetches only the fixed public catalog and validates
   const load = createProgramPlaylists({ fetchImpl: async (...args) => { calls.push(args); return Response.json({ categories: [{ id: playlist, title: 'حلقات', videoCount: 5 }, { id: playlist, title: 'حلقات', videoCount: 5 }] }); } });
   assert.deepEqual(await load(), { playlists: [{ id: playlist, title: 'حلقات', videoCount: 5 }] });
   assert.equal(calls[0][0], 'https://rayan-fm-youtube-api.rayanfm902.workers.dev/api/programs');
-  assert.equal(calls[0][1].redirect, 'error');
+  assert.equal(calls[0][1].redirect, 'manual');
   for (const categories of [[{ id: '<script>', title: 'bad', videoCount: 1 }], [{ id: playlist, title: 'bad', videoCount: -1 }], null]) {
     await assert.rejects(createProgramPlaylists({ fetchImpl: async () => Response.json({ categories }) }), { code: 'program_playlists_unavailable' });
   }
   assert.equal(normalizeProgramPlaylist(`https://www.youtube.com/watch?v=abcdefghijk&list=${playlist}`), playlist);
+});
+
+test('playlist catalog uses the configured Worker service without forwarding browser credentials', async () => {
+  const calls = [];
+  const load = createProgramPlaylists({ fetchImpl: async () => { throw new Error('public fetch must not run'); } });
+  const result = await load({ YOUTUBE_CATALOG: { fetch: async request => {
+    calls.push(request);
+    return Response.json({ categories: [{ id: playlist, title: 'حلقات البرنامج', videoCount: 3 }] });
+  } } });
+  assert.deepEqual(result, { playlists: [{ id: playlist, title: 'حلقات البرنامج', videoCount: 3 }] });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://youtube-catalog.internal/api/programs');
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].redirect, 'manual');
+  assert.deepEqual([...calls[0].headers], [['accept', 'application/json']]);
+});
+
+test('playlist catalog rejects redirects without requesting their destination', async () => {
+  let calls = 0;
+  const load = createProgramPlaylists({ fetchImpl: async (_url, options) => {
+    calls++;
+    assert.equal(options.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { Location: 'https://untrusted.example/catalog' } });
+  } });
+  await assert.rejects(load(), { code: 'program_playlists_unavailable' });
+  assert.equal(calls, 1);
 });
