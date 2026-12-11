@@ -1,48 +1,74 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
-import programData from "../../data/programs.json";
-import { localizedPath } from "../../seo/site";
+import { useProgramsStore } from "../../store/useProgramsStore";
+import { localizedPath, programPath } from "../../seo/site";
 import type { Program } from "../../types/content";
 
-const { locale } = useI18n();
-const programs = programData.filter(program => program.isActive);
-const copy = computed(() => locale.value === "ar" ? {
-  title: "اكتشف برامج إذاعة الريّان",
-  description: "تعرّف إلى أصوات إذاعة الريّان 90.2 وموضوعات برامجها ومواعيد بثها، من الشعر النبطي والتراث إلى قضايا المجتمع.",
-  note: "توضح صفحات البرامج محتواها ومواعيد بثها. ويشغّل زر «استمع مباشرة» البث الحالي للإذاعة.",
-  topics: "وسوم إذاعة الريّان",
-  hashtags: ["إذاعة الريان", "جبل البازلت", "شعر نبطي", "تراث شعبي", "السويداء"],
-} : {
-  title: "Explore our radio programs",
-  description: "Meet the voices, topics, and broadcast schedules on Rayan FM 90.2, from Nabati poetry and heritage to community conversations.",
-  note: "Program pages describe our radio shows and schedules. Listen Live plays the station’s current broadcast.",
-  topics: "Rayan FM hashtags",
-  hashtags: ["RayanFM", "BasaltMountain", "NabatiPoetry", "FolkHeritage", "AsSuwayda"],
+const { locale, t } = useI18n();
+const store = useProgramsStore();
+const programs = computed(() => store.featuredPrograms);
+const copy = computed(() => {
+  const page = store.page;
+  if (!page) return null;
+  return locale.value === 'en' ? {
+    title: page.titleEn || page.title,
+    description: page.descriptionEn || page.description,
+    note: page.noteEn || page.note,
+  } : page;
 });
 const title = (program: Program) => locale.value === "en" ? program.titleEn || program.title : program.title;
-const tags = (program: Program) => (locale.value === "en" ? program.tagsEn || program.tags : program.tags)?.slice(0, 3) || [];
-const hashtag = (tag: string) => `#${tag.trim().replace(/\s+/g, "_")}`;
+const tags = (program: Program) => (locale.value === "en" ? program.tagsEn?.length ? program.tagsEn : program.tags : program.tags)?.slice(0, 3) || [];
+const hashtag = (tag: string) => '#' + tag.trim().replace(/\s+/g, "_");
+onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(); });
 </script>
 
 <template>
   <section
     id="station-programs"
     class="station-programs"
-    aria-labelledby="station-programs-title"
+    :aria-labelledby="copy?.title ? 'station-programs-title' : undefined"
   >
     <div class="station-programs-container container mx-auto">
-      <div class="station-programs-heading">
+      <div
+        v-if="copy?.title"
+        class="station-programs-heading"
+      >
         <span
           class="section-mark"
           aria-hidden="true"
         />
         <h2 id="station-programs-title">
-          {{ copy.title }}
+          {{ copy?.title }}
         </h2>
       </div>
-      <p class="station-programs-description">
-        {{ copy.description }}
+      <p
+        v-if="copy?.description"
+        class="station-programs-description"
+      >
+        {{ copy?.description }}
+      </p>
+      <p
+        v-if="store.loading"
+        role="status"
+      >
+        {{ t('common.loading') }}
+      </p>
+      <div
+        v-else-if="store.error"
+        role="alert"
+        class="station-programs-message"
+      >
+        <p>{{ locale === 'ar' ? 'تعذر تحميل البرامج.' : 'Programs could not be loaded.' }}</p>
+        <button
+          type="button"
+          @click="store.fetchPrograms()"
+        >
+          {{ locale === 'ar' ? 'إعادة المحاولة' : 'Try again' }}
+        </button>
+      </div>
+      <p v-else-if="store.loaded && !programs.length">
+        {{ t('common.noData') }}
       </p>
       <ul class="station-programs-grid">
         <li
@@ -50,7 +76,7 @@ const hashtag = (tag: string) => `#${tag.trim().replace(/\s+/g, "_")}`;
           :key="program.id"
         >
           <router-link
-            :to="localizedPath(`/programs/${program.id}`, locale)"
+            :to="localizedPath(programPath(program), locale)"
             class="station-program-link"
           >
             <h3>{{ title(program) }}</h3>
@@ -67,20 +93,12 @@ const hashtag = (tag: string) => `#${tag.trim().replace(/\s+/g, "_")}`;
           </router-link>
         </li>
       </ul>
-      <p class="station-programs-note">
-        {{ copy.note }}
+      <p
+        v-if="copy?.note"
+        class="station-programs-note"
+      >
+        {{ copy?.note }}
       </p>
-      <div class="station-hashtags">
-        <h3>{{ copy.topics }}</h3>
-        <ul>
-          <li
-            v-for="tag in copy.hashtags"
-            :key="tag"
-          >
-            <bdi>{{ hashtag(tag) }}</bdi>
-          </li>
-        </ul>
-      </div>
     </div>
   </section>
 </template>
@@ -102,6 +120,9 @@ const hashtag = (tag: string) => `#${tag.trim().replace(/\s+/g, "_")}`;
 .program-link-arrow { position: absolute; inset-block-start: 26px; inset-inline-end: 18px; color: #a8480d; font-size: 18px; line-height: 1.4; }
 [dir="rtl"] .program-link-arrow { transform: scaleX(-1); }
 .station-programs-note { margin: 20px 0 0; color: #4a5d82; font-size: 13px; line-height: 1.9; }
+.station-programs-message { margin-block: 20px; color: #4a5d82; }
+.station-programs-message button { min-height: 44px; margin-top: 12px; padding: 8px 18px; border: 1px solid #25397c; border-radius: 8px; color: #25397c; background: #fff; cursor: pointer; }
+.station-programs-message button:focus-visible { outline: 2px solid #f57e20; outline-offset: 3px; }
 .station-hashtags { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 20px; margin-top: 28px; padding-top: 24px; border-top: 1px solid #dee5f3; }
 .station-hashtags h3 { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.8; }
 .station-hashtags ul { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; }

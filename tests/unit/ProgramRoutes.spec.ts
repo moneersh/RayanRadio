@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import programs from '../../src/data/programs.json';
+import programs from '../../deployment/cms/seed/programs.json';
 
 vi.mock('../../src/pages/ProgramDetailsPage.vue', () => ({ default: { template: '<div>Program</div>' } }));
 
 import router from '../../src/router';
+import { setPublishedPrograms } from '../../src/seo/site';
+setPublishedPrograms(programs);
 
 const first = programs.find(program => program.isActive)!;
 

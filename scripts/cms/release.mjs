@@ -22,6 +22,11 @@ export const PUBLISHING_COLUMNS = Object.freeze({
   cms_publishing_delivery_history: ['id', 'post_id', 'revision', 'actor', 'archived_at', 'snapshot_json'],
   cms_publishing_discovery: ['language', 'notified_hash', 'lease_token', 'lease_until', 'attempts', 'next_attempt_at', 'last_notified_at', 'last_error'],
 });
+export const PROGRAM_COLUMNS = Object.freeze({
+  cms_programs: ['id', 'slug', 'content_json', 'active', 'deleted', 'sort_order', 'revision', 'created_at', 'updated_at', 'updated_by'],
+  cms_programs_page: ['id', 'content_json', 'revision', 'updated_at', 'updated_by'],
+  cms_programs_audit: ['id', 'program_id', 'actor', 'action', 'revision', 'at'],
+});
 
 /** Checked-in CMS configuration only; private variables and article data are never read. */
 export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
@@ -45,6 +50,7 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   if (!['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql', '0017_publication_discovery.sql'].every(name => migrations.includes(name)) || migrations.some(name => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name))) {
     throw new Error('CMS release requires valid local publishing, expiry, archive, translation and discovery migrations.');
   }
+  if (!migrations.includes('0018_station_programs.sql')) throw new Error('CMS release requires the local station programs migration.');
   return { ...CMS_RELEASE, configPath, migrations };
 }
 
@@ -97,6 +103,12 @@ export async function verifyCmsRelease({ rootDir = root, env = process.env,
       throw new Error(`CMS publishing schema is incomplete: ${table}. Verify the migration before deployment.`);
     }
   }
+  for (const [table, required] of Object.entries(PROGRAM_COLUMNS)) {
+    const columns = await query(`PRAGMA table_info(${table})`);
+    if (required.some(name => !columns.some(column => column.name === name))) {
+      throw new Error(`CMS program schema is incomplete: ${table}. Verify the migration before deployment.`);
+    }
+  }
   return { worker: service.worker, accountId: service.accountId, databaseId: service.databaseId, migrationCount: service.migrations.length, schemaReady: true };
 }
 
@@ -109,7 +121,7 @@ export async function releaseCms({ rootDir = root, env = process.env,
   log('Building CMS assets before release checks.');
   try { await build(); } catch { throw new Error('CMS assets could not be built. No deployment was attempted.'); }
   const verified = await verifyCmsRelease({ rootDir, env, run });
-  log(`Verified CMS database, ${verified.migrationCount} migrations, and publishing schema.`);
+  log(`Verified CMS database, ${verified.migrationCount} migrations, and publishing and program schemas.`);
   try { await run(['deploy', '--config', service.configPath]); }
   catch { throw new Error('CMS deployment failed. Inspect the CMS deployment status before retrying; no migration or reset was performed.'); }
   log('Deployed the existing Rayan FM CMS Worker.');

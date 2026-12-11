@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
-import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, legacyPageAliases } from '../../src/seo/site';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
 import { STAFF_CMS_ORIGIN } from '../../src/utils/staffApi';
@@ -32,14 +32,14 @@ const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/pr
 const committedUpdate = (route: string) => {
   const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
-    '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/data/programs.json'],
+    '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/utils/programsApi.ts'],
     '/about': ['src/pages/About.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts', 'src/utils/chairmanApi.ts'],
-    '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/data/programs.json'],
+    '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/utils/programsApi.ts'],
     '/contact': ['src/pages/Contact.vue', 'src/components/contact'],
     '/privacy-policy': ['src/pages/PrivacyPolicy.vue'],
     '/terms-of-service': ['src/pages/TermsOfService.vue'],
   };
-  const sources = [...shared, ...(specific[route] || ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/data/programs.json'])];
+  const sources = [...shared, ...(specific[route] || ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/utils/programsApi.ts'])];
   try {
     // A shallow checkout cannot establish the last real source change reliably.
     if (execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true') return undefined;
@@ -59,6 +59,9 @@ try {
   // A failed public read leaves those profiles absent instead of restoring a seed.
   const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || process.env.VITE_STAFF_API_BASE_URL || STAFF_CMS_ORIGIN;
   const content: PrerenderContent = await fetchPrerenderContent(cmsOrigin);
+  setPublishedPrograms(content.programs?.programs || []);
+  // Records the public content used by this build for deployment verification.
+  await writeFile(path.join(dist, 'programs-snapshot.json'), JSON.stringify(content.programs || null));
   for (const warning of content?.warnings || []) process.stderr.write(`SEO content: ${warning}\n`);
   if (content?.staff) process.stdout.write(`SEO content: refreshed ${content.staff.members.length} published staff profiles.\n`);
   for (const route of indexablePaths) {

@@ -17,8 +17,24 @@
     "category": "morning",
     "duration": "3 ساعات",
     "frequency": "يومياً",
-    "tags": ["صباحي", "تفاعلي", "أسري", "موسيقى"],
-    "tagsEn": ["Morning", "Interactive", "Family", "Music"]
+    "tags": [
+      "صباحي",
+      "تفاعلي",
+      "أسري",
+      "موسيقى"
+    ],
+    "tagsEn": [
+      "Morning",
+      "Interactive",
+      "Family",
+      "Music"
+    ],
+    "categoryLabel": "صباحي",
+    "categoryLabelEn": "Morning",
+    "durationEn": "3 hours",
+    "frequencyEn": "Daily",
+    "playlistId": "PLv5me99cOqzl6ReNvk5_QqQdtcVEc87Ti",
+    "sortOrder": 0
   },
   {
     "id": "2",
@@ -38,8 +54,24 @@
     "category": "interactive",
     "duration": "ساعة واحدة",
     "frequency": "أسبوعياً",
-    "tags": ["تفاعلي", "مجتمعي", "نقاش", "آراء"],
-    "tagsEn": ["Interactive", "Community", "Discussion", "Opinions"]
+    "tags": [
+      "تفاعلي",
+      "مجتمعي",
+      "نقاش",
+      "آراء"
+    ],
+    "tagsEn": [
+      "Interactive",
+      "Community",
+      "Discussion",
+      "Opinions"
+    ],
+    "categoryLabel": "تفاعلي",
+    "categoryLabelEn": "Interactive",
+    "durationEn": "One hour",
+    "frequencyEn": "Weekly",
+    "playlistId": "",
+    "sortOrder": 1
   },
   {
     "id": "3",
@@ -59,8 +91,24 @@
     "category": "heritage",
     "duration": "ساعة واحدة",
     "frequency": "أسبوعياً",
-    "tags": ["شعر نبطي", "تراث", "ثقافة", "أدب"],
-    "tagsEn": ["Nabati Poetry", "Heritage", "Culture", "Literature"]
+    "tags": [
+      "شعر نبطي",
+      "تراث",
+      "ثقافة",
+      "أدب"
+    ],
+    "tagsEn": [
+      "Nabati Poetry",
+      "Heritage",
+      "Culture",
+      "Literature"
+    ],
+    "categoryLabel": "تراث",
+    "categoryLabelEn": "Heritage",
+    "durationEn": "One hour",
+    "frequencyEn": "Weekly",
+    "playlistId": "PLv5me99cOqzl7eVYYpxA1a_cd-844kBDg",
+    "sortOrder": 2
   },
   {
     "id": "4",
@@ -80,8 +128,24 @@
     "category": "heritage",
     "duration": "ساعة واحدة",
     "frequency": "أسبوعياً",
-    "tags": ["شعر نبطي", "تراث", "ثقافة", "أدب"],
-    "tagsEn": ["Nabati Poetry", "Heritage", "Culture", "Literature"]
+    "tags": [
+      "شعر نبطي",
+      "تراث",
+      "ثقافة",
+      "أدب"
+    ],
+    "tagsEn": [
+      "Nabati Poetry",
+      "Heritage",
+      "Culture",
+      "Literature"
+    ],
+    "categoryLabel": "تراث",
+    "categoryLabelEn": "Heritage",
+    "durationEn": "One hour",
+    "frequencyEn": "Weekly",
+    "playlistId": "PLv5me99cOqznn7b8YlDq8eUD4vipFQxBK",
+    "sortOrder": 3
   },
   {
     "id": "5",
@@ -101,8 +165,24 @@
     "category": "heritage",
     "duration": "ساعة واحدة",
     "frequency": "أسبوعياً",
-    "tags": ["تراث", "فن أصيل", "تاريخ", "سير ذاتية"],
-    "tagsEn": ["Heritage", "Classical Art", "History", "Biographies"]
+    "tags": [
+      "تراث",
+      "فن أصيل",
+      "تاريخ",
+      "سير ذاتية"
+    ],
+    "tagsEn": [
+      "Heritage",
+      "Classical Art",
+      "History",
+      "Biographies"
+    ],
+    "categoryLabel": "تراث",
+    "categoryLabelEn": "Heritage",
+    "durationEn": "One hour",
+    "frequencyEn": "Weekly",
+    "playlistId": "PLv5me99cOqzmL7ehhpD4e0g4c0hRVDW2O",
+    "sortOrder": 4
   },
   {
     "id": "6",
@@ -122,8 +202,24 @@
     "category": "legal",
     "duration": "ساعة واحدة",
     "frequency": "أسبوعياً",
-    "tags": ["قانون", "استشارات", "توضيحات", "حقوق"],
-    "tagsEn": ["Law", "Consultation", "Explanations", "Rights"]
+    "tags": [
+      "قانون",
+      "استشارات",
+      "توضيحات",
+      "حقوق"
+    ],
+    "tagsEn": [
+      "Law",
+      "Consultation",
+      "Explanations",
+      "Rights"
+    ],
+    "categoryLabel": "قانون",
+    "categoryLabelEn": "Law",
+    "durationEn": "One hour",
+    "frequencyEn": "Weekly",
+    "playlistId": "PLv5me99cOqzls17HOEc668AY1jMR1RL9y",
+    "sortOrder": 5
   },
   {
     "id": "7",
@@ -143,8 +239,24 @@
     "category": "lifestyle",
     "duration": "فقرة قصيرة",
     "frequency": "يومياً",
-    "tags": ["معلومات عامة", "ثقافة", "ترفيه", "تعليم"],
-    "tagsEn": ["General Knowledge", "Culture", "Entertainment", "Education"]
+    "tags": [
+      "معلومات عامة",
+      "ثقافة",
+      "ترفيه",
+      "تعليم"
+    ],
+    "tagsEn": [
+      "General Knowledge",
+      "Culture",
+      "Entertainment",
+      "Education"
+    ],
+    "categoryLabel": "منوّع",
+    "categoryLabelEn": "Lifestyle",
+    "durationEn": "Short segment",
+    "frequencyEn": "Daily",
+    "playlistId": "",
+    "sortOrder": 6
   },
   {
     "id": "10",
@@ -164,7 +276,25 @@
     "category": "heritage",
     "duration": "فقرة",
     "frequency": "أسبوعياً",
-    "tags": ["تراث", "جغرافيا", "تاريخ", "سوريا", "ثقافة"],
-    "tagsEn": ["Heritage", "Geography", "History", "Syria", "Culture"]
+    "tags": [
+      "تراث",
+      "جغرافيا",
+      "تاريخ",
+      "سوريا",
+      "ثقافة"
+    ],
+    "tagsEn": [
+      "Heritage",
+      "Geography",
+      "History",
+      "Syria",
+      "Culture"
+    ],
+    "categoryLabel": "تراث",
+    "categoryLabelEn": "Heritage",
+    "durationEn": "Segment",
+    "frequencyEn": "Weekly",
+    "playlistId": "",
+    "sortOrder": 7
   }
 ]

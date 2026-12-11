@@ -14,8 +14,15 @@ export interface Program {
   image: string;
   isActive: boolean;
   category: string;
+  categoryLabel?: string;
+  categoryLabelEn?: string;
   duration?: string;
+  durationEn?: string;
   frequency?: string;
+  frequencyEn?: string;
+  playlistId?: string;
+  sortOrder?: number;
+  revision?: number;
   tags?: string[];
   tagsEn?: string[];
   episodes?: Episode[];
@@ -33,6 +40,21 @@ export interface Episode {
   duration: number;
   publishedAt: Date;
   image?: string;
+}
+
+export interface ProgramsPageContent {
+  title: string;
+  titleEn: string;
+  description: string;
+  descriptionEn: string;
+  note: string;
+  noteEn: string;
+  revision: number;
+}
+
+export interface ProgramsDocument {
+  programs: Program[];
+  page: ProgramsPageContent;
 }
 
 export interface Platform {

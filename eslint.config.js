@@ -107,7 +107,7 @@ export default [
   },
   // Meta reporting runs in Workers; its Node 24 fixtures use the same Web APIs.
   {
-    files: ['server/cms/publishing*.mjs', 'tests/integration/cms/publishing*.test.mjs', 'server/cms/facebook*.mjs', 'server/cms/instagram-analytics.mjs', 'server/cms/messenger.mjs', 'server/messenger/**/*.mjs', 'tests/integration/messenger/**/*.mjs', 'tests/integration/cms/messenger*.test.mjs', 'tests/integration/cms/facebook*.test.mjs', 'tests/integration/cms/instagram*.test.mjs'],
+    files: ['server/cms/programs.mjs', 'tests/integration/cms/programs.test.mjs', 'server/cms/publishing*.mjs', 'tests/integration/cms/publishing*.test.mjs', 'server/cms/facebook*.mjs', 'server/cms/instagram-analytics.mjs', 'server/cms/messenger.mjs', 'server/messenger/**/*.mjs', 'tests/integration/messenger/**/*.mjs', 'tests/integration/cms/messenger*.test.mjs', 'tests/integration/cms/facebook*.test.mjs', 'tests/integration/cms/instagram*.test.mjs'],
     languageOptions: {
       globals: Object.fromEntries([
         'AbortController', 'AbortSignal', 'Buffer', 'Headers', 'Request', 'Response',

@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { checkSeoDeployment } from '../../scripts/seo/check-deployment';
-import { SITE_URL, activePrograms, legacyPageAliases } from '../../src/seo/site';
+import { SITE_URL, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
+import { parseProgramsDocument } from '../../src/utils/programsApi';
+
+const snapshot: unknown = JSON.parse(await readFile('dist/programs-snapshot.json', 'utf8'));
+const buildPrograms = snapshot === null ? [] : parseProgramsDocument(snapshot).programs;
+setPublishedPrograms(buildPrograms);
 
 function builtSite(change?: (pathname: string, html: string) => { body?: string; headers?: Record<string, string>; status?: number }) {
   const fetcher: typeof fetch = async (input, init) => {
@@ -37,7 +42,7 @@ function builtSite(change?: (pathname: string, html: string) => { body?: string;
 test('public deployment smoke check accepts the complete generated site', async () => {
   const result = await checkSeoDeployment(builtSite());
   assert.equal(result.pagesChecked, result.expectedPages);
-  assert.equal(result.aliasesChecked, activePrograms.length * 2 + legacyPageAliases.length);
+  assert.equal(result.aliasesChecked, buildPrograms.length * 2 + legacyPageAliases.length);
   assert.equal(result.aliasesChecked, result.expectedAliases);
   assert.equal(result.redirectsChecked, 2);
   assert.equal(result.missingPagesChecked, 2);
@@ -60,25 +65,27 @@ test('public deployment check catches a hosting noindex header even with valid p
   assert.deepEqual(result.failures, ['/contact/: The hosting X-Robots-Tag forbids indexing']);
 });
 
-test('public deployment check catches an incorrect canonical on a discovered numeric alias', async () => {
-  const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === '/programs/10/'
-    ? { body: html.replace(/(<link[^>]*rel="canonical"[^>]*href=")[^"]+/, '$1https://rayanfm.net/programs/10/') }
+test('public deployment check catches an incorrect canonical on a discovered internal-ID alias', { skip: !buildPrograms.length }, async () => {
+  const alias = `/programs/${buildPrograms[0].id}/`;
+  const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === alias
+    ? { body: html.replace(/(<link[^>]*rel="canonical"[^>]*href=")[^"]+/, `$1${SITE_URL}${alias}`) }
     : {}));
   assert.equal(result.pagesChecked, result.expectedPages);
   assert.equal(result.aliasesChecked, result.expectedAliases - 1);
-  assert.deepEqual(result.failures, ['/programs/10/: Incorrect alias canonical URL']);
+  assert.deepEqual(result.failures, [`${alias}: Incorrect alias canonical URL`]);
 });
 
 test('public deployment check rejects noindex on legacy aliases in HTML and hosting headers', async () => {
   const legacyPath = legacyPageAliases[0].path;
+  const programAlias = buildPrograms.length ? `/programs/${buildPrograms[0].id}/` : undefined;
   const result = await checkSeoDeployment(builtSite((pathname, html) => {
-    if (pathname === '/programs/4/') return { body: html.replace(/(<meta[^>]*name="robots"[^>]*content=")[^"]+/, '$1noindex, follow') };
+    if (pathname === programAlias) return { body: html.replace(/(<meta[^>]*name="robots"[^>]*content=")[^"]+/, '$1noindex, follow') };
     if (pathname === legacyPath) return { headers: { 'X-Robots-Tag': 'noindex' } };
     return {};
   }));
-  assert.equal(result.aliasesChecked, result.expectedAliases - 2);
+  assert.equal(result.aliasesChecked, result.expectedAliases - (programAlias ? 2 : 1));
   assert.deepEqual(result.failures, [
-    '/programs/4/: Alias forbids indexing',
+    ...(programAlias ? [`${programAlias}: Alias forbids indexing`] : []),
     `${legacyPath}: The hosting X-Robots-Tag forbids indexing`,
   ]);
 });
@@ -108,4 +115,34 @@ test('public deployment check catches a historical URL redirecting to the wrong 
     : {}));
   assert.equal(result.redirectsChecked, 1);
   assert.deepEqual(result.failures, ['/about: Incorrect redirect destination']);
+});
+
+test('public deployment check loads the deployed program snapshot first without credentials', async () => {
+  const requests: { pathname: string; init?: RequestInit }[] = [];
+  const serve = builtSite();
+  const result = await checkSeoDeployment(async (input, init) => {
+    requests.push({ pathname: new URL(String(input)).pathname, init });
+    return serve(input, init);
+  });
+  assert.equal(requests[0].pathname, '/programs-snapshot.json');
+  assert.ok(requests.every(request => request.init?.credentials === 'omit'));
+  assert.deepEqual(result.failures, []);
+});
+
+test('public deployment check rejects an invalid snapshot and clears any previous program registry', async () => {
+  setPublishedPrograms(buildPrograms);
+  const result = await checkSeoDeployment(builtSite(pathname => pathname === '/programs-snapshot.json'
+    ? { body: JSON.stringify({ programs: [{ id: 'unvalidated' }], page: {} }) }
+    : {}));
+  assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
+  assert.equal(result.expectedPages, 12);
+  assert.equal(result.expectedAliases, legacyPageAliases.length);
+});
+
+test('public deployment check reports a missing snapshot instead of falling back to initialized programs', async () => {
+  const result = await checkSeoDeployment(builtSite(pathname => pathname === '/programs-snapshot.json'
+    ? { status: 404, body: 'Not found' }
+    : {}));
+  assert.ok(result.failures.includes('/programs-snapshot.json: HTTP 404'));
+  assert.equal(result.expectedAliases, legacyPageAliases.length);
 });

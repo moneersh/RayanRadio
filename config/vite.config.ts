@@ -36,6 +36,7 @@ export default defineConfig(({ command, mode }) => {
         "/news": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/api/radio": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/api/staff": publicCmsProxy,
+        "/api/station-programs": publicCmsProxy,
         "/api/public/chairman-message": publicCmsProxy,
         "/api/public/facebook-comments": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/media": publicCmsProxy,

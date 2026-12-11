@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, onSessionInvalidated, request } from './api';
 import type { AdminSession } from './types';
 import EmployeeProfiles from './EmployeeProfiles.vue';
+import ProgramManagement from './ProgramManagement.vue';
 import ChairmanMessage from './ChairmanMessage.vue';
 import FacebookComments from './FacebookComments.vue';
 import MessengerManagement from './MessengerManagement.vue';
@@ -14,8 +15,9 @@ import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 import stationLogo from '../../src/assets/logos/logo.png';
 
-type Section = 'employees' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
+type Section = 'employees' | 'programs' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
+  : window.location.hash === '#/programs' ? 'programs'
   : window.location.hash === '#/facebook-comments' ? 'comments'
   : window.location.hash === '#/messenger' ? 'messenger'
   : window.location.hash === '#/publishing' ? 'publishing'
@@ -25,7 +27,7 @@ const readSection = (): Section => window.location.hash === '#/chairman-message'
   : window.location.hash === '#/analytics/radio' ? 'radio'
   : window.location.hash === '#/analytics/website' ? 'website' : 'employees';
 const section = ref<Section>(readSection());
-const views = { employees: EmployeeProfiles, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
+const views = { employees: EmployeeProfiles, programs: ProgramManagement, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
 const currentView = computed(() => views[section.value]);
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
@@ -108,7 +110,7 @@ function readOAuthOutcome() {
   url.searchParams.delete('reason');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
-const scrollPositions: Record<Section, number> = { employees: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
+const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
 const shell = ref<HTMLElement | null>(null);
 const navigation = ref<HTMLElement | null>(null);
 let navigationObserver: InstanceType<typeof window.ResizeObserver> | undefined;
@@ -147,7 +149,7 @@ const syncSection = () => activateSection(readSection());
 function navigate(next: Section, event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
-  const hash = next === 'employees' ? '#/employees' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
+  const hash = next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
   if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   activateSection(next);
 }
@@ -293,6 +295,11 @@ onBeforeUnmount(() => {
           @click="navigate('employees', $event)"
         >Employee Profiles</a>
         <a
+          href="#/programs"
+          :aria-current="section === 'programs' ? 'page' : undefined"
+          @click="navigate('programs', $event)"
+        >البرامج</a>
+        <a
           href="#/chairman-message"
           :aria-current="section === 'chairman' ? 'page' : undefined"
           @click="navigate('chairman', $event)"
@@ -344,7 +351,7 @@ onBeforeUnmount(() => {
     </header>
     <div
       class="cms-section"
-      :class="{ 'analytics-section': section !== 'employees' && section !== 'chairman' }"
+      :class="{ 'analytics-section': !['employees', 'programs', 'chairman'].includes(section) }"
     >
       <div
         v-if="oauthNotice"

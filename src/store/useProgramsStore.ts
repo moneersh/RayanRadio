@@ -1,92 +1,38 @@
-import { defineStore } from "pinia";
-import type { Program, Episode } from "../types/content";
-import { getImagePath } from "../utils/assets";
-import programsUrl from "../data/programs.json?url";
+import { defineStore } from 'pinia';
+import type { Program, ProgramsPageContent } from '../types/content';
+import { fetchPublicPrograms } from '../utils/programsApi';
+import { setPublishedPrograms } from '../seo/site';
 
 interface ProgramsState {
   programs: Program[];
-  currentProgram: Program | null;
-  episodes: Episode[];
+  page: ProgramsPageContent | null;
   loading: boolean;
+  loaded: boolean;
   error: string | null;
 }
 
-export const useProgramsStore = defineStore("programs", {
-  state: (): ProgramsState => ({
-    programs: [],
-    currentProgram: null,
-    episodes: [],
-    loading: false,
-    error: null,
-  }),
-
+export const useProgramsStore = defineStore('programs', {
+  state: (): ProgramsState => ({ programs: [], page: null, loading: false, loaded: false, error: null }),
   getters: {
-    featuredPrograms: (state) => state.programs.filter((p) => p.isActive),
-    programsByCategory: (state) => (category: string) =>
-      state.programs.filter((p) => p.category === category && p.isActive),
-    getProgramBySlug: (state) => (slug: string) =>
-      state.programs.find((p) => p.slug === slug),
+    featuredPrograms: state => state.programs.filter(program => program.isActive),
+    programsByCategory: state => (category: string) => state.programs.filter(program => program.category === category && program.isActive),
+    getProgramBySlug: state => (slug: string) => state.programs.find(program => program.slug === slug && program.isActive),
   },
-
   actions: {
     async fetchPrograms() {
+      if (this.loading) return;
       this.loading = true;
       this.error = null;
       try {
-        const response = await fetch(programsUrl);
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const programsData = await response.json();
-        this.programs = Array.isArray(programsData) ? programsData : [];
+        const document = await fetchPublicPrograms();
+        this.programs = document.programs;
+        this.page = document.page;
+        this.loaded = true;
+        setPublishedPrograms(document.programs);
       } catch {
-        this.error = "خطأ في تحميل البرامج";
-        // Fallback to empty array if fetch fails
-        this.programs = [];
+        this.error = 'programs_unavailable';
       } finally {
         this.loading = false;
-      }
-    },
-
-    async fetchProgramDetails(slug: string) {
-      this.loading = true;
-      this.error = null;
-      try {
-        const program = this.getProgramBySlug(slug);
-        if (program) {
-          this.currentProgram = program;
-          // Fetch episodes for this program
-          await this.fetchEpisodes(program.id);
-        } else {
-          throw new Error("Program not found");
-        }
-      } catch {
-        this.error = "خطأ في تحميل تفاصيل البرنامج";
-      } finally {
-        this.loading = false;
-      }
-    },
-
-    async fetchEpisodes(programId: string) {
-      try {
-        // Mock data - replace with actual API call
-        this.episodes = [
-          {
-            id: "1",
-            programId,
-            title: "الحلقة الأولى",
-            titleEn: "Episode 1",
-            description: "وصف الحلقة الأولى",
-            descriptionEn: "Description of episode 1",
-            slug: "episode-1",
-            audioUrl: "/audio/episode-1.mp3",
-            duration: 3600,
-            publishedAt: new Date("2025-01-01"),
-            image: getImagePath("images/episodes/episode-1.jpg"),
-          },
-        ];
-      } catch {
-        // Error fetching episodes - fail silently
       }
     },
   },

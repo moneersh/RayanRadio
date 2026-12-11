@@ -1,18 +1,12 @@
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath } from '../../src/seo/site';
+import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms } from '../../src/seo/site';
+import { parseProgramsDocument } from '../../src/utils/programsApi';
 
 /** Read-only smoke check: never sends Analytics events or requests private reports. */
 export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   const failures: string[] = [];
-  const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
-  const aliases = [
-    ...activePrograms.flatMap(program => (['ar', 'en'] as const).map(locale => ({
-      path: `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`, target: programPath(program), locale,
-    }))),
-    ...legacyPageAliases,
-  ];
   let pagesChecked = 0;
   let aliasesChecked = 0;
   let redirectsChecked = 0;
@@ -52,6 +46,26 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
       'Missing page must not redirect with an inline script');
     } finally { dom.window.close(); }
   };
+
+  // Inspect the exact public program document used by this deployment's build.
+  // A missing or invalid snapshot is a failure, never a reason to reuse a local
+  // seed or the program registry left by a previous check in this process.
+  setPublishedPrograms([]);
+  await inspect('/programs-snapshot.json', async () => {
+    const response = await request('/programs-snapshot.json');
+    requireValue(response.ok, `HTTP ${response.status}`);
+    try {
+      const snapshot: unknown = await response.json();
+      setPublishedPrograms(snapshot === null ? [] : parseProgramsDocument(snapshot).programs);
+    } catch { throw new Error('Invalid published program snapshot'); }
+  });
+  const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
+  const aliases = [
+    ...activePrograms.flatMap(program => (['ar', 'en'] as const).map(locale => ({
+      path: `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`, target: programPath(program), locale,
+    }))),
+    ...legacyPageAliases,
+  ];
 
   // Bound requests to four at a time, including all localized program pages.
   const queue = [...pages];

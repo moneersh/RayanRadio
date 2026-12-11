@@ -6,11 +6,13 @@ import path from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
-import { CMS_RELEASE, PUBLISHING_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
+import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const quiet = () => {};
 const reply = results => JSON.stringify([{ success: true, results }]);
+const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS };
+const schemaReads = 3 + Object.keys(schemaColumns).length;
 
 function configurationFixture() {
   const rootDir = mkdtempSync(path.join(tmpdir(), 'rayan-cms-release-'));
@@ -42,9 +44,9 @@ function cloudflare({ pending = [], extraMigration, wrongDatabase, missingTable,
       if (sql === 'SELECT name FROM d1_migrations ORDER BY id') {
         return reply([...service.migrations.filter(name => !pending.includes(name)), ...(extraMigration ? [extraMigration] : [])].map(name => ({ name })));
       }
-      const table = /^PRAGMA table_info\((cms_publishing_[a-z_]+)\)$/.exec(sql)?.[1];
-      assert.ok(table && Object.hasOwn(PUBLISHING_COLUMNS, table), 'Only fixed schema metadata may be queried');
-      return reply(table === missingTable ? [] : PUBLISHING_COLUMNS[table].filter(name => `${table}.${name}` !== missingColumn).map(name => ({ name })));
+      const table = /^PRAGMA table_info\((cms_[a-z_]+)\)$/.exec(sql)?.[1];
+      assert.ok(table && Object.hasOwn(schemaColumns, table), 'Only fixed schema metadata may be queried');
+      return reply(table === missingTable ? [] : schemaColumns[table].filter(name => `${table}.${name}` !== missingColumn).map(name => ({ name })));
     }
     if (args[0] === 'deploy') return 'CMS deployed';
     throw new Error('Unexpected or unrelated resource operation');
@@ -59,6 +61,7 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.equal(service.worker, 'rayan-fm-cms'); assert.equal(service.databaseId, 'c557e6d2-021b-4e74-8e2b-5a3b87411e3c');
   assert.ok(service.migrations.includes('0013_publishing.sql'));
   assert.ok(service.migrations.includes('0017_publication_discovery.sql'));
+  assert.ok(service.migrations.includes('0018_station_programs.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -100,6 +103,19 @@ test('a checkout missing the discovery migration cannot start a release', async 
   assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /discovery migrations/);
 });
 
+test('pending program migration blocks release without changing remote data', async () => {
+  const f = cloudflare({ pending: ['0018_station_programs.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0018_station_programs.sql/);
+  assert.deepEqual(f.events, ['build', 'read', 'read', 'read']);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply')), false);
+});
+
+test('a checkout missing the program migration cannot start a release', async t => {
+  const f = configurationFixture(); t.after(f.close);
+  rmSync(path.join(f.rootDir, 'deployment/cms/migrations/0018_station_programs.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /station programs migration/);
+});
+
 test('an untracked remote migration blocks release without reflecting untrusted remote details', async () => {
   const privateName = '9999_private_remote_value.sql';
   const f = cloudflare({ extraMigration: privateName });
@@ -124,11 +140,21 @@ test('migration history alone is insufficient when a publishing table or require
   }
 });
 
+test('program schema preflight blocks release for each absent program table or required column', async () => {
+  for (const options of Object.entries(PROGRAM_COLUMNS).flatMap(([table, columns]) => [
+    { missingTable: table }, ...columns.map(name => ({ missingColumn: `${table}.${name}` })),
+  ])) {
+    const f = cloudflare(options);
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /program schema is incomplete/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
+  }
+});
+
 test('CMS assets build and all metadata reads precede the single CMS deployment', async () => {
   const f = cloudflare();
   const result = await releaseCms({ env: {}, run: f.run, build: f.build, log: quiet });
   assert.equal(result.schemaReady, true); assert.equal(result.worker, 'rayan-fm-cms');
-  assert.deepEqual(f.events, ['build', ...Array(9).fill('read'), 'deploy']);
+  assert.deepEqual(f.events, ['build', ...Array(schemaReads).fill('read'), 'deploy']);
   assert.deepEqual(f.calls.at(-1), ['deploy', '--config', loadCmsRelease({ env: {} }).configPath]);
   assert.ok(f.calls.slice(0, -1).every(args => args[0] === 'd1' && args[2] === 'CMS_DB'));
   assert.equal(f.calls.some(args => ['secret', 'queues', 'kv', 'r2'].includes(args[0])), false);
@@ -137,7 +163,7 @@ test('CMS assets build and all metadata reads precede the single CMS deployment'
 test('standalone verification is read-only and uses schema metadata rather than publication values', async () => {
   const f = cloudflare();
   const result = await verifyCmsRelease({ env: {}, run: f.run });
-  assert.equal(result.schemaReady, true); assert.equal(f.calls.length, 9);
+  assert.equal(result.schemaReady, true); assert.equal(f.calls.length, schemaReads);
   assert.ok(f.calls.every(args => args[0] === 'd1'));
   const sql = f.calls.filter(args => args[1] === 'execute').map(args => args[args.indexOf('--command') + 1]);
   assert.ok(sql.every(query => query.includes('sqlite_master') || query.includes('d1_migrations') || query.startsWith('PRAGMA table_info(')));
@@ -174,6 +200,17 @@ test('publishing schema requirements match the additive migration and cms:deploy
   } finally { sqlite.close(); }
   const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.scripts['cms:deploy'], 'node scripts/cms/release.mjs');
+});
+
+test('program schema preflight requirements match the additive programs migration', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0018_station_programs.sql', import.meta.url), 'utf8'));
+    for (const [table, required] of Object.entries(PROGRAM_COLUMNS)) {
+      const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
+      assert.ok(required.every(name => actual.includes(name)), table);
+    }
+  } finally { sqlite.close(); }
 });
 
 test('discovery migration seeds exactly two durable feeds and preserves all previous publications and receipts', () => {

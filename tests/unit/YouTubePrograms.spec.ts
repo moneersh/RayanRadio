@@ -60,7 +60,7 @@ async function setup(handler: Handler = url => reply(url.endsWith('/api/programs
     attachTo: document.body,
     global: {
       plugins: [createPinia(), createI18n({ legacy: false, locale, messages: { en, ar } })],
-      stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
+      stubs: { StationPrograms: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
     },
   });
   wrappers.push(wrapper);

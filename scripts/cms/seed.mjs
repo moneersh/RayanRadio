@@ -11,6 +11,17 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const quoted = value => `'${String(value).replace(/'/g, "''")}'`;
 const actor = 'seed:current-website';
 
+/** Historical program import, retained outside the public frontend bundle. */
+export function programsSeedSql({ programs = JSON.parse(readFileSync(path.join(root, 'deployment/cms/seed/programs.json'), 'utf8')),
+  page = JSON.parse(readFileSync(path.join(root, 'deployment/cms/seed/programs-page.json'), 'utf8')) } = {}) {
+  const statements = [`INSERT OR IGNORE INTO cms_programs_page(id,content_json) VALUES(1,${quoted(JSON.stringify(page))});`];
+  for (const [index, item] of programs.entries()) {
+    const { id, slug, isActive, sortOrder = index, ...content } = item;
+    statements.push(`INSERT OR IGNORE INTO cms_programs(id,slug,content_json,active,sort_order) VALUES(${quoted(id)},${quoted(slug)},${quoted(JSON.stringify(content))},${isActive ? 1 : 0},${sortOrder});`);
+  }
+  return statements.join('\n');
+}
+
 /** Idempotent import; existing CMS edits are never overwritten by a repeat run. */
 export function staffSeedSql({ data = JSON.parse(readFileSync(path.join(root, 'deployment/cms/seed/staff.json'), 'utf8')), readImage = filename => readFileSync(path.join(root, 'public', filename)) } = {}) {
   const statements = [];
@@ -44,13 +55,13 @@ async function main() {
   const directory = mkdtempSync(path.join(tmpdir(), 'rayan-cms-seed-'));
   try {
     const filename = path.join(directory, 'seed.sql');
-    writeFileSync(filename, staffSeedSql(), { mode: 0o600 });
+    writeFileSync(filename, `${staffSeedSql()}\n${programsSeedSql()}`, { mode: 0o600 });
     const { stdout } = await promisify(execFile)(process.execPath, [path.join(root, 'node_modules/wrangler/bin/wrangler.js'), 'd1', 'execute', 'CMS_DB', args[0], '--config', path.join(root, 'deployment/cms/wrangler.jsonc'), '--file', filename, '--yes'], {
       cwd: root, maxBuffer: 4 * 1024 * 1024, timeout: 300000,
       env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
     });
     console.log(stdout);
-    console.log('Imported the five existing staff profiles and portraits. Existing CMS edits were preserved.');
+    console.log('Imported the existing staff profiles, portraits and radio programs. Existing CMS edits were preserved.');
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 

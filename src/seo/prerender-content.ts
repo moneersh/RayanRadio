@@ -2,10 +2,13 @@ import type { StaffData } from '../types/staff';
 import type { PublishedChairmanMessage } from '../types/chairman';
 import { parseStaffData, resolveStaffApiOrigin } from '../utils/staffApi';
 import { parseChairmanMessage } from '../utils/chairmanApi';
+import type { ProgramsDocument } from '../types/content';
+import { parseProgramsDocument } from '../utils/programsApi';
 
 export interface PrerenderContent {
   staff?: StaffData;
   chairman?: PublishedChairmanMessage | null;
+  programs?: ProgramsDocument;
   warnings: string[];
 }
 
@@ -21,15 +24,18 @@ export async function fetchPrerenderContent(origin: string, request: typeof fetc
     if (!response.ok) throw new Error('Public content unavailable');
     return response.json();
   };
-  const [staff, chairman] = await Promise.allSettled([
+  const [staff, chairman, programs] = await Promise.allSettled([
     read('/api/staff').then(parseStaffData),
     read('/api/public/chairman-message').then(parseChairmanMessage),
+    read('/api/station-programs').then(parseProgramsDocument),
   ]);
   const content: PrerenderContent = { warnings: [] };
   if (staff.status === 'fulfilled') content.staff = staff.value;
   else content.warnings.push('Published staff unavailable; no staff profiles will be prerendered.');
   if (chairman.status === 'fulfilled') content.chairman = chairman.value;
   else content.warnings.push('Published chairman message unavailable; no statement will be prerendered.');
+  if (programs.status === 'fulfilled') content.programs = programs.value;
+  else content.warnings.push('Published programs unavailable; no program content will be prerendered.');
   return content;
 }
 

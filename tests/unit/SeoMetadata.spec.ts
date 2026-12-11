@@ -1,4 +1,9 @@
+import programsPage from '../../deployment/cms/seed/programs-page.json';
+import programSeed from '../../deployment/cms/seed/programs.json';
+import { setPublishedPrograms } from '../../src/seo/site';
+setPublishedPrograms(programSeed);
 import { describe, expect, it, vi } from 'vitest';
+import { transformVNodeArgs } from 'vue';
 import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms, programPath, resolveProgram, localizedPath, indexablePaths, legacyPageAliases } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { fetchPrerenderContent, latestContentDate } from '../../src/seo/prerender-content';
@@ -103,12 +108,15 @@ describe('published content for search-engine HTML', () => {
     const staff = structuredClone(seed);
     staff.members[0].nameEn = 'Freshly Published Presenter';
     const request = vi.fn(async (url: RequestInfo | URL, _options?: RequestInit) => new Response(JSON.stringify(
-      String(url).endsWith('/api/staff') ? staff : { message: chairman },
+      String(url).endsWith('/api/staff') ? staff : String(url).endsWith('/api/station-programs') ? { programs: programSeed, page: { ...programsPage, revision: 1 } } : { message: chairman },
     ), { status: 200 }));
     const content = await fetchPrerenderContent('https://admin.rayanfm.net', request);
     expect(content.warnings).toEqual([]);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(3);
     expect(request.mock.calls.every(([, options]) => options?.credentials === 'omit' && !('Authorization' in (options.headers || {})))).toBe(true);
+    // Vue Test Utils leaves its global VNode stub transformer installed after
+    // mounting. This direct SSR render must use the real page components.
+    transformVNodeArgs();
     const html = await render('/en/about/', 'en', content);
     expect(html).toContain('Freshly Published Presenter');
     expect(html).toContain(chairman.message_en);
@@ -122,7 +130,7 @@ describe('published content for search-engine HTML', () => {
     const content = await fetchPrerenderContent('https://admin.rayanfm.net', request);
     expect(content.staff).toBeUndefined();
     expect(content.chairman).toBeUndefined();
-    expect(content.warnings).toHaveLength(2);
+    expect(content.warnings).toHaveLength(3);
   });
 
   it('uses only valid, non-future content dates and never manufactures freshness', () => {

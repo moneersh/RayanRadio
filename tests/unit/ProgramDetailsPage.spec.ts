@@ -5,7 +5,9 @@ import { createHead } from '@unhead/vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from 'vue-i18n';
 import ProgramDetailsPage from '../../src/pages/ProgramDetailsPage.vue';
-import programs from '../../src/data/programs.json';
+import programs from '../../deployment/cms/seed/programs.json';
+import page from '../../deployment/cms/seed/programs-page.json';
+const document = { programs, page: { ...page, revision: 1 } };
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
 
@@ -16,6 +18,7 @@ async function setup(id: string, locale = 'en') {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/programs/:id', alias: '/en/programs/:id', name: 'program-details', component: ProgramDetailsPage },
     { path: '/programs', alias: '/en/programs', component: { template: '<div>Programs</div>' } },
+    { path: '/privacy-policy/', alias: '/en/privacy-policy/', component: { template: '<div>Privacy</div>' } },
   ] });
   await router.push(`/programs/${id}`);
   await router.isReady();
@@ -27,7 +30,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 describe('listed program detail pages', () => {
   for (const locale of ['ar', 'en']) {
     it.each(programs)(`renders program $id on a direct visit in ${locale}`, async program => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => document }));
       const wrapper = await setup(program.id, locale);
       await flushPromises();
       expect(wrapper.get('h1').text()).toBe(locale === 'ar' ? program.title : program.titleEn);
@@ -40,7 +43,7 @@ describe('listed program detail pages', () => {
     });
 
     it.each(programs)(`renders descriptive program slug $slug on a direct visit in ${locale}`, async program => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => document }));
       const wrapper = await setup(program.slug, locale);
       await flushPromises();
       expect(wrapper.get('h1').text()).toBe(locale === 'ar' ? program.title : program.titleEn);
@@ -50,7 +53,7 @@ describe('listed program detail pages', () => {
   }
 
   it('starts the live stream from the listen button', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => document }));
     const wrapper = await setup('1');
     await flushPromises();
     await wrapper.get('.listen-button').trigger('click');
@@ -60,7 +63,7 @@ describe('listed program detail pages', () => {
   });
 
   it('shows a missing program instead of loading forever', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => programs }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => document }));
     const wrapper = await setup('missing');
     await flushPromises();
     expect(wrapper.text()).toContain('Program Not Found');
@@ -69,7 +72,7 @@ describe('listed program detail pages', () => {
   });
 
   it('allows retrying a failed program request', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true, json: async () => programs }));
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true, json: async () => document }));
     const wrapper = await setup('1');
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);

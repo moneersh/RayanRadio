@@ -1,6 +1,8 @@
 import ar from '../i18n/ar.json';
 import en from '../i18n/en.json';
-import programs from '../data/programs.json';
+import { shallowReactive } from 'vue';
+import type { Program } from '../types/content';
+import { programImageUrl } from '../utils/programsApi';
 import broadcastingPlatforms from '../data/BroadcastingPlatforms.json';
 import { SHOUTSTREAM_LINKS } from '../data/shoutstream';
 
@@ -29,8 +31,15 @@ export const legacyPageAliases: { path: string; target: string; locale: SiteLoca
   { path: '/Home/', target: '/', locale: 'ar' },
   { path: '/PrivacyPolicy/', target: '/privacy-policy', locale: 'ar' },
 ];
-export const activePrograms = programs.filter(program => program.isActive);
-export const indexablePaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', ...activePrograms.map(programPath)];
+export const activePrograms = shallowReactive<Program[]>([]);
+const mainPaths = ['/', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service'];
+export const indexablePaths = shallowReactive([...mainPaths]);
+
+/** The CMS is the only program source for runtime routes and generated metadata. */
+export function setPublishedPrograms(programs: Program[]) {
+  activePrograms.splice(0, activePrograms.length, ...programs.filter(program => program.isActive));
+  indexablePaths.splice(0, indexablePaths.length, ...mainPaths, ...activePrograms.map(programPath));
+}
 
 /** Human-readable program URLs stay independent of the data's internal IDs. */
 export function programPath(program: { slug: string }): string {
@@ -76,14 +85,15 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const program = activePrograms.find(item => clean === programPath(item));
   const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
   const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string; ogTitle?: string; ogDescription?: string } : null;
-  const title = program ? `${locale === 'en' ? program.titleEn : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`;
-  const fullDescription = program ? (locale === 'en' ? program.descriptionEn : program.description) : '';
-  const description = program ? (locale === 'en' ? program.seoDescriptionEn : program.seoDescription) || fullDescription : page?.metaDescription || messages['404'].description;
+  const title = program ? `${locale === 'en' ? program.titleEn || program.title : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`;
+  const fullDescription = program ? (locale === 'en' ? program.descriptionEn || program.description : program.description) : '';
+  const description = program ? (locale === 'en' ? program.seoDescriptionEn || program.seoDescription : program.seoDescription) || fullDescription || title : page?.metaDescription || messages['404'].description;
   const ogTitle = page?.ogTitle || title;
   const ogDescription = page?.ogDescription || description;
   const url = SITE_URL + localizedPath(clean, locale);
-  const image = program ? `${SITE_URL}/${program.image}` : SITE_PREVIEW_IMAGE;
-  const imageAlt = program ? (locale === 'en' ? program.titleEn : program.title) : locale === 'en' ? 'Rayan FM 90.2 logo' : 'شعار إذاعة الريّان 90.2';
+  const artwork = program && programImageUrl(program.image);
+  const image = artwork ? new URL(artwork, SITE_URL).href : SITE_PREVIEW_IMAGE;
+  const imageAlt = program ? (locale === 'en' ? program.titleEn || program.title : program.title) : locale === 'en' ? 'Rayan FM 90.2 logo' : 'شعار إذاعة الريّان 90.2';
   const noindex = !indexablePaths.includes(clean);
   const station = {
     '@type': 'RadioStation', '@id': `${SITE_URL}/#station`,
@@ -145,9 +155,9 @@ export function pageSeo(path: string, locale: SiteLocale) {
     const programId = `${url}#program`;
     webpage.mainEntity = { '@id': programId };
     graph.push({ '@type': 'RadioSeries', '@id': programId, url,
-      name: locale === 'en' ? program.titleEn : program.title,
+      name: locale === 'en' ? program.titleEn || program.title : program.title,
       description: fullDescription, image, inLanguage: 'ar', genre: program.category,
-      keywords: locale === 'en' ? program.tagsEn : program.tags,
+      keywords: locale === 'en' && program.tagsEn?.length ? program.tagsEn : program.tags,
       mainEntityOfPage: { '@id': `${url}#webpage` },
       productionCompany: { '@id': `${SITE_URL}/#station` },
     });
@@ -158,7 +168,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
     const directoryId = `${url}#station-programs`;
     graph.push({ '@type': 'ItemList', '@id': directoryId, name: messages.nav.programs,
       itemListElement: activePrograms.map((item, index) => ({ '@type': 'ListItem', position: index + 1,
-        name: locale === 'en' ? item.titleEn : item.title,
+        name: locale === 'en' ? item.titleEn || item.title : item.title,
         url: SITE_URL + localizedPath(programPath(item), locale),
       })),
     });
@@ -168,7 +178,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
   if (clean !== '/' && !noindex) {
     const crumbs = [{ name: messages.nav.home, item: SITE_URL + localizedPath('/', locale) }];
     if (program) crumbs.push({ name: messages.nav.programs, item: SITE_URL + localizedPath('/programs', locale) });
-    crumbs.push({ name: program ? (locale === 'en' ? program.titleEn : program.title) : title.split(' - ')[0], item: url });
+    crumbs.push({ name: program ? (locale === 'en' ? program.titleEn || program.title : program.title) : title.split(' - ')[0], item: url });
     graph.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: crumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, ...item })) });
     webpage.breadcrumb = { '@id': `${url}#breadcrumbs` };
   }

@@ -42,22 +42,28 @@
 </template>
 
 <script setup lang="ts">
-import { localizedPath } from "../seo/site";
-import { computed, onMounted } from "vue";
+import { localizedPath, programPath } from "../seo/site";
+import { computed, onMounted, watch } from "vue";
 import { useSeo } from "../composables/useSeo";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import ProgramDetails from "../components/programs/ProgramDetails.vue";
 import { useProgramsStore } from "../store/useProgramsStore";
 
 const route = useRoute();
+const router = useRouter();
 useSeo();
 const { locale, t } = useI18n();
 const programsStore = useProgramsStore();
-const program = computed(() => programsStore.programs.find(p => String(p.id) === String(route.params.id) || p.slug === route.params.id) || null);
+const program = computed(() => programsStore.featuredPrograms.find(p => String(p.id) === String(route.params.id) || p.slug === route.params.id) || null);
+watch(program, value => {
+  if (!value) return;
+  const path = localizedPath(programPath(value), locale.value);
+  if (path !== route.path) void router.replace({ path, query: route.query, hash: route.hash });
+});
 
 onMounted(async () => {
-  if (!programsStore.programs.length && !programsStore.loading) {
+  if (!programsStore.loaded && !programsStore.loading) {
     await programsStore.fetchPrograms();
   }
 });

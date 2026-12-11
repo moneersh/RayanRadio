@@ -22,6 +22,7 @@ import { createPublishingCenter } from './publishing.mjs';
 import { createPublishingProvider } from './publishing-provider.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
 import { createPublishingDiscovery } from './publishing-discovery.mjs';
+import { ProgramsStore, programInput, programRevision, programsPageInput, createProgramPlaylists } from './programs.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
@@ -132,6 +133,7 @@ function allowedOrigins(env) {
 }
 
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
+  programsStoreFactory = env => new ProgramsStore(env.CMS_DB), programPlaylists = createProgramPlaylists(),
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioSourceStatus = createRadioSourceStatus({ logger }),
   radioListeners = createRadioListeners({ logger }),
   radioConnection = createRadioConnection(), radioVisibility = createRadioVisibility(), radioSchedule = createRadioSchedule({ logger }),
@@ -224,7 +226,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
           });
         }
-        if (path === '/api/staff' || path === '/api/public/chairman-message' || path === '/api/public/facebook-comments'
+        if (path === '/api/staff' || path === '/api/station-programs' || path === '/api/public/chairman-message' || path === '/api/public/facebook-comments'
           || /^\/api\/public\/publications(?:\/[a-z0-9-]{1,100})?$/.test(path)) {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
@@ -240,6 +242,10 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
           if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+          if (path === '/api/station-programs') {
+            headers.set('Cache-Control', 'no-cache');
+            return respond(await programsStoreFactory(env).data({ publicOnly: true, origin: url.origin }));
+          }
           if (path === '/api/public/publications') return respond(await publishingCenter.publicList(env));
           if (path.startsWith('/api/public/publications/')) return respond(await publishingCenter.publicGet(env, path.slice('/api/public/publications/'.length)));
           if (path === '/api/public/facebook-comments') return respond(await facebookComments.publicData(env));
@@ -271,6 +277,48 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return new Response(null, { status: 302, headers });
           }
           if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (path === '/api/admin/programs' || path.startsWith('/api/admin/programs/') || path === '/api/admin/programs-page' || path === '/api/admin/program-playlists') {
+            headers.set('Cache-Control', 'private, no-store');
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (url.search) throw new CmsError('invalid_query', 400);
+            if (path === '/api/admin/program-playlists') {
+              if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+              return respond(await programPlaylists());
+            }
+            if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+            const programs = programsStoreFactory(env);
+            if (path === '/api/admin/programs' && request.method === 'GET') return respond(await programs.data());
+            const id = /^\/api\/admin\/programs\/([A-Za-z0-9_-]{1,80})$/.exec(path)?.[1];
+            const creating = path === '/api/admin/programs' && request.method === 'POST';
+            const updating = id && request.method === 'PUT';
+            const deleting = id && request.method === 'DELETE';
+            const savingPage = path === '/api/admin/programs-page' && request.method === 'PUT';
+            if (!creating && !updating && !deleting && !savingPage) throw new CmsError('method_not_allowed', 405);
+            await assertMutation(request, identity, env);
+            const body = await bodyJson(request, 256 * 1024);
+            const store = storeFactory(env);
+            if (savingPage) {
+              const input = programsPageInput(body);
+              await store.consumeWriteRate(identity.email);
+              return respond({ page: await programs.savePage(input, identity.email) });
+            }
+            const current = id ? await programs.get(id) : null;
+            if (id && !current) throw new CmsError('program_not_found', 404);
+            if (deleting) {
+              if (!object(body) || Object.keys(body).some(key => key !== 'revision')) throw new CmsError('unexpected_program_fields', 400);
+              const expected = programRevision(body.revision);
+              if (current.revision !== expected) throw new CmsError('revision_conflict', 409);
+              await store.consumeWriteRate(identity.email);
+              await programs.archive(id, expected, identity.email);
+              return respond({ ok: true });
+            }
+            const input = programInput(body, Boolean(id));
+            if (current && current.revision !== input.revision) throw new CmsError('revision_conflict', 409);
+            if (input.image.startsWith('/media/') && !await store.mediaExists(input.image.slice('/media/'.length))) throw new CmsError('image_not_found', 400);
+            await store.consumeWriteRate(identity.email);
+            return respond({ program: creating ? await programs.create(input, identity.email) : await programs.update(id, input, identity.email) }, creating ? 201 : 200);
+          }
           if (path === '/api/admin/publishing' || path.startsWith('/api/admin/publishing/')) {
             headers.set('Cache-Control', 'private, no-store');
             const origin = request.headers.get('Origin');

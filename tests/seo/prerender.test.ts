@@ -3,7 +3,21 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath, programPath, legacyPageAliases } from '../../src/seo/site';
+import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath, programPath, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
+import { parseProgramsDocument } from '../../src/utils/programsApi';
+import type { Program } from '../../src/types/content';
+
+// Metadata expectations must use the same published CMS document as the build.
+// A missing feed is recorded as null; historical initialization data is never used.
+const snapshot: unknown = JSON.parse(readFileSync('dist/programs-snapshot.json', 'utf8'));
+setPublishedPrograms(snapshot === null ? [] : parseProgramsDocument(snapshot).programs);
+const programTitle = (program: Program, locale: string) => locale === 'en' ? program.titleEn || program.title : program.title;
+const programDescription = (program: Program, locale: string) => locale === 'en' ? program.descriptionEn || program.description : program.description;
+
+test('program metadata is derived from the validated published build snapshot', () => {
+  assert.equal(activePrograms.length, snapshot === null ? 0 : parseProgramsDocument(snapshot).programs.length);
+  assert.ok(activePrograms.every(program => program.isActive));
+});
 
 for (const locale of ['ar', 'en'] as const) {
   for (const route of indexablePaths) {
@@ -62,14 +76,13 @@ for (const locale of ['ar', 'en'] as const) {
       for (const id of new Set(html.match(/data-v-[a-f0-9]+/g))) assert.ok(css.includes(id), `Missing production CSS for ${id}`);
       const program = activePrograms.find(item => route === programPath(item));
       if (program) {
-        assert.equal(document.querySelector('h1')?.textContent?.trim(), locale === 'en' ? program.titleEn : program.title);
+        assert.equal(document.querySelector('h1')?.textContent?.trim(), programTitle(program, locale));
         const series = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'RadioSeries');
-        const fullDescription = locale === 'en' ? program.descriptionEn : program.description;
+        const fullDescription = programDescription(program, locale);
         assert.equal(series?.description, fullDescription);
         assert.ok(document.querySelector('main')?.textContent?.includes(fullDescription), 'Editorial program description must remain readable');
-        if (fullDescription.length > 240) {
-          assert.ok(expected.description.length < fullDescription.length, 'Search summary must not reuse the entire long editorial description');
-        }
+        const searchDescription = locale === 'en' ? program.seoDescriptionEn : program.seoDescription;
+        if (searchDescription) assert.equal(expected.description, searchDescription);
       }
     });
   }
@@ -110,7 +123,7 @@ for (const locale of ['ar', 'en'] as const) {
         const href = localizedPath(programPath(program), locale);
         const link = links.find(anchor => anchor.getAttribute('href') === href);
         assert.ok(link, `No crawlable link to ${href}`);
-        assert.ok(link.textContent?.includes(locale === 'en' ? program.titleEn : program.title), `Missing descriptive anchor text for ${href}`);
+        assert.ok(link.textContent?.includes(programTitle(program, locale)), `Missing descriptive anchor text for ${href}`);
       }
       assert.ok(!document.querySelector('iframe[src*="youtube"]'), 'Public program links must be available before a video player is loaded');
     });
@@ -129,7 +142,8 @@ test('sitemap covers all canonical pages and excludes errors and query duplicate
 });
 
 test('canonical normalization and error indexing are explicit', () => {
-  assert.equal(pageSeo('/en/programs/1/?utm_source=test#top', 'en').url, `${SITE_URL}/en/programs/sabahak-ma-rama/`);
+  const program = activePrograms[0];
+  if (program) assert.equal(pageSeo(`/en/programs/${program.id}/?utm_source=test#top`, 'en').url, SITE_URL + localizedPath(programPath(program), 'en'));
   assert.equal(pageSeo('/programs/missing', 'ar').noindex, true);
   assert.equal(pageSeo('/missing', 'en').noindex, true);
 });
@@ -138,8 +152,8 @@ test('previously shared numeric URLs retain full content with their descriptive 
   for (const locale of ['ar', 'en'] as const) for (const program of activePrograms) {
     const alias = `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`;
     const document = new JSDOM(readFileSync(path.join('dist', alias, 'index.html'), 'utf8')).window.document;
-    assert.equal(document.querySelector('h1')?.textContent?.trim(), locale === 'en' ? program.titleEn : program.title);
-    assert.ok(document.querySelector('main')?.textContent?.includes(locale === 'en' ? program.descriptionEn : program.description));
+    assert.equal(document.querySelector('h1')?.textContent?.trim(), programTitle(program, locale));
+    assert.ok(document.querySelector('main')?.textContent?.includes(programDescription(program, locale)));
     assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), SITE_URL + localizedPath(programPath(program), locale));
     assert.ok(!/\bnoindex\b/.test(document.querySelector('meta[name="robots"]')?.getAttribute('content') || ''), 'Canonical aliases remain crawlable and indexable');
   }

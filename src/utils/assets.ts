@@ -7,7 +7,7 @@ export function getAssetPath(path: string): string {
   const cleanPath = path.startsWith("/") ? path.slice(1) : path;
 
   // Get base URL from import.meta.env
-  const baseUrl = import.meta.env.BASE_URL || "/";
+  const baseUrl = import.meta.env?.BASE_URL || "/";
 
   // If base URL is relative (./) just return the clean path
   if (baseUrl === "./") {

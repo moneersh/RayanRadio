@@ -1,3 +1,6 @@
+import programSeed from '../../deployment/cms/seed/programs.json';
+import { setPublishedPrograms } from '../../src/seo/site';
+setPublishedPrograms(programSeed);
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';

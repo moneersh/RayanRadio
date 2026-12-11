@@ -41,7 +41,7 @@ src/
 │   ├── player/         # Vue player and typed audio engine
 │   └── programs/       # Program details and YouTube player
 ├── composables/        # Shared Vue behavior, locale direction, metadata
-├── data/               # Station program, staff, and platform data
+├── data/               # Listening platforms and shared station configuration
 ├── i18n/               # Arabic and English translations
 ├── pages/              # Route-level page components
 ├── router/             # Shared routes and browser navigation
@@ -101,9 +101,9 @@ For focused work, use `npm run test:unit -- --run`, `npm run test:contact`, `npm
 | Privacy Policy | `/privacy-policy/` | `/en/privacy-policy/` |
 | Terms and Conditions | `/terms-of-service/` | `/en/terms-of-service/` |
 
-Individual programs use `/programs/:id/` and `/en/programs/:id/`. The language switch preserves the current page.
+Individual programs use `/programs/:slug/` and `/en/programs/:slug/`; existing internal-ID links still open their saved program. The language switch preserves the current page.
 
-Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/programs.json` and `BroadcastingPlatforms.json` for station content, and `src/store/useSiteStore.ts` for shared station settings. Manage staff and the Chairman's message in the [CMS](docs/CMS.md) at `https://admin.rayanfm.net`; their public content comes only from its published feeds. No staff roster or chairman statement is bundled as a frontend fallback. The historical staff import under `deployment/cms/seed/staff.json` is used only by CMS initialization and tests. Keep canonical metadata in `src/seo/site.ts` aligned with that content. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
+Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/BroadcastingPlatforms.json` for listening platforms and `src/store/useSiteStore.ts` for shared station settings. Manage programs, staff and the Chairman's message in the [CMS](docs/CMS.md) at `https://admin.rayanfm.net`. The Arabic **البرامج** section (`#/programs`) edits program names, descriptions, presenters, schedules, categories, tags, artwork, visibility, order and the program directory's introduction. It also links each program to a YouTube playlist through the station playlist dropdown or a pasted playlist URL. English fields are optional; missing translations display the Arabic source. Public program content comes only from `/api/station-programs`, with no bundled frontend fallback. Historical content in `deployment/cms/seed/` is for database initialization and tests. Program metadata follows the published CMS feed; static search-engine pages refresh on the next frontend build. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
 
 ## APIs and deployment
 
@@ -131,7 +131,7 @@ The separate [backend workflow](.github/workflows/deploy-backends.yml) releases 
 
 The contact form saves an inquiry and tracks staff email, confirmation, and Google Contacts processing separately. Cloudflare Workers, D1, and Queues provide the hosted backend; a Node/SQLite implementation supports local or combined hosting. Preserve existing inquiry data, authorization, and migration history when releasing changes. [Contact setup and release procedure](docs/CONTACT_SETUP.md) covers credentials, optional birthdays, retry handling, migrations, readiness checks, and Node/Caddy deployment.
 
-The Programs page automatically displays public uploads and playlists for **@RayanFMRadio** from a separate Cloudflare Worker and D1 catalog. Recorded videos offer one-minute YouTube previews with links to continue on YouTube. [YouTube setup](docs/YOUTUBE_SETUP.md) covers the server-side API key, synchronization, retention, privacy notice, preview player, and release checks. API keys and Google credentials belong in private backend configuration or Worker secrets. Only public API origins use `VITE_CONTACT_API_BASE_URL` and `VITE_YOUTUBE_API_BASE_URL`.
+The Programs page automatically displays public uploads and playlists for **@RayanFMRadio** from a separate Cloudflare Worker and D1 catalog. A program with a playlist assigned in the CMS also displays its episodes in a scrollable menu on its detail page, with pagination for longer playlists. Recorded videos offer one-minute YouTube previews with links to continue on YouTube. [YouTube setup](docs/YOUTUBE_SETUP.md) covers the server-side API key, synchronization, retention, privacy notice, preview player, and release checks. API keys and Google credentials belong in private backend configuration or Worker secrets. Public API origins use `VITE_CONTACT_API_BASE_URL`, `VITE_YOUTUBE_API_BASE_URL` and `VITE_STAFF_API_BASE_URL` (the shared CMS content origin).
 
 For a local GitHub Pages deployment through `npm run deploy`, supply both public API origins in the build environment; that command does not read the workflow's defaults or manual inputs:
 

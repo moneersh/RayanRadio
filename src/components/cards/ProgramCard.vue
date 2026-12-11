@@ -1,6 +1,6 @@
 <template>
   <router-link
-    :to="localizedPath(`/programs/${program.id}`, locale)"
+    :to="localizedPath(programPath(program), locale)"
     class="program-card"
   >
     <div
@@ -8,8 +8,8 @@
       :class="{ 'image-fallback': hasImageError }"
     >
       <img
-        v-if="!hasImageError"
-        :src="getImagePath(program.image)"
+        v-if="!hasImageError && programImageUrl(program.image)"
+        :src="programImageUrl(program.image)"
         :alt="localizedTitle"
         loading="lazy"
         decoding="async"
@@ -74,11 +74,11 @@
 </template>
 
 <script setup lang="ts">
-import { localizedPath } from "../../seo/site";
+import { localizedPath, programPath } from "../../seo/site";
 import type { Program } from "../../types/content";
 import { useI18n } from "vue-i18n";
 import { computed, ref } from "vue";
-import { getImagePath } from "../../utils/assets";
+import { programImageUrl } from "../../utils/programsApi";
 import logoUrl from "../../assets/logos/logo.png";
 
 const props = defineProps<{ program: Program }>();

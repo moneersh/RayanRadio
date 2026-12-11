@@ -25,11 +25,11 @@
         <aside class="artwork-panel">
           <div
             class="program-artwork"
-            :class="{ 'artwork-fallback': hasImageError }"
+            :class="{ 'artwork-fallback': hasImageError || !artworkUrl }"
           >
             <img
-              v-if="!hasImageError"
-              :src="getImagePath(program.image)"
+              v-if="!hasImageError && artworkUrl"
+              :src="artworkUrl"
               :alt="localizedTitle"
               decoding="async"
               @error="hasImageError = true"
@@ -69,7 +69,10 @@
           >
             {{ t('programs.host') }} <strong>{{ localizedHost }}</strong>
           </p>
-          <div class="schedule-panel">
+          <div
+            v-if="localizedSchedule"
+            class="schedule-panel"
+          >
             <span
               class="schedule-icon"
               aria-hidden="true"
@@ -93,7 +96,10 @@
             <div><h2>{{ t('programs.schedule') }}</h2><p>{{ localizedSchedule }}</p></div>
           </div>
 
-          <article class="description-panel">
+          <article
+            v-if="localizedDescription"
+            class="description-panel"
+          >
             <h2>{{ locale === 'ar' ? 'عن البرنامج' : 'About the Program' }}</h2>
             <p>{{ localizedDescription }}</p>
           </article>
@@ -149,6 +155,11 @@
           </p>
         </div>
       </div>
+      <ProgramEpisodes
+        v-if="program.playlistId"
+        :key="program.id"
+        :playlist-id="program.playlistId"
+      />
     </div>
   </section>
 </template>
@@ -159,8 +170,9 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Program } from "../../types/content";
 import { usePlayerStore } from "../../store/usePlayerStore";
-import { getImagePath } from "../../utils/assets";
+import { programImageUrl } from "../../utils/programsApi";
 import logoUrl from "../../assets/logos/logo.png";
+import ProgramEpisodes from "./ProgramEpisodes.vue";
 
 const props = defineProps<{ program: Program }>();
 const { locale, t } = useI18n();
@@ -168,22 +180,24 @@ const playerStore = usePlayerStore();
 const hasImageError = ref(false);
 const isStarting = ref(false);
 const playError = ref(false);
+const artworkUrl = computed(() => programImageUrl(props.program.image));
 const localizedTitle = computed(() => locale.value === "en" ? props.program.titleEn || props.program.title : props.program.title);
 const localizedDescription = computed(() => locale.value === "en" ? props.program.descriptionEn || props.program.description : props.program.description);
 const localizedSchedule = computed(() => locale.value === "en" ? props.program.scheduleEn || props.program.schedule : props.program.schedule);
 const localizedHost = computed(() => locale.value === "en" ? props.program.hostEn || props.program.host : props.program.host);
-const localizedTags = computed(() => (locale.value === "en" ? props.program.tagsEn || props.program.tags : props.program.tags) || []);
+const localizedTags = computed(() => (locale.value === "en" ? props.program.tagsEn?.length ? props.program.tagsEn : props.program.tags : props.program.tags) || []);
 const hashtag = (tag: string) => `#${tag.trim().replace(/\s+/g, "_")}`;
 const categories: Record<string, [string, string]> = {
+  general: ["عام", "General"],
   morning: ["صباحي", "Morning"], interactive: ["تفاعلي", "Interactive"],
   heritage: ["تراث", "Heritage"], legal: ["قانوني", "Legal"], lifestyle: ["منوعات", "Lifestyle"],
 };
-const localizedCategory = computed(() => categories[props.program.category]?.[locale.value === "ar" ? 0 : 1] || props.program.category);
+const localizedCategory = computed(() => (locale.value === "en" ? props.program.categoryLabelEn || props.program.categoryLabel : props.program.categoryLabel) || categories[props.program.category]?.[locale.value === "ar" ? 0 : 1] || props.program.category);
 const durations: Record<string, string> = { "3 ساعات": "3 hours", "ساعة واحدة": "1 hour", "فقرة قصيرة": "Short segment", "فقرة": "Segment" };
 const frequencies: Record<string, string> = { "يومياً": "Daily", "أسبوعياً": "Weekly" };
-const localizedDuration = computed(() => locale.value === "en" ? durations[props.program.duration || ""] || props.program.duration : props.program.duration);
-const localizedFrequency = computed(() => locale.value === "en" ? frequencies[props.program.frequency || ""] || props.program.frequency : props.program.frequency);
-watch(() => props.program.id, () => { hasImageError.value = false; playError.value = false; });
+const localizedDuration = computed(() => locale.value === "en" ? props.program.durationEn || durations[props.program.duration || ""] || props.program.duration : props.program.duration);
+const localizedFrequency = computed(() => locale.value === "en" ? props.program.frequencyEn || frequencies[props.program.frequency || ""] || props.program.frequency : props.program.frequency);
+watch(() => [props.program.id, props.program.image], () => { hasImageError.value = false; playError.value = false; });
 const playLive = async () => {
   isStarting.value = true;
   playError.value = false;
