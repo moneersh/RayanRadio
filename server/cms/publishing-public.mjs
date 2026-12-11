@@ -1,5 +1,6 @@
 import { CmsError } from './errors.mjs';
 import { articleTextSegments } from '../../shared/article-links.mjs';
+import { NEWS_WEBSUB_HUB, NEWS_FEEDS } from '../../shared/news-discovery.mjs';
 
 const origin = 'https://rayanfm.net';
 const news = `${origin}/news/`;
@@ -30,7 +31,7 @@ const copy = {
 };
 const sitePath = (path, locale) => `${origin}${locale === 'en' ? '/en' : ''}${path}`;
 const newsPath = (locale, page = 1) => `${news}${page > 1 ? `?page=${page}${locale === 'en' ? '&lang=en' : ''}` : locale === 'en' ? '?lang=en' : ''}`;
-const rssPath = locale => `${news}rss.xml${locale === 'en' ? '?lang=en' : ''}`;
+const rssPath = locale => NEWS_FEEDS[locale];
 const articlePath = (post, locale) => address(post) + (locale === 'en' ? '?lang=en' : '');
 const sourceLanguage = post => ['ar', 'en'].includes(post.sourceLanguage) ? post.sourceLanguage : direction(post.title + post.body) === 'rtl' ? 'ar' : 'en';
 function bilingual(post) {
@@ -190,8 +191,9 @@ export async function renderPublishingPublic(request, env, center) {
       if (offset && !posts.length) throw new CmsError('publication_not_found', 404);
       if (url.pathname.endsWith('/rss.xml')) {
         headers.set('Content-Type', 'application/rss+xml; charset=utf-8');
-        const feed = `${news}rss.xml${locale === 'en' ? '?lang=en' : ''}`;
-        return respond(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Rayan FM · ${copy[locale].news}</title><link>${escape(newsPath(locale))}</link><language>${locale}</language><description>${copy[locale].intro}</description><atom:link href="${escape(feed)}" rel="self" type="application/rss+xml"/>${posts.map(original => { const post = localizedArticle(original, locale), link = articleCanonical(original, locale); return `<item><title>${escape(post.title)}</title><link>${escape(link)}</link><guid isPermaLink="true">${escape(link)}</guid><description>${escape(post.summary)}</description>${iso(post.publishedAt) ? `<pubDate>${new Date(post.publishedAt).toUTCString()}</pubDate>` : ''}</item>`; }).join('')}</channel></rss>`);
+        const feed = rssPath(locale);
+        headers.set('Link', `<${NEWS_WEBSUB_HUB}>; rel="hub", <${feed}>; rel="self"; type="application/rss+xml"`);
+        return respond(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Rayan FM · ${copy[locale].news}</title><link>${escape(newsPath(locale))}</link><language>${locale}</language><description>${copy[locale].intro}</description><atom:link href="${escape(feed)}" rel="self" type="application/rss+xml"/><atom:link href="${escape(NEWS_WEBSUB_HUB)}" rel="hub"/>${posts.map(original => { const post = localizedArticle(original, locale), link = articleCanonical(original, locale); return `<item><title>${escape(post.title)}</title><link>${escape(link)}</link><guid isPermaLink="true">${escape(link)}</guid><description>${escape(post.summary)}</description>${iso(post.publishedAt) ? `<pubDate>${new Date(post.publishedAt).toUTCString()}</pubDate>` : ''}</item>`; }).join('')}</channel></rss>`);
       }
       headers.set('Content-Type', 'application/xml; charset=utf-8');
       if (!sitemapPage) return respond(`<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${Array.from({ length: Math.max(1, Math.ceil(total / 100)) }, (_, index) => `<sitemap><loc>${news}sitemap-${index + 1}.xml</loc></sitemap>`).join('')}</sitemapindex>`);

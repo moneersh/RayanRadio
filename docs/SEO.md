@@ -38,6 +38,8 @@ The generated-page checks also verify unique summaries, public program links, so
 
 After deployment, verify ownership in Google Search Console and Bing Webmaster Tools, then submit `https://rayanfm.net/sitemap.xml`. Inspect `/`, `/en/`, and a program page in Search Console's URL inspection tool. Check that the live HTML and canonical URLs match the deployed files. Check CDN/firewall logs if a crawler receives 403 or 429 responses: robots.txt alone cannot override hosting blocks. No deployment or external sitemap submission is performed by the build.
 
+News articles are served by the CMS Worker and automatically enter the separate, registered `https://rayanfm.net/news/sitemap.xml` once website delivery is confirmed. Their current Arabic and English versions do not require a frontend rebuild or individual sitemap submission. The existing fifteen-minute reporting job announces changed public RSS feeds through Google's WebSub hub; receipt and retry state is stored separately from editorial delivery. This is automatic discovery, while actual crawling and indexing remain Google's decisions. See the [Publishing Center discovery workflow](PUBLISHING_CENTER.md#automatic-announcements-to-google) and [Google's sitemap/WebSub guidance](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap).
+
 References:
 
 - https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics

@@ -145,6 +145,26 @@ test('minute publishing is independent of fifteen-minute reporting jobs and the 
   assert.deepEqual(calls, []);
 });
 
+test('search discovery reuses fifteen-minute reporting independently of publishing and its own kill switch', async () => {
+  const calls = [], logs = [], tasks = [];
+  const worker = createCmsWorker({
+    publishingDiscovery: { async synchronize(env) { calls.push(['discovery', env]); throw new Error('private-network-detail'); } },
+    publishingCenter: { async tick() { calls.push('publishing'); }, async expire() { calls.push('expiry'); } },
+    facebookComments: { async synchronize() { calls.push('facebook'); } },
+    radioHistory: { async collect() { calls.push('radio'); } },
+    logger: { error: message => logs.push(JSON.parse(message)) },
+  });
+  const env = { CMS_SEARCH_DISCOVERY_ENABLED: 'true', CMS_PUBLISHING_ENABLED: 'true', CMS_EXPIRY_ENABLED: 'true' };
+  const context = { waitUntil: task => tasks.push(task) };
+  await worker.scheduled({ cron: '*/15 * * * *' }, env, context); await Promise.all(tasks.splice(0));
+  assert.deepEqual(calls.splice(0), [['discovery', env], 'facebook', 'radio']);
+  assert.deepEqual(logs.splice(0), [{ event: 'cms_publication_discovery_scheduled_failed' }]);
+  await worker.scheduled({ cron: '*/15 * * * *' }, {}, context); await Promise.all(tasks.splice(0));
+  assert.deepEqual(calls.splice(0).sort(), ['facebook', 'radio']);
+  await worker.scheduled({ cron: '* * * * *' }, env, context); await Promise.all(tasks.splice(0));
+  assert.deepEqual(calls.splice(0).sort(), ['expiry', 'publishing']);
+});
+
 test('automatic removal runs independently when new publishing is paused', async () => {
   const calls = [], logs = [], tasks = [];
   const worker = createCmsWorker({

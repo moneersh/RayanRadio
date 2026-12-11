@@ -38,6 +38,7 @@
   "vars": {
     "CMS_PUBLISHING_ENABLED": "true",
     "CMS_EXPIRY_ENABLED": "true",
+    "CMS_SEARCH_DISCOVERY_ENABLED": "true",
     "META_PUBLISHING_APPROVED": "false",
     "INSTAGRAM_PUBLISHING_APPROVED": "false",
     "META_DELETION_APPROVED": "false",

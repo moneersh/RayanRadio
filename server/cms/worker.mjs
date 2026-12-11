@@ -21,6 +21,7 @@ import { chairmanInput, chairmanCommand, translatedChairmanInput } from './chair
 import { createPublishingCenter } from './publishing.mjs';
 import { createPublishingProvider } from './publishing-provider.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
+import { createPublishingDiscovery } from './publishing-discovery.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
@@ -142,6 +143,11 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   messengerAdmin = createMessengerAdminProxy(),
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
   publishingCenter = createPublishingCenter({ provider: createPublishingProvider() }),
+  publishingDiscovery = createPublishingDiscovery({ logger,
+    // Same-zone fetch would bypass /news Worker routes. Render the exact public
+    // feed locally using its existing visibility filters instead.
+    feedReader: (url, env) => renderPublishingPublic(new Request(url), env, publishingCenter),
+  }),
 } = {}) {
   return {
     async fetch(request, env, context) {
@@ -603,6 +609,11 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         }));
         return;
       }
+      // Reuse the existing reporting trigger: the free account has no spare
+      // cron slots. Its tested D1 budget includes the feed announcement work.
+      if (env.CMS_SEARCH_DISCOVERY_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => publishingDiscovery.synchronize(env)).catch(() => {
+        try { logger?.error?.(JSON.stringify({ event: 'cms_publication_discovery_scheduled_failed' })); } catch { /* Keep diagnostics independent. */ }
+      }));
       const task = Promise.resolve().then(() => facebookComments.synchronize(env)).catch(error => {
         if (error?.code !== 'facebook_comments_sync_busy') logger.error(JSON.stringify({ event: 'cms_facebook_comments_scheduled_failed' }));
       });

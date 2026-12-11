@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 import { CmsError } from '../../../server/cms/errors.mjs';
 import { renderPublishingPublic } from '../../../server/cms/publishing-public.mjs';
+import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
+import { NEWS_FEEDS, NEWS_WEBSUB_HUB } from '../../../shared/news-discovery.mjs';
 
 const sample = {
   id: 'article-1', slug: 'station-news', title: 'أخبار الريان & المجتمع', summary: 'Station news & community updates.',
@@ -176,6 +180,79 @@ test('RSS and paged sitemap contain only published public URLs and well-formed X
   const page = new JSDOM(await (await f.read('/news/sitemap-2.xml')).text(), { contentType: 'text/xml' }).window.document;
   assert.ok([...page.querySelectorAll('url loc')].some(item => item.textContent === 'https://rayanfm.net/news/news-100/'));
   assert.equal((await f.read('/news/sitemap-3.xml')).status, 404);
+});
+
+test('both localized RSS feeds declare canonical self and WebSub hub discovery without contacting the hub', async t => {
+  t.mock.method(globalThis, 'fetch', () => { assert.fail('Rendering feed discovery must not send a network request'); });
+  const bilingual = { ...sample, sourceLanguage: 'ar', translation: { status: 'current', language: 'en', title: 'News from Rayan FM', summary: 'Public English summary.', body: 'Public English body.', author: 'Rayan FM' } };
+  const original = structuredClone(bilingual), f = fixture([bilingual]);
+  for (const language of ['ar', 'en']) {
+    const path = `/news/rss.xml${language === 'en' ? '?lang=en&tracking=ignored' : ''}`;
+    const response = await f.read(path);
+    assert.equal(response.status, 200);
+    const document = new JSDOM(await response.text(), { contentType: 'text/xml' }).window.document;
+    const links = [...document.querySelector('channel').getElementsByTagNameNS('http://www.w3.org/2005/Atom', 'link')];
+    assert.equal(links.length, 2);
+    assert.equal(links.filter(link => link.getAttribute('rel') === 'self').length, 1);
+    assert.equal(links.find(link => link.getAttribute('rel') === 'self').getAttribute('href'), NEWS_FEEDS[language]);
+    assert.equal(links.find(link => link.getAttribute('rel') === 'hub').getAttribute('href'), NEWS_WEBSUB_HUB);
+    assert.equal(document.querySelector('channel > language').textContent, language);
+    assert.equal(document.querySelector('item title').textContent, language === 'en' ? bilingual.translation.title : bilingual.title);
+    assert.equal(document.querySelector('item link').textContent, `https://rayanfm.net/news/station-news/${language === 'en' ? '?lang=en' : ''}`);
+    assert.equal(response.headers.get('Link'), `<${NEWS_WEBSUB_HUB}>; rel="hub", <${NEWS_FEEDS[language]}>; rel="self"; type="application/rss+xml"`);
+    const head = await f.read(path, { method: 'HEAD' });
+    assert.equal(head.headers.get('Link'), response.headers.get('Link'));
+    assert.equal(await head.text(), '');
+  }
+  assert.deepEqual(bilingual, original);
+  assert.deepEqual(f.calls, Array.from({ length: 4 }, () => ({ offset: 0 })));
+  assert.equal((await f.read('/news/station-news/')).headers.get('Link'), null);
+  const preview = await f.read('/news/rss.xml?lang=en', {}, 'admin.rayanfm.net');
+  assert.match(preview.headers.get('X-Robots-Tag'), /noindex/);
+  assert.ok(!preview.headers.get('Link').includes('admin.rayanfm.net'));
+});
+
+test('WebSub-discoverable feeds retain real public filters and never expose draft, expired, deleted or social-only rows', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  for (const file of ['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql']) {
+    db.exec(readFileSync(new URL(`../../../deployment/cms/migrations/${file}`, import.meta.url), 'utf8'));
+  }
+  const at = Date.parse('2026-12-11T12:00:00.000Z');
+  const rows = [
+    { id: 'visible', state: 'scheduled', status: 'published' },
+    { id: 'draft-private', state: 'draft', status: null },
+    { id: 'waiting-publication', state: 'scheduled', status: 'queued' },
+    { id: 'expired-private', state: 'scheduled', status: 'published', removeAt: at - 1 },
+    { id: 'deleted-private', state: 'scheduled', status: 'published', deletedAt: at - 1 },
+    { id: 'social-only', state: 'scheduled', status: 'published', channel: 'facebook' },
+    { id: 'removed-private', state: 'scheduled', status: 'published', removed: true },
+  ];
+  for (const row of rows) {
+    const channel = row.channel || 'website';
+    db.prepare(`INSERT INTO cms_publishing_posts(id,title,slug,body,channels_json,state,created_at,updated_at,updated_by,mutation_token,remove_at,deleted_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(row.id, row.id, row.id, `Editorial text: ${row.id}`, JSON.stringify([channel]), row.state, at, at, 'fixture', row.id, row.removeAt ?? null, row.deletedAt ?? null);
+    if (row.status) db.prepare(`INSERT INTO cms_publishing_deliveries(id,post_id,channel,status,next_attempt_at,published_at,created_at,updated_at,mutation_token)
+      VALUES(?,?,?,?,?,?,?,?,?)`).run(`delivery-${row.id}`, row.id, channel, row.status, at, row.status === 'published' ? at : null, at, at, row.id);
+    if (row.removed) db.prepare(`INSERT INTO cms_publishing_removals(delivery_id,due_at,status,next_attempt_at,removed_at,created_at,updated_at,mutation_token)
+      VALUES(?,?,'removed',?,?,?,?,?)`).run(`delivery-${row.id}`, at - 1, at, at, at, at, row.id);
+  }
+  const queries = [];
+  const statement = (sql, args = []) => ({ bind: (...values) => statement(sql, values),
+    async first() { queries.push(sql); return db.prepare(sql).get(...args) || null; },
+    async all() { queries.push(sql); return { results: db.prepare(sql).all(...args) }; } });
+  const env = { CMS_DB: { prepare: sql => statement(sql), batch: () => assert.fail('Public feed reads must not mutate publications') } };
+  const center = createPublishingCenter({ now: () => at, translate: () => assert.fail('Public feed reads must not translate') });
+  for (const language of ['ar', 'en']) {
+    const response = await renderPublishingPublic(new Request(NEWS_FEEDS[language]), env, center);
+    assert.equal(response.status, 200);
+    const document = new JSDOM(await response.text(), { contentType: 'text/xml' }).window.document;
+    assert.deepEqual([...document.querySelectorAll('item title')].map(item => item.textContent), ['visible']);
+    assert.deepEqual([...document.querySelectorAll('item link')].map(item => item.textContent), ['https://rayanfm.net/news/visible/']);
+    assert.equal(document.getElementsByTagNameNS('http://www.w3.org/2005/Atom', 'link').length, 2);
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM cms_publishing_posts').get().count, rows.length);
+  assert.ok(queries.length >= 4 && queries.every(sql => /^SELECT\b/.test(sql)));
 });
 
 test('canonical redirects, HEAD, error statuses and admin preview indexing remain distinct', async () => {

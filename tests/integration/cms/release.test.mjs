@@ -58,6 +58,7 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.equal(service.accountId, '935ae780b38a3e9c6483c67a47bd08da');
   assert.equal(service.worker, 'rayan-fm-cms'); assert.equal(service.databaseId, 'c557e6d2-021b-4e74-8e2b-5a3b87411e3c');
   assert.ok(service.migrations.includes('0013_publishing.sql'));
+  assert.ok(service.migrations.includes('0017_publication_discovery.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -86,6 +87,19 @@ test('pending publishing migration blocks deployment without applying or resetti
   assert.equal(f.calls.some(args => args.includes('apply') || args.includes('delete') || args.includes('create')), false);
 });
 
+test('pending discovery storage blocks deployment before any announcement or remote mutation', async () => {
+  const f = cloudflare({ pending: ['0017_publication_discovery.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0017_publication_discovery.sql/);
+  assert.deepEqual(f.events, ['build', 'read', 'read', 'read']);
+  assert.ok(f.calls.every(args => args[0] === 'd1' && ['info', 'execute'].includes(args[1])));
+});
+
+test('a checkout missing the discovery migration cannot start a release', async t => {
+  const f = configurationFixture(); t.after(f.close);
+  rmSync(path.join(f.rootDir, 'deployment/cms/migrations/0017_publication_discovery.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /discovery migrations/);
+});
+
 test('an untracked remote migration blocks release without reflecting untrusted remote details', async () => {
   const privateName = '9999_private_remote_value.sql';
   const f = cloudflare({ extraMigration: privateName });
@@ -100,7 +114,10 @@ test('remote database identity mismatch fails before migration or article inspec
 });
 
 test('migration history alone is insufficient when a publishing table or required column is missing', async () => {
-  for (const options of [{ missingTable: 'cms_publishing_posts' }, { missingTable: 'cms_publishing_audit' }, { missingTable: 'cms_publishing_removals' }, { missingColumn: 'cms_publishing_posts.remove_at' }, { missingColumn: 'cms_publishing_deliveries.container_id' }]) {
+  for (const options of [{ missingTable: 'cms_publishing_posts' }, { missingTable: 'cms_publishing_audit' }, { missingTable: 'cms_publishing_removals' },
+    { missingTable: 'cms_publishing_discovery' }, { missingColumn: 'cms_publishing_posts.remove_at' },
+    { missingColumn: 'cms_publishing_deliveries.container_id' }, { missingColumn: 'cms_publishing_discovery.notified_hash' },
+    { missingColumn: 'cms_publishing_discovery.lease_until' }, { missingColumn: 'cms_publishing_discovery.last_error' }]) {
     const f = cloudflare(options);
     await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /publishing schema is incomplete/);
     assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
@@ -111,7 +128,7 @@ test('CMS assets build and all metadata reads precede the single CMS deployment'
   const f = cloudflare();
   const result = await releaseCms({ env: {}, run: f.run, build: f.build, log: quiet });
   assert.equal(result.schemaReady, true); assert.equal(result.worker, 'rayan-fm-cms');
-  assert.deepEqual(f.events, ['build', ...Array(8).fill('read'), 'deploy']);
+  assert.deepEqual(f.events, ['build', ...Array(9).fill('read'), 'deploy']);
   assert.deepEqual(f.calls.at(-1), ['deploy', '--config', loadCmsRelease({ env: {} }).configPath]);
   assert.ok(f.calls.slice(0, -1).every(args => args[0] === 'd1' && args[2] === 'CMS_DB'));
   assert.equal(f.calls.some(args => ['secret', 'queues', 'kv', 'r2'].includes(args[0])), false);
@@ -120,7 +137,7 @@ test('CMS assets build and all metadata reads precede the single CMS deployment'
 test('standalone verification is read-only and uses schema metadata rather than publication values', async () => {
   const f = cloudflare();
   const result = await verifyCmsRelease({ env: {}, run: f.run });
-  assert.equal(result.schemaReady, true); assert.equal(f.calls.length, 8);
+  assert.equal(result.schemaReady, true); assert.equal(f.calls.length, 9);
   assert.ok(f.calls.every(args => args[0] === 'd1'));
   const sql = f.calls.filter(args => args[1] === 'execute').map(args => args[args.indexOf('--command') + 1]);
   assert.ok(sql.every(query => query.includes('sqlite_master') || query.includes('d1_migrations') || query.startsWith('PRAGMA table_info(')));
@@ -149,6 +166,7 @@ test('publishing schema requirements match the additive migration and cms:deploy
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0014_publication_expiry.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0015_publication_archive.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0016_publication_translations.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0017_publication_discovery.sql', import.meta.url), 'utf8'));
     for (const [table, required] of Object.entries(PUBLISHING_COLUMNS)) {
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.ok(required.every(name => actual.includes(name)));
@@ -156,4 +174,40 @@ test('publishing schema requirements match the additive migration and cms:deploy
   } finally { sqlite.close(); }
   const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.scripts['cms:deploy'], 'node scripts/cms/release.mjs');
+});
+
+test('discovery migration seeds exactly two durable feeds and preserves all previous publications and receipts', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    for (const name of ['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql']) {
+      sqlite.exec(readFileSync(new URL(`../../../deployment/cms/migrations/${name}`, import.meta.url), 'utf8'));
+    }
+    sqlite.exec(`INSERT INTO cms_publishing_posts(id,title,slug,body,channels_json,state,created_at,updated_at,updated_by,mutation_token)
+      VALUES('existing','Existing article','existing-article','Original article body.','["website"]','scheduled',1,1,'editor','old');
+      INSERT INTO cms_publishing_deliveries(id,post_id,channel,status,next_attempt_at,external_id,published_at,created_at,updated_at,mutation_token)
+      VALUES('receipt','existing','website','published',1,'existing',1,1,1,'receipt');
+      INSERT INTO cms_publishing_audit(id,post_id,delivery_id,revision,actor,action,at) VALUES('audit','existing','receipt',1,'editor','published',1);`);
+    const tables = ['posts', 'deliveries', 'audit', 'removals', 'delivery_history'];
+    const before = tables.map(table => sqlite.prepare(`SELECT * FROM cms_publishing_${table}`).all());
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0017_publication_discovery.sql', import.meta.url), 'utf8'));
+    for (const [index, table] of tables.entries()) assert.deepEqual(sqlite.prepare(`SELECT * FROM cms_publishing_${table}`).all(), before[index]);
+    assert.deepEqual(sqlite.prepare('SELECT * FROM cms_publishing_discovery ORDER BY language').all().map(row => ({ ...row })), ['ar', 'en'].map(language => ({
+      language, notified_hash: null, lease_token: null, lease_until: null, attempts: 0, next_attempt_at: 0, last_notified_at: null, last_error: null,
+    })));
+    assert.throws(() => sqlite.prepare("INSERT INTO cms_publishing_discovery(language) VALUES('fr')").run());
+    assert.throws(() => sqlite.prepare('INSERT INTO cms_publishing_discovery(language) VALUES(NULL)').run());
+    assert.throws(() => sqlite.prepare("INSERT INTO cms_publishing_discovery(language) VALUES('ar')").run());
+    assert.throws(() => sqlite.prepare('UPDATE cms_publishing_discovery SET attempts=-1').run());
+    assert.throws(() => sqlite.prepare('UPDATE cms_publishing_discovery SET next_attempt_at=-1').run());
+    sqlite.prepare("UPDATE cms_publishing_discovery SET attempts=100,next_attempt_at=9999999999999,last_error='publishing_discovery_unavailable' WHERE language='ar'").run();
+    assert.equal(sqlite.prepare("SELECT attempts FROM cms_publishing_discovery WHERE language='ar'").get().attempts, 100, 'Backoff and retry counters have no artificial small upper bound');
+  } finally { sqlite.close(); }
+});
+
+test('discovery retains the two existing account cron slots and its independent enable flag', () => {
+  const file = path.join(repository, 'deployment/cms/wrangler.jsonc');
+  const config = ts.parseConfigFileTextToJson(file, readFileSync(file, 'utf8')).config;
+  assert.deepEqual(config.triggers.crons, ['* * * * *', '*/15 * * * *']);
+  assert.equal(config.vars.CMS_SEARCH_DISCOVERY_ENABLED, 'true');
+  assert.equal(config.vars.CMS_PUBLISHING_ENABLED, 'true'); assert.equal(config.vars.CMS_EXPIRY_ENABLED, 'true');
 });

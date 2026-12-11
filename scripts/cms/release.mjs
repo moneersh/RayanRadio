@@ -20,6 +20,7 @@ export const PUBLISHING_COLUMNS = Object.freeze({
   cms_publishing_audit: ['id', 'post_id', 'delivery_id', 'revision', 'actor', 'action', 'code', 'at'],
   cms_publishing_removals: ['delivery_id', 'due_at', 'status', 'attempts', 'next_attempt_at', 'lease_token', 'lease_until', 'error_code', 'removed_at', 'created_at', 'updated_at', 'mutation_token'],
   cms_publishing_delivery_history: ['id', 'post_id', 'revision', 'actor', 'archived_at', 'snapshot_json'],
+  cms_publishing_discovery: ['language', 'notified_hash', 'lease_token', 'lease_until', 'attempts', 'next_attempt_at', 'last_notified_at', 'last_error'],
 });
 
 /** Checked-in CMS configuration only; private variables and article data are never read. */
@@ -41,8 +42,8 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
     || path.resolve(path.dirname(configPath), database.migrations_dir || '') !== path.join(rootDir, 'deployment/cms/migrations')) {
     throw new Error('CMS release identity does not match the reviewed station account, Worker, and database.');
   }
-  if (!['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql'].every(name => migrations.includes(name)) || migrations.some(name => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name))) {
-    throw new Error('CMS release requires valid local publishing, expiry, archive and translation migrations.');
+  if (!['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql', '0017_publication_discovery.sql'].every(name => migrations.includes(name)) || migrations.some(name => !/^\d{4}_[a-z0-9_]+\.sql$/.test(name))) {
+    throw new Error('CMS release requires valid local publishing, expiry, archive, translation and discovery migrations.');
   }
   return { ...CMS_RELEASE, configPath, migrations };
 }
