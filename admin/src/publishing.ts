@@ -1,5 +1,6 @@
 import { ApiError, request } from './api';
 import type { AdminSession } from './types';
+import { articlePlainText } from '../../shared/article-links.mjs';
 
 export const PUBLISHING_CHANNELS = ['website', 'facebook', 'instagram'] as const;
 export type PublishingChannel = typeof PUBLISHING_CHANNELS[number];
@@ -138,7 +139,7 @@ export function publishingImage(value: string, jpegOnly = false): boolean {
 /** Match the server's exact fallback before the editor approves a channel. */
 export function publishingCaption(draft: PublishingDraft, channel: 'facebook' | 'instagram'): string {
   return (channel === 'facebook' ? draft.facebookCaption : draft.instagramCaption).trim()
-    || [draft.title, draft.summary || draft.body].filter(Boolean).join('\n\n');
+    || [draft.title, draft.summary || articlePlainText(draft.body)].filter(Boolean).join('\n\n');
 }
 
 export function publishingHasExpired(post: PublishingPost, now = Date.now()): boolean {

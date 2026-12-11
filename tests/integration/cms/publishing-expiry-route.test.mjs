@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
 import { createPublishingProvider } from '../../../server/cms/publishing-provider.mjs';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
@@ -38,8 +39,8 @@ async function fixture(t) {
   const headers = { Origin: origin, 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken(identity, env) };
   const read = path => worker.fetch(new Request(origin + path), env);
   const write = (path, input, method = 'POST') => worker.fetch(new Request(origin + path, { method, headers, body: JSON.stringify(input) }), env);
-  const publish = async (slug, removeAt) => {
-    const created = await write(endpoint, { title: slug, slug, summary: 'Station announcement', body: 'Editorial content retained privately.', channels: ['website'], removeAt });
+  const publish = async (slug, removeAt, body = 'Editorial content retained privately.') => {
+    const created = await write(endpoint, { title: slug, slug, summary: 'Station announcement', body, channels: ['website'], removeAt });
     assert.equal(created.status, 201);
     let post = await created.json();
     for (const action of ['submit', 'approve', 'schedule']) {
@@ -246,5 +247,30 @@ test('a confirmed unpublished post can be deleted and restored without becoming 
   await f.center.tick(f.env);
   assert.equal((await f.read('/news/unpublish-then-delete/')).status, 410);
   assert.equal((await (await f.read('/api/public/publications')).json()).total, 0);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_media').get().n, 1);
+});
+
+test('approved article text retains saved links and renders safe clickable labels and full URLs on the website', async t => {
+  const f = await fixture(t);
+  const body = 'تابع [قناتنا على يوتيوب](https://www.youtube.com/@RayanFMRadio) للاطلاع على البرامج.\n\nالموقع: https://rayanfm.net/contact/?a=1&b=2\n\n<script>alert("unsafe")</script>';
+  const post = await f.publish('article-with-links', null, body);
+  assert.equal(post.body, body);
+  const response = await f.read('/news/article-with-links/');
+  assert.equal(response.status, 200);
+  const document = new JSDOM(await response.text()).window.document;
+  const article = document.querySelector('.article-body');
+  const links = [...article.querySelectorAll('a')];
+  assert.equal(links.length, 2);
+  assert.equal(links[0].textContent, 'قناتنا على يوتيوب');
+  assert.equal(links[0].href, 'https://www.youtube.com/@RayanFMRadio');
+  assert.equal(links[1].href, 'https://rayanfm.net/contact/?a=1&b=2');
+  for (const link of links) {
+    assert.equal(link.target, '_blank');
+    assert.ok(link.relList.contains('noopener'));
+    assert.ok(link.relList.contains('noreferrer'));
+  }
+  assert.equal(article.querySelector('script'), null);
+  assert.ok(article.textContent.includes('<script>alert("unsafe")</script>'));
+  assert.equal((await (await f.read(`${endpoint}/${post.id}`)).json()).body, body);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_media').get().n, 1);
 });

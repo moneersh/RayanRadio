@@ -208,7 +208,36 @@ test('standalone phone numbers and URLs retain left-to-right order inside Arabic
   assert.equal(paragraphs[2].dir, 'ltr');
   assert.equal(paragraphs[2].textContent, url);
   assert.equal(paragraphs[3].dir, 'auto');
-  assert.equal(document.querySelectorAll('.article-body a').length, 0);
+  const link = document.querySelector('.article-body a');
+  assert.equal(document.querySelectorAll('.article-body a').length, 1);
+  assert.equal(link.href, url); assert.equal(link.textContent, url);
+  assert.equal(link.target, '_blank'); assert.equal(link.rel, 'noopener noreferrer');
+  assert.equal(link.dir, 'auto'); assert.equal(link.querySelector('bdi').textContent, url);
+});
+
+test('named and automatic article links are escaped, isolated and clickable while hostile markup stays inert', async () => {
+  const body = 'تفاصيل [اقرأ المزيد](https://example.com/news?a=1&b=2).\n\nhttps://rayanfm.net/contact/،\n\n'
+    + '[<img src=x onerror=alert(1)>](https://example.com/quoted?text=%22value%22)\n\n'
+    + '[Unsafe](javascript:alert(1);https://evil.example/)\n\n![Image](https://example.com/image.jpg)\n\n'
+    + '[broken](https://example.com "onclick=alert(1)")\n\n<script>alert(1)</script>';
+  const response = await fixture([{ ...sample, body }]).read('/news/station-news/');
+  assert.equal(response.status, 200);
+  const html = await response.text(), document = new JSDOM(html).window.document;
+  const article = document.querySelector('.article-body'), links = [...article.querySelectorAll('a')];
+  assert.deepEqual(links.map(link => link.href), [
+    'https://example.com/news?a=1&b=2', 'https://rayanfm.net/contact/', 'https://example.com/quoted?text=%22value%22',
+  ]);
+  assert.deepEqual(links.map(link => link.textContent), ['اقرأ المزيد', 'https://rayanfm.net/contact/', '<img src=x onerror=alert(1)>']);
+  assert.ok(links.every(link => link.target === '_blank' && link.rel === 'noopener noreferrer' && link.dir === 'auto' && link.querySelector('bdi')));
+  assert.equal(article.querySelectorAll('img,script,[onclick],[onerror]').length, 0);
+  assert.equal(document.querySelectorAll('script').length, 1, 'Only escaped JSON-LD exists');
+  assert.ok(article.textContent.includes('[Unsafe](javascript:alert(1);https://evil.example/)'));
+  assert.ok(article.textContent.includes('![Image](https://example.com/image.jpg)'));
+  assert.ok(article.textContent.includes('[broken](https://example.com "onclick=alert(1)")'));
+  assert.ok(article.textContent.includes('<script>alert(1)</script>'));
+  assert.match(document.querySelector('style').textContent, /\.article-body \.article-link\{[^}]*text-decoration:underline/);
+  assert.match(document.querySelector('style').textContent, /unicode-bidi:isolate/);
+  assert.ok(html.includes('href="https://example.com/news?a=1&amp;b=2"'));
 });
 
 test('branded missing, unavailable and unsupported-method pages preserve real statuses and disclose no private error', async () => {

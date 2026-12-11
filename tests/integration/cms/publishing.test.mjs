@@ -548,6 +548,41 @@ test('social caption fallback is validated before review and explicit shorter va
   }
 });
 
+test('review and scheduling validate the converted article-body caption at each channel limit', async t => {
+  const f = fixture(); t.after(f.close);
+  const markup = '[Read more](https://rayanfm.net/source/)';
+  const plain = 'Read more (https://rayanfm.net/source/)';
+  for (const [channel, maximum] of [['facebook', 5000], ['instagram', 2200]]) {
+    const body = markup + 'x'.repeat(maximum - 3 - plain.length);
+    let saved = await f.create({ title: 'T', slug: `${channel}-named-link-limit`, channels: [channel], summary: '', body,
+      facebookCaption: '', instagramCaption: '', imageUrl: 'https://admin.rayanfm.net/media/post.jpg' });
+    saved = await f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor);
+    saved = await f.center.command(f.env, saved.id, 'approve', { revision: saved.revision }, actor);
+    saved = await f.center.command(f.env, saved.id, 'schedule', { revision: saved.revision }, actor);
+    assert.equal(saved.state, 'scheduled'); assert.equal(saved.body, body);
+    const overflow = await f.create({ title: 'T', slug: `${channel}-named-link-overflow`, channels: [channel], summary: '', body: body + 'x',
+      facebookCaption: '', instagramCaption: '', imageUrl: 'https://admin.rayanfm.net/media/post.jpg' });
+    const count = f.auditCount();
+    await assert.rejects(f.center.command(f.env, overflow.id, 'submit', { revision: overflow.revision }, actor), errorCode(`${channel}_caption_too_long`));
+    assert.equal(f.auditCount(), count);
+    assert.equal((await f.center.get(f.env, overflow.id)).state, 'draft');
+  }
+});
+
+test('review validates expanded Unicode link destinations before approving a short article-body fallback', async t => {
+  const f = fixture(); t.after(f.close);
+  const body = `[تفاصيل](https://rayanfm.net/${'أ'.repeat(900)})`;
+  assert.ok(body.length < 2200);
+  for (const channel of ['facebook', 'instagram']) {
+    const saved = await f.create({ title: 'T', slug: `${channel}-unicode-destination`, channels: [channel], body,
+      imageUrl: 'https://admin.rayanfm.net/media/post.jpg' });
+    const count = f.auditCount();
+    await assert.rejects(f.center.command(f.env, saved.id, 'submit', { revision: saved.revision }, actor), errorCode(`${channel}_caption_too_long`));
+    assert.equal(f.auditCount(), count);
+    assert.equal((await f.center.get(f.env, saved.id)).state, 'draft');
+  }
+});
+
 test('updates use saved revisions and approved content must return to draft before editing', async t => {
   const f = fixture(); t.after(f.close);
   let post = await f.create();

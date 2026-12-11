@@ -981,4 +981,160 @@ describe('Publishing Center', () => {
     expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).not.toBe('Removed');
     expect(writes()).toHaveLength(0);
   });
+
+  it('inserts a named link around selected Arabic text and preserves surrounding paragraphs and caret', async () => {
+    const body = 'تمهيد\n\nاقرأ البيان\n\nختام';
+    posts = [post({ body })];
+    const wrapper = await open(); await select(wrapper);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    const start = body.indexOf('البيان');
+    editor.setSelectionRange(start, start + 'البيان'.length);
+    await button(wrapper, 'Add link').trigger('click');
+    expect(wrapper.get('#publishing-link-label').element).toHaveProperty('value', 'البيان');
+    await wrapper.get('#publishing-link-url').setValue('https://example.com/news?lang=ar#details');
+    expect(button(wrapper, 'Add link').attributes('type')).toBe('button');
+    expect(button(wrapper, 'Insert link').attributes('type')).toBe('button');
+    expect(button(wrapper, 'Cancel link').attributes('type')).toBe('button');
+    await button(wrapper, 'Insert link').trigger('click'); await flushPromises();
+    const markup = '[البيان](https://example.com/news?lang=ar#details)';
+    expect(editor.value).toBe(body.slice(0, start) + markup + body.slice(start + 'البيان'.length));
+    expect(editor.selectionStart).toBe(start + markup.length);
+    expect(editor.selectionEnd).toBe(editor.selectionStart);
+    const anchor = wrapper.get('.publishing-preview-copy a');
+    expect(anchor.text()).toBe('البيان');
+    expect(anchor.attributes('href')).toBe('https://example.com/news?lang=ar#details');
+    expect(anchor.attributes('target')).toBe('_blank');
+    expect(anchor.attributes('rel')).toBe('noopener noreferrer');
+    expect(writes()).toHaveLength(0);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[0][1].body).body).toBe(body.slice(0, start) + markup + body.slice(start + 'البيان'.length));
+  });
+
+  it('inserts a URL without a label at the end and keeps blank paragraphs', async () => {
+    const body = 'تفاصيل الخبر\n\n';
+    posts = [post({ body })];
+    const wrapper = await open(); await select(wrapper);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    editor.setSelectionRange(body.length, body.length);
+    await button(wrapper, 'Add link').trigger('click');
+    await wrapper.get('#publishing-link-url').setValue('https://example.com/read');
+    await button(wrapper, 'Insert link').trigger('click'); await flushPromises();
+    expect(editor.value).toBe(`${body}https://example.com/read`);
+    expect(wrapper.get('.publishing-preview-copy a').text()).toBe('https://example.com/read');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('rejects unsafe targets, invalid labels, stale selections and links exceeding the article limit', async () => {
+    const wrapper = await open(); await select(wrapper);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    const body = editor.value;
+    editor.setSelectionRange(body.length, body.length);
+    await button(wrapper, 'Add link').trigger('click');
+    for (const url of ['javascript:alert(1)', 'data:text/html,hello', 'https://user:secret@example.com/', 'https://example.com/bad path', 'https://example.com\\bad']) {
+      await wrapper.get('#publishing-link-url').setValue(url);
+      await button(wrapper, 'Insert link').trigger('click');
+      expect(wrapper.get('#publishing-link-error').text()).toContain('full http:// or https:// URL');
+      expect(editor.value).toBe(body);
+    }
+    await wrapper.get('#publishing-link-url').setValue('https://example.com/safe');
+    await wrapper.get('#publishing-link-label').setValue('[invalid label]');
+    await button(wrapper, 'Insert link').trigger('click');
+    expect(wrapper.get('#publishing-link-error').text()).toContain('readable label on one line');
+    await wrapper.get('#publishing-link-label').setValue('Safe label');
+    await wrapper.get('#publishing-body').setValue(`${body} Updated while link form is open.`);
+    await button(wrapper, 'Insert link').trigger('click');
+    expect(wrapper.get('#publishing-link-error').text()).toContain('article changed');
+    expect(editor.value).toBe(`${body} Updated while link form is open.`);
+    await button(wrapper, 'Cancel link').trigger('click');
+    await wrapper.get('#publishing-body').setValue('x'.repeat(20000));
+    editor.setSelectionRange(20000, 20000);
+    await button(wrapper, 'Add link').trigger('click');
+    await wrapper.get('#publishing-link-url').setValue('https://example.com/safe');
+    await button(wrapper, 'Insert link').trigger('click');
+    expect(wrapper.get('#publishing-link-error').text()).toContain('20,000 character limit');
+    expect(editor.value).toHaveLength(20000);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('preserves a pending link form across reload and navigation and prevents saving it accidentally', async () => {
+    const wrapper = await open(); await select(wrapper);
+    await button(wrapper, 'Add link').trigger('click');
+    await wrapper.get('#publishing-link-label').setValue('اقرأ المزيد');
+    await wrapper.get('#publishing-link-url').setValue('https://example.com/unsaved');
+    const body = posts[0].body;
+    posts[0].body = 'Newer saved version'; posts[0].revision++;
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-link-label').element).toHaveProperty('value', 'اقرأ المزيد');
+    expect(wrapper.get('#publishing-link-url').element).toHaveProperty('value', 'https://example.com/unsaved');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    await button(wrapper, 'Deleted').trigger('click');
+    expect(wrapper.get('[role="alert"]').text()).toContain('unsaved changes before switching');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(wrapper.get('#publishing-link-error').text()).toContain('Insert or cancel this link before saving');
+    expect(writes()).toHaveLength(0);
+    await button(wrapper, 'Cancel link').trigger('click');
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', 'Newer saved version');
+  });
+
+  it('keeps approved and published article links readonly and previews unsafe syntax as text', async () => {
+    const body = 'مرحبا [الموقع](https://example.com/read)\n\nhttps://example.org/path. [bad](javascript:alert(1)) <img src=x onerror=alert(1)>';
+    posts = [post({ state: 'approved', body })];
+    const wrapper = await open(); await select(wrapper);
+    expect(button(wrapper, 'Add link').attributes('disabled')).toBeDefined();
+    await button(wrapper, 'Add link').trigger('click');
+    expect(wrapper.find('#publishing-link-editor').exists()).toBe(false);
+    expect(wrapper.findAll('.publishing-preview-copy a').map(anchor => anchor.attributes('href'))).toEqual(['https://example.com/read', 'https://example.org/path']);
+    expect(wrapper.get('.publishing-preview-copy').text()).toContain('[bad](javascript:alert(1))');
+    expect(wrapper.get('.publishing-preview-copy').text()).toContain('<img src=x onerror=alert(1)>');
+    expect(wrapper.find('.publishing-preview-copy img').exists()).toBe(false);
+    posts[0].state = 'scheduled'; posts[0].deliveries = [delivered()];
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(button(wrapper, 'Add link').attributes('disabled')).toBeDefined();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('uses readable link destinations in social fallback while explicit captions remain as authored', async () => {
+    posts = [post({ summary: '', body: 'قبل [المزيد](https://example.com/read) وبعد https://example.com/plain', channels: ['website', 'facebook', 'instagram'] })];
+    const wrapper = await open(); await select(wrapper);
+    await button(wrapper, 'Facebook').trigger('click');
+    expect(wrapper.get('.publishing-preview-copy').text()).toBe(`${posts[0].title}\n\nقبل المزيد (https://example.com/read) وبعد https://example.com/plain`);
+    expect(wrapper.find('.publishing-preview-copy a').exists()).toBe(false);
+    await wrapper.get('#publishing-facebook').setValue('[Literal caption](https://example.net/)');
+    expect(wrapper.get('.publishing-preview-copy').text()).toBe('[Literal caption](https://example.net/)');
+    await button(wrapper, 'Instagram').trigger('click');
+    expect(wrapper.get('.publishing-preview-copy').text()).toContain('المزيد (https://example.com/read)');
+    expect(wrapper.find('.publishing-preview-copy a').exists()).toBe(false);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('preserves exact preview whitespace around multiple links and encodes URL-only parentheses consistently', async () => {
+    const body = '  تمهيد [تفاصيل](https://example.com/a)  ثم https://example.org/b\n\nختام  ';
+    posts = [post({ body })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('.publishing-preview-copy').element.textContent).toBe('  تمهيد تفاصيل  ثم https://example.org/b\n\nختام  ');
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    editor.setSelectionRange(body.length, body.length);
+    await button(wrapper, 'Add link').trigger('click');
+    await wrapper.get('#publishing-link-url').setValue('https://example.com/a(b)');
+    await button(wrapper, 'Insert link').trigger('click'); await flushPromises();
+    expect(editor.value).toBe(`${body}https://example.com/a%28b%29`);
+    expect(wrapper.findAll('.publishing-preview-copy a').at(-1)!.attributes('href')).toBe('https://example.com/a%28b%29');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('counts normalized link destinations when validating effective social caption limits', async () => {
+    posts = [post({ summary: '', body: `[تفاصيل](https://rayanfm.net/${'أ'.repeat(900)})`, channels: ['facebook'] })];
+    const wrapper = await open(); await select(wrapper);
+    const length = Number(wrapper.get('label[for="publishing-facebook"] span').text().split(' / ')[0]);
+    expect(length).toBeGreaterThan(5000);
+    expect(posts[0].body.length).toBeLessThan(20000);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(wrapper.text()).toContain('Facebook caption, including its title and summary fallback, must stay within 5,000');
+    expect(writes()).toHaveLength(0);
+    await wrapper.get('#publishing-facebook').setValue('Short explicit caption');
+    expect(wrapper.get('label[for="publishing-facebook"] span').text()).toBe('22 / 5,000');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+  });
 });

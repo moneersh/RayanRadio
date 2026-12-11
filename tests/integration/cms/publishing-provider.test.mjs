@@ -63,6 +63,56 @@ function removalFixture(intercept) {
     { channel, status: 'published', externalId: channel === 'website' ? selectedPost.id : channel === 'facebook' ? postId : mediaId, ...changes }) };
 }
 
+test('automatic social body captions convert named article links into readable labels and destinations', async () => {
+  const body = 'Read [the full interview](https://rayanfm.net/news/interview/) or [موقع الإذاعة](https://rayanfm.net/). Raw: https://rayanfm.net/programs/';
+  const expected = 'Radio update\n\nRead the full interview (https://rayanfm.net/news/interview/) or موقع الإذاعة (https://rayanfm.net/). Raw: https://rayanfm.net/programs/';
+  for (const channel of ['facebook', 'instagram']) {
+    const context = fixture();
+    await context.deliver(channel, {}, { ...post, title: 'Radio update', summary: '', body, facebookCaption: '', instagramCaption: '' });
+    const write = context.calls.find(call => call.options.method === 'POST');
+    assert.equal(write.parameters.get('caption'), expected);
+    assert.equal(write.parameters.get('caption').includes('[the full interview]('), false);
+  }
+});
+
+test('explicit social captions and summary fallbacks retain their existing plain strings', async () => {
+  for (const channel of ['facebook', 'instagram']) for (const mode of ['explicit', 'summary']) {
+    const context = fixture();
+    const literal = '[Keep this exact caption](https://rayanfm.net/programs/)';
+    await context.deliver(channel, {}, { ...post, title: 'Radio update', body: '[Article link](https://rayanfm.net/)',
+      summary: mode === 'summary' ? literal : '', facebookCaption: mode === 'explicit' ? literal : '', instagramCaption: mode === 'explicit' ? literal : '' });
+    assert.equal(context.calls.find(call => call.options.method === 'POST').parameters.get('caption'), mode === 'explicit' ? literal : `Radio update\n\n${literal}`);
+  }
+});
+
+test('social fallback limits count converted article links exactly and reject an extra character before provider reads', async () => {
+  const markup = '[Read more](https://rayanfm.net/source/)';
+  const plain = 'Read more (https://rayanfm.net/source/)';
+  for (const [channel, maximum] of [['facebook', 5000], ['instagram', 2200]]) {
+    const body = markup + 'x'.repeat(maximum - 3 - plain.length);
+    const selected = { ...post, title: 'T', summary: '', body, facebookCaption: '', instagramCaption: '' };
+    assert.equal(selected.title.length + 2 + body.length, maximum + 1, 'Raw named-link syntax is longer than its rendered caption');
+    const context = fixture();
+    await context.deliver(channel, {}, selected);
+    const actual = context.calls.find(call => call.options.method === 'POST').parameters.get('caption');
+    assert.equal(actual.length, maximum);
+    assert.equal(actual, 'T\n\n' + plain + 'x'.repeat(maximum - 3 - plain.length));
+    const overflow = fixture();
+    await assert.rejects(overflow.deliver(channel, {}, { ...selected, body: body + 'x' }), failed('caption_invalid'));
+    assert.equal(overflow.calls.length, 0);
+  }
+});
+
+test('URL normalization cannot expand a short named-link body into an oversized social request', async () => {
+  const body = `[تفاصيل](https://rayanfm.net/${'أ'.repeat(900)})`;
+  assert.ok(body.length < 2200);
+  for (const channel of ['facebook', 'instagram']) {
+    const context = fixture();
+    await assert.rejects(context.deliver(channel, {}, { ...post, title: 'T', summary: '', body, facebookCaption: '', instagramCaption: '' }), failed('caption_invalid'));
+    assert.equal(context.calls.length, 0);
+  }
+});
+
 test('an elapsed or malformed removal date fails closed before publication without affecting ordinary posts', async () => {
   const context = fixture();
   for (const removeAt of ['invalid', '', '2026-02-31T12:00:00Z', '2026-12-11T25:00:00Z', 1796980000000]) {

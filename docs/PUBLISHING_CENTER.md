@@ -14,6 +14,8 @@ Cancelled-post reuse, the recoverable Deleted library, and clearer removal-statu
 
 The **Unpublish** workflow for published posts is deployed. It uses the existing removal outbox and delivery history, with no additional migration. The release preflight verified the production database, all 15 migrations and the required schema. Automated workflow tests and live asset/access checks passed; the final native-browser control check was limited by automation timeouts, as recorded below.
 
+Optional clickable links in article bodies and the **Add link** editor are deployed. The release uses the existing schema, and live HTML checks confirm clickable links in an existing published article. Existing content was not rewritten or republished.
+
 The existing Google-only Cloudflare Access identity remains the sole authorized administrator, `rayanfm90.2@gmail.com`. Review and approval are separate actions performed by that administrator. Employee accounts, distinct reviewer roles, and multi-person approval are future work. Existing analytics and Messenger connections retain their separate credentials and behavior.
 
 ## Editorial workflow
@@ -33,6 +35,16 @@ Content edits are permitted only in draft. Returning an approved post to draft i
 The UI labels the browser's local timezone and converts the selected datetime to an exact UTC timestamp. Schedules may be up to 180 days ahead. Cron executes in UTC; delivery is not guaranteed at an exact second. The scheduling guard requires every selected channel to be configured and the master publishing switch to be enabled.
 
 The saved content library loads 100 records at a time. Use **Load older posts** to retrieve additional records without discarding an unsaved draft. Search, state filters, and the schedule list use the records currently loaded in the workspace. Reloading the saved list starts with the newest page.
+
+### Optional article links
+
+Select words in **Article text**, choose **Add link**, enter the URL and choose **Insert link**. Selected text fills the optional label; leave it blank to display the full URL. With no selection, insertion uses the current cursor. Insertion updates the local draft only: save it and complete the normal review, approval and publication workflow. Published content must return to draft through its existing confirmed-withdrawal workflow before editing.
+
+Article bodies remain plain text, with optional clickable HTTP or HTTPS links. A complete URL typed directly also becomes clickable. The editor stores readable labels using the restricted syntax `[label](https://example.com/path)`. For example, `Read [our programme guide](https://rayanfm.net/programs/)` displays the words “our programme guide” as a link. Links are optional; existing text and paragraph breaks do not require conversion. Website links open in a separate tab with `noopener noreferrer`, and Arabic labels are isolated from surrounding URL direction.
+
+The body editor, preview and public article use the shared safe-link parser. Only supported HTTP(S) destinations become links. Invalid or unsupported named-link markup stays visible as literal text. Raw HTML, scripts and general Markdown formatting are not enabled; text is escaped rather than inserted as executable HTML. A label does not establish that a destination is trustworthy, so review both the label and URL before approving publication.
+
+Titles, summaries and explicit platform captions retain their existing plain-string behavior. When no explicit Facebook or Instagram caption and no summary is supplied, the automatic body-based caption converts a valid `[label](URL)` to `label (URL)`, preserving the destination without carrying named-link syntax into the fallback. Raw URLs remain text in that caption, with their display behavior controlled by the destination platform. Review and scheduling validate the converted caption against the existing 5,000-character Facebook and 2,200-character Instagram limits; the provider applies the same limits before sending. An explicit caption or summary is not rewritten by this conversion.
 
 ### Reuse or delete a cancelled version
 
@@ -206,6 +218,8 @@ For the cancelled-post extension, verify return-to-draft on a deliberately cance
 
 For the Unpublish extension, verify a deliberately approved website-only test publication through explicit Unpublish, immediate public withdrawal, confirmed removal, and same-ID return to draft. Inspect the archived delivery and removal receipts and confirm that no new job exists before a new approval and schedule. Verify that unsafe partial removals, concurrent publishing/removal claims and stale revisions cannot return or delete a still-live version. Preserve unrelated publications and record this release's actual production checks separately; the existing 15-migration preflight remains required.
 
+For the optional-link extension, verify plain text, raw URLs, named Arabic/English links, malformed syntax and unsupported destinations in both preview and article HTML. Confirm escaped HTML, safe link attributes and matching caption limits at each exact boundary. Existing publication, removal and history behavior must retain its regression coverage. Record deployment and live verification separately; local parser and provider fixtures alone are not production evidence.
+
 ## Production repair — December 11, 2026
 
 The first production Worker update was running before migration `0013_publishing.sql` had been applied remotely. Missing tables caused both saved-post requests and the public news archive to return HTTP 503. The reviewed additive migration was applied to the existing CMS database; all 13 migrations and the required publishing columns were verified before deploying the repair. Existing content and media were preserved.
@@ -239,6 +253,12 @@ The CMS Worker and administration assets containing **Unpublish**, its explicit 
 SQLite-backed HTTP tests verify immediate website HTTP 410 and exclusion from the archive/RSS/sitemap, blocking editing and deletion before confirmed removal, independent cleanup while publishing is paused, fresh reviewed publication after return to draft, and delete/restore without republication. History tests retain the complete delivery and nested removal receipt, including original IDs and attempt details, and verify rollback if archiving fails. No live article was unpublished, returned, deleted or republished as a test.
 
 Production checks confirmed healthy HTTP 200 news, RSS, sitemap and the existing article before its chosen deadline; unauthenticated Unpublish requests remain protected by Cloudflare Access. The served CMS asset contains the new confirmation and action code. The authenticated CMS loaded successfully after refresh, but native Chrome automation timed out when selecting a post, so the final live control/confirmation walkthrough was not completed. No confirmation was submitted. Local component and complete HTTP lifecycle tests passed; no live social deletion is claimed.
+
+## Article links release — December 11, 2026
+
+The CMS link editor, website preview, public article renderer and body-based social caption conversion are deployed. No migration or content rewrite was needed; the release preflight verified the existing 15 migrations and publishing schema. Validation passed 462 backend integration tests, 391 CMS UI tests, global type checks, lint and the Worker build/dry run. The tests cover selection/cursor insertion, pending input preservation, exact whitespace, body and caption limits, normalized URLs, Arabic labels, escaped HTML, unsupported targets, punctuation and maximum-size text. An independent parser review found and verified the correction of a quadratic punctuation-trimming path; parsing now handles article-sized bracket runs without repeated suffix scanning.
+
+Live checks of `https://rayanfm.net/news/rayan-fm-official-instagram/` returned HTTP 200 and confirmed actual article-body anchors for `https://www.instagram.com/rayanfm.90.2/` and `https://rayanfm.net/`, both with `_blank` and `noopener noreferrer`. The news archive, RSS and sitemap remain HTTP 200, and the served CMS bundle contains **Add link** and **Insert link**. No test publication, content update or social request was made during deployment verification.
 
 ## Later phases
 

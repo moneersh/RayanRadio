@@ -1,4 +1,5 @@
 import { CmsError } from './errors.mjs';
+import { articlePlainText } from '../../shared/article-links.mjs';
 
 const CHANNELS = ['website', 'facebook', 'instagram'];
 const FIELDS = ['title', 'slug', 'summary', 'body', 'imageUrl', 'author', 'facebookCaption', 'instagramCaption', 'channels', 'removeAt'];
@@ -94,7 +95,7 @@ function content(input, updating) {
 function effectiveCaptions(row) {
   const channels = JSON.parse(row.channels_json);
   for (const [channel, maximum, explicit] of [['facebook', 5000, row.facebook_caption], ['instagram', 2200, row.instagram_caption]]) {
-    if (channels.includes(channel) && (explicit || [row.title, row.summary || row.body].join('\n\n')).length > maximum) {
+    if (channels.includes(channel) && (explicit || [row.title, row.summary || articlePlainText(row.body)].join('\n\n')).length > maximum) {
       fail(`${channel}_caption_too_long`);
     }
   }

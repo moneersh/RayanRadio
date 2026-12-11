@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
+import { articleLinkMarkup, articleLinkUrl, articleTextSegments } from '../../shared/article-links.mjs';
 import { ApiError } from './api';
 import { preparePublishingImage } from './publishing-media';
 import {
@@ -38,6 +39,14 @@ const policyBaseline = ref<string | null>(null);
 const currentTime = ref(Date.now());
 const previewChannel = ref<PublishingChannel>('website');
 const fieldErrors = ref<Record<string, string>>({});
+const bodyEditor = ref<InstanceType<typeof window.HTMLTextAreaElement> | null>(null);
+const linkLabelInput = ref<HTMLInputElement | null>(null);
+const linkUrlInput = ref<HTMLInputElement | null>(null);
+const linkEditorOpen = ref(false);
+const linkLabel = ref('');
+const linkUrl = ref('');
+const linkError = ref('');
+let linkSelection = { start: 0, end: 0, body: '' };
 let active = true;
 let destroyed = false;
 let readVersion = 0;
@@ -45,7 +54,8 @@ let readController: AbortController | undefined;
 let clock: number | undefined;
 const timezone = new Intl.DateTimeFormat('en').resolvedOptions().timeZone || 'your device timezone';
 const policyDirty = computed(() => policyRemoveAt.value !== policyBaseline.value);
-const dirty = computed(() => JSON.stringify(draft) !== baseline.value || policyDirty.value);
+const linkDirty = computed(() => linkEditorOpen.value && Boolean(linkLabel.value || linkUrl.value));
+const dirty = computed(() => JSON.stringify(draft) !== baseline.value || policyDirty.value || linkDirty.value);
 const removalEnabled = computed({ get: () => draft.removeAt != null, set: (value: boolean) => { draft.removeAt = value ? '' : null; } });
 const removalLocalTime = computed({ get: () => publishingDateInput(draft.removeAt), set: (value: string) => { draft.removeAt = publishingLocalIso(value) || value; } });
 const policyEnabled = computed({ get: () => policyRemoveAt.value !== null, set: (value: boolean) => { policyRemoveAt.value = value ? '' : null; } });
@@ -85,6 +95,8 @@ const upcoming = computed(() => posts.value.filter(post => post.state === 'sched
   && post.deliveries.some(delivery => ['queued', 'waiting', 'processing'].includes(delivery.status)))
   .sort((a, b) => Date.parse(a.scheduledAt!) - Date.parse(b.scheduledAt!)));
 const previewText = computed(() => previewChannel.value === 'website' ? draft.body : publishingCaption(draft, previewChannel.value));
+const websiteSegments = computed(() => articleTextSegments(draft.body));
+const socialLengths = computed(() => ({ facebook: publishingCaption(draft, 'facebook').length, instagram: publishingCaption(draft, 'instagram').length }));
 const imageValid = computed(() => publishingImage(draft.imageUrl));
 const selectedChannelNames = computed(() => draft.channels.map(channel => channelNames[channel]).join(', '));
 const date = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
@@ -110,6 +122,7 @@ function applyPost(post: PublishingPost) {
   confirmDelete.value = false;
   confirmUnpublish.value = false;
   currentTime.value = Date.now();
+  resetLinkEditor();
   resultsCheckedAt.value = new Date().toISOString();
   if (!draft.channels.includes(previewChannel.value)) previewChannel.value = draft.channels[0] || 'website';
 }
@@ -123,6 +136,7 @@ async function refresh(automatic = false) {
   readController = controller;
   const startDraft = JSON.stringify(draft);
   const startPolicy = policyRemoveAt.value;
+  const startLink = JSON.stringify([linkEditorOpen.value, linkLabel.value, linkUrl.value]);
   const wasDirty = dirty.value;
   const previousNotice = notice.value;
   const id = selected.value?.id;
@@ -144,7 +158,7 @@ async function refresh(automatic = false) {
     nextOffset.value = Number.isSafeInteger(list.nextOffset) && list.nextOffset! > 0 ? list.nextOffset! : null;
     totalPosts.value = Number.isSafeInteger(list.total) && list.total! >= 0 ? list.total! : null;
     signedOut.value = false;
-    const unchanged = JSON.stringify(draft) === startDraft && policyRemoveAt.value === startPolicy;
+    const unchanged = JSON.stringify(draft) === startDraft && policyRemoveAt.value === startPolicy && JSON.stringify([linkEditorOpen.value, linkLabel.value, linkUrl.value]) === startLink;
     if (post && unchanged) applyPost(post);
     if (wasDirty || !unchanged) notice.value = 'Saved list refreshed. Your unsaved draft is still here.';
     else if (!automatic) notice.value = 'Saved posts and channel status refreshed.';
@@ -222,6 +236,7 @@ function newDraft() {
   previewChannel.value = 'website';
   confirmDelete.value = false;
   confirmUnpublish.value = false;
+  resetLinkEditor();
   if (deletedView.value) { deletedView.value = false; void refresh(); }
 }
 
@@ -233,6 +248,7 @@ async function changeLibrary(deleted: boolean) {
   baseline.value = JSON.stringify(draft);
   policyRemoveAt.value = null; policyBaseline.value = null;
   confirmDelete.value = false; confirmUnpublish.value = false; conflict.value = false; reviewed.value = false; fieldErrors.value = {};
+  resetLinkEditor();
   deletedView.value = deleted;
   await refresh();
 }
@@ -248,7 +264,58 @@ function discard() {
   if (selected.value) applyPost(selected.value);
   else { Object.assign(draft, emptyPublishingDraft()); baseline.value = JSON.stringify(draft); policyRemoveAt.value = null; policyBaseline.value = null; fieldErrors.value = {}; conflict.value = false; }
   problem.value = '';
+  resetLinkEditor();
   notice.value = 'Unsaved changes discarded. Reload the list to retrieve a newer saved version.';
+}
+
+function resetLinkEditor() {
+  linkEditorOpen.value = false;
+  linkLabel.value = ''; linkUrl.value = ''; linkError.value = '';
+}
+
+async function addLink() {
+  if (editorDisabled.value) return;
+  if (linkEditorOpen.value) { linkUrlInput.value?.focus(); return; }
+  const start = bodyEditor.value?.selectionStart ?? draft.body.length;
+  const end = bodyEditor.value?.selectionEnd ?? start;
+  const selection = draft.body.slice(start, end);
+  const trimmed = selection.trim();
+  linkSelection = trimmed ? { start: start + selection.length - selection.trimStart().length, end: end - selection.length + selection.trimEnd().length, body: draft.body }
+    : { start: end, end, body: draft.body };
+  linkLabel.value = trimmed;
+  linkUrl.value = '';
+  linkError.value = '';
+  linkEditorOpen.value = true;
+  await nextTick();
+  (trimmed ? linkUrlInput.value : linkLabelInput.value)?.focus();
+}
+
+async function cancelLink() {
+  const selection = linkSelection;
+  resetLinkEditor();
+  await nextTick();
+  bodyEditor.value?.focus();
+  if (selection.body === draft.body) bodyEditor.value?.setSelectionRange(selection.start, selection.end);
+}
+
+async function insertLink() {
+  if (editorDisabled.value || !linkEditorOpen.value) return;
+  linkError.value = '';
+  const url = articleLinkUrl(linkUrl.value.trim());
+  if (!url) { linkError.value = 'Enter a full http:// or https:// URL without login details, spaces or backslashes.'; return; }
+  const markup = articleLinkMarkup(linkLabel.value, url);
+  if (!markup) { linkError.value = 'Use a readable label on one line, without brackets, backslashes or hidden formatting characters.'; return; }
+  if (linkSelection.body !== draft.body) { linkError.value = 'The article changed. Cancel this link, select its insertion point and choose Add link again.'; return; }
+  const before = draft.body.slice(0, linkSelection.start);
+  const after = draft.body.slice(linkSelection.end);
+  const inserting = linkSelection.start === linkSelection.end;
+  const insertion = `${inserting && before && !/\s$/.test(before) ? ' ' : ''}${markup}${inserting && after && !/^\s/.test(after) ? ' ' : ''}`;
+  if (before.length + insertion.length + after.length > 20000) { linkError.value = 'This link would exceed the article’s 20,000 character limit. Shorten the article or link first.'; return; }
+  draft.body = before + insertion + after;
+  const cursor = before.length + insertion.length;
+  resetLinkEditor();
+  await nextTick();
+  bodyEditor.value?.focus(); bodyEditor.value?.setSelectionRange(cursor, cursor);
 }
 
 function validate() {
@@ -354,7 +421,9 @@ function mutationFailure(cause: unknown) {
 }
 
 async function save() {
-  if (busy.value || !editable.value || signedOut.value || conflict.value || status.value?.storage?.ready === false || !validate()) return;
+  if (busy.value || !editable.value || signedOut.value || conflict.value || status.value?.storage?.ready === false) return;
+  if (linkDirty.value) { linkError.value = 'Insert or cancel this link before saving the draft.'; return; }
+  if (!validate()) return;
   readVersion++;
   readController?.abort();
   operation.value = 'save';
@@ -762,19 +831,96 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             <div class="publishing-field">
               <label for="publishing-body">Article text <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label><textarea
                 id="publishing-body"
+                ref="bodyEditor"
                 v-model="draft.body"
                 dir="auto"
                 maxlength="20000"
                 rows="10"
                 :aria-invalid="Boolean(fieldErrors.body)"
+                aria-describedby="publishing-body-help"
               /><p
                 v-if="fieldErrors.body"
                 class="publishing-field-error"
               >
                 {{ fieldErrors.body }}
-              </p><p class="publishing-help">
-                Plain text. Paragraph breaks are preserved on the website.
+              </p><p
+                id="publishing-body-help"
+                class="publishing-help"
+              >
+                Paragraph breaks are preserved. Full http:// and https:// URLs are clickable on the website. Use Add link for readable linked text.
               </p>
+              <button
+                type="button"
+                class="publishing-text-button publishing-add-link"
+                :disabled="editorDisabled"
+                :aria-expanded="linkEditorOpen"
+                aria-controls="publishing-link-editor"
+                @click="addLink"
+              >
+                Add link
+              </button>
+              <div
+                v-if="linkEditorOpen"
+                id="publishing-link-editor"
+                class="publishing-link-editor"
+                role="group"
+                aria-label="Add an article link"
+              >
+                <p class="publishing-help">
+                  Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.
+                </p>
+                <div class="publishing-field-row">
+                  <div class="publishing-field">
+                    <label for="publishing-link-label">Link label <span>Optional</span></label><input
+                      id="publishing-link-label"
+                      ref="linkLabelInput"
+                      v-model="linkLabel"
+                      dir="auto"
+                      placeholder="Read the full announcement"
+                      @keydown.enter.prevent="insertLink"
+                    >
+                  </div>
+                  <div class="publishing-field">
+                    <label for="publishing-link-url">Link URL</label><input
+                      id="publishing-link-url"
+                      ref="linkUrlInput"
+                      v-model="linkUrl"
+                      type="url"
+                      dir="ltr"
+                      placeholder="https://example.com/announcement"
+                      :aria-invalid="Boolean(linkError)"
+                      :aria-describedby="linkError ? 'publishing-link-error' : undefined"
+                      @keydown.enter.prevent="insertLink"
+                    >
+                  </div>
+                </div>
+                <p
+                  v-if="linkError"
+                  id="publishing-link-error"
+                  class="publishing-field-error"
+                  role="alert"
+                >
+                  {{ linkError }}
+                </p>
+                <div class="publishing-link-actions">
+                  <button
+                    type="button"
+                    class="button button-secondary"
+                    :disabled="editorDisabled"
+                    @click="insertLink"
+                  >
+                    Insert link
+                  </button>
+                  <button
+                    type="button"
+                    class="button button-secondary"
+                    :disabled="busy"
+                    @click="cancelLink"
+                  >
+                    Cancel link
+                  </button>
+                </div>
+              </div>
             </div>
             <div class="publishing-field">
               <label for="publishing-image">Public image URL <span>Optional except Instagram</span></label><input
@@ -867,14 +1013,14 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               v-if="draft.channels.includes('facebook')"
               class="publishing-field"
             >
-              <label for="publishing-facebook">Facebook caption <span>{{ draft.facebookCaption.length }} / 5,000</span></label><textarea
+              <label for="publishing-facebook">Facebook caption <span>{{ socialLengths.facebook }} / 5,000</span></label><textarea
                 id="publishing-facebook"
                 v-model="draft.facebookCaption"
                 dir="auto"
                 maxlength="5000"
                 rows="4"
               /><p class="publishing-help">
-                Leave blank to use the title followed by the summary, or article text when there is no summary.
+                Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations.
               </p><p
                 v-if="fieldErrors.facebookCaption"
                 class="publishing-field-error"
@@ -886,14 +1032,14 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               v-if="draft.channels.includes('instagram')"
               class="publishing-field"
             >
-              <label for="publishing-instagram">Instagram caption <span>{{ draft.instagramCaption.length }} / 2,200</span></label><textarea
+              <label for="publishing-instagram">Instagram caption <span>{{ socialLengths.instagram }} / 2,200</span></label><textarea
                 id="publishing-instagram"
                 v-model="draft.instagramCaption"
                 dir="auto"
                 maxlength="2200"
                 rows="4"
               /><p class="publishing-help">
-                Leave blank to use the title followed by the summary, or article text when there is no summary. Caption links are plain text.
+                Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations. Caption links are plain text.
               </p><p
                 v-if="fieldErrors.instagramCaption"
                 class="publishing-field-error"
@@ -1090,7 +1236,26 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               class="publishing-preview-copy"
               dir="auto"
             >
-              {{ previewText || 'Your content preview will appear here.' }}
+              <template v-if="previewChannel === 'website' && websiteSegments.length">
+                <template
+                  v-for="(segment, index) in websiteSegments"
+                  :key="index"
+                >
+                  <a
+                    v-if="segment.href"
+                    :href="segment.href"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    dir="auto"
+                  ><bdi v-text="segment.text" /></a><span
+                    v-else
+                    v-text="segment.text"
+                  />
+                </template>
+              </template><span
+                v-else
+                v-text="previewText || 'Your content preview will appear here.'"
+              />
             </p><p
               v-if="previewChannel !== 'website' && !draft.channels.includes(previewChannel)"
               class="publishing-help"
@@ -1296,6 +1461,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
 .publishing-load-older{width:100%;margin-top:14px}.publishing-removal-toggle{display:flex;align-items:center;gap:10px;margin:20px 0;font-size:.8125rem;color:#4c5f7e;line-height:1.8}.publishing-removal-toggle input{width:17px;height:17px;accent-color:#25397c}.publishing-removal-editor .publishing-removal-toggle{margin:0 0 12px}
 .publishing-library-tabs{display:flex;gap:6px;margin-top:16px}.publishing-library-tabs button{flex:1;min-height:40px;border:1px solid #dce3ef;border-radius:7px;background:#fff;color:#68758e;font-size:.75rem}.publishing-library-tabs button[aria-pressed=true]{background:#edf2fc;border-color:#d1dcef;color:#25397c}.publishing-post-list .publishing-restore{width:auto;margin:0 10px 10px;padding:7px 10px;min-height:36px;border-color:#dce3ef;color:#25397c;font-size:.6875rem}.publishing-delete-confirm{margin-top:18px;padding:16px;border:1px solid #ead8c5;border-radius:10px;background:#fff9f2;font-size:.8125rem;line-height:1.8}.publishing-delete-confirm p{margin:0 0 12px}.publishing-delete-confirm .button{margin:0 8px 8px 0}
 .publishing-unpublish-confirm{margin-top:18px;padding:18px;border:1px solid #d3deef;border-radius:10px;background:#f3f7fe;font-size:.8125rem;line-height:1.8}.publishing-unpublish-confirm p{margin:0 0 12px}.publishing-unpublish-confirm .button{margin:0 8px 8px 0}
+.publishing-add-link{margin-top:7px;padding-inline:0}.publishing-link-editor{margin-top:10px;padding:18px;border:1px solid #dce4f1;border-radius:10px;background:#f6f9fe}.publishing-link-editor>.publishing-help{margin-top:0;margin-bottom:15px}.publishing-link-editor .publishing-field{margin-bottom:12px}.publishing-link-editor .publishing-field-row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.publishing-link-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:13px}.publishing-preview-copy a{color:#25397c;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}.publishing-preview-copy a:focus-visible{outline:2px solid #b3561e;outline-offset:3px}@media(max-width:650px){.publishing-link-editor .publishing-field-row{grid-template-columns:minmax(0,1fr)}.publishing-link-editor{padding:14px}}
 @media(max-width:800px){.publishing-channel-card{flex-wrap:wrap}}
 .publishing-channel-card .publishing-removal-readiness{flex-basis:100%;margin:0;color:#73819a}.publishing-removal-editor{padding:0 0 20px}.publishing-removal-editor .publishing-review-check{margin:0 0 12px}.publishing-removal-editor .publishing-field{margin-bottom:8px}.publishing-removal-policy{margin-top:28px;padding:22px;border:1px solid #dfe5ef;border-radius:12px;background:#fafbfd}.publishing-removal-policy h3{margin:0;color:#2d4065;font-size:.9375rem}.publishing-removal-policy fieldset{border:0;margin:0;padding:0;min-width:0}.publishing-removal-policy .publishing-field{max-width:360px;margin-bottom:0}.publishing-removal-policy>.button{margin-top:16px}.publishing-removal-result{margin-top:14px;padding-top:14px;border-top:1px solid #edf0f6}.removal-removed{background:#eaf6ef;color:#337555}.removal-failed,.removal-uncertain,.removal-manual_required{background:#fff0ec;color:#a55543}
 </style>
