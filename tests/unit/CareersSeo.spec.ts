@@ -31,6 +31,18 @@ describe('Careers search metadata', () => {
     expect(indexablePaths).not.toContain('/careers/current-opportunity');
   });
 
+  it('uses the available Arabic title and description on English metadata when no English translation was entered', () => {
+    setPublishedOpportunities([{ ...opportunity, title: '', description: '' }]);
+    const seo = pageSeo('/en/careers/current-opportunity/', 'en');
+    expect(seo.title).toBe('فرصة حالية | Rayan Radio FM 90.2');
+    expect(seo.description).toBe('تفاصيل فرصة منشورة.');
+    expect(seo.ogTitle).toBe(seo.title);
+    expect(seo.ogDescription).toBe(seo.description);
+    expect(seo.noindex).toBe(false);
+    const directory = pageSeo('/en/careers/', 'en').graph.find(item => item['@type'] === 'ItemList');
+    expect(directory?.itemListElement).toEqual([{ '@type': 'ListItem', position: 1, name: opportunity.title_ar, url: `${SITE_URL}/en/careers/current-opportunity/` }]);
+  });
+
   it('preserves a closed opportunity title but excludes it from indexable URLs', () => {
     setPublishedOpportunities([{ ...opportunity, status: 'closed' }]);
     const seo = pageSeo('/careers/current-opportunity', 'en');
