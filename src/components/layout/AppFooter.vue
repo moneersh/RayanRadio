@@ -244,13 +244,16 @@
         <p>{{ locale === 'en' ? `© ${currentYear} Rayan FM — All Rights Reserved` : `© ${currentYear} إذاعة الريان — جميع الحقوق محفوظة` }}</p>
         <nav
           class="footer-legal-links"
-          :aria-label="locale === 'ar' ? 'روابط قانونية' : 'Legal links'"
+          :aria-label="locale === 'ar' ? 'روابط تذييل الصفحة' : 'Footer links'"
         >
           <router-link :to="localizedPath('/privacy-policy', locale)">
             {{ t('privacy.title') }}
           </router-link>
           <router-link :to="localizedPath('/terms-of-service', locale)">
             {{ t('terms.title') }}
+          </router-link>
+          <router-link :to="localizedPath('/careers', locale)">
+            {{ t('nav.careers') }}
           </router-link>
         </nav>
       </div>
@@ -279,7 +282,6 @@ const quickLinks = [
   { path: "/", key: "nav.home" },
   { path: "/about", key: "nav.about" },
   { path: "/programs#programs", key: "nav.programs" },
-  { path: "/careers", key: "nav.careers" },
   { path: "/contact", key: "nav.contact" },
 ];
 const socialItems = [

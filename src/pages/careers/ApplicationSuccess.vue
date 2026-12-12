@@ -14,6 +14,12 @@ const receipt = takeApplicationReceipt();
 
 <template>
   <CareersLayout>
+    <section class="careers-hero">
+      <div class="careers-container">
+        <span class="careers-eyebrow">{{ copy.eyebrow }}</span>
+        <h1>{{ copy.success }}</h1>
+      </div>
+    </section>
     <div class="careers-container careers-body">
       <section class="careers-state">
         <div
@@ -22,9 +28,6 @@ const receipt = takeApplicationReceipt();
         >
           ✓
         </div>
-        <h1 style="margin-inline:auto">
-          {{ copy.success }}
-        </h1>
         <template v-if="receipt">
           <h2>{{ copy.received }}</h2>
           <p>{{ copy.position }}: {{ receipt.position }}</p>
