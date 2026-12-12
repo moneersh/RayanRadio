@@ -116,3 +116,25 @@ test('concurrent and stale opportunity edits and publication commands do not cre
         assert.match(saved.mutation_token, /^[0-9a-f-]{36}$/);
     }
 });
+
+test('time to hire uses the recorded hiring decision and ignores later candidate edits', async t => {
+    const f = await fixture(t);
+    await open(f);
+    await f.api.handlePublic(submission(), f.env);
+    let candidate = f.db.prepare('SELECT * FROM applications').get();
+    for (const status of ['shortlisted', 'interview_scheduled', 'interviewed', 'offer_sent', 'accepted']) {
+        candidate = await f.store.updateApplication(candidate.id, {
+            revision: candidate.revision, status,
+            ...(status === 'interview_scheduled' ? { interview_at: '2026-12-15T12:00:00.000Z', interview_details: 'Human-scheduled interview.' } : {}),
+            ...(status === 'offer_sent' ? { offer_details: 'Human-approved offer.' } : {}),
+        }, admin);
+    }
+    f.setNow(Date.UTC(2026, 11, 21, 12));
+    candidate = await f.store.updateApplication(candidate.id, { revision: candidate.revision, status: 'hired' }, admin);
+    assert.equal((await f.store.dashboard(admin)).averageTimeToHire, 10);
+    f.setNow(Date.UTC(2027, 0, 10, 12));
+    await f.store.updateApplication(candidate.id, { revision: candidate.revision, rating: 5 }, admin);
+    assert.equal((await f.store.dashboard(admin)).averageTimeToHire, 10, 'A rating edit after hiring must not extend the hiring interval');
+    f.db.prepare("DELETE FROM application_status_history WHERE application_id=? AND new_status='hired'").run(candidate.id);
+    assert.equal((await f.store.dashboard(admin)).averageTimeToHire, null, 'Missing hiring history is unavailable rather than inferred from updated_at');
+});
