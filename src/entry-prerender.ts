@@ -9,7 +9,7 @@ import AppHeader from './components/layout/AppHeader.vue';
 import AppFooter from './components/layout/AppFooter.vue';
 import { useProgramsStore } from './store/useProgramsStore';
 import { useSiteStore } from './store/useSiteStore';
-import { setPublishedPrograms } from './seo/site';
+import { setPublishedPrograms, setPublishedOpportunities } from './seo/site';
 import ar from './i18n/ar.json';
 import en from './i18n/en.json';
 import { useStaffStore } from './store/useStaffStore';
@@ -26,6 +26,7 @@ export async function render(path: string, locale: 'ar' | 'en', content?: Preren
   programs.page = content?.programs?.page || null;
   programs.loaded = Boolean(content?.programs);
   setPublishedPrograms(programs.programs);
+  setPublishedOpportunities(content?.careers?.opportunities || []);
   if (content?.staff) useStaffStore(pinia).staffData = content.staff;
   const site = useSiteStore(pinia);
   site.currentLocale = locale;
@@ -33,5 +34,6 @@ export async function render(path: string, locale: 'ar' | 'en', content?: Preren
   const app = createSSRApp({ render: () => h('div', { class: 'prerendered-site' }, [h(AppHeader), h('main', [h(RouterView)]), h(AppFooter)]) });
   app.use(pinia).use(router).use(createHead()).use(createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { ar, en }, globalInjection: true }));
   app.provide('prerender-chairman-message', content?.chairman ?? null);
+  app.provide('prerender-careers', content?.careers ?? null);
   return renderToString(app);
 }

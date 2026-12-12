@@ -4,6 +4,7 @@ import i18n from '../i18n';
 import { routes } from './routes';
 import { localizedPath, programPath, resolveLegacyPage, resolveProgram } from '../seo/site';
 import { createPageScroll } from '../utils/pageScroll';
+import { requiresPrivateDocumentNavigation } from '../utils/recruitmentPrivacy';
 
 const history = createWebHistory(import.meta.env.BASE_URL);
 const pageScroll = createPageScroll();
@@ -31,8 +32,12 @@ router.afterEach((_to, _from, failure) => {
   if (!failure) pageScroll.activate();
 });
 router.beforeEach(to => {
+  if (typeof window !== 'undefined' && requiresPrivateDocumentNavigation(to.fullPath)) {
+    window.location.assign(to.fullPath);
+    return false;
+  }
   const lower = to.path.toLowerCase();
-  if (lower !== to.path && /^\/(?:en\/)?(?:about|programs|contact|privacy-policy|terms-of-service)(?:\/|$)/.test(lower)) {
+  if (lower !== to.path && /^\/(?:en\/)?(?:about|programs|careers|contact|privacy-policy|terms-of-service)(?:\/|$)/.test(lower)) {
     return { path: lower, query: to.query, hash: to.hash, replace: true };
   }
   // Preserve legacy language links while moving them to crawlable static URLs.

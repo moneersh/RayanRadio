@@ -347,6 +347,10 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
   }
 
   return {
+    async sendRecruitment(notification) {
+      return send({ to: notification.to, replyTo: CONTACT_SENDER, subject: notification.subject,
+        text: notification.text, reference: notification.notification_id, kind: 'recruitment', createdAt: notification.created_at });
+    },
     async notifyStaff(inquiry) {
       if (!Object.hasOwn(categories, inquiry.category)) throw new GoogleApiError('invalid_inquiry_category');
       const text = [

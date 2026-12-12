@@ -35,6 +35,7 @@ export default defineConfig(({ command, mode }) => {
       proxy: {
         "/news": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/api/radio": { target: "http://127.0.0.1:8789", changeOrigin: false },
+        "/api/careers": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/api/staff": publicCmsProxy,
         "/api/station-programs": publicCmsProxy,
         "/api/public/chairman-message": publicCmsProxy,

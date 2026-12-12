@@ -1,8 +1,9 @@
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms } from '../../src/seo/site';
+import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms, setPublishedOpportunities } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/utils/programsApi';
+import { parseCareersDocument } from '../../src/utils/careersApi';
 
 /** Read-only smoke check: never sends Analytics events or requests private reports. */
 export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
@@ -51,6 +52,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   // A missing or invalid snapshot is a failure, never a reason to reuse a local
   // seed or the program registry left by a previous check in this process.
   setPublishedPrograms([]);
+  setPublishedOpportunities([]);
   await inspect('/programs-snapshot.json', async () => {
     const response = await request('/programs-snapshot.json');
     requireValue(response.ok, `HTTP ${response.status}`);
@@ -58,6 +60,12 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
       const snapshot: unknown = await response.json();
       setPublishedPrograms(parseProgramsDocument(snapshot).programs);
     } catch { throw new Error('Invalid published program snapshot'); }
+  });
+  await inspect('/api/careers', async () => {
+    const response = await request('/api/careers');
+    requireValue(response.ok, `HTTP ${response.status}`);
+    try { setPublishedOpportunities(parseCareersDocument(await response.json()).opportunities); }
+    catch { throw new Error('Invalid published careers document'); }
   });
   const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
   const aliases = [
@@ -98,7 +106,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
           requireValue([...document.querySelectorAll('script[src]')].some(script => {
             const source = new URL(script.getAttribute('src')!, expected.url);
             return source.hostname === 'www.googletagmanager.com' && source.pathname === '/gtm.js' && source.searchParams.get('id') === 'GTM-K5H322X8';
-          }), 'Expected Google Tag Manager container is missing');
+          }) || [...document.querySelectorAll('script[data-analytics-bootstrap]')].some(script => script.textContent?.includes('https://www.googletagmanager.com/gtm.js?id=GTM-K5H322X8') && script.textContent?.includes('__RAYAN_HR_PRIVATE__')), 'Expected Google Tag Manager container is missing');
           pagesChecked++;
         } finally { dom.window.close(); }
       });

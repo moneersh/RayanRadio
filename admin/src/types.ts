@@ -17,6 +17,9 @@ export interface StaffMember {
 export interface AdminSession {
   email: string;
   csrfToken: string;
+  hrRole?: 'super_admin' | 'hr_manager' | 'hr_reviewer';
+  hrPermissions?: string[];
+  cmsAccess?: boolean;
 }
 
 export interface StaffDraft {

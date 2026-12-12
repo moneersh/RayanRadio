@@ -279,6 +279,7 @@ const quickLinks = [
   { path: "/", key: "nav.home" },
   { path: "/about", key: "nav.about" },
   { path: "/programs#programs", key: "nav.programs" },
+  { path: "/careers", key: "nav.careers" },
   { path: "/contact", key: "nav.contact" },
 ];
 const socialItems = [

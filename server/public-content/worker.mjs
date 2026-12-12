@@ -1,5 +1,5 @@
 const CMS_ORIGIN = 'https://rayanfm.net';
-const PUBLIC_PATHS = new Set(['/api/station-programs', '/api/staff', '/api/public/chairman-message']);
+const PUBLIC_PATHS = new Set(['/api/station-programs', '/api/staff', '/api/public/chairman-message', '/api/careers']);
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 class PublicContentFailure extends Error {

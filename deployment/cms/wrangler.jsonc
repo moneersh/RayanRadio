@@ -10,6 +10,12 @@
   "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
   "routes": [
     { "pattern": "admin.rayanfm.net", "custom_domain": true },
+    { "pattern": "rayanfm.net/careers*", "zone_name": "rayanfm.net" },
+    { "pattern": "rayanfm.net/en/careers*", "zone_name": "rayanfm.net" },
+    { "pattern": "rayanfm.net/api/careers*", "zone_name": "rayanfm.net" },
+    { "pattern": "www.rayanfm.net/careers*", "zone_name": "rayanfm.net" },
+    { "pattern": "www.rayanfm.net/en/careers*", "zone_name": "rayanfm.net" },
+    { "pattern": "www.rayanfm.net/api/careers*", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/en/", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/about/", "zone_name": "rayanfm.net" },
@@ -57,7 +63,9 @@
     "database_id": "c557e6d2-021b-4e74-8e2b-5a3b87411e3c",
     "migrations_dir": "./migrations"
   }],
+  "r2_buckets": [{ "binding": "HR_FILES", "bucket_name": "rayanfm-hr-private" }],
   "services": [
+    { "binding": "HR_EMAIL", "service": "rayan-fm-contact-api", "entrypoint": "HrEmailService" },
     { "binding": "MESSENGER_SERVICE", "service": "rayan-fm-messenger-api" },
     { "binding": "YOUTUBE_CATALOG", "service": "rayan-fm-youtube-api" }
   ],
@@ -69,6 +77,8 @@
     "traces": { "enabled": false }
   },
   "vars": {
+    "CMS_HR_ENABLED": "true",
+    "HR_TURNSTILE_SITE_KEY": "0x4AAAAAAGrh11gukzgorU3J",
     "CMS_PUBLISHING_ENABLED": "true",
     "CMS_EXPIRY_ENABLED": "true",
     "CMS_SEARCH_DISCOVERY_ENABLED": "true",

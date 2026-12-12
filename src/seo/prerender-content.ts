@@ -4,11 +4,14 @@ import { parseStaffData, resolveStaffApiOrigin } from '../utils/staffApi';
 import { parseChairmanMessage } from '../utils/chairmanApi';
 import type { ProgramsDocument } from '../types/content';
 import { parseProgramsDocument } from '../utils/programsApi';
+import type { CareersDocument } from '../types/hr';
+import { parseCareersDocument } from '../utils/careersApi';
 
 export interface PrerenderContent {
   staff?: StaffData;
   chairman?: PublishedChairmanMessage | null;
   programs?: ProgramsDocument;
+  careers?: CareersDocument;
   warnings: string[];
 }
 
@@ -58,10 +61,11 @@ export async function fetchPrerenderContent(origin: string, request: typeof fetc
     }
     throw new PublicReadFailure('network');
   };
-  const [staff, chairman, programs] = await Promise.allSettled([
+  const [staff, chairman, programs, careers] = await Promise.allSettled([
     read('/api/staff', parseStaffData),
     read('/api/public/chairman-message', parseChairmanMessage),
     read('/api/station-programs', parseProgramsDocument),
+    read('/api/careers', parseCareersDocument),
   ]);
   const content: PrerenderContent = { warnings: [] };
   if (staff.status === 'fulfilled') content.staff = staff.value;
@@ -70,7 +74,14 @@ export async function fetchPrerenderContent(origin: string, request: typeof fetc
   else content.warnings.push(`Published chairman message unavailable (${failureReason(chairman.reason)}); no statement will be prerendered.`);
   if (programs.status === 'fulfilled') content.programs = programs.value;
   else content.warnings.push(`Published programs unavailable (${failureReason(programs.reason)}); no program content will be prerendered.`);
+  if (careers.status === 'fulfilled') content.careers = careers.value;
+  else content.warnings.push(`Published careers unavailable (${failureReason(careers.reason)}); no opportunity content will be prerendered.`);
   return content;
+}
+
+export function requirePublishedCareers(content: PrerenderContent): CareersDocument {
+  if (!content.careers) throw new Error('Published careers content is unavailable; static deployment is blocked.');
+  return content.careers;
 }
 
 /** A valid empty directory is publishable; a failed CMS read is not. */

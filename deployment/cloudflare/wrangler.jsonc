@@ -2,7 +2,7 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "rayan-fm-contact-api",
   "account_id": "935ae780b38a3e9c6483c67a47bd08da",
-  "main": "../../server/contact/worker.mjs",
+  "main": "../../server/contact/entry.mjs",
   "compatibility_date": "2026-11-15",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,

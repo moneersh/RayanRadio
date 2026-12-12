@@ -6,8 +6,9 @@ import worker, { createPublicContentWorker } from '../../../server/public-conten
 
 const origin = 'https://public-content.example.workers.dev';
 const cms = 'https://rayanfm.net';
-const paths = ['/api/station-programs', '/api/staff', '/api/public/chairman-message'];
+const paths = ['/api/station-programs', '/api/staff', '/api/public/chairman-message', '/api/careers'];
 const snapshots = {
+  '/api/careers': { opportunities: [], settings: { accepting_applications: false } },
   '/api/station-programs': { programs: [{ id: 'published', slug: 'current-show', title: 'برنامج منشور', titleEn: 'Published program', isActive: true }], page: { title: 'برامجنا', titleEn: 'Our programs' }, updatedAt: '2026-12-11T12:00:00Z' },
   '/api/staff': { members: [{ id: 'public-presenter', nameAr: 'مقدمة الإذاعة', nameEn: 'Station presenter' }], metadata: { lastUpdated: '2026-12-11T11:00:00Z' } },
   '/api/public/chairman-message': { message: { name_ar: 'رئيس الإذاعة', name_en: 'Chairman', message_ar: 'الكلمة المنشورة', message_en: 'The published statement.', updated_at: '2026-12-11T10:00:00Z' } },
@@ -29,7 +30,7 @@ test('every supported read uses only the fixed public CMS service request and re
     assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
     assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
   }
-  assert.equal(observed.length, 3);
+  assert.equal(observed.length, paths.length);
   observed.forEach((request, index) => {
     assert.equal(request.url, cms + paths[index]);
     assert.equal(request.method, 'GET');

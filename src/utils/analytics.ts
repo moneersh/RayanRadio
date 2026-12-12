@@ -1,4 +1,5 @@
 import { SOCIAL_CHANNELS } from '../seo/site';
+import { isPrivateRecruitmentPath } from './recruitmentPrivacy';
 
 interface AnalyticsPage {
   /** A new key for every page view, including a return through browser history. */
@@ -36,6 +37,7 @@ interface ContentScrollOptions {
 
 /** Queue through the existing Google tag; never configure a second destination. */
 function sendAnalyticsEvent(...command: AnalyticsCommand) {
+  if (isPrivateRecruitmentPath(window.location.pathname)) return;
   const browser = window as AnalyticsWindow;
   if (typeof browser.gtag === 'function') {
     browser.gtag(...command);

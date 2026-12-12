@@ -1,0 +1,13 @@
+{
+  "opportunities": [],
+  "settings": {
+    "turnstile_site_key": "test-site-key",
+    "privacy_policy_version": "test-recruitment-v1",
+    "privacy_notice_ar": "إشعار خصوصية مخصص للاختبارات.",
+    "privacy_notice_en": "Recruitment privacy notice for tests.",
+    "retention_months": 12,
+    "accepting_applications": false,
+    "max_resume_bytes": 10485760,
+    "accepted_resume_extensions": ["pdf", "doc", "docx", "rtf", "txt", "odt"]
+  }
+}

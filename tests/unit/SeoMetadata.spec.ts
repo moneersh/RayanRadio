@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { transformVNodeArgs } from 'vue';
 import { pageSeo, SITE_URL, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, activePrograms, programPath, resolveProgram, localizedPath, indexablePaths, legacyPageAliases } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
-import { fetchPrerenderContent, latestContentDate, requirePublishedPrograms } from '../../src/seo/prerender-content';
+import { fetchPrerenderContent, latestContentDate, requirePublishedPrograms, requirePublishedCareers } from '../../src/seo/prerender-content';
+import careersDocument from '../fixtures/careers.json';
 import seed from '../../deployment/cms/seed/staff.json';
 import { render } from '../../src/entry-prerender';
 
@@ -108,11 +109,11 @@ describe('published content for search-engine HTML', () => {
     const staff = structuredClone(seed);
     staff.members[0].nameEn = 'Freshly Published Presenter';
     const request = vi.fn(async (url: RequestInfo | URL, _options?: RequestInit) => new Response(JSON.stringify(
-      String(url).endsWith('/api/staff') ? staff : String(url).endsWith('/api/station-programs') ? { programs: programSeed, page: { ...programsPage, revision: 1 } } : { message: chairman },
+      String(url).endsWith('/api/staff') ? staff : String(url).endsWith('/api/station-programs') ? { programs: programSeed, page: { ...programsPage, revision: 1 } } : String(url).endsWith('/api/careers') ? careersDocument : { message: chairman },
     ), { status: 200 }));
     const content = await fetchPrerenderContent('https://admin.rayanfm.net', request);
     expect(content.warnings).toEqual([]);
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(4);
     expect(request.mock.calls.every(([, options]) => options?.credentials === 'omit' && !('Authorization' in (options.headers || {})))).toBe(true);
     expect(request.mock.calls.every(([, options]) => options?.redirect === 'manual'
       && options.headers && new Headers(options.headers).get('User-Agent') === 'RayanFM-Prerender/1.0')).toBe(true);
@@ -132,12 +133,12 @@ describe('published content for search-engine HTML', () => {
     const content = await fetchPrerenderContent('https://admin.rayanfm.net', request);
     expect(content.staff).toBeUndefined();
     expect(content.chairman).toBeUndefined();
-    expect(content.warnings).toHaveLength(3);
+    expect(content.warnings).toHaveLength(4);
   });
 
   const programDocument = { programs: programSeed, page: { ...programsPage, revision: 1 } };
   const publicDocument = (url: RequestInfo | URL) => String(url).endsWith('/api/staff') ? seed
-    : String(url).endsWith('/api/station-programs') ? programDocument : { message: chairman };
+    : String(url).endsWith('/api/station-programs') ? programDocument : String(url).endsWith('/api/careers') ? careersDocument : { message: chairman };
   const publicResponse = (url: RequestInfo | URL) => new Response(JSON.stringify(publicDocument(url)), {
     headers: { 'Content-Type': 'application/json' },
   });
@@ -213,5 +214,15 @@ describe('published content for search-engine HTML', () => {
     const now = Date.parse('2026-11-26T18:00:00Z');
     expect(latestContentDate([undefined, 'not-a-date', '2028-01-01'], now)).toBeUndefined();
     expect(latestContentDate(['2026-11-20', '2026-11-22T12:00:00-07:00'], now)).toBe('2026-11-22T19:00:00.000Z');
+  });
+
+  it('requires a validated careers feed for deployment and permits a truly empty directory', async () => {
+    const content = await fetchPrerenderContent('https://rayanfm.net', async url => String(url).endsWith('/api/careers')
+      ? new Response('{}', { status: 503 }) : publicResponse(url));
+    expect(content.careers).toBeUndefined();
+    expect(content.warnings).toEqual(['Published careers unavailable (HTTP 503); no opportunity content will be prerendered.']);
+    expect(() => requirePublishedCareers(content)).toThrow('static deployment is blocked');
+    const valid = await fetchPrerenderContent('https://rayanfm.net', async url => publicResponse(url));
+    expect(requirePublishedCareers(valid)).toEqual(careersDocument);
   });
 });

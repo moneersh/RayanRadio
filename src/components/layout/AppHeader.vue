@@ -209,6 +209,7 @@ const navItems = [
   { path: "/", key: "nav.home" },
   { path: "/about", key: "nav.about" },
   { path: "/programs", key: "nav.programs" },
+  { path: "/careers", key: "nav.careers" },
   { path: "/contact", key: "nav.contact" },
 ];
 </script>

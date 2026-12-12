@@ -25,6 +25,10 @@ import { createPublishingDiscovery } from './publishing-discovery.mjs';
 import { ProgramsStore, programInput, programRevision, programsPageInput, createProgramPlaylists } from './programs.mjs';
 import { renderProgramsPublic } from './programs-public.mjs';
 import { renderContentPublic } from './content-public.mjs';
+import { createHrApi } from './hr/api.mjs';
+import { authenticateHrAccess, hrIdentity, handleHrMemberships } from './hr-access.mjs';
+import { renderCareersPublic } from './hr/public.mjs';
+import { HrStore } from './hr/store.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
@@ -135,6 +139,8 @@ function allowedOrigins(env) {
 }
 
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
+  authenticateHr = authenticate === authenticateAccess ? authenticateHrAccess : authenticate,
+  hrApi = createHrApi(),
   programsStoreFactory = env => new ProgramsStore(env.CMS_DB), programPlaylists = createProgramPlaylists(),
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioSourceStatus = createRadioSourceStatus({ logger }),
   radioListeners = createRadioListeners({ logger }),
@@ -167,10 +173,12 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === '/api/careers' || path.startsWith('/api/careers/')) return await hrApi.handlePublic(request, env);
+        if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && /^\/(?:en\/)?careers/.test(path)) return await renderCareersPublic(request, env);
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname)
           && (path === '/programs' || path.startsWith('/programs/') || path === '/en/programs' || path.startsWith('/en/programs/')
             || ['/sitemap.xml', '/programs-sitemap.xml', '/programs-snapshot.json'].includes(path))) {
-          return await renderProgramsPublic(request, env, programsStoreFactory(env), { contentStore: storeFactory(env) });
+          return await renderProgramsPublic(request, env, programsStoreFactory(env), { contentStore: storeFactory(env), hrStore: new HrStore(env.CMS_DB) });
         }
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && ['/', '/en/', '/about/', '/en/about/'].includes(path)) {
           return await renderContentPublic(request, env, storeFactory(env), { programsStore: programsStoreFactory(env) });
@@ -280,13 +288,27 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         }
         if (path === '/api/admin' || path.startsWith('/api/admin/')) {
           if (path.startsWith('/api/admin/analytics/')) headers.set('Cache-Control', 'private, no-store');
-          const identity = await authenticate(request, env);
+          const hrRequest = path.startsWith('/api/admin/hr/') || path === '/api/admin/hr';
+          const sessionRequest = path === '/api/admin/session';
+          const identity = hrRequest || sessionRequest ? await authenticateHr(request, env) : await authenticate(request, env);
           if (['/api/admin', '/api/admin/', '/api/admin/login'].includes(path)) {
             if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
             headers.set('Location', '/');
             return new Response(null, { status: 302, headers });
           }
-          if (path === '/api/admin/session' && request.method === 'GET') return respond({ email: identity.email, csrfToken: await csrfToken(identity, env) });
+          if (sessionRequest && request.method === 'GET') {
+            const access = await hrIdentity(identity, env);
+            return respond({ email: identity.email, csrfToken: await csrfToken(identity, env), hrRole: access.hrRole, hrPermissions: [...access.permissions], cmsAccess: access.cmsAccess });
+          }
+          if (hrRequest) {
+            headers.set('Cache-Control', 'private, no-store');
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            const access = await hrIdentity(identity, env);
+            if (!['GET', 'HEAD'].includes(request.method)) await assertMutation(request, access, env);
+            if (['/api/admin/hr/members', '/api/admin/hr/reviewers'].includes(path)) return await handleHrMemberships(request, env, access);
+            return await hrApi.handleAdmin(request, env, access);
+          }
           if (path === '/api/admin/programs' || path.startsWith('/api/admin/programs/') || path === '/api/admin/programs-page' || path === '/api/admin/program-playlists') {
             headers.set('Cache-Control', 'private, no-store');
             const origin = request.headers.get('Origin');
@@ -659,6 +681,9 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
     async scheduled(controller, env, context) {
       // Publishing has its own minute cadence; preserve 15-minute reporting/import work.
       if (controller.cron === '* * * * *') {
+        if (env.CMS_HR_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => hrApi.scheduled(env)).catch(() => {
+          logger.error(JSON.stringify({ event: 'cms_hr_scheduled_failed' }));
+        }));
         if (env.CMS_EXPIRY_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => publishingCenter.expire(env)).catch(() => {
           logger.error(JSON.stringify({ event: 'cms_publication_expiry_failed' }));
         }));

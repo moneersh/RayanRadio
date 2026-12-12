@@ -4,6 +4,8 @@ import { ApiError, onSessionInvalidated, request } from './api';
 import type { AdminSession } from './types';
 import EmployeeProfiles from './EmployeeProfiles.vue';
 import ProgramManagement from './ProgramManagement.vue';
+import HRWorkspace from './hr/HRWorkspace.vue';
+import { permission } from './hr/types';
 import ChairmanMessage from './ChairmanMessage.vue';
 import FacebookComments from './FacebookComments.vue';
 import MessengerManagement from './MessengerManagement.vue';
@@ -15,9 +17,10 @@ import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 import stationLogo from '../../src/assets/logos/logo.png';
 
-type Section = 'employees' | 'programs' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
+type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
   : window.location.hash === '#/programs' ? 'programs'
+  : /^#\/opportunities(?:\/|$)/.test(window.location.hash) ? 'opportunities'
   : window.location.hash === '#/facebook-comments' ? 'comments'
   : window.location.hash === '#/messenger' ? 'messenger'
   : window.location.hash === '#/publishing' ? 'publishing'
@@ -27,8 +30,12 @@ const readSection = (): Section => window.location.hash === '#/chairman-message'
   : window.location.hash === '#/analytics/radio' ? 'radio'
   : window.location.hash === '#/analytics/website' ? 'website' : 'employees';
 const section = ref<Section>(readSection());
-const views = { employees: EmployeeProfiles, programs: ProgramManagement, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
-const currentView = computed(() => views[section.value]);
+const workspaceSession = ref<AdminSession | null>(null);
+const cmsAccess = computed(() => workspaceSession.value?.email.toLowerCase() === 'rayanfm90.2@gmail.com' && workspaceSession.value.cmsAccess !== false);
+const hrAccess = computed(() => permission(workspaceSession.value, 'hr.access'));
+const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions]));
+const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
+const currentView = computed(() => views[cmsAccess.value ? section.value : 'opportunities']);
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
 let active = true;
@@ -41,6 +48,7 @@ function hideWorkspace(error?: ApiError) {
   authVersion++;
   sessionController?.abort();
   authPhase.value = error?.status === 403 ? 'forbidden' : 'signed-out';
+  workspaceSession.value = null;
 }
 
 function verifySession(initial = false): Promise<void> {
@@ -54,8 +62,19 @@ function verifySession(initial = false): Promise<void> {
     try {
       const session = await request<AdminSession>('/api/admin/session', { signal: controller.signal });
       if (!active || version !== authVersion) return;
-      if (typeof session?.email !== 'string' || session.email.toLowerCase() !== 'rayanfm90.2@gmail.com'
-        || typeof session.csrfToken !== 'string' || !session.csrfToken.trim()) throw new ApiError(403, 'access_denied');
+      const mainAdministrator = typeof session?.email === 'string' && session.email.toLowerCase() === 'rayanfm90.2@gmail.com';
+      const hrMember = typeof session?.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(session.email)
+        && ['hr_manager', 'hr_reviewer'].includes(session.hrRole || '') && session.cmsAccess === false
+        && Array.isArray(session.hrPermissions) && session.hrPermissions.every(item => typeof item === 'string') && session.hrPermissions.includes('hr.access');
+      if ((!mainAdministrator && !hrMember) || typeof session.csrfToken !== 'string' || !session.csrfToken.trim()) throw new ApiError(403, 'access_denied');
+      workspaceSession.value = session;
+      if (!cmsAccess.value) {
+        if (!hrAccess.value) throw new ApiError(403, 'access_denied');
+        if (section.value !== 'opportunities') {
+          window.history.replaceState(null, '', '#/opportunities');
+          activateSection('opportunities');
+        }
+      } else if (section.value === 'opportunities' && !hrAccess.value) activateSection('employees');
       authPhase.value = 'ready';
     } catch (error) {
       if (!active || version !== authVersion) return;
@@ -110,7 +129,7 @@ function readOAuthOutcome() {
   url.searchParams.delete('reason');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
-const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
+const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, opportunities: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
 const shell = ref<HTMLElement | null>(null);
 const navigation = ref<HTMLElement | null>(null);
 let navigationObserver: InstanceType<typeof window.ResizeObserver> | undefined;
@@ -135,6 +154,7 @@ watch(navigation, element => {
 let navigationVersion = 0;
 
 function activateSection(next: Section) {
+  if (authPhase.value === 'ready' && ((!cmsAccess.value && next !== 'opportunities') || (next === 'opportunities' && !hrAccess.value))) return;
   if (section.value === next) return;
   scrollPositions[section.value] = window.scrollY;
   section.value = next;
@@ -149,7 +169,7 @@ const syncSection = () => activateSection(readSection());
 function navigate(next: Section, event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
-  const hash = next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
+  const hash = next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'opportunities' ? '#/opportunities' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
   if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   activateSection(next);
 }
@@ -265,9 +285,9 @@ onBeforeUnmount(() => {
       <div class="cms-navigation-heading">
         <a
           class="cms-home"
-          href="#/employees"
+          :href="cmsAccess ? '#/employees' : '#/opportunities'"
           aria-label="Rayan FM CMS home"
-          @click="navigate('employees', $event)"
+          @click="navigate(cmsAccess ? 'employees' : 'opportunities', $event)"
         >
           <span
             class="cms-home-mark"
@@ -290,36 +310,51 @@ onBeforeUnmount(() => {
       </div>
       <nav aria-label="CMS sections">
         <a
+          v-if="cmsAccess"
           href="#/employees"
           :aria-current="section === 'employees' ? 'page' : undefined"
           @click="navigate('employees', $event)"
         >Employee Profiles</a>
         <a
+          v-if="cmsAccess"
           href="#/programs"
           :aria-current="section === 'programs' ? 'page' : undefined"
           @click="navigate('programs', $event)"
         >Programs</a>
         <a
+          v-if="hrAccess"
+          href="#/opportunities"
+          :aria-current="section === 'opportunities' ? 'page' : undefined"
+          @click="navigate('opportunities', $event)"
+        >Opportunities</a>
+        <a
+          v-if="cmsAccess"
           href="#/chairman-message"
           :aria-current="section === 'chairman' ? 'page' : undefined"
           @click="navigate('chairman', $event)"
         >Chairman Message</a>
         <a
+          v-if="cmsAccess"
           href="#/facebook-comments"
           :aria-current="section === 'comments' ? 'page' : undefined"
           @click="navigate('comments', $event)"
         >Facebook Comments</a>
         <a
+          v-if="cmsAccess"
           href="#/messenger"
           :aria-current="section === 'messenger' ? 'page' : undefined"
           @click="navigate('messenger', $event)"
         >Messenger</a>
         <a
+          v-if="cmsAccess"
           href="#/publishing"
           :aria-current="section === 'publishing' ? 'page' : undefined"
           @click="navigate('publishing', $event)"
         >Publishing Center</a>
-        <div class="cms-analytics-navigation">
+        <div
+          v-if="cmsAccess"
+          class="cms-analytics-navigation"
+        >
           <span>Unified Analytics</span>
           <a
             href="#/analytics/website"
@@ -373,8 +408,11 @@ onBeforeUnmount(() => {
           Dismiss
         </button>
       </div>
-      <KeepAlive>
-        <component :is="currentView" />
+      <KeepAlive :key="workspaceKey">
+        <component
+          :is="currentView"
+          v-bind="section === 'opportunities' ? { session: workspaceSession } : {}"
+        />
       </KeepAlive>
     </div>
   </div>

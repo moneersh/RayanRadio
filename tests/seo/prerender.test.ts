@@ -3,20 +3,32 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, pageSeo, indexablePaths, activePrograms, localizedPath, programPath, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
+import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities } from '../../src/seo/site';
 import { parseProgramsDocument, programImageUrl } from '../../src/utils/programsApi';
+import { parseCareersDocument } from '../../src/utils/careersApi';
 import type { Program } from '../../src/types/content';
 
 // Metadata expectations must use the same published CMS document as the build.
-// A missing feed is recorded as null; historical initialization data is never used.
+// Failed feeds block deployment; historical initialization data is never used.
 const snapshot: unknown = JSON.parse(readFileSync('dist/programs-snapshot.json', 'utf8'));
 setPublishedPrograms(snapshot === null ? [] : parseProgramsDocument(snapshot).programs);
+const careers = parseCareersDocument(JSON.parse(readFileSync('dist/careers-snapshot.json', 'utf8')));
+setPublishedOpportunities(careers.opportunities);
 const programTitle = (program: Program, locale: string) => locale === 'en' ? program.titleEn || program.title : program.title;
 const programDescription = (program: Program, locale: string) => locale === 'en' ? program.descriptionEn || program.description : program.description;
 
 test('program metadata is derived from the validated published build snapshot', () => {
   assert.equal(activePrograms.length, snapshot === null ? 0 : parseProgramsDocument(snapshot).programs.length);
   assert.ok(activePrograms.every(program => program.isActive));
+});
+
+test('careers metadata is derived only from published CMS opportunities and excludes application forms', () => {
+  assert.equal(activeOpportunities.length, careers.opportunities.length);
+  for (const opportunity of activeOpportunities) {
+    assert.ok(indexablePaths.includes(`/careers/${opportunity.slug}`));
+    assert.equal(pageSeo(`/careers/${opportunity.slug}/apply`, 'ar').noindex, true);
+  }
+  assert.equal(pageSeo('/careers/success', 'en').noindex, true);
 });
 
 for (const locale of ['ar', 'en'] as const) {

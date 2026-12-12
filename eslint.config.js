@@ -43,6 +43,7 @@ export default [
         URL: 'readonly',
         FormData: 'readonly',
         BeforeUnloadEvent: 'readonly',
+        DOMParser: 'readonly', Window: 'readonly', HTMLScriptElement: 'readonly', HTMLFormElement: 'readonly', File: 'readonly',
       },
       parserOptions: {
         parser: tseslint.parser,
@@ -107,7 +108,7 @@ export default [
   },
   // Meta reporting runs in Workers; its Node 24 fixtures use the same Web APIs.
   {
-    files: ['server/public-content/**/*.mjs', 'tests/integration/public-content/**/*.mjs', 'server/cms/programs*.mjs', 'server/cms/content-public.mjs', 'tests/integration/cms/programs*.test.mjs', 'tests/integration/cms/content-public.test.mjs', 'server/cms/publishing*.mjs', 'tests/integration/cms/publishing*.test.mjs', 'server/cms/facebook*.mjs', 'server/cms/instagram-analytics.mjs', 'server/cms/messenger.mjs', 'server/messenger/**/*.mjs', 'tests/integration/messenger/**/*.mjs', 'tests/integration/cms/messenger*.test.mjs', 'tests/integration/cms/facebook*.test.mjs', 'tests/integration/cms/instagram*.test.mjs'],
+    files: ['server/public-content/**/*.mjs', 'tests/integration/public-content/**/*.mjs', 'server/cms/hr/**/*.mjs', 'server/cms/hr-access.mjs', 'server/contact/hr-email.mjs', 'server/contact/entry.mjs', 'tests/integration/hr/**/*.mjs', 'tests/integration/cms/hr-access.test.mjs', 'server/cms/programs*.mjs', 'server/cms/content-public.mjs', 'tests/integration/cms/programs*.test.mjs', 'tests/integration/cms/content-public.test.mjs', 'server/cms/publishing*.mjs', 'tests/integration/cms/publishing*.test.mjs', 'server/cms/facebook*.mjs', 'server/cms/instagram-analytics.mjs', 'server/cms/messenger.mjs', 'server/messenger/**/*.mjs', 'tests/integration/messenger/**/*.mjs', 'tests/integration/cms/messenger*.test.mjs', 'tests/integration/cms/facebook*.test.mjs', 'tests/integration/cms/instagram*.test.mjs'],
     languageOptions: {
       globals: Object.fromEntries([
         'AbortController', 'AbortSignal', 'Buffer', 'Headers', 'Request', 'Response',

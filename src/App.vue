@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useSiteStore } from "./store/useSiteStore";
 import { useRtl } from "./composables/useRtl";
@@ -7,10 +7,12 @@ import { installChannelClickTracking, installContentScrollTracking } from "./uti
 import AppHeader from "./components/layout/AppHeader.vue";
 import AppFooter from "./components/layout/AppFooter.vue";
 import ShoutstreamPlayer from "./components/player/ShoutstreamPlayer.vue";
+import { isPrivateRecruitmentPath } from "./utils/recruitmentPrivacy";
 
 const siteStore = useSiteStore();
 const { setLanguage } = useRtl();
 const route = useRoute();
+const privateRecruitment = computed(() => isPrivateRecruitmentPath(route.path));
 const contentRef = ref<HTMLElement | null>(null);
 let pageView = 0;
 let stopScrollTracking: (() => void) | undefined;
@@ -25,7 +27,7 @@ onMounted(() => {
   document.documentElement.setAttribute("data-theme", "rayanfm");
   if (contentRef.value) {
     const options = {
-      enabled: import.meta.env.PROD,
+      enabled: import.meta.env.PROD && !isPrivateRecruitmentPath(route.path),
       getPage: () => ({
         key: String(pageView),
         location: window.location.origin + route.path,
@@ -47,6 +49,7 @@ onUnmounted(() => {
 <template>
   <div
     class="app-shell bg-gradient-to-br from-rayan-light via-white to-rayan-gray"
+    :class="{ 'recruitment-private': privateRecruitment }"
   >
     <div
       ref="contentRef"
@@ -59,7 +62,7 @@ onUnmounted(() => {
       </main>
       <AppFooter />
     </div>
-    <ShoutstreamPlayer />
+    <ShoutstreamPlayer v-if="!privateRecruitment" />
   </div>
 </template>
 
@@ -73,6 +76,7 @@ onUnmounted(() => {
   overflow: hidden;
   padding-bottom: var(--radio-player-height, calc(108px + env(safe-area-inset-bottom)));
 }
+.app-shell.recruitment-private { padding-bottom: 0; }
 .app-content {
   flex: 1;
   min-height: 0;

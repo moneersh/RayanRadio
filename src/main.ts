@@ -5,11 +5,16 @@ import { createPinia } from "pinia";
 import App from "./App.vue";
 import router from "./router";
 import i18n from "./i18n";
+import { isPrivateRecruitmentPath } from "./utils/recruitmentPrivacy";
 
 const app = createApp(App);
 
 // Global error handler
 app.config.errorHandler = (err, vm, info) => {
+  if (isPrivateRecruitmentPath(window.location.pathname)) {
+    console.error("Recruitment page error");
+    return;
+  }
   console.error("Vue Error:", err, "Info:", info);
   console.error("Component:", vm);
   // Show error on screen if in development
@@ -20,6 +25,11 @@ app.config.errorHandler = (err, vm, info) => {
 
 // Catch unhandled promise rejections
 window.addEventListener("unhandledrejection", (event) => {
+  if (isPrivateRecruitmentPath(window.location.pathname)) {
+    event.preventDefault();
+    console.error("Recruitment request failed");
+    return;
+  }
   console.error("Unhandled Promise Rejection:", event.reason);
   if (import.meta.env.DEV) {
     // Show a more user-friendly error message

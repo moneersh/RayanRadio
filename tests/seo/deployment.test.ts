@@ -4,12 +4,15 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { checkSeoDeployment } from '../../scripts/seo/check-deployment';
-import { SITE_URL, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
+import { SITE_URL, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/utils/programsApi';
+import { parseCareersDocument } from '../../src/utils/careersApi';
 
 const snapshot: unknown = JSON.parse(await readFile('dist/programs-snapshot.json', 'utf8'));
 const buildPrograms = snapshot === null ? [] : parseProgramsDocument(snapshot).programs;
 setPublishedPrograms(buildPrograms);
+const careersSnapshot = parseCareersDocument(JSON.parse(await readFile('dist/careers-snapshot.json', 'utf8')));
+setPublishedOpportunities(careersSnapshot.opportunities);
 
 function builtSite(change?: (pathname: string, html: string) => { body?: string; headers?: Record<string, string>; status?: number }) {
   const fetcher: typeof fetch = async (input, init) => {
@@ -19,7 +22,7 @@ function builtSite(change?: (pathname: string, html: string) => { body?: string;
     let status = 200;
     let headers: Record<string, string> = {};
     try {
-      const filename = path.join('dist', pathname, pathname.endsWith('/') ? 'index.html' : '');
+      const filename = pathname === '/api/careers' ? 'dist/careers-snapshot.json' : path.join('dist', pathname, pathname.endsWith('/') ? 'index.html' : '');
       if ((await stat(filename)).isDirectory()) {
         status = 301;
         headers.Location = SITE_URL + url.pathname + '/';
@@ -180,7 +183,7 @@ test('public deployment check rejects an invalid snapshot and clears any previou
     ? { body: JSON.stringify({ programs: [{ id: 'unvalidated' }], page: {} }) }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 12);
+  assert.equal(result.expectedPages, 14 + careersSnapshot.opportunities.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length);
 });
 
@@ -197,7 +200,7 @@ test('public deployment check rejects a null snapshot instead of accepting a fai
     ? { body: 'null' }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 12);
+  assert.equal(result.expectedPages, 14 + careersSnapshot.opportunities.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length);
 });
 
@@ -216,7 +219,7 @@ test('public deployment check accepts a valid empty CMS document and empty progr
     }) };
     return {};
   }));
-  assert.equal(result.expectedPages, 12);
+  assert.equal(result.expectedPages, 14 + careersSnapshot.opportunities.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length);
   assert.deepEqual(result.failures, []);
 });

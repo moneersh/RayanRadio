@@ -27,6 +27,20 @@ export const PROGRAM_COLUMNS = Object.freeze({
   cms_programs_page: ['id', 'content_json', 'revision', 'updated_at', 'updated_by'],
   cms_programs_audit: ['id', 'program_id', 'actor', 'action', 'revision', 'at'],
 });
+export const HR_COLUMNS = Object.freeze({
+  opportunities: ['id', 'slug', 'title', 'title_ar', 'description', 'description_ar', 'department', 'opportunity_type', 'employment_type', 'work_arrangement', 'location', 'location_ar', 'responsibilities', 'responsibilities_ar', 'qualifications', 'qualifications_ar', 'vacancies', 'cover_letter_required', 'language', 'status', 'application_deadline', 'published_at', 'mutation_token', 'revision', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+  applications: ['id', 'opportunity_id', 'application_reference', 'submission_key', 'submission_fingerprint', 'first_name', 'last_name', 'email', 'phone', 'cover_letter', 'status', 'assigned_to', 'rating', 'source', 'locale', 'privacy_consent', 'privacy_policy_version', 'consent_at', 'retention_until', 'mutation_token', 'interview_at', 'interview_details', 'offer_details', 'revision', 'submitted_at', 'updated_at', 'updated_by', 'deletion_pending'],
+  application_files: ['id', 'application_id', 'file_type', 'original_filename', 'storage_key', 'mime_type', 'file_size', 'checksum_sha256', 'scan_status', 'scan_attempts', 'next_scan_at', 'scan_lease_until', 'scanned_at', 'uploaded_at'],
+  application_notes: ['id', 'application_id', 'author_id', 'note', 'created_at', 'updated_at'],
+  application_status_history: ['id', 'application_id', 'previous_status', 'new_status', 'changed_by', 'reason', 'changed_at'],
+  hr_settings: ['id', 'content_json', 'mutation_token', 'revision', 'updated_at', 'updated_by'],
+  hr_audit: ['id', 'actor', 'action', 'entity_type', 'entity_id', 'at'],
+  hr_outbox: ['id', 'dedupe_key', 'application_id', 'event', 'recipient', 'locale', 'content_json', 'status', 'attempts', 'next_attempt_at', 'lease_until', 'last_error', 'created_at', 'sent_at'],
+  hr_submission_rates: ['bucket', 'key_hash', 'window_start', 'count'],
+  hr_deletion_jobs: ['id', 'application_id', 'requested_by', 'reason', 'attempts', 'next_attempt_at', 'created_at'],
+  hr_memberships: ['email', 'role', 'active', 'mutation_token', 'revision', 'updated_at', 'updated_by'],
+  hr_upload_intents: ['storage_key', 'created_at', 'next_attempt_at'],
+});
 
 /** Checked-in CMS configuration only; private variables and article data are never read. */
 export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
@@ -51,6 +65,7 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
     throw new Error('CMS release requires valid local publishing, expiry, archive, translation and discovery migrations.');
   }
   if (!migrations.includes('0018_station_programs.sql')) throw new Error('CMS release requires the local station programs migration.');
+  if (!migrations.includes('0019_hr.sql')) throw new Error('CMS release requires the local HR recruitment migration.');
   return { ...CMS_RELEASE, configPath, migrations };
 }
 
@@ -109,6 +124,12 @@ export async function verifyCmsRelease({ rootDir = root, env = process.env,
       throw new Error(`CMS program schema is incomplete: ${table}. Verify the migration before deployment.`);
     }
   }
+  for (const [table, required] of Object.entries(HR_COLUMNS)) {
+    const columns = await query(`PRAGMA table_info(${table})`);
+    if (required.some(name => !columns.some(column => column.name === name))) {
+      throw new Error(`CMS recruitment schema is incomplete: ${table}. Verify the migration before deployment.`);
+    }
+  }
   return { worker: service.worker, accountId: service.accountId, databaseId: service.databaseId, migrationCount: service.migrations.length, schemaReady: true };
 }
 
@@ -121,7 +142,7 @@ export async function releaseCms({ rootDir = root, env = process.env,
   log('Building CMS assets before release checks.');
   try { await build(); } catch { throw new Error('CMS assets could not be built. No deployment was attempted.'); }
   const verified = await verifyCmsRelease({ rootDir, env, run });
-  log(`Verified CMS database, ${verified.migrationCount} migrations, and publishing and program schemas.`);
+  log(`Verified CMS database, ${verified.migrationCount} migrations, and publishing, program and recruitment schemas.`);
   try { await run(['deploy', '--config', service.configPath]); }
   catch { throw new Error('CMS deployment failed. Inspect the CMS deployment status before retrying; no migration or reset was performed.'); }
   log('Deployed the existing Rayan FM CMS Worker.');

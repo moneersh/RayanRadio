@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
-import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, legacyPageAliases, setPublishedPrograms } from '../../src/seo/site';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, activeOpportunities, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
 
@@ -28,18 +28,19 @@ const urls: string[] = [];
 const programUrls: string[] = [];
 let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
-const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
+const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
 const committedUpdate = (route: string) => {
   const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
     '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/utils/programsApi.ts'],
     '/about': ['src/pages/About.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts', 'src/utils/chairmanApi.ts'],
     '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/utils/programsApi.ts'],
+    '/careers': ['src/pages/careers', 'src/components/careers', 'src/utils/careersApi.ts'],
     '/contact': ['src/pages/Contact.vue', 'src/components/contact'],
     '/privacy-policy': ['src/pages/PrivacyPolicy.vue'],
     '/terms-of-service': ['src/pages/TermsOfService.vue'],
   };
-  const sources = [...shared, ...(specific[route] || ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/utils/programsApi.ts'])];
+  const sources = [...shared, ...(specific[route] || (route.startsWith('/careers/') ? specific['/careers'] : ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/utils/programsApi.ts']))];
   try {
     // A shallow checkout cannot establish the last real source change reliably.
     if (execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true') return undefined;
@@ -54,30 +55,36 @@ const allCss = (entry: string, visited = new Set<string>()): string[] => {
 };
 try {
   const { render } = await server.ssrLoadModule('/src/entry-prerender.ts');
-  const { fetchPrerenderContent, requirePublishedPrograms } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
+  const { fetchPrerenderContent, requirePublishedPrograms, requirePublishedCareers } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
   // Every build uses published CMS content for staff and the chairman statement.
   // A failed public read leaves those profiles absent instead of restoring a seed.
   const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || process.env.VITE_STAFF_API_BASE_URL || SITE_URL;
   const content: PrerenderContent = await fetchPrerenderContent(cmsOrigin);
   for (const warning of content?.warnings || []) process.stderr.write(`SEO content: ${warning}\n`);
   const programs = requirePublishedPrograms(content);
+  const careers = requirePublishedCareers(content);
   setPublishedPrograms(programs.programs);
+  setPublishedOpportunities(careers.opportunities);
   // Records the public content used by this build for deployment verification.
   await writeFile(path.join(dist, 'programs-snapshot.json'), JSON.stringify(programs));
+  await writeFile(path.join(dist, 'careers-snapshot.json'), JSON.stringify(careers));
   if (content?.staff) process.stdout.write(`SEO content: refreshed ${content.staff.members.length} published staff profiles.\n`);
   for (const route of indexablePaths) {
     const sourceUpdate = committedUpdate(route);
     const program = activePrograms.find(item => route === programPath(item));
+    const opportunity = activeOpportunities.find(item => route === `/careers/${item.slug}`);
     const lastmod = latestContentDate([
       sourceUpdate,
       ...(route === '/about' ? [content?.staff?.metadata.lastUpdated, content?.chairman?.updated_at] : []),
       ...(['/', '/programs'].includes(route) ? [programs.updatedAt, programs.page.updatedAt] : []),
       program?.updatedAt,
+      opportunity?.updated_at,
+      ...(route === '/careers' ? careers.opportunities.map(item => item.updated_at) : []),
     ]);
     for (const locale of ['ar', 'en'] as const) {
       const routePath = localizedPath(route, locale);
       const seo = pageSeo(route, locale);
-      const pageFile = pageFiles[route] || 'ProgramDetailsPage';
+      const pageFile = pageFiles[route] || (opportunity ? 'careers/OpportunityDetails' : 'ProgramDetailsPage');
       const routeCss = allCss(`src/pages/${pageFile}.vue`).filter(file => !template.includes(file));
       const head = [
         ...routeCss.map(file => `<link rel="stylesheet" href="/${file}">`),

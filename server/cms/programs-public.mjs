@@ -2,7 +2,7 @@
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
-const CORE = ['/', '/about/', '/programs/', '/contact/', '/privacy-policy/', '/terms-of-service/'];
+const CORE = ['/', '/about/', '/programs/', '/careers/', '/contact/', '/privacy-policy/', '/terms-of-service/'];
 const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://t.me/RayanFMRadio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
 // These are the public route titles from src/i18n/{ar,en}.json, also used by Vue.
 const SEO = {
@@ -128,6 +128,11 @@ function sitemap(data, programsOnly) {
     const ar = pathFor(program.slug), en = pathFor(program.slug, 'en'), modified = timestamp(program.updatedAt);
     entries.push({ path: ar, alternate: en, locale: 'ar', modified, image: image(program) }, { path: en, alternate: ar, locale: 'en', modified, image: image(program) });
   }
+  if (!programsOnly) for (const opportunity of data.opportunities || []) {
+    const path = `/careers/${encodeURIComponent(opportunity.slug)}/`, alternate = `/en${path}`;
+    const modified = timestamp(opportunity.updated_at);
+    entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
+  }
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entries.map(entry => `<url><loc>${escape(SITE + entry.path)}</loc>${entry.modified ? `<lastmod>${entry.modified}</lastmod>` : ''}${entry.alternate ? `<xhtml:link rel="alternate" hreflang="${entry.locale}" href="${escape(SITE + entry.path)}"/><xhtml:link rel="alternate" hreflang="${entry.locale === 'ar' ? 'en' : 'ar'}" href="${escape(SITE + entry.alternate)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${escape(SITE + (entry.locale === 'ar' ? entry.path : entry.alternate))}"/>` : ''}${entry.image ? `<image:image><image:loc>${escape(entry.image)}</image:loc></image:image>` : ''}</url>`).join('')}</urlset>`;
 }
 
@@ -177,7 +182,7 @@ async function shell(request, locale, fetcher) {
 }
 
 /** Own program routes, sitemaps, and the published program snapshot. */
-export async function renderProgramsPublic(request, _env, programsStore, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter, contentStore } = {}) {
+export async function renderProgramsPublic(request, _env, programsStore, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter, contentStore, hrStore } = {}) {
   const url = new URL(request.url);
   if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname)) return failure(request, 404);
   if (!['GET', 'HEAD'].includes(request.method)) return failure(request, 405);
@@ -204,6 +209,7 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
         const [staff, chairman] = await Promise.all([contentStore.publicData(SITE), contentStore.publicChairman(SITE)]);
         if (!staff?.metadata || chairman !== null && typeof chairman !== 'object') throw new Error('public_content_unavailable');
         data.aboutUpdatedAt = latest([staff.metadata.lastUpdated, chairman?.updated_at]);
+        data.opportunities = hrStore ? await hrStore.publicList() : [];
       }
       return new Response(request.method === 'HEAD' ? null : sitemap(data, url.pathname === '/programs-sitemap.xml'), { headers: publicHeaders('application/xml; charset=utf-8') });
     }

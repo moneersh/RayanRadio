@@ -6,12 +6,12 @@ import path from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
-import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
+import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, HR_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const quiet = () => {};
 const reply = results => JSON.stringify([{ success: true, results }]);
-const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS };
+const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS, ...HR_COLUMNS };
 const schemaReads = 3 + Object.keys(schemaColumns).length;
 
 function configurationFixture() {
@@ -44,7 +44,7 @@ function cloudflare({ pending = [], extraMigration, wrongDatabase, missingTable,
       if (sql === 'SELECT name FROM d1_migrations ORDER BY id') {
         return reply([...service.migrations.filter(name => !pending.includes(name)), ...(extraMigration ? [extraMigration] : [])].map(name => ({ name })));
       }
-      const table = /^PRAGMA table_info\((cms_[a-z_]+)\)$/.exec(sql)?.[1];
+      const table = /^PRAGMA table_info\(([a-z_]+)\)$/.exec(sql)?.[1];
       assert.ok(table && Object.hasOwn(schemaColumns, table), 'Only fixed schema metadata may be queried');
       return reply(table === missingTable ? [] : schemaColumns[table].filter(name => `${table}.${name}` !== missingColumn).map(name => ({ name })));
     }
@@ -62,6 +62,7 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.ok(service.migrations.includes('0013_publishing.sql'));
   assert.ok(service.migrations.includes('0017_publication_discovery.sql'));
   assert.ok(service.migrations.includes('0018_station_programs.sql'));
+  assert.ok(service.migrations.includes('0019_hr.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -116,6 +117,19 @@ test('a checkout missing the program migration cannot start a release', async t 
   assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /station programs migration/);
 });
 
+test('pending HR migration blocks release before any deployment or personal-data read', async () => {
+  const f = cloudflare({ pending: ['0019_hr.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0019_hr.sql/);
+  assert.deepEqual(f.events, ['build', 'read', 'read', 'read']);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply')), false);
+});
+
+test('a checkout missing HR storage cannot start a release', t => {
+  const f = configurationFixture(); t.after(f.close);
+  rmSync(path.join(f.rootDir, 'deployment/cms/migrations/0019_hr.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /HR recruitment migration/);
+});
+
 test('an untracked remote migration blocks release without reflecting untrusted remote details', async () => {
   const privateName = '9999_private_remote_value.sql';
   const f = cloudflare({ extraMigration: privateName });
@@ -146,6 +160,16 @@ test('program schema preflight blocks release for each absent program table or r
   ])) {
     const f = cloudflare(options);
     await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /program schema is incomplete/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
+  }
+});
+
+test('HR preflight blocks release for every missing recruitment table or required column', async () => {
+  for (const options of Object.entries(HR_COLUMNS).flatMap(([table, columns]) => [
+    { missingTable: table }, ...columns.map(name => ({ missingColumn: `${table}.${name}` })),
+  ])) {
+    const f = cloudflare(options);
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /recruitment schema is incomplete/);
     assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
   }
 });
@@ -210,6 +234,19 @@ test('program schema preflight requirements match the additive programs migratio
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.ok(required.every(name => actual.includes(name)), table);
     }
+  } finally { sqlite.close(); }
+});
+
+test('HR schema preflight requirements match the additive recruitment migration', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0019_hr.sql', import.meta.url), 'utf8'));
+    for (const [table, required] of Object.entries(HR_COLUMNS)) {
+      const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
+      assert.deepEqual(new Set(required), new Set(actual), table);
+    }
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM opportunities').get().count, 0);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM applications').get().count, 0);
   } finally { sqlite.close(); }
 });
 

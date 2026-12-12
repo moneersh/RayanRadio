@@ -16,7 +16,7 @@ function configuration(env) {
 }
 
 /** Access must use the Google identity provider and an exact-email allow policy. */
-export function createAccessAuthenticator({ resolveKeys, now = Date.now } = {}) {
+export function createAccessAuthenticator({ resolveKeys, now = Date.now, authorizeEmail = email => email === ADMIN_EMAIL } = {}) {
   return async (request, env) => {
     const { issuer, audience } = configuration(env);
     const token = request.headers.get('Cf-Access-Jwt-Assertion');
@@ -34,9 +34,11 @@ export function createAccessAuthenticator({ resolveKeys, now = Date.now } = {}) 
         currentDate: new Date(now()), requiredClaims: ['sub', 'email', 'iat', 'exp'], maxTokenAge: '24h',
       });
       if (typeof payload.sub !== 'string' || !payload.sub || typeof payload.email !== 'string'
-        || payload.email.toLowerCase() !== ADMIN_EMAIL || payload.iat > Math.floor(now() / 1000) + 5
+        || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email) || payload.email.length > 254 || payload.iat > Math.floor(now() / 1000) + 5
         || payload.type !== 'app') throw new Error('unauthorized_identity');
-      return { email: ADMIN_EMAIL, sub: payload.sub, token };
+      const email = payload.email.toLowerCase();
+      if (!await authorizeEmail(email, env)) throw new Error('unauthorized_identity');
+      return { email, sub: payload.sub, token };
     } catch {
       throw new CmsError('access_denied', 403);
     }
