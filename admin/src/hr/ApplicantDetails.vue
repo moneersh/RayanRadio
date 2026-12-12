@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import type { AdminSession } from '../types';
-import { hrDownload, hrError, hrRead, hrWrite } from './api';
-import { dateLabel, label, permission, titleOf, TRANSITIONS, type ApplicationDetail, type ApplicationStatus, type Reviewer } from './types';
+import { hrDownload, hrDownloadUnscanned, hrError, hrRead, hrWrite } from './api';
+import { dateLabel, label, permission, titleOf, TRANSITIONS, type ApplicationDelivery, type ApplicationDetail, type ApplicationFile, type ApplicationStatus, type Reviewer } from './types';
 
 const props = defineProps<{ applicationId: string; session: AdminSession }>();
 const emit = defineEmits<{ back: []; changed: []; dirty: [dirty: boolean] }>();
@@ -19,6 +19,15 @@ const statusChoices = computed(() => {
   return options.filter(status => !['offer_sent', 'accepted', 'hired'].includes(status) || permission(props.session, 'hr.applications.hire'));
 });
 const canReview = computed(() => permission(props.session, 'hr.applications.review'));
+const superAdmin = computed(() => props.session.hrRole === 'super_admin');
+const canDownloadUnscanned = computed(() => superAdmin.value && permission(props.session, 'hr.files.download'));
+const deliveryNames = { application_received: 'Applicant confirmation', new_application: 'HR notification', applicant_contact: 'Google Contacts · Applicant' };
+const ambiguousDelivery = (item: ApplicationDelivery) => ['hr_contacts_ambiguous', 'hr_notification_ambiguous'].includes(item.last_error || '');
+const authorizationRequired = (item: ApplicationDelivery) => /auth|oauth|token|scope|permission/i.test(item.last_error || '');
+const deliveryLabel = (item: ApplicationDelivery) => ambiguousDelivery(item) ? 'Manual check required'
+  : item.status === 'sent' ? item.event === 'applicant_contact' ? 'Synced' : 'Sent'
+    : authorizationRequired(item) ? 'Reconnect Google' : item.status === 'pending' ? 'Queued'
+      : item.status === 'sending' ? 'Processing' : 'Delivery unavailable';
 const controller = new AbortController();
 watch(dirty, value => emit('dirty', value));
 function reset(clearNote = true) {
@@ -80,6 +89,35 @@ async function download(id: string, filename: string) {
   busy.value = true; error.value = '';
   try { await hrDownload(`/files/${encodeURIComponent(id)}/download`, filename, 'document'); }
   catch (failure) { error.value = hrError(failure); }
+  finally { busy.value = false; }
+}
+async function downloadUnscanned(file: ApplicationFile) {
+  if (busy.value || !canDownloadUnscanned.value || !['pending', 'failed'].includes(file.scan_status)) return;
+  if (!window.confirm('This resume is unscanned and could contain malware. Download it only if you can open it safely. It will remain quarantined, and this download will be recorded in the audit log. Download the unscanned resume?')) return;
+  busy.value = true; error.value = ''; success.value = '';
+  try {
+    await hrDownloadUnscanned(file.id, file.original_filename, props.session);
+    success.value = 'Unscanned resume downloaded. The document remains quarantined and the download was recorded.';
+  } catch (failure) { error.value = hrError(failure); }
+  finally { busy.value = false; }
+}
+async function refreshDelivery() {
+  if (!detail.value || busy.value) return;
+  busy.value = true; error.value = '';
+  try {
+    const result = await hrRead<{ delivery: ApplicationDelivery[] }>(`/applications/${encodeURIComponent(detail.value.application.id)}/delivery`, controller.signal);
+    detail.value.delivery = result.delivery;
+  } catch (failure) { if (!controller.signal.aborted) error.value = hrError(failure); }
+  finally { busy.value = false; }
+}
+async function retryDelivery(item: ApplicationDelivery) {
+  if (!detail.value || !superAdmin.value || busy.value || item.status !== 'failed' || ambiguousDelivery(item)) return;
+  busy.value = true; error.value = ''; success.value = '';
+  try {
+    const result = await hrWrite<{ delivery: ApplicationDelivery[] }>(`/applications/${encodeURIComponent(detail.value.application.id)}/delivery`, 'POST', { event: item.event }, props.session);
+    detail.value.delivery = result.delivery;
+    success.value = 'Delivery queued for retry. Refresh its status after the background job runs.';
+  } catch (failure) { error.value = hrError(failure); }
   finally { busy.value = false; }
 }
 async function remove() {
@@ -160,7 +198,7 @@ defineExpose({ dirty });
           </section>
           <section class="hr-card">
             <h3>Resume and documents</h3><p class="hr-help">
-              Documents stay in private storage. Downloads are available only after a private malware scan marks them clean.
+              Documents stay in private storage. Scanned clean documents can be downloaded by authorized HR staff. The Super Admin can explicitly download an unscanned document after a warning; it remains quarantined and the download is audited. Infected documents cannot be downloaded.
             </p><ul
               v-if="detail.files.length"
               class="hr-file-list"
@@ -171,16 +209,24 @@ defineExpose({ dirty });
               >
                 <div>
                   <strong>{{ file.original_filename }}</strong><p class="hr-muted">
-                    {{ (file.file_size / 1024).toFixed(1) }} KB · {{ label(file.scan_status) }}
+                    {{ (file.file_size / 1024).toFixed(1) }} KB · {{ label(file.scan_status) }}<span v-if="['pending', 'failed'].includes(file.scan_status)"> · Unscanned</span>
                   </p>
                 </div><button
-                  v-if="permission(session, 'hr.files.download')"
+                  v-if="canDownloadUnscanned && ['pending', 'failed'].includes(file.scan_status)"
+                  type="button"
+                  class="button button-secondary"
+                  :disabled="busy"
+                  @click="downloadUnscanned(file)"
+                >
+                  Download unscanned resume
+                </button><button
+                  v-else-if="permission(session, 'hr.files.download')"
                   type="button"
                   class="button button-secondary"
                   :disabled="busy || file.scan_status !== 'clean'"
                   @click="download(file.id, file.original_filename)"
                 >
-                  {{ file.scan_status === 'clean' ? 'Download resume' : 'Quarantined' }}
+                  {{ file.scan_status === 'clean' ? 'Download resume' : file.scan_status === 'infected' ? 'Infected — download blocked' : 'Quarantined' }}
                 </button>
               </li>
             </ul><p
@@ -189,6 +235,55 @@ defineExpose({ dirty });
             >
               No documents are available.
             </p>
+          </section>
+          <section class="hr-card">
+            <h3>Email and contact delivery</h3><p class="hr-help">
+              Application delivery runs in the background. Applicant contact details sync to the Google Contacts Applicant label.
+            </p><ul
+              v-if="detail.delivery?.length"
+              class="hr-file-list"
+            >
+              <li
+                v-for="item in detail.delivery"
+                :key="item.event"
+              >
+                <div>
+                  <strong>{{ deliveryNames[item.event] }}</strong><p class="hr-muted">
+                    {{ deliveryLabel(item) }}<span v-if="item.sent_at"> · {{ dateLabel(item.sent_at) }}</span>
+                  </p><p
+                    v-if="ambiguousDelivery(item)"
+                    class="hr-help"
+                  >
+                    Delivery may already have completed. Check Gmail or Google Contacts before any further action; automatic retries are paused to prevent duplicates.
+                  </p><p
+                    v-else-if="authorizationRequired(item)"
+                    class="hr-help"
+                  >
+                    Reconnect the station Google account to restore delivery, then retry the failed item. The application remains saved.
+                  </p>
+                </div><button
+                  v-if="superAdmin && item.status === 'failed' && !ambiguousDelivery(item)"
+                  type="button"
+                  class="button button-secondary"
+                  :disabled="busy"
+                  @click="retryDelivery(item)"
+                >
+                  Retry failed delivery
+                </button>
+              </li>
+            </ul><p
+              v-else
+              class="hr-muted"
+            >
+              No delivery updates are available yet.
+            </p><button
+              type="button"
+              class="button button-secondary"
+              :disabled="busy"
+              @click="refreshDelivery"
+            >
+              Refresh delivery status
+            </button>
           </section>
           <section class="hr-card">
             <h3>Cover letter</h3><p

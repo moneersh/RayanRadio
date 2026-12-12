@@ -40,7 +40,11 @@ export interface ApplicationFile {
 }
 export interface ApplicationNote { id: string; note: string; author_id: string; created_at: string }
 export interface ApplicationHistory { id: string; previous_status?: string | null; new_status: string; changed_by?: string; reason?: string; changed_at: string }
-export interface ApplicationDetail { application: Application; opportunity?: Opportunity; files: ApplicationFile[]; notes: ApplicationNote[]; history: ApplicationHistory[] }
+export interface ApplicationDelivery {
+  event: 'application_received' | 'new_application' | 'applicant_contact';
+  status: 'pending' | 'sending' | 'sent' | 'failed'; attempts: number; last_error: string | null; sent_at: string | null;
+}
+export interface ApplicationDetail { application: Application; opportunity?: Opportunity; files: ApplicationFile[]; notes: ApplicationNote[]; history: ApplicationHistory[]; delivery?: ApplicationDelivery[] }
 export interface Reviewer { email: string; role?: string }
 export interface HrSettings {
   revision: number; privacy_policy_version: string; privacy_notice_ar: string; privacy_notice_en: string;

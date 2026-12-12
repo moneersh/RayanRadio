@@ -114,12 +114,74 @@ describe('HR recruitment management', () => {
     expect(view.text()).toContain('Applications closed');
   });
 
-  it('keeps quarantined CVs unavailable and renders cover letters as plain text', async () => {
-    view = mount(ApplicantDetails, { props: { session, applicationId: 'app-one' } }); await flushPromises();
+  it('keeps quarantined CVs unavailable to reviewers and renders cover letters as plain text', async () => {
+    view = mount(ApplicantDetails, { props: { session: reviewer, applicationId: 'app-one' } }); await flushPromises();
     expect(button(view, 'Quarantined').attributes('disabled')).toBeDefined();
+    expect(view.findAll('button').some(item => item.text() === 'Download unscanned resume')).toBe(false);
     expect(view.find('script').exists()).toBe(false);
     expect(view.text()).toContain('<script>Not executable cover letter</script>');
     expect(vi.mocked(fetch).mock.calls.every(call => !String(call[0]).includes('/files/'))).toBe(true);
+  });
+
+  it('warns Super Admin before an authenticated unscanned download and preserves the scan status', async () => {
+    view = mount(ApplicantDetails, { props: { session, applicationId: 'app-one' } }); await flushPromises();
+    const control = button(view, 'Download unscanned resume');
+    expect(control.attributes('disabled')).toBeUndefined();
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    await control.trigger('click'); await flushPromises();
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('unscanned and could contain malware'));
+    expect(vi.mocked(fetch).mock.calls.every(call => !String(call[0]).includes('/files/'))).toBe(true);
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:private-document');
+      static revokeObjectURL = vi.fn();
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.spyOn(window, 'setTimeout').mockReturnValue(0 as unknown as ReturnType<typeof window.setTimeout>);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('private document', { headers: { 'Content-Type': 'application/octet-stream' } }));
+    await control.trigger('click'); await flushPromises();
+    expect(vi.mocked(fetch).mock.calls.at(-1)).toMatchObject([
+      '/api/admin/hr/files/file-one/download-unscanned', {
+        method: 'POST', credentials: 'same-origin', redirect: 'manual',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+        body: JSON.stringify({ acknowledge_unscanned: true }),
+      },
+    ]);
+    expect(view.text()).toContain('Pending · Unscanned');
+    expect(view.text()).toContain('The document remains quarantined');
+    expect(detail.files[0].scan_status).toBe('pending');
+  });
+
+  it('does not offer an infected-document download even to Super Admin', async () => {
+    detail.files[0].scan_status = 'infected';
+    view = mount(ApplicantDetails, { props: { session, applicationId: 'app-one' } }); await flushPromises();
+    expect(button(view, 'Infected — download blocked').attributes('disabled')).toBeDefined();
+    expect(view.findAll('button').some(item => item.text() === 'Download unscanned resume')).toBe(false);
+  });
+
+  it('shows delivery status and retries only a failed, non-ambiguous item without editing recipients', async () => {
+    detail.delivery = [
+      { event: 'application_received', status: 'sent', attempts: 1, last_error: null, sent_at: '2026-12-11T12:01:00Z' },
+      { event: 'new_application', status: 'failed', attempts: 2, last_error: 'google_authorization_required', sent_at: null },
+      { event: 'applicant_contact', status: 'failed', attempts: 1, last_error: 'hr_contacts_ambiguous', sent_at: null },
+    ];
+    view = mount(ApplicantDetails, { props: { session, applicationId: 'app-one' } }); await flushPromises();
+    expect(view.text()).toContain('Applicant confirmation');
+    expect(view.text()).toContain('Reconnect Google');
+    expect(view.text()).toContain('Manual check required');
+    expect(view.findAll('button').filter(item => item.text() === 'Retry failed delivery')).toHaveLength(1);
+    const queued = detail.delivery.map(item => item.event === 'new_application' ? { ...item, status: 'pending' as const, last_error: null } : item);
+    vi.mocked(fetch).mockResolvedValueOnce(json({ delivery: queued }));
+    await button(view, 'Retry failed delivery').trigger('click'); await flushPromises();
+    expect(vi.mocked(fetch).mock.calls.at(-1)).toMatchObject([
+      '/api/admin/hr/applications/app-one/delivery', { method: 'POST', headers: { 'X-CSRF-Token': session.csrfToken }, body: JSON.stringify({ event: 'new_application' }) },
+    ]);
+    expect(view.text()).toContain('Queued');
+    expect(view.findAll('button').some(item => item.text() === 'Retry failed delivery')).toBe(false);
+    vi.mocked(fetch).mockResolvedValueOnce(json({ delivery: queued.map(item => ({ ...item, status: 'sent', last_error: null, sent_at: '2026-12-11T12:05:00Z' })) }));
+    await button(view, 'Refresh delivery status').trigger('click'); await flushPromises();
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toBe('/api/admin/hr/applications/app-one/delivery');
+    expect(view.text()).toContain('Synced');
+    expect(view.text()).not.toContain('Manual check required');
   });
 
   it('allows only human-selected status changes and explicit notification choices', async () => {
@@ -135,11 +197,13 @@ describe('HR recruitment management', () => {
   });
 
   it('restricts a reviewer to review controls and leaves hiring, assignment and deletion hidden', async () => {
+    detail.delivery = [{ event: 'new_application', status: 'failed', attempts: 1, last_error: 'google_authorization_required', sent_at: null }];
     view = mount(ApplicantDetails, { props: { session: reviewer, applicationId: 'app-one' } }); await flushPromises();
     expect(view.find('#hr-assignee').exists()).toBe(false);
     expect(view.find('#hr-delete-reference').exists()).toBe(false);
     expect(view.get('#hr-status').text()).not.toContain('Offer Sent');
     expect(view.text()).toContain('Confidential HR notes');
+    expect(view.findAll('button').some(item => item.text() === 'Retry failed delivery')).toBe(false);
   });
 
   it('adds confidential notes without changing the applicant status', async () => {

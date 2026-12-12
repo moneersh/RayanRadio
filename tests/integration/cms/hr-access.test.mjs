@@ -63,3 +63,22 @@ test('signed HR sessions enforce membership and CSRF, while existing CMS authent
     assert.equal((await call('/api/admin/session')).status, 403);
   } finally { f.sqlite.close(); }
 });
+
+test('private unscanned-document POSTs require the owner Access session, same origin and CSRF token', async () => {
+  const f = setup();
+  try {
+    const identity = { email: ADMIN_EMAIL, sub: 'owner', token: 'owner-access-session' };
+    let reached = 0;
+    const worker = createCmsWorker({ authenticateHr: async () => identity, logger: { error() {} }, hrApi: { async handleAdmin() { reached++; return new Response('private document'); } } });
+    const url = 'https://admin.rayanfm.net/api/admin/hr/files/private-file/download-unscanned';
+    const call = headers => worker.fetch(new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ acknowledge_unscanned: true }) }), f.env);
+    assert.equal((await call({})).status, 403);
+    assert.equal((await call({ Origin: 'https://admin.rayanfm.net' })).status, 403);
+    const csrf = await csrfToken(identity, f.env);
+    assert.equal((await call({ Origin: 'https://attacker.example', 'X-CSRF-Token': csrf })).status, 403);
+    assert.equal((await call({ Origin: 'https://admin.rayanfm.net', 'X-CSRF-Token': csrf, 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    assert.equal(reached, 0);
+    assert.equal((await call({ Origin: 'https://admin.rayanfm.net', 'X-CSRF-Token': csrf })).status, 200);
+    assert.equal(reached, 1);
+  } finally { f.sqlite.close(); }
+});

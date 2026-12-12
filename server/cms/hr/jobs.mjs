@@ -1,9 +1,10 @@
 import { CmsError } from '../errors.mjs';
 import { sha256 } from './validation.mjs';
+import { deliveryErrorCode } from '../../../shared/hr-delivery.mjs';
 const day = 86400000;
-async function boundedFetch(binding, request) { let timer, reader; const controller = new AbortController(); const timed = new Request(request, { signal: controller.signal }); try {
+async function boundedFetch(binding, request, timeoutMs = 8000) { let timer, reader; const controller = new AbortController(); const timed = new Request(request, { signal: controller.signal }); try {
     return await Promise.race([(async () => { const response = await binding.fetch(timed); if (response.status !== 200 || !/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type') || '') || !response.body)
-            throw Error(); reader = response.body.getReader(); const decoder = new TextDecoder('utf-8', { fatal: true }); let size = 0, raw = ''; for (;;) {
+            throw Object.assign(Error('delivery_unavailable'), { code: deliveryErrorCode(response.headers.get('X-HR-Error-Code')) }); reader = response.body.getReader(); const decoder = new TextDecoder('utf-8', { fatal: true }); let size = 0, raw = ''; for (;;) {
             const { done, value } = await reader.read();
             if (done)
                 break;
@@ -11,7 +12,7 @@ async function boundedFetch(binding, request) { let timer, reader; const control
             if (size > 16000)
                 throw Error();
             raw += decoder.decode(value, { stream: true });
-        } return JSON.parse(raw + decoder.decode()); })(), new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('timeout')); }, 8000); })]);
+        } return JSON.parse(raw + decoder.decode()); })(), new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('timeout')); }, timeoutMs); })]);
 }
 finally {
     clearTimeout(timer);
@@ -74,21 +75,26 @@ async function scanDocuments(store, env) { if (typeof env.HR_SCANNER?.fetch !== 
         await store.sql("UPDATE application_files SET scan_status='failed',scan_lease_until=NULL,next_scan_at=? WHERE id=? AND scan_lease_until=?", new Date(store.now() + Math.min(day, 60000 * 2 ** Math.min(file.scan_attempts, 10))).toISOString(), file.id, lease).run();
     }
 } return done; }
-async function sendNotifications(store, env) { if (typeof env.HR_EMAIL?.fetch !== 'function')
-    return 0; const now = store.stamp(); const messages = await store.sql("SELECT * FROM hr_outbox WHERE ((status IN('pending','failed') AND next_attempt_at<=?) OR (status='sending' AND lease_until<?)) ORDER BY created_at LIMIT 2", now, now).all(); let sent = 0; for (const row of messages.results) {
+async function deliverOutbox(store, env, contacts = false) {
+    const binding = contacts ? env.HR_CONTACTS : env.HR_EMAIL;
+    if (typeof binding?.fetch !== 'function') return 0;
+    const now = store.stamp();
+    const messages = await store.sql(`SELECT o.* FROM hr_outbox o LEFT JOIN applications a ON a.id=o.application_id WHERE o.event${contacts ? '=' : '!='}'applicant_contact' AND (o.application_id IS NULL OR a.deletion_pending=0) AND COALESCE(o.last_error,'') NOT IN('hr_contacts_ambiguous','hr_notification_ambiguous') AND ((o.status IN('pending','failed') AND o.next_attempt_at<=?) OR (o.status='sending' AND o.lease_until<?)) ORDER BY o.created_at LIMIT ${contacts ? 1 : 2}`, now, now).all(); let sent = 0; for (const row of messages.results) {
     const lease = new Date(store.now() + 120000).toISOString();
     const claim = await store.sql("UPDATE hr_outbox SET status='sending',lease_until=?,attempts=attempts+1 WHERE id=? AND ((status IN('pending','failed') AND next_attempt_at<=?) OR(status='sending' AND lease_until<?)) RETURNING id", lease, row.id, now, now).first();
     if (!claim)
         continue;
     try {
-        const delivered = await boundedFetch(env.HR_EMAIL, new Request('https://hr-email.internal/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(notificationPayload(row)), redirect: 'manual' }));
+        const data = contacts ? JSON.parse(row.content_json) : null;
+        const payload = contacts ? { sync_id: row.id, first_name: data.first_name, last_name: data.last_name, email: row.recipient, phone: data.phone || '' } : notificationPayload(row);
+        const delivered = await boundedFetch(binding, new Request(contacts ? 'https://hr-contacts.internal/' : 'https://hr-email.internal/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), redirect: 'manual' }), contacts ? 14000 : 8000);
         if (delivered.success !== true)
             throw Error();
         await store.sql("UPDATE hr_outbox SET status='sent',sent_at=?,lease_until=NULL,last_error=NULL WHERE id=? AND lease_until=?", store.stamp(), row.id, lease).run();
         sent++;
     }
-    catch {
-        await store.sql("UPDATE hr_outbox SET status='failed',lease_until=NULL,last_error='delivery_unavailable',next_attempt_at=? WHERE id=? AND lease_until=?", new Date(store.now() + Math.min(day, 60000 * 2 ** Math.min(row.attempts, 10))).toISOString(), row.id, lease).run();
+    catch (error) {
+        await store.sql("UPDATE hr_outbox SET status='failed',lease_until=NULL,last_error=?,next_attempt_at=? WHERE id=? AND lease_until=?", deliveryErrorCode(error?.code), new Date(store.now() + Math.min(day, 60000 * 2 ** Math.min(row.attempts, 10))).toISOString(), row.id, lease).run();
     }
 } return sent; }
 async function queueDeadlineNotices(store) { const settings = await store.settings(), at = store.stamp(), future = new Date(store.now() + day).toISOString(); const positions = await store.sql("SELECT id,title,title_ar,application_deadline FROM opportunities WHERE status='published' AND application_deadline>? AND application_deadline<=?", at, future).all(); for (const position of positions.results) {
@@ -120,7 +126,7 @@ async function runJobs(store, env) { try {
         }
     }
     await queueDeadlineNotices(store);
-    return { deleted, scanned: await scanDocuments(store, env), sent: await sendNotifications(store, env) };
+    return { deleted, scanned: await scanDocuments(store, env), sent: await deliverOutbox(store, env), contacts: await deliverOutbox(store, env, true) };
 }
 catch (error) {
     throw error instanceof CmsError ? error : new CmsError('hr_jobs_unavailable');

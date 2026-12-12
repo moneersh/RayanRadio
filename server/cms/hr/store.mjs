@@ -1,5 +1,6 @@
 import { CmsError } from '../errors.mjs';
 import { opportunityInput, settingsInput, revision, STATUSES, TRANSITIONS, text, email, iso } from './validation.mjs';
+import { ambiguousDelivery } from '../../../shared/hr-delivery.mjs';
 const uuid = () => crypto.randomUUID(), day = 86400000;
 const opportunity = row => row ? { ...row, cover_letter_required: row.cover_letter_required === 1 } : null;
 const publicOpportunity = row => Object.fromEntries(Object.entries(opportunity(row)).filter(([key]) => !['created_by', 'updated_by', 'mutation_token'].includes(key)));
@@ -121,7 +122,9 @@ export class HrStore {
                 this.sql(`INSERT INTO applications(id,opportunity_id,application_reference,submission_key,submission_fingerprint,first_name,last_name,email,phone,cover_letter,locale,privacy_consent,privacy_policy_version,consent_at,retention_until,submitted_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,? FROM opportunities WHERE id=? AND status='published' AND (application_deadline IS NULL OR application_deadline>?) RETURNING *`, id, input.opportunity_id, reference, input.submission_key, input.submission_fingerprint, input.first_name, input.last_name, input.email, input.phone, input.cover_letter, input.locale, input.privacy_policy_version, at, expiry.toISOString(), at, at, input.opportunity_id, at),
                 this.sql('INSERT INTO application_files(id,application_id,original_filename,storage_key,mime_type,file_size,checksum_sha256,next_scan_at,uploaded_at) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM applications WHERE id=?)', file.id, id, file.name, file.storage_key, file.mime, file.size, file.checksum, at, at, id),
                 this.sql("INSERT INTO application_status_history(id,application_id,previous_status,new_status,changed_by,reason,changed_at) SELECT ?,?,NULL,'submitted','applicant','',? WHERE EXISTS(SELECT 1 FROM applications WHERE id=?)", uuid(), id, at, id),
-                this.outbox(id, 'application_received', input.email, input.locale, { first_name: input.first_name, position, reference }), this.outbox(id, 'new_application', settings.hr_notification_email, 'en', { position, reference, application_id: id }), this.sql('DELETE FROM hr_upload_intents WHERE storage_key=?', file.storage_key),
+                this.outbox(id, 'application_received', input.email, input.locale, { first_name: input.first_name, position, reference }), this.outbox(id, 'new_application', settings.hr_notification_email, 'en', { position, reference, application_id: id }),
+                this.outbox(id, 'applicant_contact', input.email, input.locale, { first_name: input.first_name, last_name: input.last_name, phone: input.phone }),
+                this.sql('DELETE FROM hr_upload_intents WHERE storage_key=?', file.storage_key),
             ]);
             if (!result[0].results.length)
                 throw new CmsError('hr_opportunity_closed', 409);
@@ -130,7 +133,28 @@ export class HrStore {
     }
     async scopedApplication(id, identity, permission = 'hr.applications.read') { requirePermission(identity, permission); const row = await this.safe(() => this.sql('SELECT * FROM applications WHERE id=? AND deletion_pending=0', id).first()); if (!row || identity.hrRole === 'hr_reviewer' && row.assigned_to !== identity.email)
         throw new CmsError('hr_application_not_found', 404); return application(row); }
-    async applicationDetails(id, identity) { const item = await this.scopedApplication(id, identity); return this.safe(async () => { const [files, notes, history, position] = await Promise.all([this.sql('SELECT id,application_id,file_type,original_filename,mime_type,file_size,checksum_sha256,scan_status,uploaded_at,scanned_at FROM application_files WHERE application_id=? ORDER BY uploaded_at', id).all(), this.sql('SELECT * FROM application_notes WHERE application_id=? ORDER BY created_at,id', id).all(), this.sql('SELECT * FROM application_status_history WHERE application_id=? ORDER BY changed_at,rowid', id).all(), this.getOpportunity(item.opportunity_id)]); return { application: { ...item, allowed_statuses: allowedStatuses(item, identity) }, opportunity: position, files: files.results, notes: notes.results, history: history.results }; }); }
+    async applicationDetails(id, identity) { const item = await this.scopedApplication(id, identity); return this.safe(async () => { const [files, notes, history, position, delivery] = await Promise.all([this.sql('SELECT id,application_id,file_type,original_filename,mime_type,file_size,checksum_sha256,scan_status,uploaded_at,scanned_at FROM application_files WHERE application_id=? ORDER BY uploaded_at', id).all(), this.sql('SELECT * FROM application_notes WHERE application_id=? ORDER BY created_at,id', id).all(), this.sql('SELECT * FROM application_status_history WHERE application_id=? ORDER BY changed_at,rowid', id).all(), this.getOpportunity(item.opportunity_id), this.deliveryStatus(id, identity)]); return { application: { ...item, allowed_statuses: allowedStatuses(item, identity) }, opportunity: position, files: files.results, notes: notes.results, history: history.results, delivery }; }); }
+    async deliveryStatus(id, identity) {
+        await this.scopedApplication(id, identity);
+        return this.safe(async () => (await this.sql("SELECT event,status,attempts,last_error,sent_at FROM hr_outbox WHERE application_id=? AND event IN('application_received','new_application','applicant_contact') ORDER BY created_at,rowid", id).all()).results);
+    }
+    async retryDelivery(id, event, identity) {
+        if (identity?.hrRole !== 'super_admin') throw new CmsError('hr_forbidden', 403);
+        await this.scopedApplication(id, identity, 'hr.applications.review');
+        if (!['application_received', 'new_application', 'applicant_contact'].includes(event)) throw new CmsError('hr_fields_invalid', 400);
+        return this.safe(async () => {
+            const row = await this.sql('SELECT id,status,last_error FROM hr_outbox WHERE application_id=? AND event=? ORDER BY created_at LIMIT 1', id, event).first();
+            if (!row) throw new CmsError('hr_delivery_not_found', 404);
+            if (!['pending', 'failed'].includes(row.status) || ambiguousDelivery(row.last_error)) throw new CmsError('hr_delivery_retry_unsafe', 409);
+            const at = this.stamp();
+            const changed = await this.db.batch([
+                this.sql("UPDATE hr_outbox SET status='pending',last_error=NULL,next_attempt_at=?,lease_until=NULL WHERE id=? AND status IN('pending','failed') AND COALESCE(last_error,'') NOT IN('hr_contacts_ambiguous','hr_notification_ambiguous') RETURNING id", at, row.id),
+                this.sql("INSERT INTO hr_audit(id,actor,action,entity_type,entity_id,at) SELECT ?,?,'delivery_retry','application',?,? WHERE EXISTS(SELECT 1 FROM hr_outbox WHERE id=? AND status='pending' AND next_attempt_at=? AND last_error IS NULL)", uuid(), identity.email, id, at, row.id, at),
+            ]);
+            if (!changed[0].results.length) throw new CmsError('hr_delivery_retry_unsafe', 409);
+            return this.deliveryStatus(id, identity);
+        });
+    }
     async listApplications(query, identity, opportunityId) { requirePermission(identity, 'hr.applications.read'); const paging = pagination(query); let where = 'a.deletion_pending=0'; const values = []; if (identity.hrRole === 'hr_reviewer') {
         where += ' AND a.assigned_to=?';
         values.push(identity.email);

@@ -1,7 +1,8 @@
 import { createGoogleClient } from './google.mjs';
+import { deliveryErrorCode, providerDeliveryCode } from '../../shared/hr-delivery.mjs';
 const EVENTS = new Set(['application_received', 'new_application', 'application_assigned', 'interview_scheduled', 'offer_sent', 'rejected', 'deadline_approaching']);
 const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' };
-const result = (status, success = false) => Response.json(success ? { success: true } : { error: 'hr_notification_unavailable' }, { status, headers: { ...headers, ...(status === 503 ? { 'Retry-After': '60' } : {}) } });
+const result = (status, success = false, code = null) => Response.json(success ? { success: true } : { error: 'hr_notification_unavailable' }, { status, headers: { ...headers, ...(status === 503 ? { 'Retry-After': '60' } : {}), ...(code ? { 'X-HR-Error-Code': deliveryErrorCode(code) } : {}) } });
 async function notificationInput(request) {
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/' || new URL(request.url).search
         || request.headers.get('Content-Type')?.split(';')[0] !== 'application/json' || request.headers.has('Content-Encoding'))
@@ -66,10 +67,13 @@ export function createHrEmailHandler({ now = Date.now, mailerFactory = env => cr
                 return result(200, true);
             // A successful send with a lost response cannot safely be repeated. Keep
             // its durable receipt for an operator to reconcile against Gmail.
-            if (receipt.status === 'sending' && receipt.updated_at < stamp - 60000)
-                await query("UPDATE hr_notification_receipts SET status='ambiguous',updated_at=? WHERE id=? AND status='sending'", stamp, input.notification_id).run();
+            if (receipt.status === 'sending' && receipt.updated_at < stamp - 60000) {
+                await query("UPDATE hr_notification_receipts SET status='ambiguous',last_error='hr_notification_ambiguous',updated_at=? WHERE id=? AND status='sending'", stamp, input.notification_id).run();
+                return result(503, false, 'hr_notification_ambiguous');
+            }
+            if (receipt.status === 'ambiguous') return result(503, false, 'hr_notification_ambiguous');
             if (receipt.status !== 'pending' || receipt.next_attempt_at > stamp)
-                return result(503);
+                return result(503, false, receipt.last_error);
             const claimed = await query("UPDATE hr_notification_receipts SET status='sending',attempts=attempts+1,updated_at=? WHERE id=? AND status='pending' AND next_attempt_at<=? RETURNING id", stamp, input.notification_id, stamp).first();
             if (!claimed)
                 return result(503);
@@ -79,12 +83,14 @@ export function createHrEmailHandler({ now = Date.now, mailerFactory = env => cr
                 if (!sent?.id || typeof sent.id !== 'string' || sent.id.length > 200)
                     throw Object.assign(Error('uncertain_delivery'), { ambiguous: true });
                 providerConfirmed = true;
-                await query("UPDATE hr_notification_receipts SET status='sent',provider_id=?,updated_at=? WHERE id=? AND status='sending'", sent.id, now(), input.notification_id).run();
+                await query("UPDATE hr_notification_receipts SET status='sent',provider_id=?,last_error=NULL,updated_at=? WHERE id=? AND status='sending'", sent.id, now(), input.notification_id).run();
                 return result(200, true);
             }
             catch (error) {
-                await query('UPDATE hr_notification_receipts SET status=?,next_attempt_at=?,updated_at=? WHERE id=? AND status=\'sending\'', error?.ambiguous || providerConfirmed ? 'ambiguous' : 'pending', now() + 60000, now(), input.notification_id).run();
-                return result(503);
+                const ambiguous = error?.ambiguous || providerConfirmed;
+                const code = ambiguous ? 'hr_notification_ambiguous' : providerDeliveryCode(error);
+                await query('UPDATE hr_notification_receipts SET status=?,last_error=?,next_attempt_at=?,updated_at=? WHERE id=? AND status=\'sending\'', ambiguous ? 'ambiguous' : 'pending', code, now() + 60000, now(), input.notification_id).run();
+                return result(503, false, code);
             }
         }
         catch {

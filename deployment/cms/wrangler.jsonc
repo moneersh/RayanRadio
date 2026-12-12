@@ -66,6 +66,7 @@
   "r2_buckets": [{ "binding": "HR_FILES", "bucket_name": "rayanfm-hr-private" }],
   "services": [
     { "binding": "HR_EMAIL", "service": "rayan-fm-contact-api", "entrypoint": "HrEmailService" },
+    { "binding": "HR_CONTACTS", "service": "rayan-fm-contact-api", "entrypoint": "HrContactsService" },
     { "binding": "MESSENGER_SERVICE", "service": "rayan-fm-messenger-api" },
     { "binding": "YOUTUBE_CATALOG", "service": "rayan-fm-youtube-api" }
   ],

@@ -50,7 +50,8 @@
   },
   "vars": {
     "CONTACT_ALLOWED_ORIGINS": "https://rayanfm.net,https://www.rayanfm.net",
-    "GOOGLE_AUTHORIZED_EMAIL": "rayanfm90.2@gmail.com"
+    "GOOGLE_AUTHORIZED_EMAIL": "rayanfm90.2@gmail.com",
+    "HR_APPLICANT_GROUP_ID": "33e3bb2b8ba084f5"
   }
   // Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN and
   // CONTACT_CHALLENGE_SECRET with Wrangler secret prompts; never put values here.

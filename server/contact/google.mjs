@@ -16,6 +16,8 @@ const categories = {
 const contactResource = /^people\/[A-Za-z0-9_-]+$/;
 const contactPropagationMs = 30000;
 const contactFields = 'names,emailAddresses,metadata,biographies,birthdays';
+const applicantContactFields = 'names,emailAddresses,phoneNumbers,metadata';
+const contactGroupResource = /^contactGroups\/[A-Za-z0-9_-]{1,100}$/;
 
 function referenceNote(reference) {
   if (typeof reference !== 'string' || !reference || reference.length > 120 || /[\u0000-\u001f\u007f]/.test(reference)) {
@@ -159,7 +161,13 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
       cachedToken = token.access_token;
       tokenExpiresAt = now() + token.expires_in * 1000;
       return cachedToken;
-    })();
+    })().catch(error => {
+      // Only the credential/profile phase can request reauthorization. Keep
+      // provider response bodies out of diagnostics and preserve stable codes.
+      if (error instanceof GoogleApiError && (['google_not_configured', 'google_owner_not_configured', 'google_owner_mismatch', 'google_missing_scopes'].includes(error.code)
+        || error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status))) error.authorization = true;
+      throw error;
+    });
     try {
       return await tokenRequest;
     } finally {
@@ -346,7 +354,139 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
     return rememberContact(email, result.resourceName, now());
   }
 
+  function applicantInput(value) {
+    const controls = text => Array.from(text).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+      || Object.keys(value).some(key => !['first_name', 'last_name', 'email', 'phone'].includes(key))
+      || typeof value.first_name !== 'string' || !value.first_name.trim() || value.first_name.length > 120
+      || typeof value.last_name !== 'string' || value.last_name.length > 120
+      || [value.first_name, value.last_name].some(controls)
+      || value.phone !== undefined && (typeof value.phone !== 'string' || value.phone.length > 80 || controls(value.phone))) {
+      throw new GoogleApiError('google_invalid_applicant_contact');
+    }
+    return { first_name: value.first_name.trim(), last_name: value.last_name.trim(), email: emailAddress(value.email).toLowerCase(), phone: value.phone?.trim() || '' };
+  }
+
+  function applicantPerson(value, expectedResourceName = null) {
+    const person = readContact(value, expectedResourceName);
+    if (person.phoneNumbers !== undefined && (!Array.isArray(person.phoneNumbers)
+      || person.phoneNumbers.some(phone => !phone || typeof phone !== 'object' || typeof phone.value !== 'string'))) {
+      throw new GoogleApiError('google_invalid_contact_response', { retryable: true });
+    }
+    return person;
+  }
+
+  async function fillApplicantPhone(person, applicant) {
+    // Only fill an empty field. A narrow update mask preserves existing names,
+    // notes, labels and every unrelated field on an existing Google contact.
+    if (applicant.phone && !person.phoneNumbers?.length) {
+      const sources = person.metadata?.sources;
+      if (!Array.isArray(sources) || !sources.some(source => source?.type === 'CONTACT'
+        && typeof source.id === 'string' && source.id && typeof source.etag === 'string' && source.etag)) {
+        throw new GoogleApiError('google_missing_contact_etag', { retryable: true });
+      }
+      const url = new URL(`https://people.googleapis.com/v1/${person.resourceName}:updateContact`);
+      url.searchParams.set('updatePersonFields', 'phoneNumbers');
+      url.searchParams.set('personFields', applicantContactFields);
+      url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
+      const saved = applicantPerson(await api(url.toString(), {
+        method: 'PATCH', body: JSON.stringify({ resourceName: person.resourceName, metadata: { sources }, phoneNumbers: [{ value: applicant.phone }] }),
+      }), person.resourceName);
+      if (!matchesEmail(saved, applicant.email)) throw new GoogleApiError('google_contact_email_mismatch');
+    }
+    return rememberContact(applicant.email, person.resourceName);
+  }
+
+  async function resolveApplicantContact(value, knownResourceName) {
+    const applicant = applicantInput(value);
+    if (knownResourceName !== null && (typeof knownResourceName !== 'string' || !contactResource.test(knownResourceName))) {
+      throw new GoogleApiError('google_invalid_contact_id');
+    }
+    const known = knownResourceName || recentContacts.get(applicant.email)?.resourceName;
+    if (known) {
+      const url = new URL(`https://people.googleapis.com/v1/${known}`);
+      url.searchParams.set('personFields', applicantContactFields);
+      url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
+      const result = await api(url.toString(), {}, { allowNotFound: true });
+      // A saved ID can be temporarily absent from a read replica. Never create
+      // another person while a durable receipt already identifies this contact.
+      if (result === undefined || result?.metadata?.deleted === true) throw new GoogleApiError('google_contact_pending', { retryable: true });
+      const person = applicantPerson(result, known);
+      if (!matchesEmail(person, applicant.email)) throw new GoogleApiError('google_contact_email_mismatch');
+      return fillApplicantPhone(person, applicant);
+    }
+    const pages = new Set();
+    let pageToken;
+    do {
+      const url = new URL('https://people.googleapis.com/v1/people/me/connections');
+      url.searchParams.set('personFields', applicantContactFields);
+      url.searchParams.set('pageSize', '1000');
+      url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const result = await api(url.toString());
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || result.connections !== undefined && !Array.isArray(result.connections)
+        || result.nextPageToken !== undefined && typeof result.nextPageToken !== 'string') {
+        throw new GoogleApiError('google_invalid_contacts_response', { retryable: true });
+      }
+      const match = (result.connections || []).map(person => applicantPerson(person)).find(person => matchesEmail(person, applicant.email));
+      if (match) return fillApplicantPhone(match, applicant);
+      pageToken = result.nextPageToken;
+      if (pageToken && (pages.has(pageToken) || pages.size >= 49)) throw new GoogleApiError('google_contact_lookup_limit', { retryable: true });
+      if (pageToken) pages.add(pageToken);
+    } while (pageToken);
+    // Like Gmail send, creating a person is non-idempotent. A lost/uncertain
+    // response must stop in the durable receipt instead of blindly recreating.
+    const result = await api(`https://people.googleapis.com/v1/people:createContact?personFields=${applicantContactFields}`, {
+      method: 'POST', body: JSON.stringify({
+        names: [{ givenName: applicant.first_name, ...(applicant.last_name ? { familyName: applicant.last_name } : {}) }],
+        emailAddresses: [{ value: applicant.email }], ...(applicant.phone ? { phoneNumbers: [{ value: applicant.phone }] } : {}),
+      }),
+    }, { mail: true });
+    if (!result || typeof result.resourceName !== 'string' || !contactResource.test(result.resourceName)) {
+      throw new GoogleApiError('google_missing_contact_id', { retryable: true, ambiguous: true });
+    }
+    const saved = rememberContact(applicant.email, result.resourceName, now());
+    try {
+      if (!matchesEmail(applicantPerson(result), applicant.email)) throw new GoogleApiError('google_contact_email_mismatch');
+    } catch (error) {
+      error.ambiguous = true;
+      throw error;
+    }
+    return saved;
+  }
+
   return {
+    async validateApplicantGroup(resourceName) {
+      if (typeof resourceName !== 'string' || !contactGroupResource.test(resourceName)) throw new GoogleApiError('google_invalid_contact_group');
+      const group = await api(`https://people.googleapis.com/v1/${resourceName}?groupFields=name,groupType`);
+      if (!group || group.resourceName !== resourceName || group.name !== 'Applicant' || group.groupType !== 'USER_CONTACT_GROUP') {
+        throw new GoogleApiError('google_applicant_group_mismatch');
+      }
+      return { resourceName };
+    },
+    resolveApplicantContact(input, knownResourceName = null) {
+      const task = contactQueue.then(() => resolveApplicantContact(input, knownResourceName));
+      contactQueue = task.catch(() => {});
+      return task;
+    },
+    labelApplicantContact(resourceName, groupResourceName) {
+      const task = contactQueue.then(async () => {
+        if (typeof resourceName !== 'string' || !contactResource.test(resourceName)) throw new GoogleApiError('google_invalid_contact_id');
+        if (typeof groupResourceName !== 'string' || !contactGroupResource.test(groupResourceName)) throw new GoogleApiError('google_invalid_contact_group');
+        const result = await api(`https://people.googleapis.com/v1/${groupResourceName}/members:modify`, {
+          method: 'POST', body: JSON.stringify({ resourceNamesToAdd: [resourceName] }),
+        });
+        if (!result || typeof result !== 'object' || Array.isArray(result)
+          || Object.keys(result).some(key => !['notFoundResourceNames', 'canNotRemoveLastContactGroupResourceNames'].includes(key))
+          || ['notFoundResourceNames', 'canNotRemoveLastContactGroupResourceNames'].some(key => result[key] !== undefined && (!Array.isArray(result[key]) || result[key].length))) {
+          throw new GoogleApiError('google_contact_membership_failed', { retryable: true });
+        }
+        return { resourceName };
+      });
+      contactQueue = task.catch(() => {});
+      return task;
+    },
     async sendRecruitment(notification) {
       return send({ to: notification.to, replyTo: CONTACT_SENDER, subject: notification.subject,
         text: notification.text, reference: notification.notification_id, kind: 'recruitment', createdAt: notification.created_at });

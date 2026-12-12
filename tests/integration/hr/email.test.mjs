@@ -7,6 +7,7 @@ import { createHrEmailHandler } from '../../../server/contact/hr-email.mjs';
 function fixture(mailer, { failReceiptOnce = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../../../deployment/cloudflare/migrations/0004_hr_notification_receipts.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../../../deployment/cloudflare/migrations/0005_hr_contact_sync.sql', import.meta.url), 'utf8'));
   const statement = (sql, args = []) => ({ bind: (...values) => statement(sql, values), async run() { if (failReceiptOnce && sql.includes("SET status='sent'")) { failReceiptOnce = false; throw Error('receipt write failed'); } return sqlite.prepare(sql).run(...args); }, async first() { return sqlite.prepare(sql).get(...args) || null; } });
   const env = { CONTACT_DB: { prepare: sql => statement(sql) } };
   let now = Date.now();
@@ -76,4 +77,23 @@ test('private mail entrypoint rejects query strings, attachments, arbitrary even
     assert.equal((await f.call(f.notification, '/?recipient=other@example.com')).status, 400);
     assert.equal(sends, 0);
   } finally { f.sqlite.close(); }
+});
+
+test('safe authorization diagnostics do not retain provider messages or submitted data', async () => {
+  const f = fixture(async () => { throw Object.assign(Error('private-applicant@example.com secret-token'), { code: 'google_http_400', authorization: true }); });
+  try {
+    const response = await f.call();
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('X-HR-Error-Code'), 'google_authorization_required');
+    assert.deepEqual(await response.json(), { error: 'hr_notification_unavailable' });
+    const row = f.sqlite.prepare('SELECT * FROM hr_notification_receipts').get();
+    assert.equal(row.last_error, 'google_authorization_required');
+    assert.doesNotMatch(JSON.stringify(row), /private-applicant|secret-token/);
+  } finally { f.sqlite.close(); }
+  const untrusted = fixture(async () => { throw Object.assign(Error('private'), { code: 'private-applicant@example.com' }); });
+  try {
+    const response = await untrusted.call();
+    assert.equal(response.headers.get('X-HR-Error-Code'), 'delivery_unavailable');
+    assert.equal(untrusted.sqlite.prepare('SELECT last_error FROM hr_notification_receipts').get().last_error, 'delivery_unavailable');
+  } finally { untrusted.sqlite.close(); }
 });

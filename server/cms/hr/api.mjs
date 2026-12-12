@@ -158,7 +158,7 @@ export function createHrApi({ now = Date.now, fetchImpl = globalThis.fetch, stor
         const url = new URL(request.url), base = '/api/admin/hr', path = url.pathname.slice(base.length), store = storeFactory(env), get = request.method === 'GET';
         if (!url.pathname.startsWith(base + '/'))
             throw new CmsError('not_found', 404);
-        const match = path.match(/^\/opportunities\/([a-z0-9-]+)(?:\/(publish|close|archive|applications|export))?$/i), app = path.match(/^\/applications\/([a-z0-9-]+)(?:\/(notes|history))?$/i), file = path.match(/^\/files\/([a-z0-9-]+)\/download$/i);
+        const match = path.match(/^\/opportunities\/([a-z0-9-]+)(?:\/(publish|close|archive|applications|export))?$/i), app = path.match(/^\/applications\/([a-z0-9-]+)(?:\/(notes|history|delivery))?$/i), file = path.match(/^\/files\/([a-z0-9-]+)\/(download|download-unscanned)$/i);
         if (path === '/dashboard' && get) {
             if (url.search)
                 throw new CmsError('hr_query_invalid', 400);
@@ -224,6 +224,16 @@ export function createHrApi({ now = Date.now, fetchImpl = globalThis.fetch, stor
             const [, id, action] = app;
             if (url.search)
                 throw new CmsError('hr_query_invalid', 400);
+            if (action === 'delivery' && get)
+                return response({ delivery: await store.deliveryStatus(id, identity) });
+            if (action === 'delivery' && request.method === 'POST') {
+                if (identity.hrRole !== 'super_admin')
+                    throw new CmsError('hr_forbidden', 403);
+                const value = await json(request);
+                if (Object.keys(value).length !== 1 || typeof value.event !== 'string')
+                    throw new CmsError('unexpected_hr_fields', 400);
+                return response({ delivery: await store.retryDelivery(id, value.event, identity) });
+            }
             if (get) {
                 const details = await store.applicationDetails(id, identity);
                 if (action === 'history')
@@ -255,23 +265,44 @@ export function createHrApi({ now = Date.now, fetchImpl = globalThis.fetch, stor
                 return response({ success: true, deletion_pending: Boolean(await store.sql('SELECT id FROM applications WHERE id=?', id).first()) }, 202);
             }
         }
-        if (file && get) {
+        if (file && (file[2] === 'download' && get || file[2] === 'download-unscanned' && request.method === 'POST')) {
             if (url.search)
                 throw new CmsError('hr_query_invalid', 400);
+            const unscanned = file[2] === 'download-unscanned';
+            if (unscanned) {
+                if (identity.hrRole !== 'super_admin')
+                    throw new CmsError('hr_forbidden', 403);
+                const value = await json(request);
+                if (Object.keys(value).length !== 1 || value.acknowledge_unscanned !== true)
+                    throw new CmsError('hr_unscanned_acknowledgement_required', 400);
+            }
             requirePermission(identity, 'hr.files.download');
             const record = await store.safe(() => store.sql('SELECT * FROM application_files WHERE id=?', file[1]).first());
             if (!record)
                 throw new CmsError('hr_file_not_found', 404);
             await store.scopedApplication(record.application_id, identity, 'hr.files.download');
-            if (record.scan_status !== 'clean')
+            if (unscanned && record.scan_status === 'infected')
+                throw new CmsError('hr_resume_infected', 423);
+            if (unscanned && !['pending', 'failed'].includes(record.scan_status))
+                throw new CmsError('hr_resume_scan_changed', 409);
+            if (!unscanned && record.scan_status !== 'clean')
                 throw new CmsError('hr_resume_quarantined', 423);
             if (!env.HR_FILES)
                 throw new CmsError('hr_documents_unavailable');
             const object = await env.HR_FILES.get(record.storage_key);
             if (!object)
                 throw new CmsError('hr_file_not_found', 404);
-            await store.safe(() => store.audit(identity.email, 'resume_download', 'application', record.application_id).run());
-            return new Response(object.body, { headers: { 'Content-Type': record.mime_type, 'Content-Disposition': `attachment; filename="resume.${record.original_filename.split('.').at(-1).replace(/[^a-z]/gi, '')}"; filename*=UTF-8''${encodeURIComponent(record.original_filename)}`, 'Content-Length': String(record.file_size), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+            if (object.size !== record.file_size)
+                throw new CmsError('hr_documents_unavailable');
+            if (unscanned) {
+                const audit = await store.safe(() => store.sql("INSERT INTO hr_audit(id,actor,action,entity_type,entity_id,at) SELECT ?,?,'resume_download_unscanned','application_file',?,? FROM application_files f JOIN applications a ON a.id=f.application_id WHERE f.id=? AND f.scan_status IN('pending','failed') AND a.deletion_pending=0 RETURNING id", crypto.randomUUID(), identity.email, record.id, store.stamp(), record.id).first());
+                if (!audit)
+                    throw new CmsError('hr_resume_scan_changed', 409);
+            }
+            else
+                await store.safe(() => store.audit(identity.email, 'resume_download', 'application', record.application_id).run());
+            const filename = `${unscanned ? 'unscanned-' : ''}${record.original_filename}`;
+            return new Response(object.body, { headers: { 'Content-Type': unscanned ? 'application/octet-stream' : record.mime_type, 'Content-Disposition': `attachment; filename="${unscanned ? 'unscanned-' : ''}resume.${record.original_filename.split('.').at(-1).replace(/[^a-z]/gi, '')}"; filename*=UTF-8''${encodeURIComponent(filename)}`, 'Content-Length': String(record.file_size), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
         }
         throw new CmsError('method_not_allowed', 405);
     }

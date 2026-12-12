@@ -6,10 +6,11 @@ const { FormData, File } = globalThis;
 const origin = 'https://rayanfm.net';
 test('real Cloudflare D1 and private R2 accept a quarantined application atomically without exposing its document', async (t) => {
     const names = ['api.mjs', 'store.mjs', 'validation.mjs', 'jobs.mjs'];
-    const modules = names.map(name => ({ type: 'ESModule', path: '/virtual/hr/' + name, contents: readFileSync(new URL('../../../server/cms/hr/' + name, import.meta.url), 'utf8') }));
-    modules.push({ type: 'ESModule', path: '/virtual/errors.mjs', contents: readFileSync(new URL('../../../server/cms/errors.mjs', import.meta.url), 'utf8') });
+    const modules = names.map(name => ({ type: 'ESModule', path: '/virtual/server/cms/hr/' + name, contents: readFileSync(new URL('../../../server/cms/hr/' + name, import.meta.url), 'utf8') }));
+    modules.push({ type: 'ESModule', path: '/virtual/server/cms/errors.mjs', contents: readFileSync(new URL('../../../server/cms/errors.mjs', import.meta.url), 'utf8') });
+    modules.push({ type: 'ESModule', path: '/virtual/shared/hr-delivery.mjs', contents: readFileSync(new URL('../../../shared/hr-delivery.mjs', import.meta.url), 'utf8') });
     const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], r2Buckets: ['HR_FILES'], bindings: { HR_TURNSTILE_SECRET: 'runtime-secret', HR_TURNSTILE_SITE_KEY: 'runtime-site-key', HR_RATE_SECRET: 'runtime-rate-secret' }, modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
- import {createHrApi} from './hr/api.mjs'; import {HrStore} from './hr/store.mjs';
+ import {createHrApi} from './server/cms/hr/api.mjs'; import {HrStore} from './server/cms/hr/store.mjs';
  const identity={email:'rayanfm90.2@gmail.com',hrRole:'super_admin',permissions:new Set()};
  const api=createHrApi({fetchImpl:async()=>Response.json({success:true,hostname:'rayanfm.net',action:'careers_apply'})});
  export default{async fetch(request,env){try{const url=new URL(request.url);if(url.pathname==='/__fixture'){const store=new HrStore(env.CMS_DB);const draft=await store.createOpportunity({slug:'runtime-role',title_ar:'مقدم برامج',description_ar:'<p>وظيفة برامج.</p>',language:'ar'},identity.email);await store.commandOpportunity(draft.id,'publish',{revision:1},identity.email);const settings=await store.settings();delete settings.updated_at;await store.saveSettings({...settings,accepting_applications:true},identity.email);return Response.json({ready:true});}if(url.pathname.startsWith('/api/admin/hr/'))return await api.handleAdmin(request,env,identity);return await api.handlePublic(request,env);}catch(error){return Response.json({error:error.code||'unavailable'},{status:error.status||503});}}};
@@ -48,5 +49,5 @@ test('real Cloudflare D1 and private R2 accept a quarantined application atomica
     assert.equal(publicRead.opportunities.length, 1);
     assert.doesNotMatch(JSON.stringify(publicRead), /candidate@example\.com|storage_key|submission_fingerprint/);
     const outbox = await db.prepare('SELECT COUNT(*) AS n FROM hr_outbox').first();
-    assert.equal(outbox.n, 2);
+    assert.equal(outbox.n, 3);
 });

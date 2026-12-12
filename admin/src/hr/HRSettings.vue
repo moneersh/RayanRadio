@@ -177,7 +177,7 @@ onBeforeUnmount(() => controller.abort());
       v-if="settings"
       class="hr-card"
     >
-      <h3>Private document scanning and email</h3><p>CVs are quarantined until a connected private scanner confirms that they are clean. HR staff cannot override a scan result.</p><p
+      <h3>Private document scanning and email</h3><p>CVs are quarantined until a connected private scanner confirms that they are clean. The Super Admin can explicitly download pending or failed scans as unscanned files after a warning; the file stays quarantined and the download is audited. Infected files remain blocked, and no one can mark a file clean manually.</p><p
         v-if="capabilities || settings.scanner_configured !== undefined"
         class="hr-muted"
       >

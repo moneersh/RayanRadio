@@ -10,9 +10,13 @@ export function hrError(error: unknown): string {
   if (!(error instanceof ApiError)) return 'The request could not be completed. Your changes are still here.';
   if (error.status === 401) return 'Your sign-in has expired. Sign in again to continue.';
   if (error.status === 403) return 'You do not have permission to perform this recruitment action.';
+  if (error.code === 'hr_resume_scan_changed') return 'The scan status changed. Reload the application before downloading; clean files use Download resume and infected files remain blocked.';
+  if (error.code === 'hr_delivery_retry_unsafe') return 'This delivery cannot be safely retried. Refresh its status and check Gmail or Google Contacts before any further action.';
   if (error.status === 409) return 'This record changed in another session. Reload the saved record before editing again.';
   if (error.status === 404) return 'This recruitment record is no longer available.';
   if (error.status === 429) return 'Too many requests. Wait a moment before trying again.';
+  if (error.code === 'hr_resume_infected') return 'This document was flagged as infected and cannot be downloaded.';
+  if (error.code === 'hr_unscanned_acknowledgement_required') return 'Confirm the unscanned-document warning before downloading.';
   if (error.code.includes('scan') || error.code.includes('quarantin')) return 'This document is quarantined until a private malware scan confirms that it is clean.';
   if (error.code.includes('deadline')) return 'The application deadline must be a valid future date before publication.';
   if (error.status === 400 || error.status === 422) return 'Check the required fields and recruitment stage, then try again.';
@@ -21,9 +25,9 @@ export function hrError(error: unknown): string {
 }
 
 /** Binary downloads use the same Access session and never create a public file URL. */
-export async function hrDownload(path: string, filename: string, type: 'csv' | 'document') {
+async function download(path: string, filename: string, type: 'csv' | 'document', options: RequestInit = {}) {
   let response: Response;
-  try { response = await fetch(HR_ROOT + path, { credentials: 'same-origin', redirect: 'manual', signal: AbortSignal.timeout(20000) }); }
+  try { response = await fetch(HR_ROOT + path, { ...options, credentials: 'same-origin', redirect: 'manual', signal: AbortSignal.timeout(20000) }); }
   catch { throw new ApiError(0, 'connection_failed'); }
   if (response.type === 'opaqueredirect' || response.status === 0) throw new ApiError(401, 'sign_in_required');
   const contentType = response.headers.get('Content-Type') || '';
@@ -46,3 +50,11 @@ export async function hrDownload(path: string, filename: string, type: 'csv' | '
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export const hrDownload = (path: string, filename: string, type: 'csv' | 'document') => download(path, filename, type);
+export const hrDownloadUnscanned = (id: string, filename: string, session: AdminSession) => download(
+  `/files/${encodeURIComponent(id)}/download-unscanned`, `unscanned-${filename}`, 'document', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken },
+    body: JSON.stringify({ acknowledge_unscanned: true }),
+  },
+);

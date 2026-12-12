@@ -29,7 +29,7 @@ const resume = () => new File(['%PDF-1.7\nValid document text\n%%EOF'], 'resume.
 function submission(slug = 'radio-presenter', fields = {}, file = resume()) { const data = new FormData(); for (const [key, value] of Object.entries({ first_name: 'أحمد', last_name: 'حسن', email: 'applicant@example.com', phone: '', cover_letter: 'أود الانضمام إلى الإذاعة.', privacy_consent: 'true', privacy_policy_version: '2026-12-11-v1', submission_key: crypto.randomUUID(), turnstile_token: 'test-challenge-token', locale: 'ar', ...fields }))
     data.append(key, value); data.append('resume', file); return new Request(`https://rayanfm.net/api/careers/${slug}/apply`, { method: 'POST', headers: { Origin: 'https://rayanfm.net', 'CF-Connecting-IP': '192.0.2.20' }, body: data }); }
 test('migration starts empty, published opportunities appear immediately and close/archive preserve applications', async (t) => { const f = await fixture(t); assert.deepEqual(await f.store.publicList(), []); const draft = await f.store.createOpportunity(opportunity, admin.email); assert.equal((await f.store.publicGet(draft.slug)), null); const published = await f.store.commandOpportunity(draft.id, 'publish', { revision: 1 }, admin.email); assert.equal((await f.store.publicList()).length, 1); assert.equal((await f.store.publicGet(draft.slug)).accepting_applications, true); assert.equal((await f.store.publicList())[0].created_by, undefined); const closed = await f.store.commandOpportunity(draft.id, 'close', { revision: published.revision }, admin.email); assert.deepEqual(await f.store.publicList(), []); assert.equal((await f.store.publicGet(draft.slug)).accepting_applications, false); await f.store.commandOpportunity(draft.id, 'archive', { revision: closed.revision }, admin.email); assert.equal(await f.store.publicGet(draft.slug), null); });
-test('submissions privately quarantine validated CVs, record consent and history, and queue notifications without an email provider', async (t) => { const f = await fixture(t); const pos = await open(f); const r = await f.api.handlePublic(submission(), f.env); assert.equal(r.status, 200); const body = await r.json(); assert.equal(body.success, true); assert.match(body.application_reference, /^RFM-2026-[A-F0-9]{12}$/); assert.deepEqual(Object.keys(body).sort(), ['application_reference', 'position', 'status', 'success']); const app = f.db.prepare('SELECT * FROM applications').get(); assert.equal(app.opportunity_id, pos.id); assert.equal(app.privacy_consent, 1); assert.equal(app.email, 'applicant@example.com'); const file = f.db.prepare('SELECT * FROM application_files').get(); assert.equal(file.scan_status, 'pending'); assert.equal(f.env.HR_FILES.objects.size, 1); assert.match(file.storage_key, new RegExp(`^opportunities/${pos.id}/${app.id}/resume-`)); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_outbox').get().n, 2); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM application_status_history').get().n, 1); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_upload_intents').get().n, 0); await assert.rejects(f.api.handleAdmin(new Request(`https://admin.rayanfm.net/api/admin/hr/files/${file.id}/download`), f.env, admin), { code: 'hr_resume_quarantined', status: 423 }); });
+test('submissions privately quarantine validated CVs, record consent and history, and queue notifications without an email provider', async (t) => { const f = await fixture(t); const pos = await open(f); const r = await f.api.handlePublic(submission(), f.env); assert.equal(r.status, 200); const body = await r.json(); assert.equal(body.success, true); assert.match(body.application_reference, /^RFM-2026-[A-F0-9]{12}$/); assert.deepEqual(Object.keys(body).sort(), ['application_reference', 'position', 'status', 'success']); const app = f.db.prepare('SELECT * FROM applications').get(); assert.equal(app.opportunity_id, pos.id); assert.equal(app.privacy_consent, 1); assert.equal(app.email, 'applicant@example.com'); const file = f.db.prepare('SELECT * FROM application_files').get(); assert.equal(file.scan_status, 'pending'); assert.equal(f.env.HR_FILES.objects.size, 1); assert.match(file.storage_key, new RegExp(`^opportunities/${pos.id}/${app.id}/resume-`)); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_outbox').get().n, 3); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM application_status_history').get().n, 1); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_upload_intents').get().n, 0); await assert.rejects(f.api.handleAdmin(new Request(`https://admin.rayanfm.net/api/admin/hr/files/${file.id}/download`), f.env, admin), { code: 'hr_resume_quarantined', status: 423 }); });
 test('idempotent retries return the same reference, reject changed data, and never save duplicate CVs', async (t) => { const f = await fixture(t); await open(f); const key = crypto.randomUUID(); const first = await (await f.api.handlePublic(submission('radio-presenter', { submission_key: key }), f.env)).json(); const second = await (await f.api.handlePublic(submission('radio-presenter', { submission_key: key }), f.env)).json(); assert.deepEqual(second, first); assert.equal(f.env.HR_FILES.objects.size, 1); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM applications').get().n, 1); await assert.rejects(f.api.handlePublic(submission('radio-presenter', { submission_key: key, email: 'different@example.com' }), f.env), { code: 'hr_submission_conflict' }); });
 test('missing private R2, missing verification, no consent, stale privacy and closed deadlines fail before saving personal data', async (t) => { const f = await fixture(t); await open(f); for (const env of [{ ...f.env, HR_FILES: undefined }, { ...f.env, HR_TURNSTILE_SECRET: '' }]) {
     assert.equal(publicSettings(await f.store.settings(), env).accepting_applications, false);
@@ -137,4 +137,112 @@ test('time to hire uses the recorded hiring decision and ignores later candidate
     assert.equal((await f.store.dashboard(admin)).averageTimeToHire, 10, 'A rating edit after hiring must not extend the hiring interval');
     f.db.prepare("DELETE FROM application_status_history WHERE application_id=? AND new_status='hired'").run(candidate.id);
     assert.equal((await f.store.dashboard(admin)).averageTimeToHire, null, 'Missing hiring history is unavailable rather than inferred from updated_at');
+});
+
+const unscannedRequest = (id, body = { acknowledge_unscanned: true }) => new Request(`https://admin.rayanfm.net/api/admin/hr/files/${id}/download-unscanned`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+
+test('Super Admin can explicitly download pending or failed CVs without marking them clean', async t => {
+    const f = await fixture(t);
+    await open(f);
+    await f.api.handlePublic(submission(), f.env);
+    const file = f.db.prepare('SELECT * FROM application_files').get();
+    for (const status of ['pending', 'failed']) {
+        f.db.prepare('UPDATE application_files SET scan_status=? WHERE id=?').run(status, file.id);
+        const result = await f.api.handleAdmin(unscannedRequest(file.id), f.env, admin);
+        assert.equal(result.status, 200);
+        assert.equal(result.headers.get('Content-Type'), 'application/octet-stream');
+        assert.match(result.headers.get('Content-Disposition'), /^attachment; filename="unscanned-/);
+        assert.equal(result.headers.get('Cache-Control'), 'private, no-store');
+        assert.equal(result.headers.get('X-Content-Type-Options'), 'nosniff');
+        assert.equal(result.headers.get('Referrer-Policy'), 'no-referrer');
+        assert.match(result.headers.get('X-Robots-Tag'), /noindex/);
+        assert.equal(result.headers.get('Content-Security-Policy'), "default-src 'none'; sandbox");
+        assert.match(await result.text(), /^%PDF-1\.7/);
+        const saved = f.db.prepare('SELECT scan_status,scanned_at FROM application_files WHERE id=?').get(file.id);
+        assert.equal(saved.scan_status, status);
+        assert.equal(saved.scanned_at, null);
+        await assert.rejects(f.api.handleAdmin(new Request(`https://admin.rayanfm.net/api/admin/hr/files/${file.id}/download`), f.env, admin), { code: 'hr_resume_quarantined', status: 423 });
+    }
+    const audits = f.db.prepare("SELECT actor,entity_type,entity_id FROM hr_audit WHERE action='resume_download_unscanned'").all();
+    assert.equal(audits.length, 2);
+    assert.ok(audits.every(row => row.actor === admin.email && row.entity_type === 'application_file' && row.entity_id === file.id));
+});
+
+test('unscanned downloads reject other HR roles, missing acknowledgement, infected files and deleted applications', async t => {
+    const f = await fixture(t);
+    await open(f);
+    await f.api.handlePublic(submission(), f.env);
+    const file = f.db.prepare('SELECT * FROM application_files').get();
+    let reads = 0;
+    const read = f.env.HR_FILES.get;
+    f.env.HR_FILES.get = async key => { reads++; return read(key); };
+    const manager = { ...reviewer, hrRole: 'hr_manager' };
+    for (const identity of [reviewer, manager])
+        await assert.rejects(f.api.handleAdmin(unscannedRequest(file.id), f.env, identity), { code: 'hr_forbidden', status: 403 });
+    for (const body of [{}, { acknowledge_unscanned: false }, { acknowledge_unscanned: 'true' }, { acknowledge_unscanned: true, scan_status: 'clean' }])
+        await assert.rejects(f.api.handleAdmin(unscannedRequest(file.id, body), f.env, admin), { code: 'hr_unscanned_acknowledgement_required', status: 400 });
+    f.db.prepare("UPDATE application_files SET scan_status='infected' WHERE id=?").run(file.id);
+    await assert.rejects(f.api.handleAdmin(unscannedRequest(file.id), f.env, admin), { code: 'hr_resume_infected', status: 423 });
+    f.db.prepare("UPDATE application_files SET scan_status='clean' WHERE id=?").run(file.id);
+    await assert.rejects(f.api.handleAdmin(unscannedRequest(file.id), f.env, admin), { code: 'hr_resume_scan_changed', status: 409 });
+    f.db.prepare("UPDATE application_files SET scan_status='pending' WHERE id=?").run(file.id);
+    f.db.prepare('UPDATE applications SET deletion_pending=1 WHERE id=?').run(file.application_id);
+    await assert.rejects(f.api.handleAdmin(unscannedRequest(file.id), f.env, admin), { code: 'hr_application_not_found', status: 404 });
+    assert.equal(reads, 0, 'Denied requests must not read the private document');
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM hr_audit WHERE action='resume_download_unscanned'").get().n, 0);
+});
+
+test('an unscanned download fails closed when its audit cannot be saved', async t => {
+    const f = await fixture(t);
+    await open(f);
+    await f.api.handlePublic(submission(), f.env);
+    const file = f.db.prepare('SELECT * FROM application_files').get();
+    const api = createHrApi({ storeFactory: () => f.store });
+    const sql = f.store.sql.bind(f.store);
+    f.store.sql = (query, ...args) => {
+        if (query.startsWith('INSERT INTO hr_audit') && query.includes('resume_download_unscanned'))
+            throw Error('audit storage unavailable');
+        return sql(query, ...args);
+    };
+    await assert.rejects(api.handleAdmin(unscannedRequest(file.id), f.env, admin), { code: 'hr_storage_unavailable' });
+    assert.equal(f.db.prepare('SELECT scan_status FROM application_files WHERE id=?').get(file.id).scan_status, 'pending');
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM hr_audit WHERE action='resume_download_unscanned'").get().n, 0);
+});
+
+test('a concurrent infected scan result prevents the unscanned download and its success audit', async t => {
+    const f = await fixture(t);
+    await open(f);
+    await f.api.handlePublic(submission(), f.env);
+    const file = f.db.prepare('SELECT * FROM application_files').get();
+    const get = f.env.HR_FILES.get;
+    f.env.HR_FILES.get = async key => {
+        f.db.prepare("UPDATE application_files SET scan_status='infected' WHERE id=?").run(file.id);
+        return get(key);
+    };
+    await assert.rejects(f.api.handleAdmin(unscannedRequest(file.id), f.env, admin), { code: 'hr_resume_scan_changed', status: 409 });
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM hr_audit WHERE action='resume_download_unscanned'").get().n, 0);
+});
+
+test('delivery endpoints expose status only and allow only Super Admin to queue a failed delivery retry', async t => {
+    const f = await fixture(t);
+    await open(f);
+    await f.api.handlePublic(submission(), f.env);
+    const item = f.db.prepare('SELECT * FROM applications').get();
+    const row = f.db.prepare("SELECT * FROM hr_outbox WHERE application_id=? AND event='new_application'").get(item.id);
+    f.db.prepare("UPDATE hr_outbox SET status='failed',last_error='google_authorization_required',attempts=2 WHERE id=?").run(row.id);
+    const path = `https://admin.rayanfm.net/api/admin/hr/applications/${item.id}/delivery`;
+    const read = await f.api.handleAdmin(new Request(path), f.env, admin);
+    const status = await read.json();
+    assert.equal(status.delivery.find(value => value.event === 'new_application').last_error, 'google_authorization_required');
+    assert.ok(status.delivery.every(value => !('recipient' in value) && !('content_json' in value) && !('id' in value)));
+    const retry = () => new Request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'new_application' }) });
+    await assert.rejects(f.api.handleAdmin(retry(), f.env, reviewer), { code: 'hr_forbidden', status: 403 });
+    const result = await f.api.handleAdmin(retry(), f.env, admin);
+    assert.equal(result.status, 200);
+    const saved = f.db.prepare('SELECT id,status,attempts FROM hr_outbox WHERE id=?').get(row.id);
+    assert.equal(saved.id, row.id);
+    assert.equal(saved.status, 'pending');
+    assert.equal(saved.attempts, 2);
 });

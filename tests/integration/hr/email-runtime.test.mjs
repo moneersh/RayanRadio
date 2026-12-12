@@ -69,7 +69,7 @@ async function fixture(t, { configured = true, gmailStatus = 200, beforeSend } =
   }));
   t.after(() => mf.dispose());
   const db = await mf.getD1Database('CONTACT_DB', 'contact');
-  const migration = readFileSync(new URL('../../../deployment/cloudflare/migrations/0004_hr_notification_receipts.sql', import.meta.url), 'utf8');
+  const migration = ['0004_hr_notification_receipts.sql', '0005_hr_contact_sync.sql'].map(name => readFileSync(new URL('../../../deployment/cloudflare/migrations/' + name, import.meta.url), 'utf8')).join('\n');
   await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)));
   const notification = {
     notification_id: crypto.randomUUID(), event: 'application_received', to: 'runtime-applicant@example.com', locale: 'ar',
