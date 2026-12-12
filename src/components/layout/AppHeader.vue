@@ -53,7 +53,7 @@
           {{ t(item.key) }}
         </router-link>
         <a
-          href="/news/"
+          :href="isArabic ? '/news/' : '/news/?lang=en'"
           class="nav-link"
         >
           {{ isArabic ? 'الأخبار' : 'News' }}
@@ -153,7 +153,7 @@
           </svg>
         </router-link>
         <a
-          href="/news/"
+          :href="isArabic ? '/news/' : '/news/?lang=en'"
           class="mobile-link"
           @click="closeMobileMenu"
         >
