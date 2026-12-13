@@ -69,6 +69,15 @@ test('public deployment check identifies a wrong canonical on one localized page
   assert.deepEqual(result.failures, ['/en/about/: Incorrect canonical URL']);
 });
 
+test('public deployment check rejects News sitemap language alternates that drop the English archive', async () => {
+  const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === '/sitemap.xml' ? { body: changeXml(html, document => {
+    for (const link of document.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')) {
+      if (link.getAttribute('href') === `${SITE_URL}/news/?lang=en`) link.setAttribute('href', `${SITE_URL}/news/`);
+    }
+  }) } : {}));
+  assert.ok(result.failures.includes('/sitemap.xml: News sitemap archives have incorrect language alternates'));
+});
+
 test('public deployment check catches a hosting noindex header even with valid page metadata', async () => {
   const result = await checkSeoDeployment(builtSite(pathname => pathname === '/contact/'
     ? { headers: { 'X-Robots-Tag': 'noindex' } }

@@ -10,6 +10,8 @@
   "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
   "routes": [
     { "pattern": "admin.rayanfm.net", "custom_domain": true },
+    { "pattern": "rayanfm.net/content-updates.xml*", "zone_name": "rayanfm.net" },
+    { "pattern": "www.rayanfm.net/content-updates.xml*", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/careers*", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/en/careers*", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/api/careers*", "zone_name": "rayanfm.net" },

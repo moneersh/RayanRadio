@@ -11,11 +11,13 @@ async function fixture(t) {
     const modules = names.map(name => ({ type: 'ESModule', path: '/virtual/server/cms/hr/' + name, contents: readFileSync(new URL('../../../server/cms/hr/' + name, import.meta.url), 'utf8') }));
     modules.push({ type: 'ESModule', path: '/virtual/server/cms/errors.mjs', contents: readFileSync(new URL('../../../server/cms/errors.mjs', import.meta.url), 'utf8') });
     modules.push({ type: 'ESModule', path: '/virtual/shared/hr-delivery.mjs', contents: readFileSync(new URL('../../../shared/hr-delivery.mjs', import.meta.url), 'utf8') });
+    modules.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
+    modules.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
     const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
 import {renderCareersPublic} from './server/cms/hr/public.mjs';
-let items=[],mode='',observed=[],settings={privacy_policy_version:'2026-v1',privacy_notice_ar:'خصوصية الطلبات',privacy_notice_en:'Private recruitment notice.',retention_months:12,accepting_applications:true};
+let items=[],mode='',observed=[],publicModified=null,settings={privacy_policy_version:'2026-v1',privacy_notice_ar:'خصوصية الطلبات',privacy_notice_en:'Private recruitment notice.',retention_months:12,accepting_applications:true};
 const now=Date.parse('2026-01-02T12:00:00Z');
-export default{async fetch(request){const url=new URL(request.url);if(url.pathname==='/__fixture'){const action=await request.json();if(action.items!==undefined)items=action.items;if(action.mode!==undefined)mode=action.mode;if(action.settings)settings={...settings,...action.settings};return Response.json({observed});}const store={async publicList(){if(mode==='storage-error')throw Error('private storage diagnostics');return items.filter(item=>item.status==='published'&&(!item.application_deadline||Date.parse(item.application_deadline)>now));},async publicGet(slug){if(mode==='storage-error')throw Error('private storage diagnostics');return items.find(item=>item.slug===slug&&['published','closed'].includes(item.status))||null;},async settings(){return settings;}};return renderCareersPublic(request,{HR_FILES:{},HR_TURNSTILE_SECRET:'private',HR_TURNSTILE_SITE_KEY:'site-key',CMS_CSRF_SECRET:'private-rate-secret'},{store,now:()=>now,fetcher:async incoming=>{observed.push({url:incoming.url,method:incoming.method,headers:[...incoming.headers],redirect:incoming.redirect});if(mode==='origin-error')throw Error('private origin diagnostics');if(mode==='body-stall')return new Response(new ReadableStream({start(){}}),{headers:{'Content-Type':'text/html'}});if(mode==='redirect')return new Response(null,{status:302,headers:{Location:'https://attacker.example'}});if(mode==='invalid-shell')return new Response('<html><head></head><body><main>broken</main></body></html>',{headers:{'Content-Type':'text/html'}});return new Response(${JSON.stringify(shell)},{headers:{'Content-Type':'text/html; charset=utf-8'}});}});}};
+export default{async fetch(request){const url=new URL(request.url);if(url.pathname==='/__fixture'){const action=await request.json();if(action.items!==undefined)items=action.items;if(action.mode!==undefined)mode=action.mode;if(action.publicModified!==undefined)publicModified=action.publicModified;if(action.settings)settings={...settings,...action.settings};return Response.json({observed});}const store={async publicUpdatedAt(){if(mode==='storage-error')throw Error('private storage diagnostics');return publicModified;},async publicList(){if(mode==='storage-error')throw Error('private storage diagnostics');return items.filter(item=>item.status==='published'&&(!item.application_deadline||Date.parse(item.application_deadline)>now));},async publicGet(slug){if(mode==='storage-error')throw Error('private storage diagnostics');return items.find(item=>item.slug===slug&&['published','closed'].includes(item.status))||null;},async settings(){return settings;}};return renderCareersPublic(request,{HR_FILES:{},HR_TURNSTILE_SECRET:'private',HR_TURNSTILE_SITE_KEY:'site-key',CMS_CSRF_SECRET:'private-rate-secret'},{store,now:()=>now,fetcher:async incoming=>{observed.push({url:incoming.url,method:incoming.method,headers:[...incoming.headers],redirect:incoming.redirect});if(mode==='origin-error')throw Error('private origin diagnostics');if(mode==='body-stall')return new Response(new ReadableStream({start(){}}),{headers:{'Content-Type':'text/html'}});if(mode==='redirect')return new Response(null,{status:302,headers:{Location:'https://attacker.example'}});if(mode==='invalid-shell')return new Response('<html><head></head><body><main>broken</main></body></html>',{headers:{'Content-Type':'text/html'}});return new Response(${JSON.stringify(shell)},{headers:{'Content-Type':'text/html; charset=utf-8'}});}});}};
 ` }, ...modules] }] }));
     t.after(() => mf.dispose());
     return { async change(action) { const r = await mf.dispatchFetch(SITE + '/__fixture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) }); assert.equal(r.status, 200); return r.json(); }, read: (path, options = {}, host = SITE) => mf.dispatchFetch(host + path, { redirect: 'manual', ...options }) };
@@ -32,6 +34,7 @@ test('newly published opportunities immediately have localized crawlable HTML an
         assert.doesNotMatch(r.headers.get('X-Robots-Tag'), /noindex/);
         const d = await dom(r);
         assert.equal(d.documentElement.lang, locale);
+        assert.equal(d.querySelector('link[type="application/rss+xml"]').href, SITE + '/content-updates.xml' + (locale === 'en' ? '?lang=en' : ''));
         assert.equal(d.documentElement.dir, locale === 'ar' ? 'rtl' : 'ltr');
         assert.equal(d.querySelector('h1').textContent, locale === 'ar' ? item.title_ar : item.title);
         assert.ok(d.querySelector('main').textContent.includes(locale === 'ar' ? 'انضم إلى فريق البرامج.' : 'Join the broadcasting team.'));
@@ -65,6 +68,31 @@ test('drafts and archives stay unavailable, while closed and expired opportuniti
     assert.equal(d.querySelector('.hr-cta'), null);
     assert.doesNotMatch(await (await f.read('/careers-sitemap.xml')).text(), /new-presenter/);
 } });
+test('Careers archive sitemap freshness remains at the real public change when the newest opportunity is removed or expires', async t => {
+    const f = await fixture(t);
+    const older = { ...item, id: '00000000-0000-4000-a000-000000000002', slug: 'older-position', updated_at: '2025-12-30T12:00:00.000Z' };
+    for (const snapshot of [
+        { items: [older, item], publicModified: item.updated_at, count: 6 },
+        { items: [older, { ...item, status: 'closed', updated_at: '2026-01-02T10:00:00.000Z' }], publicModified: '2026-01-02T10:00:00.000Z', count: 4 },
+        { items: [older, { ...item, status: 'archived', updated_at: '2026-01-02T10:30:00.000Z' }], publicModified: '2026-01-02T10:30:00.000Z', count: 4 },
+        { items: [{ ...older, application_deadline: '2026-01-02T11:00:00.000Z' }], publicModified: '2026-01-02T11:00:00.000Z', count: 2 },
+    ]) {
+        await f.change(snapshot);
+        const response = await f.read('/careers-sitemap.xml');
+        assert.equal(response.status, 200);
+        const xml = await response.text();
+        const document = new JSDOM(xml, { contentType: 'application/xml' }).window.document;
+        const entries = [...document.querySelectorAll('url')];
+        assert.equal(entries.length, snapshot.count);
+        for (const locale of ['ar', 'en']) {
+            const href = SITE + (locale === 'en' ? '/en' : '') + '/careers/';
+            const archive = entries.find(entry => entry.querySelector('loc').textContent === href);
+            assert.equal(archive.querySelector('lastmod').textContent, snapshot.publicModified);
+            assert.equal(archive.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link').length, 3);
+        }
+        assert.equal(await (await f.read('/careers-sitemap.xml')).text(), xml);
+    }
+});
 test('private application and confirmation documents strip old and new tracking bootstraps and enforce a restrictive noindex policy', async (t) => { const f = await fixture(t); await f.change({ items: [item] }); for (const path of ['/careers/new-presenter/apply/', '/en/careers/new-presenter/apply/', '/careers/success/', '/en/careers/success/']) {
     const r = await f.read(path + '?email=private-candidate%40example.com', { headers: { Cookie: 'private-session=secret', Authorization: 'Bearer private' } });
     assert.equal(r.status, 200);

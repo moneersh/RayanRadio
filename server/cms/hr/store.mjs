@@ -46,6 +46,22 @@ export class HrStore {
         });
     }
     async publicList() { return this.safe(async () => { const rows = await this.sql("SELECT * FROM opportunities WHERE status='published' AND (application_deadline IS NULL OR application_deadline>?) ORDER BY published_at DESC,id", this.stamp()).all(); return rows.results.map(publicOpportunity); }); }
+    async publicUpdatedAt() {
+        return this.safe(async () => {
+            const at = this.stamp();
+            // Keep removal/closure dates after a position leaves publicList, and
+            // account for deadline expiry without inventing a request-time date.
+            // Draft-only opportunities and private recruitment data never enter it.
+            const row = await this.sql(`SELECT MAX(changed_at) AS updated_at FROM (
+                SELECT updated_at AS changed_at FROM opportunities WHERE published_at IS NOT NULL AND updated_at<=?
+                UNION ALL
+                SELECT application_deadline AS changed_at FROM opportunities
+                WHERE published_at IS NOT NULL AND status='published' AND application_deadline<=?
+            )`, at, at).first();
+            const value = row?.updated_at, time = typeof value === 'string' ? Date.parse(value) : NaN;
+            return Number.isFinite(time) && time <= this.now() ? new Date(time).toISOString() : null;
+        });
+    }
     async publicGet(slug) { return this.safe(async () => { const row = await this.sql("SELECT * FROM opportunities WHERE slug=? AND status IN('published','closed')", slug).first(); return row ? { ...publicOpportunity(row), accepting_applications: row.status === 'published' && (!row.application_deadline || row.application_deadline > this.stamp()) } : null; }); }
     async getOpportunity(id) { return this.safe(async () => opportunity(await this.sql('SELECT * FROM opportunities WHERE id=?', id).first())); }
     async listOpportunities(query = {}) { return this.safe(async () => { let where = '1=1'; const values = []; if (query.status) {

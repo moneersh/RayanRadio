@@ -12,11 +12,13 @@ const sample = { title: 'برنامج جديد', titleEn: 'A newly published pro
 const translations = Object.fromEntries(['ar', 'en'].map(locale => [locale, JSON.parse(readFileSync(new URL(`../../../src/i18n/${locale}.json`, import.meta.url), 'utf8'))]));
 
 async function fixture(t) {
-  const files = ['programs-public.mjs', 'programs.mjs', 'errors.mjs'].map(name => ({ type: 'ESModule', path: `/virtual/${name}`, contents: readFileSync(new URL(`../../../server/cms/${name}`, import.meta.url), 'utf8') }));
+  const files = ['programs-public.mjs', 'programs.mjs', 'errors.mjs'].map(name => ({ type: 'ESModule', path: `/virtual/server/cms/${name}`, contents: readFileSync(new URL(`../../../server/cms/${name}`, import.meta.url), 'utf8') }));
+  files.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
+  files.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
-    import { renderProgramsPublic } from './programs-public.mjs';
-    import { ProgramsStore, programInput, programsPageInput } from './programs.mjs';
-    let mode = '', observed = [], modified = Date.parse('2026-01-01T12:00:00Z');
+    import { renderProgramsPublic } from './server/cms/programs-public.mjs';
+    import { ProgramsStore, programInput, programsPageInput } from './server/cms/programs.mjs';
+    let mode = '', observed = [], careers = [], careersModified = null, modified = Date.parse('2026-01-01T12:00:00Z');
     const initialShell = ${JSON.stringify(shell)};
     export default { async fetch(request, env) {
       const url = new URL(request.url), store = new ProgramsStore(env.CMS_DB, { now: () => modified });
@@ -24,6 +26,8 @@ async function fixture(t) {
         const operation = await request.json();
         if (operation.mode !== undefined) mode = operation.mode;
         if (operation.modified !== undefined) modified = operation.modified;
+        if (operation.careers !== undefined) careers = operation.careers;
+        if (operation.careersModified !== undefined) careersModified = operation.careersModified;
         let result = null;
         if (operation.create) result = await store.create(programInput(operation.create), 'test-editor');
         if (operation.update) result = await store.update(operation.update.id, programInput(operation.update.input, true), 'test-editor');
@@ -32,7 +36,7 @@ async function fixture(t) {
         return Response.json({ result, observed });
       }
       const source = mode === 'storage-error' ? { data() { throw Error('D1 unavailable'); } } : store;
-      return renderProgramsPublic(request, env, source, { contentStore: {
+      return renderProgramsPublic(request, env, source, { hrStore: { async publicList() { return careers; }, async publicUpdatedAt() { if (mode === 'careers-error') throw Error('Careers metadata unavailable'); return careersModified; } }, contentStore: {
         async publicData() { if (mode === 'staff-error') throw Error('Staff unavailable'); return { metadata: { lastUpdated: '2026-01-10T12:00:00.000Z' } }; },
         async publicChairman() { if (mode === 'chairman-error') throw Error('Chairman unavailable'); return { updated_at: '2026-01-20T12:00:00.000Z' }; },
       }, fetcher: async incoming => {
@@ -85,6 +89,7 @@ test('a newly saved CMS program has readable complete HTML and SEO immediately w
   assert.doesNotMatch(response.headers.get('X-Robots-Tag'), /noindex/);
   const document = await documentOf(response);
   assert.equal(document.querySelector('h1').textContent, sample.title);
+  assert.equal(document.querySelector('link[type="application/rss+xml"]').href, `${origin}/content-updates.xml`);
   assert.match(document.querySelector('main').textContent, /مقدم البرنامج/);
   assert.match(document.querySelector('main').textContent, /كل أربعاء الساعة السادسة/);
   assert.match(document.querySelector('main').textContent, /تفاصيل من لوحة الإدارة/);
@@ -135,7 +140,7 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
     assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, `${origin}/media/current-photo.webp`);
   };
   await checkSitemap('/programs-sitemap.xml', 2);
-  await checkSitemap('/sitemap.xml', 17);
+  await checkSitemap('/sitemap.xml', 18);
   const mainMap = new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
   for (const [path, modified] of [['/', first.updatedAt], ['/en/', first.updatedAt], ['/about/', '2026-01-20T12:00:00.000Z'], ['/en/about/', '2026-01-20T12:00:00.000Z']]) {
     const entry = [...mainMap.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
@@ -158,6 +163,38 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
   assert.equal(after.querySelectorAll('.cms-program-card').length, 0);
 });
 
+test('main sitemap shares stable Careers freshness and pairs the Arabic and English News archives', async t => {
+  const f = await fixture(t);
+  const opportunity = { slug: 'current-position', updated_at: '2026-02-01T12:00:00.000Z' };
+  const readSitemap = async () => {
+    const response = await f.read('/sitemap.xml');
+    assert.equal(response.status, 200);
+    return new JSDOM(await response.text(), { contentType: 'application/xml' }).window.document;
+  };
+  await f.change({ careers: [opportunity], careersModified: opportunity.updated_at });
+  let document = await readSitemap();
+  const entry = (path, source = document) => [...source.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
+  for (const path of ['/careers/', '/en/careers/']) assert.equal(entry(path).querySelector('lastmod').textContent, opportunity.updated_at);
+  for (const path of ['/careers/current-position/', '/en/careers/current-position/']) assert.equal(entry(path).querySelector('lastmod').textContent, opportunity.updated_at);
+  const expectedAlternates = { ar: `${origin}/news/`, en: `${origin}/news/?lang=en`, 'x-default': `${origin}/news/` };
+  for (const path of ['/news/', '/news/?lang=en']) {
+    const links = [...entry(path).getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')];
+    assert.deepEqual(Object.fromEntries(links.map(link => [link.getAttribute('hreflang'), link.getAttribute('href')])), expectedAlternates);
+  }
+  const removedAt = '2026-02-02T12:00:00.000Z';
+  await f.change({ careers: [], careersModified: removedAt });
+  document = await readSitemap();
+  for (const path of ['/careers/', '/en/careers/']) assert.equal(entry(path).querySelector('lastmod').textContent, removedAt);
+  assert.equal(entry('/careers/current-position/'), undefined);
+  assert.equal(entry('/en/careers/current-position/'), undefined);
+  const again = await readSitemap();
+  assert.equal(entry('/careers/', again).querySelector('lastmod').textContent, removedAt);
+  await f.change({ mode: 'careers-error' });
+  const unavailable = await f.read('/sitemap.xml');
+  assert.equal(unavailable.status, 503);
+  assert.match(unavailable.headers.get('X-Robots-Tag'), /noindex/);
+});
+
 test('canonical aliases, locale metadata, HEAD, noindex JSON, inactive pages and invalid methods are correct', async t => {
   const f = await fixture(t);
   const { result: created } = await f.change({ create: sample });
@@ -174,6 +211,7 @@ test('canonical aliases, locale metadata, HEAD, noindex JSON, inactive pages and
   }
   const english = await documentOf(await f.read('/en/programs/new-program/'));
   assert.equal(english.documentElement.lang, 'en'); assert.equal(english.documentElement.dir, 'ltr');
+  assert.equal(english.querySelector('link[type="application/rss+xml"]').href, `${origin}/content-updates.xml?lang=en`);
   assert.equal(english.querySelector('h1').textContent, sample.titleEn);
   assert.equal(meta(english, 'meta[name="description"]'), sample.seoDescriptionEn);
   assert.equal(schema(english).find(entry => entry['@type'] === 'RadioSeries').inLanguage, 'ar');

@@ -4,6 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
+import { renderPublishingPublic } from '../../../server/cms/publishing-public.mjs';
+import { createPublishingDiscovery } from '../../../server/cms/publishing-discovery.mjs';
+import { JSDOM } from 'jsdom';
 
 const migration = readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8');
 const expiryMigration = readFileSync(new URL('../../../deployment/cms/migrations/0014_publication_expiry.sql', import.meta.url), 'utf8');
@@ -234,6 +237,47 @@ test('authenticated translation backfill of published text preserves all deliver
   await assert.rejects(f.center.publicGet(f.env, saved.slug), errorCode('expired', 410));
   assert.equal((await f.center.publicList(f.env)).total, 0);
   await f.center.expire(f.env); assert.equal(f.removalCalls.length, 1);
+});
+
+test('a body-only published translation update refreshes search metadata and announcements without republishing', async t => {
+  const f = fixture(); t.after(f.close);
+  f.sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0017_publication_discovery.sql', import.meta.url), 'utf8'));
+  f.env.CMS_SEARCH_DISCOVERY_ENABLED = 'true';
+  let saved = await f.schedule({ summary: 'An unchanged summary.' });
+  await f.center.tick(f.env);
+  saved = await f.center.get(f.env, saved.id);
+  const original = await f.center.publicGet(f.env, saved.slug);
+  const originalDeliveries = f.calls.length;
+  let announcements = 0;
+  const discovery = createPublishingDiscovery({ now: f.time, logger: { error() {} },
+    feedReader: (url, env) => renderPublishingPublic(new Request(url), env, f.center),
+    fetcher: async () => { announcements++; return new Response(null, { status: 202 }); },
+  });
+  assert.equal((await discovery.synchronize(f.env)).notified, 2);
+  assert.equal((await discovery.synchronize(f.env)).unchanged, 2);
+
+  f.advance(60000);
+  f.setTranslate(async () => ({ ...saved.translation, body: 'نص الخبر المترجم بعد تصحيح معلومة في المحتوى.' }));
+  saved = await f.center.command(f.env, saved.id, 'translate', { revision: saved.revision }, actor);
+  const changed = await f.center.publicGet(f.env, saved.slug);
+  assert.equal(changed.publishedAt, original.publishedAt);
+  assert.equal(changed.updatedAt, new Date(f.time()).toISOString());
+  assert.equal((await f.center.publicList(f.env)).posts[0].updatedAt, changed.updatedAt);
+  assert.equal(f.calls.length, originalDeliveries, 'Updating a translation must not republish a website or social delivery');
+  const sitemap = await (await renderPublishingPublic(new Request('https://rayanfm.net/news/sitemap-1.xml'), f.env, f.center)).text();
+  assert.ok(sitemap.includes(`<lastmod>${changed.updatedAt}</lastmod>`));
+  const page = new JSDOM(await (await renderPublishingPublic(new Request(`https://rayanfm.net/news/${saved.slug}/`), f.env, f.center)).text());
+  try {
+    assert.equal(JSON.parse(page.window.document.querySelector('script[type="application/ld+json"]').textContent).dateModified, changed.updatedAt);
+  } finally { page.window.close(); }
+  assert.equal((await discovery.synchronize(f.env)).notified, 2);
+  assert.equal(announcements, 4, 'A body-only public change must announce the refreshed feeds');
+
+  f.advance(60000);
+  saved = await f.center.command(f.env, saved.id, 'translate', { revision: saved.revision }, actor);
+  assert.equal((await f.center.publicGet(f.env, saved.slug)).updatedAt, changed.updatedAt, 'Identical translation output must not fabricate a new public update');
+  assert.equal((await discovery.synchronize(f.env)).unchanged, 2);
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM cms_publishing_audit WHERE action='public_content_updated'").get().n, 1);
 });
 
 test('already scheduled legacy jobs continue publishing their approved originals without translation or public AI work', async t => {

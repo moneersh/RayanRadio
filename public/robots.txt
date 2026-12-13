@@ -11,6 +11,8 @@ Sitemap: https://rayanfm.net/sitemap.xml
 Sitemap: https://rayanfm.net/programs-sitemap.xml
 Sitemap: https://rayanfm.net/careers-sitemap.xml
 Sitemap: https://rayanfm.net/news/sitemap.xml
+Sitemap: https://rayanfm.net/content-updates.xml
+Sitemap: https://rayanfm.net/content-updates.xml?lang=en
 
 User-agent: AhrefsBot
 Disallow: /

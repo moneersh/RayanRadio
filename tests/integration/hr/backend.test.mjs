@@ -29,6 +29,54 @@ const resume = () => new File(['%PDF-1.7\nValid document text\n%%EOF'], 'resume.
 function submission(slug = 'radio-presenter', fields = {}, file = resume()) { const data = new FormData(); for (const [key, value] of Object.entries({ first_name: 'أحمد', last_name: 'حسن', email: 'applicant@example.com', phone: '', cover_letter: 'أود الانضمام إلى الإذاعة.', privacy_consent: 'true', privacy_policy_version: '2026-12-11-v1', submission_key: crypto.randomUUID(), turnstile_token: 'test-challenge-token', locale: 'ar', ...fields }))
     data.append(key, value); data.append('resume', file); return new Request(`https://rayanfm.net/api/careers/${slug}/apply`, { method: 'POST', headers: { Origin: 'https://rayanfm.net', 'CF-Connecting-IP': '192.0.2.20' }, body: data }); }
 test('migration starts empty, published opportunities appear immediately and close/archive preserve applications', async (t) => { const f = await fixture(t); assert.deepEqual(await f.store.publicList(), []); const draft = await f.store.createOpportunity(opportunity, admin.email); assert.equal((await f.store.publicGet(draft.slug)), null); const published = await f.store.commandOpportunity(draft.id, 'publish', { revision: 1 }, admin.email); assert.equal((await f.store.publicList()).length, 1); assert.equal((await f.store.publicGet(draft.slug)).accepting_applications, true); assert.equal((await f.store.publicList())[0].created_by, undefined); const closed = await f.store.commandOpportunity(draft.id, 'close', { revision: published.revision }, admin.email); assert.deepEqual(await f.store.publicList(), []); assert.equal((await f.store.publicGet(draft.slug)).accepting_applications, false); await f.store.commandOpportunity(draft.id, 'archive', { revision: closed.revision }, admin.email); assert.equal(await f.store.publicGet(draft.slug), null); });
+test('public Careers freshness tracks publishing, edits, removals and elapsed deadlines without private changes or request-time dates', async t => {
+    const f = await fixture(t), start = Date.UTC(2026, 11, 11, 12), hour = 3600000;
+    const at = hours => { f.setNow(start + hours * hour); return new Date(start + hours * hour).toISOString(); };
+    assert.equal(await f.store.publicUpdatedAt(), null);
+    let position = await f.store.createOpportunity(opportunity, admin.email);
+    at(1);
+    position = await f.store.updateOpportunity(position.id, { revision: position.revision, title: 'Private draft edit' }, admin.email);
+    const settings = await f.store.settings(); delete settings.updated_at;
+    await f.store.saveSettings({ ...settings, accepting_applications: true }, admin.email);
+    assert.equal(await f.store.publicUpdatedAt(), null, 'Draft saves and recruitment settings are not public publication dates');
+    const publishedAt = at(2);
+    position = await f.store.commandOpportunity(position.id, 'publish', { revision: position.revision }, admin.email);
+    assert.equal(await f.store.publicUpdatedAt(), publishedAt);
+    const editedAt = at(3);
+    position = await f.store.updateOpportunity(position.id, { revision: position.revision, title: 'Current presenter opportunity' }, admin.email);
+    assert.equal(await f.store.publicUpdatedAt(), editedAt);
+    at(4);
+    await f.api.handlePublic(submission(), f.env);
+    const applicant = f.db.prepare('SELECT id,revision FROM applications').get();
+    await f.store.updateApplication(applicant.id, { revision: applicant.revision, rating: 4 }, admin);
+    assert.equal(await f.store.publicUpdatedAt(), editedAt, 'Applicant submission and review never advance public content freshness');
+    const newestAt = at(5);
+    let newest = await f.store.createOpportunity({ ...opportunity, slug: 'newest-position' }, admin.email);
+    newest = await f.store.commandOpportunity(newest.id, 'publish', { revision: newest.revision }, admin.email);
+    assert.equal(await f.store.publicUpdatedAt(), newestAt);
+    const closedAt = at(6);
+    newest = await f.store.commandOpportunity(newest.id, 'close', { revision: newest.revision }, admin.email);
+    assert.equal((await f.store.publicList()).length, 1);
+    assert.equal(await f.store.publicUpdatedAt(), closedAt, 'Removing the newest public item must not regress archive freshness');
+    const archivedAt = at(7);
+    await f.store.commandOpportunity(newest.id, 'archive', { revision: newest.revision }, admin.email);
+    assert.equal(await f.store.publicUpdatedAt(), archivedAt);
+    const deadline = new Date(start + 10 * hour).toISOString(), deadlineSavedAt = at(8);
+    await f.store.updateOpportunity(position.id, { revision: position.revision, application_deadline: deadline }, admin.email);
+    assert.equal(await f.store.publicUpdatedAt(), deadlineSavedAt, 'A future deadline is not a future lastmod');
+    at(9);
+    assert.equal(await f.store.publicUpdatedAt(), deadlineSavedAt);
+    at(10);
+    assert.deepEqual(await f.store.publicList(), []);
+    assert.equal(await f.store.publicUpdatedAt(), deadline, 'The elapsed public deadline is the actual archive change time');
+    at(11);
+    assert.equal(await f.store.publicUpdatedAt(), deadline, 'Reading unchanged content does not fabricate a new modification time');
+    at(12);
+    const neverPublished = await f.store.createOpportunity({ ...opportunity, slug: 'private-draft' }, admin.email);
+    at(13);
+    await f.store.commandOpportunity(neverPublished.id, 'archive', { revision: neverPublished.revision }, admin.email);
+    assert.equal(await f.store.publicUpdatedAt(), deadline, 'Archiving a never-published draft is private');
+});
 test('submissions privately quarantine validated CVs, record consent and history, and queue notifications without an email provider', async (t) => { const f = await fixture(t); const pos = await open(f); const r = await f.api.handlePublic(submission(), f.env); assert.equal(r.status, 200); const body = await r.json(); assert.equal(body.success, true); assert.match(body.application_reference, /^RFM-2026-[A-F0-9]{12}$/); assert.deepEqual(Object.keys(body).sort(), ['application_reference', 'position', 'status', 'success']); const app = f.db.prepare('SELECT * FROM applications').get(); assert.equal(app.opportunity_id, pos.id); assert.equal(app.privacy_consent, 1); assert.equal(app.email, 'applicant@example.com'); const file = f.db.prepare('SELECT * FROM application_files').get(); assert.equal(file.scan_status, 'pending'); assert.equal(f.env.HR_FILES.objects.size, 1); assert.match(file.storage_key, new RegExp(`^opportunities/${pos.id}/${app.id}/resume-`)); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_outbox').get().n, 3); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM application_status_history').get().n, 1); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_upload_intents').get().n, 0); await assert.rejects(f.api.handleAdmin(new Request(`https://admin.rayanfm.net/api/admin/hr/files/${file.id}/download`), f.env, admin), { code: 'hr_resume_quarantined', status: 423 }); });
 test('idempotent retries return the same reference, reject changed data, and never save duplicate CVs', async (t) => { const f = await fixture(t); await open(f); const key = crypto.randomUUID(); const first = await (await f.api.handlePublic(submission('radio-presenter', { submission_key: key }), f.env)).json(); const second = await (await f.api.handlePublic(submission('radio-presenter', { submission_key: key }), f.env)).json(); assert.deepEqual(second, first); assert.equal(f.env.HR_FILES.objects.size, 1); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM applications').get().n, 1); await assert.rejects(f.api.handlePublic(submission('radio-presenter', { submission_key: key, email: 'different@example.com' }), f.env), { code: 'hr_submission_conflict' }); });
 test('missing private R2, missing verification, no consent, stale privacy and closed deadlines fail before saving personal data', async (t) => { const f = await fixture(t); await open(f); for (const env of [{ ...f.env, HR_FILES: undefined }, { ...f.env, HR_TURNSTILE_SECRET: '' }]) {

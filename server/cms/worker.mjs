@@ -22,6 +22,8 @@ import { createPublishingCenter } from './publishing.mjs';
 import { createPublishingProvider } from './publishing-provider.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
 import { createPublishingDiscovery } from './publishing-discovery.mjs';
+import { createContentDiscovery } from './content-discovery.mjs';
+import { handleContentFeed, readContentFeedSnapshot } from './content-feeds.mjs';
 import { ProgramsStore, programInput, programRevision, programsPageInput, createProgramPlaylists } from './programs.mjs';
 import { renderProgramsPublic } from './programs-public.mjs';
 import { renderContentPublic } from './content-public.mjs';
@@ -158,6 +160,9 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
     // feed locally using its existing visibility filters instead.
     feedReader: (url, env) => renderPublishingPublic(new Request(url), env, publishingCenter),
   }),
+  contentDiscovery = createContentDiscovery({ logger,
+    snapshotReader: env => readContentFeedSnapshot(programsStoreFactory(env), new HrStore(env.CMS_DB)),
+  }),
 } = {}) {
   return {
     async fetch(request, env, context) {
@@ -173,6 +178,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === '/content-updates.xml') return await handleContentFeed(request, programsStoreFactory(env), new HrStore(env.CMS_DB));
         if (path === '/api/careers' || path.startsWith('/api/careers/')) return await hrApi.handlePublic(request, env);
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && /^\/(?:en\/)?careers/.test(path)) return await renderCareersPublic(request, env);
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname)
@@ -696,6 +702,9 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
       // cron slots. Its tested D1 budget includes the feed announcement work.
       if (env.CMS_SEARCH_DISCOVERY_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => publishingDiscovery.synchronize(env)).catch(() => {
         try { logger?.error?.(JSON.stringify({ event: 'cms_publication_discovery_scheduled_failed' })); } catch { /* Keep diagnostics independent. */ }
+      }));
+      if (env.CMS_SEARCH_DISCOVERY_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => contentDiscovery.synchronize(env)).catch(() => {
+        try { logger?.error?.(JSON.stringify({ event: 'cms_content_discovery_scheduled_failed' })); } catch { /* Keep diagnostics independent. */ }
       }));
       const task = Promise.resolve().then(() => facebookComments.synchronize(env)).catch(error => {
         if (error?.code !== 'facebook_comments_sync_busy') logger.error(JSON.stringify({ event: 'cms_facebook_comments_scheduled_failed' }));

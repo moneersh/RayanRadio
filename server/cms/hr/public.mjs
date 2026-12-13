@@ -1,6 +1,7 @@
 import { HrStore } from './store.mjs';
 import { richText, escape } from './validation.mjs';
 import { publicSettings } from './api.mjs';
+import { CONTENT_FEEDS } from '../../../shared/content-discovery.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = SITE + '/assets/logos/rayan-preview.png';
 const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://t.me/RayanFMRadio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
@@ -30,6 +31,7 @@ function body(items, item, locale, mode, now, accepting) {
 }
 function head(items, item, locale, mode, canonical, now) {
     const copy = COPY[locale], privatePage = ['apply', 'success'].includes(mode), indexable = !privatePage && (!item || open(item, now));
+    const feed = privatePage ? '' : `<link data-seo-prerender rel="alternate" type="application/rss+xml" title="Rayan FM Programs and Careers" href="${escape(CONTENT_FEEDS[locale])}">`;
     const title = `${privatePage ? copy.form : item ? text(item, 'title', locale) : copy.title} | ${copy.site} FM 90.2`;
     const description = item ? plain(text(item, 'description', locale)).slice(0, 280) : copy.intro;
     const robots = indexable ? 'index, follow, max-image-preview:large' : 'noindex, nofollow';
@@ -38,10 +40,10 @@ function head(items, item, locale, mode, canonical, now) {
     const graph = [station, { '@type': item ? 'WebPage' : 'CollectionPage', '@id': canonical + '#webpage', url: canonical, name: title, description, inLanguage: locale, publisher: { '@id': station['@id'] } }];
     if (!item && !privatePage)
         graph.push({ '@type': 'ItemList', '@id': canonical + '#opportunities', itemListElement: items.map((entry, index) => ({ '@type': 'ListItem', position: index + 1, name: text(entry, 'title', locale), url: SITE + pathFor(entry.slug, locale) })) });
-    return { indexable, html: `<title data-seo-prerender>${escape(title)}</title><meta data-seo-prerender name="description" content="${escape(description)}"><meta data-seo-prerender name="robots" content="${robots}"><link data-seo-prerender rel="canonical" href="${escape(privatePage ? canonical : item ? SITE + pathFor(item.slug, locale) : SITE + pathFor('', locale))}">${privatePage ? '' : [['ar', ar], ['en', en], ['x-default', ar]].map(([language, href]) => `<link data-seo-prerender rel="alternate" hreflang="${language}" href="${escape(href)}">`).join('')}${[['og:title', title], ['og:description', description], ['og:url', canonical], ['og:image', PREVIEW], ['og:type', 'website']].map(([property, value]) => `<meta data-seo-prerender property="${property}" content="${escape(value)}">`).join('')}<script data-seo-prerender data-seo-schema type="application/ld+json">${json({ '@context': 'https://schema.org', '@graph': graph })}</script><style data-seo-prerender>${style}</style>` };
+    return { indexable, html: `<title data-seo-prerender>${escape(title)}</title><meta data-seo-prerender name="description" content="${escape(description)}"><meta data-seo-prerender name="robots" content="${robots}"><link data-seo-prerender rel="canonical" href="${escape(privatePage ? canonical : item ? SITE + pathFor(item.slug, locale) : SITE + pathFor('', locale))}">${privatePage ? '' : [['ar', ar], ['en', en], ['x-default', ar]].map(([language, href]) => `<link data-seo-prerender rel="alternate" hreflang="${language}" href="${escape(href)}">`).join('')}${[['og:title', title], ['og:description', description], ['og:url', canonical], ['og:image', PREVIEW], ['og:type', 'website']].map(([property, value]) => `<meta data-seo-prerender property="${property}" content="${escape(value)}">`).join('')}<script data-seo-prerender data-seo-schema type="application/ld+json">${json({ '@context': 'https://schema.org', '@graph': graph })}</script>${feed}<style data-seo-prerender>${style}</style>` };
 }
-export function careersSitemap(items) {
-    const entries = [{ slug: '', updated_at: items.map(item => modified(item.updated_at)).filter(Boolean).sort().at(-1) }, ...items];
+export function careersSitemap(items, updatedAt = null) {
+    const entries = [{ slug: '', updated_at: updatedAt }, ...items];
     return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${entries.flatMap(item => ['ar', 'en'].map(locale => `<url><loc>${SITE + pathFor(item.slug, locale)}</loc>${modified(item.updated_at) ? `<lastmod>${modified(item.updated_at)}</lastmod>` : ''}${[['ar', 'ar'], ['en', 'en'], ['x-default', 'ar']].map(([lang, target]) => `<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE + pathFor(item.slug, target)}"/>`).join('')}</url>`)).join('')}</urlset>`;
 }
 function failure(request, status) {
@@ -66,7 +68,7 @@ export async function renderCareersPublic(request, env, { store = new HrStore(en
         const items = mode === 'success' ? [] : await store.publicList();
         const accepting = mode !== 'success' && publicSettings(await store.settings(), env).accepting_applications;
         if (sitemap)
-            return new Response(request.method === 'HEAD' ? null : careersSitemap(items), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-cache' } });
+            return new Response(request.method === 'HEAD' ? null : careersSitemap(items, await store.publicUpdatedAt()), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-cache' } });
         const item = identifier && identifier !== 'success' ? await store.publicGet(identifier) : null;
         if (identifier && identifier !== 'success' && !item)
             return failure(request, 404);

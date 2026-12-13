@@ -1,6 +1,6 @@
 # Search discovery
 
-The production origin is `https://rayanfm.net`. Arabic is published at `/`; English uses `/en/`. Both languages have independent, trailing-slash canonical URLs. The language switch preserves the current page. Legacy `?lang=ar` and `?lang=en` links redirect in the client to the appropriate language URL.
+The production origin is `https://rayanfm.net`. Arabic is published at `/`; English uses `/en/`. Both languages have independent canonical URLs. The language switch preserves the current page. Legacy query-language links on Vue pages redirect to the appropriate language path. News uses its own canonical language routes: `/news/` and `/news/?lang=en`; do not strip that English query or redirect it to the Arabic archive.
 
 `src/seo/site.ts` is the shared source for canonical URLs, metadata and JSON-LD. Station contact details and social links must match the public contact information. Program names, descriptions, images, schedules and linked playlists come from the published CMS records in D1; only active, undeleted programs appear in the live sitemap.
 
@@ -40,7 +40,19 @@ After deployment, verify ownership in Google Search Console and Bing Webmaster T
 
 News articles are served by the CMS Worker and automatically enter the separate, registered `https://rayanfm.net/news/sitemap.xml` once website delivery is confirmed. Their current Arabic and English versions do not require a frontend rebuild or individual sitemap submission. The existing fifteen-minute reporting job announces changed public RSS feeds through Google's WebSub hub; receipt and retry state is stored separately from editorial delivery. This is automatic discovery, while actual crawling and indexing remain Google's decisions. See the [Publishing Center discovery workflow](PUBLISHING_CENTER.md#automatic-announcements-to-google) and [Google's sitemap/WebSub guidance](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap).
 
+## Automatic CMS discovery for Programs, News and Careers
+
+Published content in all three areas is available as current, crawlable Arabic and English HTML. Programs and Careers update their live sitemaps immediately, including additions, saved edits and removals from publication. The main sitemap includes both News archives with reciprocal language alternates. Careers archive dates retain real closure/archive changes and elapsed deadlines after the newest opportunity leaves the directory; private applications, notes, contacts and settings never supply a public freshness date.
+
+`/content-updates.xml` and `/content-updates.xml?lang=en` are public RSS feeds for current Programs and Careers. They contain directory links and the latest public records, saved modification dates, and canonical detail links. Both appear as Sitemap declarations in `robots.txt`, using Google's supported RSS sitemap format, and public Programs/Careers pages link to their matching feed. The existing fifteen-minute reporting trigger announces changes to these two feeds and the two existing News feeds through Google's WebSub hub. `CMS_SEARCH_DISCOVERY_ENABLED` controls both independent notifiers. Content receipts live in `cms_content_discovery` (migration `0020_content_discovery.sql`); News receipts stay in `cms_publishing_discovery`. One public Programs/Careers snapshot serves both feed languages, and the combined reporting workload is tested against the existing database-query budget.
+
+An actual change to an already-published News translation records a public-content change audit marker. Public `updatedAt`, sitemap dates and article `dateModified` use that saved marker alongside the publication date. RSS includes `atom:updated`, so a body-only translation correction changes the feed even if its title and summary stay the same. Identical translation output and internal approval/delivery activity do not fabricate a new public update date or republish a delivery.
+
+Sitemaps and successful hub receipts support discovery; they do not establish that Google indexed a URL. Search Console's indexing report and URL Inspection remain the source for Google's current status. The ordinary Google Indexing API is not used for generic radio programs, news, volunteering or training pages: it is limited to pages that meet Google's eligible job-posting or live-video requirements. Drafts, closed/expired opportunities, private application forms and applicant records retain their indexing exclusions.
+
 On December 11, 2026, Search Console accepted the refreshed main sitemap and processed the program sitemap successfully, discovering all 12 Arabic/English canonical program URLs then published. The new `maather-jabal-al-bazalt` program was discovered through that sitemap; its individual indexing request was accepted into Google’s priority crawl queue. This is a submission and discovery receipt, not confirmation that all current page revisions are already indexed.
+
+On December 12, 2026, the station's signed-in Search Console accepted `careers-sitemap.xml` and reported **Success** with four discovered URLs: the two public Careers archives and the current opportunity in both languages. Programs and News also reported **Success**, with 12 and 14 discovered URLs respectively. These are sitemap-processing results, not counts of indexed search results.
 
 References:
 

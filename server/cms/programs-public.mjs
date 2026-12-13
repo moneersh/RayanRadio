@@ -1,4 +1,5 @@
 /** Public program HTML comes from the same published CMS rows as the Vue app. */
+import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -109,9 +110,10 @@ function metadata(data, program, locale) {
   const crumbs = [{ name: copy.home, item: `${SITE}${locale === 'en' ? '/en' : ''}/` }, { name: copy.directory, item: SITE + pathFor('', locale) }, ...(program ? [{ name, item: canonical }] : [])];
   graph.push({ '@type': 'BreadcrumbList', '@id': `${canonical}#breadcrumbs`, itemListElement: crumbs.map((entry, index) => ({ '@type': 'ListItem', position: index + 1, ...entry })) });
   const imageAlt = program ? name : locale === 'ar' ? 'شعار إذاعة الريّان 90.2' : 'Rayan FM 90.2 logo';
+  const feed = `<link data-seo-prerender rel="alternate" type="application/rss+xml" title="Rayan FM Programs and Careers" href="${escape(CONTENT_FEEDS[locale])}">`;
   const metas = [['name', 'description', description], ['name', 'robots', ROBOTS], ['property', 'og:title', ogTitle], ['property', 'og:description', ogDescription], ['property', 'og:url', canonical], ['property', 'og:image', artwork], ['property', 'og:image:alt', imageAlt], ['property', 'og:type', 'website'], ['property', 'og:site_name', 'Rayan FM'], ['property', 'og:locale', locale === 'ar' ? 'ar_SY' : 'en_US'], ['property', 'og:locale:alternate', locale === 'ar' ? 'en_US' : 'ar_SY'], ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', ogTitle], ['name', 'twitter:description', ogDescription], ['name', 'twitter:image', artwork], ['name', 'twitter:image:alt', imageAlt]];
   if (!program) metas.push(['property', 'og:image:width', '1200'], ['property', 'og:image:height', '630']);
-  return `<title data-seo-prerender>${escape(title)}</title>${metas.map(([attribute, key, value]) => `<meta data-seo-prerender ${attribute}="${key}" content="${escape(value)}">`).join('')}<link data-seo-prerender rel="canonical" href="${escape(canonical)}">${alternates.map(([lang, href]) => `<link data-seo-prerender rel="alternate" hreflang="${lang}" href="${escape(href)}">`).join('')}<script data-seo-prerender data-seo-schema type="application/ld+json">${schemaJson({ '@context': 'https://schema.org', '@graph': graph })}</script><style data-seo-prerender>${STYLES}</style>`;
+  return `<title data-seo-prerender>${escape(title)}</title>${metas.map(([attribute, key, value]) => `<meta data-seo-prerender ${attribute}="${key}" content="${escape(value)}">`).join('')}<link data-seo-prerender rel="canonical" href="${escape(canonical)}">${alternates.map(([lang, href]) => `<link data-seo-prerender rel="alternate" hreflang="${lang}" href="${escape(href)}">`).join('')}<script data-seo-prerender data-seo-schema type="application/ld+json">${schemaJson({ '@context': 'https://schema.org', '@graph': graph })}</script>${feed}<style data-seo-prerender>${STYLES}</style>`;
 }
 
 function sitemap(data, programsOnly) {
@@ -119,10 +121,10 @@ function sitemap(data, programsOnly) {
   if (!programsOnly) {
     for (const path of CORE) {
       const alternate = `/en${path}`;
-      const modified = path === '/programs/' || path === '/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : path === '/about/' ? data.aboutUpdatedAt : null;
+      const modified = path === '/programs/' || path === '/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : path === '/about/' ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : null;
       entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
     }
-    entries.push({ path: '/news/' });
+    entries.push({ path: '/news/', alternate: '/news/?lang=en', locale: 'ar' }, { path: '/news/?lang=en', alternate: '/news/', locale: 'en' });
   }
   for (const program of data.programs) {
     const ar = pathFor(program.slug), en = pathFor(program.slug, 'en'), modified = timestamp(program.updatedAt);
@@ -210,6 +212,7 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
         if (!staff?.metadata || chairman !== null && typeof chairman !== 'object') throw new Error('public_content_unavailable');
         data.aboutUpdatedAt = latest([staff.metadata.lastUpdated, chairman?.updated_at]);
         data.opportunities = hrStore ? await hrStore.publicList() : [];
+        data.careersUpdatedAt = hrStore ? await hrStore.publicUpdatedAt() : null;
       }
       return new Response(request.method === 'HEAD' ? null : sitemap(data, url.pathname === '/programs-sitemap.xml'), { headers: publicHeaders('application/xml; charset=utf-8') });
     }

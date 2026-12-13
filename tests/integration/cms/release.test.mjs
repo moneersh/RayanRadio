@@ -63,6 +63,7 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.ok(service.migrations.includes('0017_publication_discovery.sql'));
   assert.ok(service.migrations.includes('0018_station_programs.sql'));
   assert.ok(service.migrations.includes('0019_hr.sql'));
+  assert.ok(service.migrations.includes('0020_content_discovery.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -102,6 +103,19 @@ test('a checkout missing the discovery migration cannot start a release', async 
   const f = configurationFixture(); t.after(f.close);
   rmSync(path.join(f.rootDir, 'deployment/cms/migrations/0017_publication_discovery.sql'));
   assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /discovery migrations/);
+});
+
+test('pending content discovery storage blocks release before notifications or remote mutations', async () => {
+  const f = cloudflare({ pending: ['0020_content_discovery.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0020_content_discovery.sql/);
+  assert.deepEqual(f.events, ['build', 'read', 'read', 'read']);
+  assert.ok(f.calls.every(args => args[0] === 'd1' && ['info', 'execute'].includes(args[1])));
+});
+
+test('a checkout missing Programs and Careers discovery storage cannot start a release', t => {
+  const f = configurationFixture(); t.after(f.close);
+  rmSync(path.join(f.rootDir, 'deployment/cms/migrations/0020_content_discovery.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /content discovery migration/);
 });
 
 test('pending program migration blocks release without changing remote data', async () => {
@@ -150,6 +164,14 @@ test('migration history alone is insufficient when a publishing table or require
     { missingColumn: 'cms_publishing_discovery.lease_until' }, { missingColumn: 'cms_publishing_discovery.last_error' }]) {
     const f = cloudflare(options);
     await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /publishing schema is incomplete/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
+  }
+});
+
+test('content discovery table and every required receipt column are checked before deployment', async () => {
+  for (const options of [{ missingTable: 'cms_content_discovery' }, ...PUBLISHING_COLUMNS.cms_content_discovery.map(name => ({ missingColumn: `cms_content_discovery.${name}` }))]) {
+    const f = cloudflare(options);
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /publishing schema is incomplete: cms_content_discovery/);
     assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
   }
 });
@@ -217,6 +239,7 @@ test('publishing schema requirements match the additive migration and cms:deploy
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0015_publication_archive.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0016_publication_translations.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0017_publication_discovery.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0020_content_discovery.sql', import.meta.url), 'utf8'));
     for (const [table, required] of Object.entries(PUBLISHING_COLUMNS)) {
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.ok(required.every(name => actual.includes(name)));
@@ -284,4 +307,23 @@ test('discovery retains the two existing account cron slots and its independent 
   assert.deepEqual(config.triggers.crons, ['* * * * *', '*/15 * * * *']);
   assert.equal(config.vars.CMS_SEARCH_DISCOVERY_ENABLED, 'true');
   assert.equal(config.vars.CMS_PUBLISHING_ENABLED, 'true'); assert.equal(config.vars.CMS_EXPIRY_ENABLED, 'true');
+});
+
+test('content discovery migration adds exactly two receipt rows and preserves existing News announcements', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0017_publication_discovery.sql', import.meta.url), 'utf8'));
+    sqlite.prepare("UPDATE cms_publishing_discovery SET notified_hash='accepted-news-hash',last_notified_at=1234").run();
+    const before = sqlite.prepare('SELECT * FROM cms_publishing_discovery ORDER BY language').all();
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0020_content_discovery.sql', import.meta.url), 'utf8'));
+    assert.deepEqual(sqlite.prepare('SELECT * FROM cms_publishing_discovery ORDER BY language').all(), before);
+    const actual = sqlite.prepare('PRAGMA table_info(cms_content_discovery)').all().map(row => row.name);
+    assert.deepEqual(new Set(actual), new Set(PUBLISHING_COLUMNS.cms_content_discovery));
+    assert.deepEqual(sqlite.prepare('SELECT * FROM cms_content_discovery ORDER BY language').all().map(row => ({ ...row })), ['ar', 'en'].map(language => ({
+      language, notified_hash: null, lease_token: null, lease_until: null, attempts: 0, next_attempt_at: 0, last_notified_at: null, last_error: null,
+    })));
+    assert.throws(() => sqlite.prepare("INSERT INTO cms_content_discovery(language) VALUES('fr')").run());
+    assert.throws(() => sqlite.prepare('UPDATE cms_content_discovery SET attempts=-1').run());
+    assert.throws(() => sqlite.prepare('UPDATE cms_content_discovery SET next_attempt_at=-1').run());
+  } finally { sqlite.close(); }
 });

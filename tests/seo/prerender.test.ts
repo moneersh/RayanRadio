@@ -147,11 +147,12 @@ for (const locale of ['ar', 'en'] as const) {
 test('sitemap covers all canonical pages and excludes errors and query duplicates', () => {
   const document = new JSDOM(readFileSync('dist/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
   const locations = [...document.querySelectorAll('loc')].map(item => item.textContent);
-  assert.equal(locations.length, indexablePaths.length * 2 + 1);
+  assert.equal(locations.length, indexablePaths.length * 2 + 2);
   assert.equal(new Set(locations).size, locations.length);
   for (const route of indexablePaths) for (const locale of ['ar', 'en']) assert.ok(locations.includes(SITE_URL + localizedPath(route, locale)));
   assert.ok(locations.includes(`${SITE_URL}/news/`), 'The main sitemap must discover the live CMS news archive');
-  assert.ok(locations.every(item => !item!.includes('?') && !item!.includes('404')));
+  assert.ok(locations.includes(`${SITE_URL}/news/?lang=en`), 'The main sitemap must discover the English news archive');
+  assert.ok(locations.every(item => (!item!.includes('?') || item === `${SITE_URL}/news/?lang=en`) && !item!.includes('404')));
   assert.ok(locations.every(item => !/\/programs\/\d+\//.test(item!)), 'Legacy numeric aliases must not be advertised as canonical pages');
 });
 
@@ -206,6 +207,9 @@ test('search bots share public access restrictions and have a sitemap', () => {
   assert.ok(robots.includes('Disallow: /api/'));
   assert.ok(robots.includes(`Sitemap: ${SITE_URL}/sitemap.xml`));
   assert.ok(robots.includes(`Sitemap: ${SITE_URL}/news/sitemap.xml`));
+  assert.ok(robots.includes(`Sitemap: ${SITE_URL}/careers-sitemap.xml`));
+  assert.ok(robots.includes(`Sitemap: ${SITE_URL}/content-updates.xml\n`));
+  assert.ok(robots.includes(`Sitemap: ${SITE_URL}/content-updates.xml?lang=en`));
   assert.ok(!robots.includes('Crawl-delay'));
 });
 

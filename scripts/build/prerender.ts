@@ -125,8 +125,9 @@ try {
   }
 } finally { await server.close(); }
 // News HTML and expiring article URLs are maintained by the CMS Worker. Link
-// its canonical archive here; robots.txt advertises its live article sitemap.
-urls.push(`  <url><loc>${SITE_URL}/news/</loc></url>`);
+// both canonical archives here; robots.txt advertises its live article sitemap.
+const newsArchives = [{ hreflang: 'ar', href: `${SITE_URL}/news/` }, { hreflang: 'en', href: `${SITE_URL}/news/?lang=en` }, { hreflang: 'x-default', href: `${SITE_URL}/news/` }];
+for (const archive of newsArchives.slice(0, 2)) urls.push(`  <url><loc>${escape(archive.href)}</loc>${newsArchives.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}</url>`);
 const xml = (entries: string[]) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${entries.join('\n')}\n</urlset>\n`;
 const sitemap = xml(urls);
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);

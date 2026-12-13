@@ -21,6 +21,7 @@ export const PUBLISHING_COLUMNS = Object.freeze({
   cms_publishing_removals: ['delivery_id', 'due_at', 'status', 'attempts', 'next_attempt_at', 'lease_token', 'lease_until', 'error_code', 'removed_at', 'created_at', 'updated_at', 'mutation_token'],
   cms_publishing_delivery_history: ['id', 'post_id', 'revision', 'actor', 'archived_at', 'snapshot_json'],
   cms_publishing_discovery: ['language', 'notified_hash', 'lease_token', 'lease_until', 'attempts', 'next_attempt_at', 'last_notified_at', 'last_error'],
+  cms_content_discovery: ['language', 'notified_hash', 'lease_token', 'lease_until', 'attempts', 'next_attempt_at', 'last_notified_at', 'last_error'],
 });
 export const PROGRAM_COLUMNS = Object.freeze({
   cms_programs: ['id', 'slug', 'content_json', 'active', 'deleted', 'sort_order', 'revision', 'created_at', 'updated_at', 'updated_by'],
@@ -66,6 +67,7 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   }
   if (!migrations.includes('0018_station_programs.sql')) throw new Error('CMS release requires the local station programs migration.');
   if (!migrations.includes('0019_hr.sql')) throw new Error('CMS release requires the local HR recruitment migration.');
+  if (!migrations.includes('0020_content_discovery.sql')) throw new Error('CMS release requires the local content discovery migration.');
   return { ...CMS_RELEASE, configPath, migrations };
 }
 

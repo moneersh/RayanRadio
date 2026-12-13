@@ -59,6 +59,12 @@ const currentTranslation = async row => {
 };
 const TRANSLATION_COLUMNS = 'source_language=?,translation_language=?,translated_title=?,translated_summary=?,translated_body=?,translated_author=?,translation_status=?,translation_source_hash=?';
 const translationValues = value => [value.sourceLanguage, value.language, value.title, value.summary, value.body, value.author, value.status, value.hash];
+const translationContent = value => value?.status === 'current'
+  ? [value.language, value.title, value.summary, value.body, value.author] : null;
+const PUBLIC_CONTENT_UPDATED = `(SELECT MAX(public_change.at) FROM cms_publishing_audit public_change
+  WHERE public_change.post_id=p.id AND public_change.action='public_content_updated') AS public_content_updated_at`;
+const publicModifiedAt = row => iso(row.public_content_updated_at > (row.published_at || 0)
+  ? row.public_content_updated_at : row.published_at);
 
 function missingPublishingSchema(cause, schemaProbe = false) {
   // D1 can wrap the SQLite diagnostic in Error.cause. Never return that diagnostic to callers.
@@ -162,7 +168,7 @@ const post = async (row, deliveries) => ({
 const publicPost = async row => ({
   id: row.id, title: row.title, slug: row.slug, summary: row.summary, body: row.body,
   imageUrl: row.image_url, author: row.author, publishedAt: iso(row.published_at),
-  updatedAt: iso(row.published_at), publicUrl: `https://rayanfm.net/news/${row.slug}/`,
+  updatedAt: publicModifiedAt(row), publicUrl: `https://rayanfm.net/news/${row.slug}/`,
   sourceLanguage: row.source_language, translation: await currentTranslation(row),
 });
 
@@ -303,6 +309,15 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     const after = [];
     if (action === 'translate') {
       const translated = await prepareTranslation(env, current, null, true);
+      if (JSON.stringify(translationContent(await currentTranslation(current))) !== JSON.stringify(translationContent(translated))) {
+        // Only a real change to an already-visible translation changes search
+        // freshness. Internal approvals, retries and identical translations do not.
+        after.push(statement(env, `INSERT INTO cms_publishing_audit(id,post_id,revision,actor,action,at)
+          SELECT ?,p.id,p.revision,?,'public_content_updated',? FROM cms_publishing_posts p
+          JOIN cms_publishing_deliveries d ON d.post_id=p.id AND d.channel='website' AND d.status='published'
+          LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id
+          WHERE p.mutation_token=? AND ${VISIBLE_WEBSITE}`, crypto.randomUUID(), actor, at, token, at, at));
+      }
       next = ['review', 'approved'].includes(current.state) ? 'draft' : current.state;
       extra = `,${TRANSLATION_COLUMNS}${['review', 'approved'].includes(current.state) ? ',approved_revision=NULL,approved_at=NULL,approved_by=NULL' : ''}`;
       args = translationValues(translated);
@@ -593,14 +608,14 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
       const at = now();
       const total = (await statement(env, `SELECT COUNT(*) AS total FROM cms_publishing_deliveries d JOIN cms_publishing_posts p ON p.id=d.post_id
         LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id WHERE d.channel='website' AND d.status='published' AND ${VISIBLE_WEBSITE}`, at, at).first()).total;
-      const posts = await Promise.all((await rows(env, `SELECT p.*,d.published_at FROM cms_publishing_posts p JOIN cms_publishing_deliveries d
+      const posts = await Promise.all((await rows(env, `SELECT p.*,d.published_at,${PUBLIC_CONTENT_UPDATED} FROM cms_publishing_posts p JOIN cms_publishing_deliveries d
         ON d.post_id=p.id AND d.channel='website' AND d.status='published' LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id
         WHERE ${VISIBLE_WEBSITE} ORDER BY d.published_at DESC,p.id LIMIT 100 OFFSET ?`, at, at, offset)).map(publicPost));
       return { posts, total, nextOffset: offset + posts.length < total ? offset + posts.length : null };
     }),
     publicGet: (env, slug) => safe(async () => {
       if (!validSlug(slug)) fail('not_found', 404);
-      const row = await statement(env, `SELECT p.*,d.published_at,${REMOVAL_SELECT} FROM cms_publishing_posts p JOIN cms_publishing_deliveries d
+      const row = await statement(env, `SELECT p.*,d.published_at,${PUBLIC_CONTENT_UPDATED},${REMOVAL_SELECT} FROM cms_publishing_posts p JOIN cms_publishing_deliveries d
         ON d.post_id=p.id AND d.channel='website' AND d.status='published' LEFT JOIN cms_publishing_removals r ON r.delivery_id=d.id WHERE p.slug=?`, slug).first();
       if (!row || row.deleted_at !== null) fail('not_found', 404);
       if (row.remove_at !== null && row.remove_at <= now() || row.removal_status !== 'cancelled' && (row.expires_at !== null && row.expires_at <= now() || ['removed', 'processing', 'uncertain'].includes(row.removal_status))) fail('expired', 410);

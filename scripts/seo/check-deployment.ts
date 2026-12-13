@@ -164,6 +164,9 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/sitemap\.xml\s*$/i.test(line)), 'Sitemap is not advertised');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/news\/sitemap\.xml\s*$/i.test(line)), 'Live news sitemap is not advertised');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/programs-sitemap\.xml\s*$/i.test(line)), 'Live program sitemap is not advertised');
+    for (const feed of ['/careers-sitemap.xml', '/content-updates.xml', '/content-updates.xml?lang=en']) {
+      requireValue(robots.split(/\r?\n/).some(line => line.trim().toLowerCase() === `sitemap: ${SITE_URL}${feed}`.toLowerCase()), `Live discovery source is not advertised: ${feed}`);
+    }
   });
   await inspect('/programs-sitemap.xml', async () => {
     const dom = new JSDOM(await get('/programs-sitemap.xml'), { contentType: 'application/xml' });
@@ -201,9 +204,17 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     const dom = new JSDOM(await get('/sitemap.xml'), { contentType: 'application/xml' });
     try {
       const locations = [...dom.window.document.querySelectorAll('url > loc')].map(node => node.textContent);
-      requireValue(locations.length === pages.length + 1 && new Set(locations).size === locations.length, 'Sitemap has missing or duplicate pages');
+      requireValue(locations.length === pages.length + 2 && new Set(locations).size === locations.length, 'Sitemap has missing or duplicate pages');
       requireValue(pages.every(({ route, locale }) => locations.includes(SITE_URL + localizedPath(route, locale))), 'Sitemap does not cover every canonical page');
       requireValue(locations.includes(`${SITE_URL}/news/`), 'Sitemap does not include the live news archive');
+      requireValue(locations.includes(`${SITE_URL}/news/?lang=en`), 'Sitemap does not include the English news archive');
+      for (const location of [`${SITE_URL}/news/`, `${SITE_URL}/news/?lang=en`]) {
+        const entry = [...dom.window.document.querySelectorAll('url')].find(item => item.querySelector('loc')?.textContent === location);
+        const alternates = entry?.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link');
+        requireValue(alternates?.length === 3 && [...alternates].some(link => link.getAttribute('hreflang') === 'en' && link.getAttribute('href') === `${SITE_URL}/news/?lang=en`)
+          && [...alternates].some(link => link.getAttribute('hreflang') === 'ar' && link.getAttribute('href') === `${SITE_URL}/news/`)
+          && [...alternates].some(link => link.getAttribute('hreflang') === 'x-default' && link.getAttribute('href') === `${SITE_URL}/news/`), 'News sitemap archives have incorrect language alternates');
+      }
     } finally { dom.window.close(); }
   });
   await inspect('/404.html', async () => {
