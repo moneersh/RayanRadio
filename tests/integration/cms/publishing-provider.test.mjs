@@ -85,6 +85,17 @@ test('explicit social captions and summary fallbacks retain their existing plain
   }
 });
 
+test('Markdown article fallback becomes readable social text without heading or emphasis markers', async () => {
+  const body = '## Volunteering\n\nHelp with **radio content** and *interviews*.\n\n- Research\n- [Apply](https://rayanfm.net/careers/)';
+  for (const channel of ['facebook', 'instagram']) {
+    const context = fixture();
+    await context.deliver(channel, {}, { ...post, title: 'Join our team', summary: '', body, facebookCaption: '', instagramCaption: '' });
+    const caption = context.calls.find(call => call.options.method === 'POST').parameters.get('caption');
+    assert.equal(caption, 'Join our team\n\nVolunteering\n\nHelp with radio content and interviews.\n\nResearch\n\nApply (https://rayanfm.net/careers/)');
+    assert.doesNotMatch(caption, /##|\*\*|\[Apply\]/);
+  }
+});
+
 test('social fallback limits count converted article links exactly and reject an extra character before provider reads', async () => {
   const markup = '[Read more](https://rayanfm.net/source/)';
   const plain = 'Read more (https://rayanfm.net/source/)';

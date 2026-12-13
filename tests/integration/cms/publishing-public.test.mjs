@@ -72,6 +72,42 @@ test('article HTML is server-rendered, canonical, indexable and safe for Arabic 
   assert.ok(!response.headers.get('Content-Security-Policy').includes('unsafe-inline'));
 });
 
+test('published Arabic and English articles render the same safe Markdown structure as the CMS preview', async () => {
+  const body = label => [
+    `# ${label}`, '', `**${label}** _${label}_ ~~${label}~~`, '',
+    `## ${label}`, '', `- ${label}`, `- ${label}`, '', `1. ${label}`, `2. ${label}`, '',
+    `### ${label}`, '', `> ${label}`, '', '`<radio>`', '', '```html', '<script>untrusted()</script>', '```', '',
+    `[${label}](https://rayanfm.net/careers/)`, '', '---', '', '<iframe src="https://evil.example/"></iframe>',
+  ].join('\n');
+  const source = { ...sample, sourceLanguage: 'ar', body: body('تفاصيل الفرصة'), translation: {
+    language: 'en', status: 'current', title: 'Station opportunity', summary: 'A public opportunity.',
+    body: body('Opportunity details'), author: 'Rayan FM',
+  } };
+  for (const locale of ['ar', 'en']) {
+    const response = await fixture([source]).read(`/news/station-news/${locale === 'en' ? '?lang=en' : ''}`);
+    assert.equal(response.status, 200);
+    const document = new JSDOM(await response.text()).window.document;
+    const article = document.querySelector('.article-body'), label = locale === 'ar' ? 'تفاصيل الفرصة' : 'Opportunity details';
+    assert.equal(document.querySelectorAll('h1').length, 1, 'The article title remains the only H1');
+    assert.equal(article.querySelectorAll('h2').length, 2);
+    assert.equal(article.querySelector('h3').textContent, label);
+    assert.equal(article.querySelector('strong').textContent, label);
+    assert.equal(article.querySelector('em').textContent, label);
+    assert.equal(article.querySelector('s').textContent, label);
+    assert.equal(article.querySelectorAll('ul > li').length, 2);
+    assert.equal(article.querySelectorAll('ol > li').length, 2);
+    assert.equal(article.querySelector('blockquote').textContent.trim(), label);
+    assert.equal(article.querySelector('code').textContent, '<radio>');
+    assert.ok(article.querySelector('pre code').textContent.includes('<script>untrusted()</script>'));
+    assert.equal(article.querySelector('a').href, 'https://rayanfm.net/careers/');
+    assert.equal(article.querySelectorAll('hr').length, 1);
+    assert.equal(article.querySelectorAll('script,iframe,img,[onerror],[onclick]').length, 0);
+    assert.ok(article.textContent.includes('<iframe src="https://evil.example/"></iframe>'));
+    assert.equal(document.querySelector('article').dir, locale === 'ar' ? 'rtl' : 'ltr');
+    assert.equal(document.querySelector('link[rel="canonical"]').href, `https://rayanfm.net/news/station-news/${locale === 'en' ? '?lang=en' : ''}`);
+  }
+});
+
 test('hostile draft-like fields cannot inject HTML, JSON-LD or unsafe media into a published page', async () => {
   const f = fixture([{ ...sample, title: '</script><script>alert(1)</script>', author: '"><img src=x onerror=alert(1)>',
     imageUrl: 'https://evil.example/photo.jpg', facebookCaption: 'private-caption', channels: ['instagram'] }]);

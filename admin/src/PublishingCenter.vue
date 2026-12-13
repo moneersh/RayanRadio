@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
-import { articleLinkMarkup, articleLinkUrl, articleTextSegments } from '../../shared/article-links.mjs';
+import { articleLinkMarkup, articleLinkUrl } from '../../shared/article-links.mjs';
+import { renderArticleMarkdown, validateArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { ApiError } from './api';
 import { preparePublishingImage } from './publishing-media';
@@ -12,6 +13,7 @@ import {
 } from './publishing';
 
 const channelNames: Record<PublishingChannel, string> = { website: 'Website', facebook: 'Facebook', instagram: 'Instagram' };
+const markdownTools = [['heading', 'Heading'], ['subheading', 'Subheading'], ['bold', 'Bold'], ['italic', 'Italic'], ['bullets', 'Bullet list'], ['numbered', 'Numbered list'], ['quote', 'Quote']] as const;
 const stateNames = { draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', cancelled: 'Cancelled' };
 const status = ref<PublishingStatus | null>(null);
 const posts = ref<PublishingPost[]>([]);
@@ -48,6 +50,7 @@ const linkEditorOpen = ref(false);
 const linkLabel = ref('');
 const linkUrl = ref('');
 const linkError = ref('');
+const markdownChecked = ref(false);
 let linkSelection = { start: 0, end: 0, body: '' };
 let active = true;
 let destroyed = false;
@@ -107,7 +110,8 @@ const translationCurrent = computed(() => Boolean(sourceTextMatches.value && sel
   && selected.value.translation.language === websiteLanguage.value));
 const websitePreview = computed(() => !translatedPreview.value ? draft : translationCurrent.value ? selected.value!.translation! : null);
 const previewText = computed(() => previewChannel.value === 'website' ? websitePreview.value?.body || '' : publishingCaption(draft, previewChannel.value));
-const websiteSegments = computed(() => articleTextSegments(websitePreview.value?.body || ''));
+const websiteMarkdown = computed(() => renderArticleMarkdown(websitePreview.value?.body || ''));
+const markdownIssues = computed(() => validateArticleMarkdown(draft.body));
 const translationReady = computed(() => status.value?.translation?.configured === true);
 const canTranslate = computed(() => Boolean(canTransition.value && selected.value && !selected.value.deletedAt && detectedLanguage.value
   && translationReady.value));
@@ -133,6 +137,7 @@ function applyPost(post: PublishingPost) {
   policyRemoveAt.value = post.removeAt ?? null;
   policyBaseline.value = policyRemoveAt.value;
   fieldErrors.value = {};
+  markdownChecked.value = true;
   conflict.value = false;
   reviewed.value = false;
   localTime.value = defaultTime();
@@ -290,6 +295,82 @@ function discard() {
 function resetLinkEditor() {
   linkEditorOpen.value = false;
   linkLabel.value = ''; linkUrl.value = ''; linkError.value = '';
+}
+
+type MarkdownFormat = 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbered' | 'quote';
+async function formatMarkdown(format: MarkdownFormat) {
+  if (editorDisabled.value || linkEditorOpen.value) return;
+  const body = draft.body;
+  let start = bodyEditor.value?.selectionStart ?? body.length;
+  let end = bodyEditor.value?.selectionEnd ?? start;
+  const block = !['bold', 'italic'].includes(format);
+  if (block) {
+    start = start === 0 ? 0 : body.lastIndexOf('\n', start - 1) + 1;
+    const lineEnd = body.indexOf('\n', end > start && body[end - 1] === '\n' ? end - 1 : end);
+    end = lineEnd === -1 ? body.length : lineEnd;
+  }
+  const selectedText = body.slice(start, end);
+  const arabic = detectedLanguage.value === 'ar';
+  let insertion: string;
+  let selectionStart: number;
+  let selectionEnd: number;
+  if (block) {
+    const placeholder = arabic ? (format === 'heading' || format === 'subheading' ? 'عنوان فرعي' : 'نص القائمة')
+      : format === 'heading' || format === 'subheading' ? 'Section heading' : 'List item';
+    insertion = (selectedText || placeholder).split('\n').map((line, index) => {
+      if (!line.trim()) return line;
+      const clean = line.replace(/^\s*(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+|>\s*)/u, '');
+      const prefix = format === 'heading' ? '## ' : format === 'subheading' ? '### ' : format === 'bullets' ? '- ' : format === 'numbered' ? `${index + 1}. ` : '> ';
+      return prefix + clean;
+    }).join('\n');
+    selectionStart = start;
+    selectionEnd = start + insertion.length;
+  } else {
+    const marker = format === 'bold' ? '**' : '*';
+    const content = selectedText || (arabic ? 'النص' : 'Text');
+    insertion = marker + content + marker;
+    selectionStart = start + marker.length;
+    selectionEnd = selectionStart + content.length;
+  }
+  if (body.length - (end - start) + insertion.length > 20000) {
+    fieldErrors.value.body = 'This formatting would exceed the article’s 20,000 character limit.';
+    return;
+  }
+  draft.body = body.slice(0, start) + insertion + body.slice(end);
+  delete fieldErrors.value.body;
+  markdownChecked.value = true;
+  await nextTick();
+  bodyEditor.value?.focus();
+  bodyEditor.value?.setSelectionRange(selectionStart, selectionEnd);
+}
+
+function markdownShortcut(event: InstanceType<typeof window.KeyboardEvent>) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+  const key = event.key.toLowerCase();
+  if (!['b', 'i', 'k'].includes(key)) return;
+  event.preventDefault();
+  if (key === 'k') void addLink();
+  else void formatMarkdown(key === 'b' ? 'bold' : 'italic');
+}
+
+async function checkPastedMarkdown() {
+  await nextTick();
+  markdownChecked.value = true;
+}
+
+async function previewArticle() {
+  previewChannel.value = 'website';
+  previewLanguage.value = detectedLanguage.value;
+  markdownChecked.value = true;
+  await nextTick();
+  const heading = document.getElementById('publishing-preview-title');
+  heading?.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  heading?.focus({ preventScroll: true });
+}
+
+function returnToArticle() {
+  bodyEditor.value?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+  bodyEditor.value?.focus({ preventScroll: true });
 }
 
 async function addLink() {
@@ -930,7 +1011,24 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               </p>
             </div>
             <div class="publishing-field">
-              <label for="publishing-body">Article text <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label><textarea
+              <label for="publishing-body">Article text <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label>
+              <div
+                class="publishing-markdown-toolbar"
+                role="group"
+                aria-label="Article Markdown formatting"
+              >
+                <button
+                  v-for="tool in markdownTools"
+                  :key="tool[0]"
+                  type="button"
+                  :disabled="editorDisabled || linkEditorOpen"
+                  @mousedown.prevent
+                  @click="formatMarkdown(tool[0])"
+                >
+                  {{ tool[1] }}
+                </button>
+              </div>
+              <textarea
                 id="publishing-body"
                 ref="bodyEditor"
                 v-model="draft.body"
@@ -939,6 +1037,8 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 rows="10"
                 :aria-invalid="Boolean(fieldErrors.body)"
                 aria-describedby="publishing-body-help"
+                @paste="checkPastedMarkdown"
+                @keydown="markdownShortcut"
               /><p
                 v-if="fieldErrors.body"
                 class="publishing-field-error"
@@ -948,8 +1048,55 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 id="publishing-body-help"
                 class="publishing-help"
               >
-                Paragraph breaks are preserved. Full http:// and https:// URLs are clickable on the website. Use Add link for readable linked text.
+                Paste Markdown or plain text. The website preview updates as you type. Use ## for section headings; the Title field supplies the main page heading. Full http:// and https:// URLs are clickable.
               </p>
+              <div class="publishing-markdown-actions">
+                <button
+                  type="button"
+                  class="publishing-text-button"
+                  @click="previewArticle"
+                >
+                  Preview article
+                </button>
+                <button
+                  type="button"
+                  class="publishing-text-button"
+                  @click="markdownChecked = true"
+                >
+                  Check formatting
+                </button>
+                <details class="publishing-markdown-guide">
+                  <summary>Markdown guide</summary>
+                  <ul>
+                    <li><code>## Heading</code> and <code>### Subheading</code></li>
+                    <li><code>**Bold**</code>, <code>*italic*</code> and <code>~~strikethrough~~</code></li>
+                    <li><code>- List item</code> or <code>1. Numbered item</code></li>
+                    <li><code>&gt; Quote</code>, <code>`code`</code>, and <code>---</code> for a divider</li>
+                    <li><code>[Link label](https://example.com)</code> or use Add link</li>
+                  </ul>
+                  <p>Separate paragraphs with a blank line. Use the image upload field for your article image. Formatting checks are suggestions; your original text is kept.</p>
+                </details>
+              </div>
+              <div
+                v-if="markdownChecked && draft.body.trim()"
+                id="publishing-markdown-check"
+                class="publishing-markdown-check"
+                :class="{ 'has-issues': markdownIssues.length }"
+                role="status"
+              >
+                <template v-if="markdownIssues.length">
+                  <strong>Review these formatting suggestions:</strong>
+                  <ul>
+                    <li
+                      v-for="(issue, index) in markdownIssues"
+                      :key="index"
+                    >
+                      Line {{ issue.line }}: {{ issue.message }}
+                    </li>
+                  </ul>
+                </template>
+                <span v-else>Markdown check passed. Review the website preview before publishing.</span>
+              </div>
               <button
                 type="button"
                 class="publishing-text-button publishing-add-link"
@@ -1289,9 +1436,20 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           aria-labelledby="publishing-preview-title"
         >
           <div class="publishing-preview-heading">
-            <h3 id="publishing-preview-title">
+            <h3
+              id="publishing-preview-title"
+              tabindex="-1"
+            >
               Channel preview
-            </h3><span>{{ dirty ? 'Unsaved preview' : 'Saved version' }}</span>
+            </h3>
+            <button
+              type="button"
+              class="publishing-text-button"
+              @click="returnToArticle"
+            >
+              Back to article text
+            </button>
+            <span>{{ dirty ? 'Unsaved preview' : 'Saved version' }}</span>
           </div><div
             class="publishing-preview-tabs"
             role="group"
@@ -1366,30 +1524,21 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               dir="auto"
             >
               {{ websitePreview?.summary }}
-            </p><p
+            </p>
+            <!-- eslint-disable vue/no-v-html -- Markup comes only from the shared safe Markdown renderer. -->
+            <div
+              v-if="previewChannel === 'website' && websiteMarkdown"
+              class="publishing-preview-copy publishing-markdown"
+              dir="auto"
+              v-html="websiteMarkdown"
+            />
+            <!-- eslint-enable vue/no-v-html -->
+            <p
+              v-else
               class="publishing-preview-copy"
               dir="auto"
             >
-              <template v-if="previewChannel === 'website' && websiteSegments.length">
-                <template
-                  v-for="(segment, index) in websiteSegments"
-                  :key="index"
-                >
-                  <a
-                    v-if="segment.href"
-                    :href="segment.href"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    dir="auto"
-                  ><bdi v-text="segment.text" /></a><span
-                    v-else
-                    v-text="segment.text"
-                  />
-                </template>
-              </template><span
-                v-else
-                v-text="previewText || 'Your content preview will appear here.'"
-              />
+              <span v-text="previewText || 'Your content preview will appear here.'" />
             </p><p
               v-if="previewChannel !== 'website' && !draft.channels.includes(previewChannel)"
               class="publishing-help"
@@ -1599,4 +1748,39 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
 .publishing-add-link{margin-top:7px;padding-inline:0}.publishing-link-editor{margin-top:10px;padding:18px;border:1px solid #dce4f1;border-radius:10px;background:#f6f9fe}.publishing-link-editor>.publishing-help{margin-top:0;margin-bottom:15px}.publishing-link-editor .publishing-field{margin-bottom:12px}.publishing-link-editor .publishing-field-row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.publishing-link-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:13px}.publishing-preview-copy a{color:#25397c;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}.publishing-preview-copy a:focus-visible{outline:2px solid #b3561e;outline-offset:3px}@media(max-width:650px){.publishing-link-editor .publishing-field-row{grid-template-columns:minmax(0,1fr)}.publishing-link-editor{padding:14px}}
 @media(max-width:800px){.publishing-channel-card{flex-wrap:wrap}}
 .publishing-channel-card .publishing-removal-readiness{flex-basis:100%;margin:0;color:#73819a}.publishing-removal-editor{padding:0 0 20px}.publishing-removal-editor .publishing-review-check{margin:0 0 12px}.publishing-removal-editor .publishing-field{margin-bottom:8px}.publishing-removal-policy{margin-top:28px;padding:22px;border:1px solid #dfe5ef;border-radius:12px;background:#fafbfd}.publishing-removal-policy h3{margin:0;color:#2d4065;font-size:.9375rem}.publishing-removal-policy fieldset{border:0;margin:0;padding:0;min-width:0}.publishing-removal-policy .publishing-field{max-width:360px;margin-bottom:0}.publishing-removal-policy>.button{margin-top:16px}.publishing-removal-result{margin-top:14px;padding-top:14px;border-top:1px solid #edf0f6}.removal-removed{background:#eaf6ef;color:#337555}.removal-failed,.removal-uncertain,.removal-manual_required{background:#fff0ec;color:#a55543}
+</style>
+
+<style scoped>
+.publishing-preview-heading { flex-wrap: wrap; }
+#publishing-preview-title { scroll-margin-top: 24px; }
+#publishing-preview-title:focus-visible { outline: 3px solid #f57e20; outline-offset: 3px; }
+.publishing-markdown-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.publishing-markdown-toolbar button { min-height: 38px; padding: 7px 11px; border: 1px solid #d7dfea; border-radius: 7px; background: #fff; color: #354765; font-size: 12px; line-height: 1.5; }
+.publishing-markdown-toolbar button:hover:not(:disabled) { background: #edf2fc; border-color: #bac8e2; }
+.publishing-markdown-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px 20px; margin-top: 5px; }
+.publishing-markdown-guide { flex: 1; min-width: 180px; color: #586b88; font-size: 12px; line-height: 1.8; }
+.publishing-markdown-guide summary { display: inline-flex; align-items: center; min-height: 40px; color: #25397c; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.publishing-markdown-guide summary:focus-visible { outline: 3px solid #f57e20; outline-offset: 3px; }
+.publishing-markdown-guide ul { margin: 8px 0; padding-inline-start: 20px; }
+.publishing-markdown-guide code { color: #25397c; overflow-wrap: anywhere; }
+.publishing-markdown-check { margin-top: 10px; padding: 12px 14px; border: 1px solid #d1e6dc; border-radius: 9px; background: #f1f9f5; color: #305f49; font-size: 12px; line-height: 1.8; }
+.publishing-markdown-check.has-issues { border-color: #ecd6b1; background: #fff9ee; color: #765326; }
+.publishing-markdown-check ul { margin: 7px 0 0; padding-inline-start: 20px; }
+.publishing-markdown { white-space: normal; }
+.publishing-markdown :deep(p) { margin: 0 0 14px; }
+.publishing-markdown :deep(:is(h2,h3,h4,h5,h6)) { margin: 24px 0 10px; color: #25397c; font-weight: 750; line-height: 1.6; }
+.publishing-markdown :deep(h2) { font-size: 1.2rem; }
+.publishing-markdown :deep(h3) { font-size: 1.08rem; }
+.publishing-markdown :deep(:is(h4,h5,h6)) { font-size: 1rem; }
+.publishing-markdown :deep(:is(ul,ol)) { margin: 12px 0 18px; padding-inline-start: 26px; }
+.publishing-markdown :deep(li) { margin: 5px 0; }
+.publishing-markdown :deep(blockquote) { margin: 18px 0; padding: 10px 16px; border-inline-start: 3px solid #f57e20; background: #f0f3fa; }
+.publishing-markdown :deep(blockquote p:last-child) { margin-bottom: 0; }
+.publishing-markdown :deep(pre) { max-width: 100%; overflow: auto; padding: 14px; border: 1px solid #dce4f0; border-radius: 8px; background: #f0f3fa; direction: ltr; text-align: left; white-space: pre; }
+.publishing-markdown :deep(code) { padding: 2px 4px; border-radius: 4px; background: #edf1f8; font-size: .86em; }
+.publishing-markdown :deep(pre code) { padding: 0; background: transparent; }
+.publishing-markdown :deep(hr) { margin: 24px 0; border: 0; border-top: 1px solid #d5deec; }
+.publishing-markdown :deep(a) { color: #25397c; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.publishing-markdown :deep(a:focus-visible) { outline: 2px solid #b3561e; outline-offset: 3px; }
+.publishing-markdown :deep(:last-child) { margin-bottom: 0; }
 </style>

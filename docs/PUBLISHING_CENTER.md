@@ -42,15 +42,19 @@ The UI labels the browser's local timezone and converts the selected datetime to
 
 The saved content library loads 100 records at a time. Use **Load older posts** to retrieve additional records without discarding an unsaved draft. Search, state filters, and the schedule list use the records currently loaded in the workspace. Reloading the saved list starts with the newest page.
 
-### Optional article links
+### Article Markdown and live preview
+
+Paste Markdown or ordinary text into **Article text**. The website preview uses the same safe Markdown renderer as the published Arabic and English article. It supports section headings, bold, italic, strikethrough, numbered and bullet lists, quotes, dividers, inline code and code blocks. The formatting toolbar works on the selection or current lines. Ctrl/Cmd+B, I and K provide bold, italic and Add link shortcuts. **Preview article** jumps to the current source's website preview; **Back to article text** returns to the editor.
+
+The **Title** field supplies the public page's H1. Use `## Section heading` and `### Subheading` in the body. Body headings are normalized to H2–H6 without skipped levels. Pasting checks formatting automatically; **Check formatting** reports line-specific suggestions for common mistakes. These suggestions do not reject ordinary text or alter the saved source. The guide beside the article field lists supported syntax. The existing 20,000-character source limit still applies; translated bodies may be longer.
 
 Select words in **Article text**, choose **Add link**, enter the URL and choose **Insert link**. Selected text fills the optional label; leave it blank to display the full URL. With no selection, insertion uses the current cursor. Insertion updates the local draft only: save it and complete the normal review, approval and publication workflow. Published content must return to draft through its existing confirmed-withdrawal workflow before editing.
 
-Article bodies remain plain text, with optional clickable HTTP or HTTPS links. A complete URL typed directly also becomes clickable. The editor stores readable labels using the restricted syntax `[label](https://example.com/path)`. For example, `Read [our programme guide](https://rayanfm.net/programs/)` displays the words “our programme guide” as a link. Links are optional; existing text and paragraph breaks do not require conversion. Website links open in a separate tab with `noopener noreferrer`, and Arabic labels are isolated from surrounding URL direction.
+Complete HTTP or HTTPS URLs also become clickable. The editor stores readable labels using `[label](https://example.com/path)`. For example, `Read [our programme guide](https://rayanfm.net/programs/)` displays the words “our programme guide” as a link. Website links open in a separate tab with `noopener noreferrer`, and Arabic labels are isolated from surrounding URL direction.
 
-The body editor, preview and public article use the shared safe-link parser. Only supported HTTP(S) destinations become links. Invalid or unsupported named-link markup stays visible as literal text. Raw HTML, scripts and general Markdown formatting are not enabled; text is escaped rather than inserted as executable HTML. A label does not establish that a destination is trustworthy, so review both the label and URL before approving publication.
+The body editor, preview and public article keep the existing strict destination checks. Invalid or unsupported links stay visible as literal text. Raw HTML and inline images remain inert; use the publication image uploader for the article's image. The renderer escapes code and text, and does not load embedded content. Review link labels and destinations before approving publication. Translation protects Markdown syntax and literal code while translating editorial words.
 
-Titles, summaries and explicit platform captions retain their existing plain-string behavior. When no explicit Facebook or Instagram caption and no summary is supplied, the automatic body-based caption converts a valid `[label](URL)` to `label (URL)`, preserving the destination without carrying named-link syntax into the fallback. Raw URLs remain text in that caption, with their display behavior controlled by the destination platform. Review and scheduling validate the converted caption against the existing 5,000-character Facebook and 2,200-character Instagram limits; the provider applies the same limits before sending. An explicit caption or summary is not rewritten by this conversion.
+Titles, summaries and explicit platform captions retain their existing plain-string behavior. When no explicit Facebook or Instagram caption and no summary is supplied, the body-based caption removes Markdown formatting and converts valid named links to `label (URL)`. Review, scheduling and the provider all validate the same converted text against the existing 5,000-character Facebook and 2,200-character Instagram limits. An explicit caption or summary is not rewritten by this conversion.
 
 ### Reuse or delete a cancelled version
 
@@ -137,7 +141,7 @@ The public website is otherwise statically deployed. A JSON API alone would leav
 | `https://rayanfm.net/news/sitemap.xml` | Sitemap index covering the paged article sitemaps.                                        |
 | `/api/public/publications`             | Published website records only; this is not the draft or delivery administration API.     |
 
-The website `robots.txt` references the news sitemap alongside the existing sitemap. Article slugs are unique lowercase ASCII words separated by hyphens. Published article text is escaped rather than interpreted as HTML. Drafts, editorial approvals, captions, audit records, credentials, and unpublished social-only posts are not returned by the public article queries. A website delivery must be published before its Facebook website link is distributed.
+The website `robots.txt` references the news sitemap alongside the existing sitemap. Article slugs are unique lowercase ASCII words separated by hyphens. Published article bodies use the shared safe Markdown renderer; raw HTML remains escaped. Drafts, editorial approvals, captions, audit records, credentials, and unpublished social-only posts are not returned by the public article queries. A website delivery must be published before its Facebook website link is distributed.
 
 ### News presentation, homepage and search discovery
 

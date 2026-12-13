@@ -1,4 +1,4 @@
-// Article text supports links only. It is never interpreted as HTML or Markdown.
+// Shared HTTP(S) link validation. All other syntax stays literal in this module.
 const controls = /[\p{Cc}\p{Cf}]/u;
 const validLabel = value => typeof value === 'string' && value.trim() !== '' && !controls.test(value)
   && !['[', ']', '\\'].some(character => value.includes(character));
@@ -103,6 +103,11 @@ function tokens(value) {
 /** Preserve text and paragraphs; only validated targets receive an href. */
 export function articleTextSegments(value) {
   return tokens(value).map(({ text, href }) => href ? { text, href } : { text });
+}
+
+/** Ordered destinations and link forms used to verify translated article text. */
+export function articleLinkStructure(value) {
+  return tokens(value).filter(segment => segment.href).map(({ href, named }) => ({ href, named: named === true }));
 }
 
 /** Social captions retain named link destinations without exposing link markup. */

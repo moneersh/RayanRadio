@@ -1,5 +1,5 @@
 import { CmsError } from './errors.mjs';
-import { articlePlainText } from '../../shared/article-links.mjs';
+import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 
 const PAGE_ID = '160133870515753';
 const INSTAGRAM_ID = '17841471030277687';
@@ -72,7 +72,7 @@ function publicationDeadline(value) {
 function caption(post, channel) {
   const explicit = channel === 'facebook' ? post.facebookCaption : post.instagramCaption;
   const value = typeof explicit === 'string' && explicit.trim() ? explicit.trim()
-    : [post.title, post.summary || articlePlainText(post.body)].filter(Boolean).join('\n\n');
+    : [post.title, post.summary || articleMarkdownPlainText(post.body)].filter(Boolean).join('\n\n');
   if (typeof value !== 'string' || !value.trim() || value.length > (channel === 'facebook' ? 5000 : 2200)
     || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)) throw failure('caption_invalid', 400);
   return value;

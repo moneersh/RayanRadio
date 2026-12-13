@@ -288,6 +288,61 @@ describe('Publishing Center', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it('previews pasted Markdown immediately without changing the source or publishing it', async () => {
+    const wrapper = await open(); await select(wrapper);
+    const body = '## المهام والمسؤوليات\n\n**إعداد البرامج** و*كتابة المحتوى*.\n\n- البحث\n- إعداد اللقاءات\n\n> صوت المجتمع\n\n[التقديم](https://rayanfm.net/careers/)';
+    await wrapper.get('#publishing-body').setValue(body);
+    await wrapper.get('#publishing-body').trigger('paste'); await flushPromises();
+    const preview = wrapper.get('.publishing-markdown');
+    expect(preview.get('h2').text()).toBe('المهام والمسؤوليات');
+    expect(preview.get('strong').text()).toBe('إعداد البرامج');
+    expect(preview.get('em').text()).toBe('كتابة المحتوى');
+    expect(preview.findAll('li').map(item => item.text())).toEqual(['البحث', 'إعداد اللقاءات']);
+    expect(preview.get('blockquote').text()).toBe('صوت المجتمع');
+    expect(preview.get('a').attributes('href')).toBe('https://rayanfm.net/careers/');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    expect(wrapper.get('#publishing-markdown-check').text()).toContain('Markdown check passed');
+    await button(wrapper, 'Facebook').trigger('click');
+    await button(wrapper, 'Preview article').trigger('click'); await flushPromises();
+    expect(button(wrapper, 'Website').attributes('aria-pressed')).toBe('true');
+    expect(wrapper.get('.publishing-markdown h2').text()).toBe('المهام والمسؤوليات');
+    expect(wrapper.get('#publishing-preview-title').attributes('tabindex')).toBe('-1');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('offers line-specific Markdown suggestions without blocking a draft or rewriting pasted text', async () => {
+    const wrapper = await open(); await select(wrapper);
+    const body = '##Heading without a space\n\n```text\nUnclosed code block';
+    await wrapper.get('#publishing-body').setValue(body);
+    await button(wrapper, 'Check formatting').trigger('click');
+    expect(wrapper.get('#publishing-markdown-check').classes()).toContain('has-issues');
+    expect(wrapper.get('#publishing-markdown-check li').text()).toContain('Line');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[0][1].body).body).toBe(body);
+    await wrapper.get('#publishing-body').setValue('## Heading\n\nA complete paragraph.');
+    expect(wrapper.get('#publishing-markdown-check').text()).toContain('Markdown check passed');
+  });
+
+  it('formats selected article text and complete lines while keeping the caret and saved version intact', async () => {
+    const body = 'مقدمة\n\nالمهام\n\nإعداد البرامج';
+    posts = [post({ body })];
+    const wrapper = await open(); await select(wrapper);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    let start = body.indexOf('المهام');
+    editor.setSelectionRange(start, start + 'المهام'.length);
+    await button(wrapper, 'Heading').trigger('click'); await flushPromises();
+    expect(editor.value).toBe(body.replace('المهام', '## المهام'));
+    expect(wrapper.get('.publishing-markdown h2').text()).toBe('المهام');
+    start = editor.value.indexOf('إعداد البرامج');
+    editor.setSelectionRange(start, start + 'إعداد البرامج'.length);
+    await wrapper.get('#publishing-body').trigger('keydown', { key: 'b', ctrlKey: true }); await flushPromises();
+    expect(editor.value).toContain('**إعداد البرامج**');
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('إعداد البرامج');
+    expect(wrapper.get('.publishing-markdown strong').text()).toBe('إعداد البرامج');
+    expect(posts[0].body).toBe(body);
+    expect(writes()).toHaveLength(0);
+  });
+
   it('previews the exact default social caption and validates its effective length', async () => {
     const wrapper = await open(); await select(wrapper);
     await wrapper.get('.publishing-destinations input[value="facebook"]').setValue(true);
@@ -1122,11 +1177,12 @@ describe('Publishing Center', () => {
     expect(writes()).toHaveLength(0);
   });
 
-  it('preserves exact preview whitespace around multiple links and encodes URL-only parentheses consistently', async () => {
+  it('preserves Markdown paragraph content and source whitespace around links while encoding URL-only parentheses consistently', async () => {
     const body = '  تمهيد [تفاصيل](https://example.com/a)  ثم https://example.org/b\n\nختام  ';
     posts = [post({ body })];
     const wrapper = await open(); await select(wrapper);
-    expect(wrapper.get('.publishing-preview-copy').element.textContent).toBe('  تمهيد تفاصيل  ثم https://example.org/b\n\nختام  ');
+    expect(wrapper.findAll('.publishing-markdown p').map(paragraph => paragraph.text())).toEqual(['تمهيد تفاصيل  ثم https://example.org/b', 'ختام']);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
     const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
     editor.setSelectionRange(body.length, body.length);
     await button(wrapper, 'Add link').trigger('click');

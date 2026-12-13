@@ -95,6 +95,86 @@ test('standalone social handles remain whole protected facts in both translation
   }
 });
 
+test('Markdown headings, emphasis, lists, quotes and literal code survive translation in both directions', async () => {
+  for (const [source, language, sentence] of [[arabic, 'ar', 'تفاصيل المجتمع والإذاعة'], [english, 'en', 'Community and station details']]) {
+    const inline = '`const original = "<radio>";`';
+    const fenced = '```js\nconst original = "<radio>";\nconst frequency = 90.2;\n```';
+    const body = [
+      `## ${sentence}`, '', `**${sentence}**`, '', `_${sentence}_ و ~~${sentence}~~`, '',
+      `- ${sentence}`, `  - ${sentence}`, '', `1. ${sentence}`, '', `> ${sentence}`, '',
+      '---', '', `${sentence} ${inline}`, '', fenced, '', `[${sentence}](https://rayanfm.net/careers/)`,
+    ].join('\n');
+    const context = fixture(), result = await translateArticle(context.ai, { ...source, body }, language);
+    assert.ok(result.body.startsWith('## '));
+    assert.match(result.body, /\*\*[^\n]+\*\*/u);
+    assert.match(result.body, /_[^\n]+_/u);
+    assert.match(result.body, /~~[^\n]+~~/u);
+    assert.match(result.body, /^- /mu); assert.match(result.body, /^ {2}- /mu);
+    assert.match(result.body, /^1\. /mu); assert.match(result.body, /^> /mu);
+    assert.match(result.body, /^---$/mu);
+    assert.ok(result.body.includes(inline)); assert.ok(result.body.includes(fenced));
+    assert.deepEqual(result.body.match(/\r\n|\n|\r/gu), body.match(/\r\n|\n|\r/gu));
+    assert.equal(result.body.includes('⟦RFM:'), false);
+    const editable = context.calls.flatMap(call => call.payload.translations).map(unit => unit.text).join('\n');
+    assert.ok(!editable.includes('const original'));
+    assert.ok(!editable.includes('<radio>'));
+    assert.ok(!editable.includes('```'));
+  }
+});
+
+test('indented code and fenced code inside blockquotes and lists remain exact editorial literals', async () => {
+  const code = [
+    '    const radio_name = "Rayan FM";\n    const frequency = 90.2;',
+    '> ```js\n> const radio_name = "<radio>";\n> ```',
+    '- تفاصيل إذاعتنا\n\n  ```js\n  const radio_name = "<radio>";\n  ```',
+  ];
+  const inline = '``Original `literal` identifier``';
+  for (const separator of ['\n', '\r\n']) {
+    const body = `${arabic.body.repeat(4)}\n\n${code.join('\n\n')}\n\n${arabic.body} ${inline}`.replace(/\n/gu, separator);
+    const context = fixture(), result = await translateArticle(context.ai, { ...arabic, body }, 'ar');
+    for (const literal of [code[0], code[1], code[2].slice(code[2].indexOf('  ```')), inline]) assert.ok(result.body.includes(literal.replace(/\n/gu, separator)), literal);
+    const supplied = context.calls.flatMap(call => call.payload.translations).map(unit => unit.text).join('\n');
+    assert.ok(!supplied.includes('radio_name'));
+    assert.ok(!supplied.includes('Original `literal` identifier'));
+  }
+});
+
+test('adversarial inline delimiter runs stay bounded without repeated suffix scans', async () => {
+  const body = `${arabic.body}\n\n${'`أ``ب```ج\n\n'.repeat(1000)}`;
+  const context = fixture();
+  const started = globalThis.performance.now();
+  await assert.rejects(translateArticle(context.ai, { ...arabic, body }, 'ar'), error => error.code === 'publishing_translation_input_complex');
+  assert.ok(globalThis.performance.now() - started < 2000);
+  assert.equal(context.calls.length, 0);
+});
+
+test('a model cannot remove formatting markers or introduce new Markdown in translated prose', async () => {
+  for (const edit of [
+    text => text.replace(/⟦RFM:[^⟧]*⟧/u, ''),
+    text => text + ' **invented emphasis**',
+    text => '# ' + text,
+  ]) {
+    const context = fixture({ transform(data) {
+      const item = data.translations.find(unit => unit.id.startsWith('body:'));
+      item.text = edit(item.text);
+    } });
+    await assert.rejects(translateArticle(context.ai, { ...arabic, body: `## ${arabic.body}\n\n**${arabic.body}**` }, 'ar'), rejected);
+  }
+});
+
+test('translation preserves named and automatic link forms, including duplicate destinations', async () => {
+  const source = { ...arabic, body: 'تفاصيل [الحوار الكامل](https://rayanfm.net/) من إذاعتنا للقراء.\n\nرابط آخر https://rayanfm.net/ للاطلاع.' };
+  for (const edit of [
+    text => text.replace(/\[([^\]]+)\]\((⟦RFM:[^⟧]*⟧)\)/u, '$1 $2'),
+    text => text.replace(/(⟦RFM:[^⟧]*⟧)/u, '[Additional link]($1)'),
+  ]) {
+    const context = fixture({ transform(data) {
+      for (const item of data.translations.filter(unit => unit.id.startsWith('body:'))) item.text = edit(item.text);
+    } });
+    await assert.rejects(translateArticle(context.ai, source, 'ar'), rejected);
+  }
+});
+
 test('a long article is translated completely with bounded batches and at most four concurrent calls', async () => {
   const body = 'إذاعتنا تواصل خدمة المجتمع وتحافظ على التراث الثقافي. '.repeat(420).slice(0, 20000);
   const context = fixture();
