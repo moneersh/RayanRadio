@@ -54,5 +54,10 @@ test('named private Contacts binding synchronizes one person across concurrent a
   assert.equal(creates, 1);
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM hr_contact_receipts WHERE status='synced'").first()).n, 2);
   const stored = await db.prepare('SELECT * FROM hr_contact_receipts').all();
-  assert.doesNotMatch(JSON.stringify(stored.results), /runtime-candidate|Runtime|555|fake-secret|fake-access/);
+  const receiptJson = JSON.stringify(stored.results);
+  // A permitted SHA digest may contain "555"; check actual plaintext values.
+  for (const privateValue of [input.first_name, input.last_name, input.email, input.phone,
+    input.phone.replace(/[\s()-]/g, ''), 'fake-secret', 'fake-access', 'fake-refresh']) {
+    assert.equal(receiptJson.includes(privateValue), false, 'Contact receipts must not retain plaintext applicant details or credentials');
+  }
 });
