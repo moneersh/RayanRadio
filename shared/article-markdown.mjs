@@ -131,15 +131,16 @@ markdown.renderer.rules.paragraph_open = (tokens, index, options, _env, renderer
 markdown.renderer.rules.fence = (tokens, index) => `<pre dir="ltr"><code>${escape(tokens[index].content)}</code></pre>\n`;
 markdown.renderer.rules.code_block = markdown.renderer.rules.fence;
 
-function parsed(value) {
+function parsed(value, options = {}) {
   const tokens = markdown.parse(value, {});
   const stack = [];
-  let currentHeading = 'h2';
+  const base = [2, 3, 4].includes(options?.headingLevel) ? options.headingLevel : 2;
+  let currentHeading = `h${base}`;
   for (const token of tokens) {
     if (token.type === 'heading_open') {
       const sourceLevel = Math.max(2, Number(token.tag.slice(1)));
       while (stack.length && stack.at(-1).source >= sourceLevel) stack.pop();
-      const level = Math.min(6, stack.length ? stack.at(-1).level + 1 : 2);
+      const level = Math.min(6, stack.length ? stack.at(-1).level + 1 : base);
       stack.push({ source: sourceLevel, level });
       currentHeading = `h${level}`;
       token.tag = currentHeading;
@@ -149,12 +150,12 @@ function parsed(value) {
 }
 
 /** Identical, escaped Markdown HTML for the live CMS preview and public news. */
-export function renderArticleMarkdown(value) {
+export function renderArticleMarkdown(value, options = {}) {
   const source = sourceText(value);
   if (!source) return '';
   // Oversized invalid input remains readable inert text rather than being cut.
   if (source.length > MAX_MARKDOWN_LENGTH) return `<p dir="auto">${escape(source)}</p>`;
-  return markdown.renderer.render(parsed(source), markdown.options, {});
+  return markdown.renderer.render(parsed(source, options), markdown.options, {});
 }
 
 function inlinePlain(tokens) {
@@ -226,7 +227,7 @@ export function validateArticleMarkdown(value) {
     }
     if (token.type === 'heading_open') {
       const level = Number(token.tag.slice(1)), line = (token.map?.[0] || 0) + 1;
-      if (level === 1) add(line, 'The article title already supplies H1. This body heading will display as H2; use ## for sections.');
+      if (level === 1) add(line, 'The page already supplies H1. Use ## for sections; preview headings fit the surrounding content.');
       if (level > Math.max(2, previousHeading + 1)) add(line, 'Avoid skipping heading levels. Start with ##, then use ### for a subsection.');
       previousHeading = Math.max(2, level);
     }

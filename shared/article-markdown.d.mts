@@ -1,5 +1,6 @@
 export interface ArticleMarkdownIssue { line: number; message: string }
-export declare function renderArticleMarkdown(value: unknown): string;
+export interface ArticleMarkdownOptions { headingLevel?: 2 | 3 | 4 }
+export declare function renderArticleMarkdown(value: unknown, options?: ArticleMarkdownOptions): string;
 export declare function validateArticleMarkdown(value: unknown): ArticleMarkdownIssue[];
 export declare function articleMarkdownPlainText(value: unknown): string;
 export interface ArticleMarkdownRange { start: number; end: number }

@@ -117,6 +117,7 @@ import { useI18n } from "vue-i18n";
 import { computed, ref, watch } from "vue";
 import { programImageUrl } from "../../utils/programsApi";
 import logoUrl from "../../assets/logos/logo.png";
+import { articleMarkdownPlainText } from '../../../shared/article-markdown.mjs';
 
 const props = withDefaults(defineProps<{ program: Program; headingLevel?: 'h2' | 'h3' }>(), { headingLevel: 'h3' });
 const { locale, t } = useI18n();
@@ -128,7 +129,7 @@ const categories: Record<string, [string, string]> = {
 const imageUrl = computed(() => programImageUrl(props.program.image));
 const localizedTitle = computed(() => locale.value === "en" ? props.program.titleEn || props.program.title : props.program.title);
 const localizedSchedule = computed(() => locale.value === "en" ? props.program.scheduleEn || props.program.schedule : props.program.schedule);
-const localizedDescription = computed(() => locale.value === "en" ? props.program.descriptionEn || props.program.description : props.program.description);
+const localizedDescription = computed(() => articleMarkdownPlainText(locale.value === "en" ? props.program.descriptionEn || props.program.description : props.program.description));
 const localizedHost = computed(() => locale.value === "en" ? props.program.hostEn || props.program.host : props.program.host);
 const localizedCategory = computed(() => (locale.value === "en" ? props.program.categoryLabelEn || props.program.categoryLabel : props.program.categoryLabel) || categories[props.program.category]?.[locale.value === 'ar' ? 0 : 1] || props.program.category);
 const localizedDuration = computed(() => locale.value === "en" ? props.program.durationEn || props.program.duration : props.program.duration);

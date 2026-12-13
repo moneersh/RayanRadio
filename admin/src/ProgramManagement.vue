@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ApiError, request } from './api';
+import MarkdownEditor from './components/MarkdownEditor.vue';
 import { optimizePhoto } from './photo';
 import type { AdminSession } from './types';
 import { emptyProgram, playlistId, programImage, type ManagedProgram, type ProgramDraft, type ProgramPlaylist, type ProgramsPage, type ProgramsPageDraft } from './programs';
@@ -277,21 +278,27 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               lang="ar"
               maxlength="200"
             >
-            <label for="programs-page-description">Introduction (Arabic)</label><textarea
+            <label for="programs-page-description">Introduction (Arabic)</label><MarkdownEditor
               id="programs-page-description"
               v-model="pageDraft.description"
-              dir="rtl"
+              label=""
+              direction="rtl"
               lang="ar"
-              rows="3"
-              maxlength="3000"
+              :max-length="3000"
+              :rows="3"
+              :disabled="busy || locked || pageConflict"
+              :heading-level="2"
             />
-            <label for="programs-page-note">Note below the program list (Arabic)</label><textarea
+            <label for="programs-page-note">Note below the program list (Arabic)</label><MarkdownEditor
               id="programs-page-note"
               v-model="pageDraft.note"
-              dir="rtl"
+              label=""
+              direction="rtl"
               lang="ar"
-              rows="2"
-              maxlength="3000"
+              :max-length="3000"
+              :rows="2"
+              :disabled="busy || locked || pageConflict"
+              :heading-level="2"
             />
             <details class="english-fields">
               <summary>English content (optional)</summary><div
@@ -302,16 +309,26 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                   id="programs-page-title-en"
                   v-model="pageDraft.titleEn"
                   maxlength="200"
-                ><label for="programs-page-description-en">Introduction</label><textarea
+                ><label for="programs-page-description-en">Introduction</label><MarkdownEditor
                   id="programs-page-description-en"
                   v-model="pageDraft.descriptionEn"
-                  rows="3"
-                  maxlength="3000"
-                /><label for="programs-page-note-en">Note</label><textarea
+                  label=""
+                  direction="ltr"
+                  lang="en"
+                  :max-length="3000"
+                  :rows="3"
+                  :disabled="busy || locked || pageConflict"
+                  :heading-level="2"
+                /><label for="programs-page-note-en">Note</label><MarkdownEditor
                   id="programs-page-note-en"
                   v-model="pageDraft.noteEn"
-                  rows="2"
-                  maxlength="3000"
+                  label=""
+                  direction="ltr"
+                  lang="en"
+                  :max-length="3000"
+                  :rows="2"
+                  :disabled="busy || locked || pageConflict"
+                  :heading-level="2"
                 />
               </div>
             </details>
@@ -472,13 +489,16 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                 >
               </div>
             </div>
-            <label for="program-description">About the program (Arabic)</label><textarea
+            <label for="program-description">About the program (Arabic)</label><MarkdownEditor
               id="program-description"
               v-model="draft.description"
-              dir="rtl"
+              label=""
+              direction="rtl"
               lang="ar"
-              rows="6"
-              maxlength="12000"
+              :max-length="12000"
+              :rows="6"
+              :disabled="disabled"
+              :heading-level="3"
             />
             <label for="program-tags">Hashtags (Arabic)</label><input
               id="program-tags"
@@ -636,11 +656,16 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
                       maxlength="120"
                     >
                   </div>
-                </div><label for="program-description-en">About the program</label><textarea
+                </div><label for="program-description-en">About the program</label><MarkdownEditor
                   id="program-description-en"
                   v-model="draft.descriptionEn"
-                  rows="5"
-                  maxlength="12000"
+                  label=""
+                  direction="ltr"
+                  lang="en"
+                  :max-length="12000"
+                  :rows="5"
+                  :disabled="disabled"
+                  :heading-level="3"
                 /><label for="program-tags-en">Hashtags, separated by commas</label><input
                   id="program-tags-en"
                   v-model="tagsEnText"

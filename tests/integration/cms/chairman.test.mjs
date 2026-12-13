@@ -488,3 +488,22 @@ test('incomplete, refused, non-English and unsafe AI translations are rejected',
   }
   await assert.rejects(() => translateChairmanText(null, 'رسالة'), { code: 'translation_not_configured' });
 });
+
+test('reviewed bilingual Markdown drafts retain leading code and literal Arabic inside English code without publishing', async () => {
+  const context = await setup();
+  try {
+    const message_ar = '    const title = "نص عربي";\n\n## رسالة إلى المجتمع\n\n**خدمة الإذاعة**.';
+    const message_en = '    const title = "نص عربي";\n\n## A message to the community\n\n**Radio service**.';
+    const response = await context.save({ message_ar, message_en, english_reviewed: true });
+    assert.equal(response.status, 200);
+    const saved = (await response.json()).message;
+    assert.equal(saved.message_ar, message_ar);
+    assert.equal(saved.message_en, message_en);
+    assert.equal(saved.translation_status, 'current');
+    assert.equal(context.calls.length, 0, 'Explicit manual review does not invoke automatic translation');
+    assert.deepEqual(await (await context.call(publicPath)).json(), { message: null });
+    const oversized = await context.save({ message_ar: '    ' + 'ن'.repeat(CHAIRMAN_MESSAGE_LIMIT) });
+    assert.equal(oversized.status, 400, 'The raw Markdown source stays within the field limit');
+    assert.deepEqual(await (await context.call(publicPath)).json(), { message: null });
+  } finally { context.sqlite.close(); }
+});

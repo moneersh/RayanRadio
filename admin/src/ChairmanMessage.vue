@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ApiError, errorMessage, request } from './api';
 import { optimizePhoto } from './photo';
+import MarkdownEditor from './components/MarkdownEditor.vue';
+import MarkdownContent from '../../src/components/common/MarkdownContent.vue';
 import type { AdminSession, ChairmanDraft, ChairmanMessage } from './types';
 
 const APPROVED_EMAIL = 'rayanfm90.2@gmail.com';
@@ -385,15 +387,18 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               <label
                 for="chairman-message-ar"
                 class="visually-hidden"
-              >Arabic message</label><textarea
+              >Arabic message</label><MarkdownEditor
                 id="chairman-message-ar"
                 v-model="draft.message_ar"
+                label=""
                 lang="ar"
-                dir="rtl"
-                rows="12"
-                :maxlength="MESSAGE_LIMIT"
-                aria-describedby="chairman-ar-help chairman-ar-count"
-                :aria-invalid="Boolean(fields.message_ar)"
+                direction="rtl"
+                :rows="12"
+                :max-length="MESSAGE_LIMIT"
+                described-by="chairman-ar-help chairman-ar-count"
+                :invalid="Boolean(fields.message_ar)"
+                :disabled="disabled"
+                :heading-level="3"
               /><p
                 v-if="fields.message_ar"
                 class="field-error"
@@ -442,15 +447,18 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               <label
                 for="chairman-message-en"
                 class="visually-hidden"
-              >English message</label><textarea
+              >English message</label><MarkdownEditor
                 id="chairman-message-en"
                 v-model="draft.message_en"
+                label=""
                 lang="en"
-                dir="ltr"
-                rows="12"
-                :maxlength="MESSAGE_LIMIT"
-                aria-describedby="chairman-en-help chairman-en-count"
-                :aria-invalid="Boolean(fields.message_en)"
+                direction="ltr"
+                :rows="12"
+                :max-length="MESSAGE_LIMIT"
+                described-by="chairman-en-help chairman-en-count"
+                :invalid="Boolean(fields.message_en)"
+                :disabled="disabled"
+                :heading-level="3"
               /><p
                 v-if="fields.message_en"
                 class="field-error"
@@ -538,17 +546,23 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
           lang="ar"
           dir="rtl"
         >
-          <h3>كلمة رئيس مجلس الإدارة</h3><h4>{{ draft.name_ar }}</h4><p>رئيس مجلس الإدارة</p><div class="preview-message">
-            {{ draft.message_ar }}
-          </div>
+          <h3>كلمة رئيس مجلس الإدارة</h3><h4>{{ draft.name_ar }}</h4><p>رئيس مجلس الإدارة</p><MarkdownContent
+            class="preview-message"
+            :content="draft.message_ar"
+            :heading-level="4"
+            direction="rtl"
+          />
         </article>
         <article
           lang="en"
           dir="ltr"
         >
-          <h3>Message from the Chairman of the Board</h3><h4>{{ draft.name_en }}</h4><p>Chairman of the Board</p><div class="preview-message">
-            {{ draft.message_en }}
-          </div>
+          <h3>Message from the Chairman of the Board</h3><h4>{{ draft.name_en }}</h4><p>Chairman of the Board</p><MarkdownContent
+            class="preview-message"
+            :content="draft.message_en"
+            :heading-level="4"
+            direction="ltr"
+          />
         </article>
       </div>
     </section>
@@ -601,7 +615,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 .preview-languages article { min-width: 0; color: #465d80; font-size: 1rem; line-height: 1.9; overflow-wrap: anywhere; }
 .preview-languages h3 { margin: 0 0 18px; color: #25397c; font-size: 1.25rem; line-height: 1.6; }
 .preview-languages h4 { margin: 0; color: #25397c; font-size: 1.15rem; }
-.preview-message { margin-top: 24px; white-space: pre-wrap; }
+.preview-message { margin-top: 24px; }
 .preview-portrait { display: block; width: 120px; aspect-ratio: 4 / 5; margin-top: 22px; border-radius: 10px; object-fit: cover; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 1000px) { .chairman-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 20px; } .chairman-card { padding: 22px; } .chairman-header { flex-direction: column; gap: 6px; } .chairman-names { grid-template-columns: minmax(0, 1fr); } }

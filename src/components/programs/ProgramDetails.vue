@@ -101,7 +101,11 @@
             class="description-panel"
           >
             <h2>{{ locale === 'ar' ? 'عن البرنامج' : 'About the Program' }}</h2>
-            <p>{{ localizedDescription }}</p>
+            <MarkdownContent
+              class="program-description-content"
+              :content="localizedDescription || ''"
+              :heading-level="3"
+            />
           </article>
 
           <div
@@ -173,6 +177,7 @@ import { usePlayerStore } from "../../store/usePlayerStore";
 import { programImageUrl } from "../../utils/programsApi";
 import logoUrl from "../../assets/logos/logo.png";
 import ProgramEpisodes from "./ProgramEpisodes.vue";
+import MarkdownContent from "../common/MarkdownContent.vue";
 
 const props = defineProps<{ program: Program }>();
 const { locale, t } = useI18n();
@@ -236,6 +241,7 @@ const playLive = async () => {
 .description-panel { padding: 28px; border: 1px solid #DEE5F3; border-radius: 16px; background: #fff; margin-bottom: 24px; }
 .description-panel h2, .program-tags h2 { font-size: 20px; font-weight: 700; line-height: 1.5; margin: 0 0 14px; }
 .description-panel p { color: #4a5d82; font-size: 16px; line-height: 2; margin: 0; }
+.description-panel .program-description-content { color: #4a5d82; font-size: 16px; line-height: 2; }
 .program-tags { margin-bottom: 28px; }
 .program-tags h2 { font-size: 15px; }
 .program-tags ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }

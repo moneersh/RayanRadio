@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
+import { build } from 'esbuild';
 
 const clock = Date.parse('2026-12-11T12:00:00Z');
 test('real Workers/D1 render current bilingual feeds and announce changes without editorial or private-data writes', async t => {
@@ -10,6 +11,8 @@ test('real Workers/D1 render current bilingual feeds and announce changes withou
     'server/cms/programs.mjs', 'server/cms/errors.mjs', 'server/cms/hr/store.mjs', 'server/cms/hr/validation.mjs',
     'shared/content-discovery.mjs', 'shared/news-discovery.mjs', 'shared/hr-delivery.mjs'];
   const modules = names.map(name => ({ type: 'ESModule', path: '/virtual/' + name, contents: readFileSync(new URL('../../../' + name, import.meta.url), 'utf8') }));
+  const markdown = await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' });
+  modules.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdown.outputFiles[0].text });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual',
     d1Databases: ['CMS_DB'], bindings: { CMS_SEARCH_DISCOVERY_ENABLED: 'true' }, modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
 import {handleContentFeed} from './server/cms/content-feeds.mjs';

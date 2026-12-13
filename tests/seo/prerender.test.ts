@@ -196,6 +196,10 @@ test('the optional AI-readable summary links to descriptive canonical program pa
   const summary = readFileSync('dist/llms.txt', 'utf8');
   assert.ok(summary.startsWith('# Rayan FM'));
   for (const program of activePrograms) assert.ok(summary.includes(SITE_URL + localizedPath(programPath(program), 'en')));
+  for (const line of summary.split('\n').filter(value => value.includes('/en/programs/'))) {
+    assert.ok(!line.includes('- [ — '), 'Programs without an English title must use their published Arabic name');
+    assert.ok(!/:\s*$/.test(line), 'Empty descriptions must not leave blank summary labels');
+  }
   assert.ok(!/\/programs\/\d+\//.test(summary));
   assert.ok(summary.includes(`${SITE_URL}/news/`));
   assert.ok(summary.includes(`${SITE_URL}/news/sitemap.xml`));

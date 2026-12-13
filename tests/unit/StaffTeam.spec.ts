@@ -91,6 +91,20 @@ afterEach(() => {
 });
 
 describe('public CMS staff content', () => {
+  it('renders safe Markdown biographies with headings below each staff name', async () => {
+    const profile = updated();
+    profile.members[0].bio = { ar: '## الخبرة\n\n**إعداد البرامج**', en: '## Experience\n\n**Program production** and [our station](https://rayanfm.net/).\n\n<img src=x onerror=alert(1)>' };
+    vi.stubGlobal('fetch', vi.fn(async () => response(profile)));
+    const { wrapper, i18n } = setup(); await flushPromises();
+    expect(wrapper.get('.staff-name').element.tagName).toBe('H3');
+    expect(wrapper.get('.staff-bio h4').text()).toBe('Experience');
+    expect(wrapper.get('.staff-bio strong').text()).toBe('Program production');
+    expect(wrapper.get('.staff-bio a').attributes('href')).toBe('https://rayanfm.net/');
+    expect(wrapper.find('.staff-bio img').exists()).toBe(false);
+    i18n.global.locale.value = 'ar'; await nextTick();
+    expect(wrapper.get('.staff-bio h4').text()).toBe('الخبرة');
+  });
+
   it('accepts expanded English translations and rejects text beyond the published limits', () => {
     const data = updated();
     data.members[0].positionEn = 'T'.repeat(2560);

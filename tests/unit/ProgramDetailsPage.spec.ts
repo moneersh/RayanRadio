@@ -10,6 +10,7 @@ import page from '../../deployment/cms/seed/programs-page.json';
 const document = { programs, page: { ...page, revision: 1 } };
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
+import { pageSeo } from '../../src/seo/site';
 
 const { playLiveStream } = vi.hoisted(() => ({ playLiveStream: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => ({ playLiveStream }) }));
@@ -28,6 +29,21 @@ async function setup(id: string, locale = 'en') {
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe('listed program detail pages', () => {
+  it('renders Markdown program details with contextual headings and plain search metadata', async () => {
+    const program = { ...programs[0], descriptionEn: '## Program stories\n\n**Heritage** and [our station](https://rayanfm.net/).\n\n<script>alert(1)</script>', seoDescription: '', seoDescriptionEn: '' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...document, programs: [program] }) }));
+    const wrapper = await setup(program.slug); await flushPromises();
+    expect(wrapper.get('.description-panel h3').text()).toBe('Program stories');
+    expect(wrapper.get('.description-panel strong').text()).toBe('Heritage');
+    expect(wrapper.get('.description-panel a').attributes('href')).toBe('https://rayanfm.net/');
+    expect(wrapper.find('.description-panel script').exists()).toBe(false);
+    expect(wrapper.findAll('h1')).toHaveLength(1);
+    const metadata = pageSeo(`/programs/${program.slug}`, 'en');
+    expect(metadata.description).toContain('Program stories');
+    expect(metadata.description).not.toMatch(/##|\*\*|\]\(/);
+    wrapper.unmount();
+  });
+
   for (const locale of ['ar', 'en']) {
     it.each(programs)(`renders program $id on a direct visit in ${locale}`, async program => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => document }));

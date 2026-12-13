@@ -1,7 +1,7 @@
 import { authenticateAccess, assertMutation, csrfToken } from './auth.mjs';
 import { CmsError } from './errors.mjs';
 import { CmsStore } from './store.mjs';
-import { translateStaffText } from './translate.mjs';
+import { translateStaffText, usesMarkdownTranslation } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
 import { createRadioSourceStatus } from './radio-source.mjs';
@@ -71,12 +71,13 @@ async function bodyJson(request, limit = 16384) {
 
 function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function revision(value) { if (!Number.isSafeInteger(value) || value < 1) throw new CmsError('revision_required', 400); return value; }
-function text(value, maximum, label, { multiline = false } = {}) {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > maximum
+function text(value, maximum, label, { multiline = false, markdown = false } = {}) {
+  const preserveMarkdown = markdown && usesMarkdownTranslation(value);
+  if (typeof value !== 'string' || !value.trim() || (preserveMarkdown ? value.length : value.trim().length) > maximum
     || (multiline ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u : /[\u0000-\u001f\u007f]/u).test(value)) {
     throw new CmsError(`${label}_invalid`, 400);
   }
-  return value.trim();
+  return preserveMarkdown ? value : value.trim();
 }
 
 function optionalText(value, maximum, label, options) {
@@ -100,7 +101,7 @@ function staffInput(value, updating) {
   if (!object(value) || Object.keys(value).some(key => !fields.has(key))) throw new CmsError('unexpected_staff_fields', 400);
   const input = {
     nameEn: text(value.nameEn, 120, 'english_name'), nameAr: text(value.nameAr, 120, 'arabic_name'),
-    positionAr: text(value.positionAr, 640, 'arabic_title'), bioAr: optionalText(value.bioAr, 2400, 'arabic_description', { multiline: true }),
+    positionAr: text(value.positionAr, 640, 'arabic_title'), bioAr: optionalText(value.bioAr, 2400, 'arabic_description', { multiline: true, markdown: true }),
     image: optionalText(value.image, 300, 'image'), sortOrder: value.sortOrder ?? 0,
     ...(value.socialLinks !== undefined ? { socialLinks: socialLinksInput(value.socialLinks) } : updating ? {} : { socialLinks: emptyStaffSocialLinks() }),
     ...(updating ? { revision: revision(value.revision) } : {}),
@@ -117,7 +118,7 @@ function staffInput(value, updating) {
 async function translatedInput(input, current, ai) {
   const [positionEn, bioEn] = await Promise.all([
     current?.positionAr === input.positionAr ? current.positionEn : translateStaffText(ai, input.positionAr, 2560),
-    !input.bioAr ? '' : current?.bio.ar === input.bioAr ? current.bio.en : translateStaffText(ai, input.bioAr, 9600),
+    !input.bioAr ? '' : current?.bio.ar === input.bioAr ? current.bio.en : translateStaffText(ai, input.bioAr, 9600, { markdown: true }),
   ]);
   return { ...input, positionEn, bioEn };
 }

@@ -433,3 +433,32 @@ test('incomplete, refused, malformed or non-English model responses cannot becom
   }
   await assert.rejects(() => translateStaffText(null, 'مقدم برامج', 640), { code: 'translation_not_configured' });
 });
+
+test('biography API keeps meaningful Markdown indentation and translates formatting without changing names or titles', async () => {
+  const context = await setup();
+  try {
+    const before = context.current();
+    const bioAr = '    const title = "نص عربي";\n\n## الخبرة\n\n**إعداد البرامج** وكتابة المحتوى.';
+    let calls = 0;
+    context.env.AI = { async run(_model, input) {
+      calls++;
+      const { text } = JSON.parse(input.messages[1].content);
+      assert.equal(text.includes('const title'), false);
+      return { choices: [{ finish_reason: 'stop', message: { content: text.split(/(⟦FMT:[^⟧]*⟧)/u)
+        .map(part => part.startsWith('⟦FMT:') ? part : part.replace(/\p{Script=Arabic}+/gu, 'Radio')).join('') } }] };
+    } };
+    const result = await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data: { ...context.input(), bioAr } });
+    assert.equal(result.status, 200);
+    const member = (await result.json()).member;
+    assert.equal(member.bio.ar, bioAr);
+    assert.ok(member.bio.en.startsWith('    const title = "نص عربي";'));
+    assert.ok(member.bio.en.includes('## Radio'));
+    assert.ok(member.bio.en.includes('**Radio Radio**'));
+    assert.equal(member.nameAr, before.name_ar); assert.equal(member.nameEn, before.name_en);
+    assert.equal(member.positionEn, before.position_en);
+    assert.equal(calls, 1);
+    const oversized = await context.call(`/api/admin/staff/${before.id}`, { method: 'PUT', data: { ...context.input(), bioAr: '    ' + 'ن'.repeat(2400) } });
+    assert.equal(oversized.status, 400, 'Raw Markdown length includes meaningful indentation');
+    assert.equal(calls, 1);
+  } finally { context.sqlite.close(); }
+});

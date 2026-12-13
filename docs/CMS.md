@@ -47,6 +47,14 @@ Migration `0018_station_programs.sql` adds the program records, directory copy a
 
 The separate YouTube catalog continues to use `GET /api/programs` and `GET /api/videos`; it is not the CMS program directory. The CMS reads playlist choices through its `YOUTUBE_CATALOG` service binding to `rayan-fm-youtube-api`, avoiding same-account public Worker fetch restrictions. Keep `/api/station-programs` publicly readable alongside the other public content feeds. All `/api/admin/*` routes remain protected by the existing Google administrator session, and writes require the existing CSRF and revision checks.
 
+## Markdown editing and previews
+
+Programs, Employee Profiles, and Chairman Message use the same safe Markdown rules as the Publishing Center. Program descriptions and directory introductions/notes, Arabic employee biographies, and both chairman message fields have formatting buttons, a Markdown guide, **Check formatting**, and **Preview content**. The preview updates while typing and suggestions identify common mistakes by line. Original Markdown remains in the field and save payload.
+
+Use `## Section heading`, `### Subheading`, `**bold**`, `*italic*`, lists, quotes, code, and complete HTTP(S) links. Headings fit their surrounding public page so embedded profiles and messages do not add a new H1. Raw HTML and inline images stay inert; artwork uses the existing upload fields. Program names, employee names/job titles, schedules and SEO summaries remain plain text. Program descriptions retain their 12,000-character limit, page introductions/notes 3,000, Arabic staff biographies 2,400, and chairman messages 50,000 per language.
+
+Staff English biographies remain generated and readonly. Biography and chairman translations preserve Markdown, links, code and factual values. Chairman draft saving, English review and explicit publication still apply. Public Vue pages and live CMS HTML share the formatter; program cards, search metadata, schema and discovery feed summaries use readable plain text.
+
 ## Arabic-first staff editing
 
 Staff writes accept `nameAr`, `nameEn`, `positionAr`, optional `bioAr`, optional `image`, `sortOrder`, and optional `socialLinks`; updates also require the saved `revision`. Generated `positionEn` and `bioEn` are not editable input. Responses and the public feed retain both language versions with the same field names as before. Names in both languages remain manual and are never sent to AI. Changing only names, links, portraits, or display order reuses saved English text. Clearing the Arabic description clears both descriptions without calling AI.

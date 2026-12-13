@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
 import { csrfToken, ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
-import { ProgramsStore, createProgramPlaylists, normalizeProgramPlaylist } from '../../../server/cms/programs.mjs';
+import { ProgramsStore, createProgramPlaylists, normalizeProgramPlaylist, programInput, programsPageInput } from '../../../server/cms/programs.mjs';
 import { programsSeedSql } from '../../../scripts/cms/seed.mjs';
 
 const origin = 'https://admin.rayanfm.net';
@@ -12,6 +12,19 @@ const identity = { email: ADMIN_EMAIL, sub: 'program-manager', token: 'program-s
 const seed = JSON.parse(readFileSync(new URL('../../../deployment/cms/seed/programs.json', import.meta.url), 'utf8'));
 const pageSeed = JSON.parse(readFileSync(new URL('../../../deployment/cms/seed/programs-page.json', import.meta.url), 'utf8'));
 const playlist = 'PLabcdefghijklmnopqrstuvwx12345678';
+
+test('Markdown program and directory text preserves meaningful code indentation within the raw character limits', () => {
+  const code = '    const station = "Rayan FM";\n    play();\n';
+  const input = programInput({ title: 'برنامج تجريبي', slug: 'markdown-program', description: code, descriptionEn: code });
+  assert.equal(input.description, code);
+  assert.equal(input.descriptionEn, code);
+  assert.equal(programInput({ title: '  برنامج تجريبي  ', slug: 'markdown-program', description: '  Ordinary prose.  ' }).description, 'Ordinary prose.');
+  const page = programsPageInput({ title: 'برامج الإذاعة', revision: 1, description: code, noteEn: code });
+  assert.equal(page.description, code);
+  assert.equal(page.noteEn, code);
+  assert.throws(() => programInput({ title: 'برنامج', slug: 'too-long', description: ' '.repeat(12000) + 'x' }), error => error.code === 'program_fields_invalid');
+  assert.throws(() => programsPageInput({ title: 'برامج الإذاعة', revision: 1, note: ' '.repeat(3000) + 'x' }), error => error.code === 'program_fields_invalid');
+});
 
 function d1(database) {
   const statement = (sql, values = []) => ({

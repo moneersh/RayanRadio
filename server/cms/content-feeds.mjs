@@ -1,4 +1,5 @@
 import { CONTENT_FEEDS, CONTENT_WEBSUB_HUB } from '../../shared/content-discovery.mjs';
+import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 
 const SITE = 'https://rayanfm.net';
 const PATH = '/content-updates.xml';
@@ -21,6 +22,7 @@ const plain = (value, maximum = 1600) => {
   if (text.length > 80000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)) throw Error('invalid_public_feed_text');
   return Array.from(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, maximum).join('');
 };
+const markdownPlain = value => { plain(value); return articleMarkdownPlainText(value); };
 const copy = {
   ar: { title: 'الريان FM · البرامج والفرص', description: 'جديد برامج إذاعة الريان وفرص العمل والتطوع والتدريب المنشورة.', programs: 'برامج إذاعة الريان', careers: 'فرص العمل والتطوع', careersIntro: 'اكتشف فرص العمل والتطوع والتدريب والعمل الحر في إذاعة الريان، وتعرّف إلى متطلبات الفرص المتاحة وكيفية التقديم.' },
   en: { title: 'Rayan FM · Programs and Opportunities', description: 'New and updated Rayan FM radio programs and published employment, volunteering and training opportunities.', programs: 'Rayan FM radio programs', careers: 'Careers & Opportunities', careersIntro: 'Explore employment, volunteering, internships and freelance opportunities at Rayan FM, with current requirements and application details.' },
@@ -75,10 +77,10 @@ function rss(snapshot, locale, now) {
   const recent = (items, date) => [...items].sort((a, b) => (Date.parse(b[date]) || 0) - (Date.parse(a[date]) || 0) || a.slug.localeCompare(b.slug)).slice(0, MAX_ITEMS_PER_TYPE);
   const items = [
     { title: translated(snapshot.page, 'title', locale) || t.programs, url: `${SITE}${prefix}/programs/`,
-      description: [translated(snapshot.page, 'description', locale), translated(snapshot.page, 'note', locale)].filter(Boolean).join('\n\n'), updatedAt: snapshot.programsUpdatedAt },
+      description: [translated(snapshot.page, 'description', locale), translated(snapshot.page, 'note', locale)].filter(Boolean).map(markdownPlain).join('\n\n'), updatedAt: snapshot.programsUpdatedAt },
     { title: t.careers, url: `${SITE}${prefix}/careers/`, description: t.careersIntro, updatedAt: snapshot.careersUpdatedAt },
     ...recent(snapshot.programs, 'updatedAt').map(item => ({ title: translated(item, 'title', locale), url: `${SITE}${prefix}/programs/${encodeURIComponent(item.slug)}/`,
-      description: [translated(item, 'description', locale), translated(item, 'host', locale), translated(item, 'schedule', locale)].filter(Boolean).join('\n\n'), updatedAt: item.updatedAt })),
+      description: [markdownPlain(translated(item, 'description', locale)), translated(item, 'host', locale), translated(item, 'schedule', locale)].filter(Boolean).join('\n\n'), updatedAt: item.updatedAt })),
     ...recent(snapshot.opportunities, 'updated_at').map(item => ({ title: opportunityText(item, 'title', locale), url: `${SITE}${prefix}/careers/${encodeURIComponent(item.slug)}/`,
       description: opportunityText(item, 'description', locale), updatedAt: item.updated_at || item.published_at })),
   ];

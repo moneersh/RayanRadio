@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ApiError, errorMessage, request } from './api';
 import { optimizePhoto } from './photo';
+import MarkdownEditor from './components/MarkdownEditor.vue';
+import MarkdownContent from '../../src/components/common/MarkdownContent.vue';
 import type { AdminSession, StaffDraft, StaffMember } from './types';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
@@ -592,17 +594,18 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
               </div><div class="field">
                 <div class="field-label-row">
                   <label for="bio-ar">Short description in Arabic <span class="optional-label">(optional)</span></label><span id="bio-count">{{ draft.bioAr.length }} / 2400</span>
-                </div><textarea
+                </div><MarkdownEditor
                   id="bio-ar"
                   v-model="draft.bioAr"
+                  label=""
+                  direction="rtl"
                   lang="ar"
-                  dir="rtl"
-                  rows="5"
-                  maxlength="2400"
+                  :rows="5"
+                  :max-length="2400"
                   :disabled="busy || expired"
-                  :aria-invalid="!!fields.bioAr"
-                  :aria-describedby="fields.bioAr ? 'bio-count bio-help bio-ar-error' : 'bio-count bio-help'"
-                  placeholder="اختياري: نبذة قصيرة عن عضو الفريق وعمله."
+                  :invalid="!!fields.bioAr"
+                  :described-by="fields.bioAr ? 'bio-count bio-help bio-ar-error' : 'bio-count bio-help'"
+                  :heading-level="4"
                 /><p
                   id="bio-help"
                   class="field-help"
@@ -749,11 +752,17 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
                 :class="{ placeholder: !selected?.positionEn }"
               >
                 {{ selected?.positionEn || 'The translated title will appear here.' }}
-              </p><div class="preview-rule" /><p
+              </p><div class="preview-rule" /><MarkdownContent
+                v-if="selected?.bio.en"
                 class="english-bio"
-                :class="{ placeholder: !selected?.bio.en }"
+                :content="selected?.bio.en || ''"
+                :heading-level="4"
+                direction="ltr"
+              /><p
+                v-else
+                class="english-bio placeholder"
               >
-                {{ selected?.bio.en || (draft.bioAr.trim() ? 'The translated description will appear here after saving.' : 'An additional description is optional.') }}
+                {{ draft.bioAr.trim() ? 'The translated description will appear here after saving.' : 'An additional description is optional.' }}
               </p>
             </div><p class="preview-footnote">
               AI translates Arabic titles and descriptions into English. Both names stay exactly as you enter them.

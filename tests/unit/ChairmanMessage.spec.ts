@@ -37,6 +37,21 @@ afterEach(() => {
 });
 
 describe('public chairman statement', () => {
+  it('renders safe message Markdown beneath the chairman heading in both languages', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ ...published(),
+      message_ar: '## رسالتنا\n\n**صوت المجتمع** و[الإذاعة](https://rayanfm.net/).\n\n<script>alert(1)</script>',
+      message_en: '## Our mission\n\n**Community voices** and [the station](https://rayanfm.net/).\n\n<script>alert(1)</script>',
+    })));
+    const { wrapper, i18n } = setup(); await flushPromises();
+    expect(wrapper.get('.chairman-copy h3').text()).toBe('Our mission');
+    expect(wrapper.get('.chairman-copy strong').text()).toBe('Community voices');
+    expect(wrapper.get('.chairman-copy a').attributes('href')).toBe('https://rayanfm.net/');
+    expect(wrapper.find('.chairman-copy script').exists()).toBe(false);
+    i18n.global.locale.value = 'ar'; await nextTick();
+    expect(wrapper.get('.chairman-copy h3').text()).toBe('رسالتنا');
+    expect(wrapper.get('.chairman-copy strong').text()).toBe('صوت المجتمع');
+  });
+
   it('does not prerender draft copy or a placeholder publication date', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

@@ -29,12 +29,12 @@
           >
             {{ teamTitle || $t("about.meetOurTeam") }}
           </h2>
-          <p
+          <MarkdownContent
             v-if="teamDescription"
+            :content="teamDescription"
+            :heading-level="3"
             class="staff-description"
-          >
-            {{ teamDescription }}
-          </p>
+          />
           <div
             v-if="teamMembers.length"
             class="staff-summary"
@@ -165,12 +165,12 @@
               <p class="staff-position">
                 {{ member.position }}
               </p>
-              <p
+              <MarkdownContent
                 v-if="member.bio"
+                :content="member.bio"
+                :heading-level="4"
                 class="staff-bio"
-              >
-                {{ member.bio }}
-              </p>
+              />
               <StaffSocialLinks
                 :name="member.name"
                 :links="member.socialLinks"
@@ -191,6 +191,7 @@ import { staffImageUrl } from "../../utils/staffApi";
 import type { StaffMember } from "../../types/staff";
 import TeamIllustration from "./TeamIllustration.vue";
 import StaffSocialLinks from "./StaffSocialLinks.vue";
+import MarkdownContent from "../common/MarkdownContent.vue";
 
 const { locale } = useI18n();
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });

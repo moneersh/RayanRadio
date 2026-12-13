@@ -32,6 +32,14 @@ test('article-body headings cannot add another H1 or skip rendered heading level
   assert.ok(issues.some(issue => issue.line === 5 && /skipping heading levels/.test(issue.message)));
 });
 
+test('embedded Markdown headings fit program panels and employee biography outlines', () => {
+  for (const headingLevel of [3, 4]) {
+    const document = new JSDOM(renderArticleMarkdown('# Section\n\n### Subsection\n\n###### Deep heading', { headingLevel })).window.document;
+    assert.deepEqual([...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(element => element.tagName), [`H${headingLevel}`, `H${headingLevel + 1}`, `H${Math.min(6, headingLevel + 2)}`]);
+    assert.equal(document.querySelector('h1'), null);
+  }
+});
+
 test('existing named links, bare Arabic URLs and standalone phone direction retain their public contract', () => {
   const document = documentOf('اقرأ [**التفاصيل**](https://example.com/?a=1&b=2) ثم https://rayanfm.net/contact/،\n\n+963 940 780 144\n\nhttps://rayanfm.net/');
   const links = [...document.querySelectorAll('a')];

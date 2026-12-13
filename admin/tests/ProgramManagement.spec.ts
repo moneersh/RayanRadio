@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import ProgramManagement from '../src/ProgramManagement.vue';
+import MarkdownEditor from '../src/components/MarkdownEditor.vue';
 import { emptyProgram, type ManagedProgram, type ProgramsPage } from '../src/programs';
 import { optimizePhoto } from '../src/photo';
 
@@ -71,6 +72,24 @@ describe('English program management with Arabic content', () => {
     expect(wrapper.text()).toContain('Program saved. It is hidden from the website.');
   });
 
+  it('previews program Markdown and line-specific suggestions without changing the saved source', async () => {
+    const wrapper = await open();
+    const body = '## تفاصيل البرنامج\n\n**حوار ثقافي**\n\n- قصائد\n- لقاءات';
+    await wrapper.get('#program-description').setValue(body);
+    const editor = wrapper.findAllComponents(MarkdownEditor).find(component => component.props('id') === 'program-description')!;
+    await editor.findAll('button').find(button => button.text() === 'Preview content')!.trigger('click');
+    expect(editor.findAll('h3').some(heading => heading.text() === 'تفاصيل البرنامج')).toBe(true);
+    expect(editor.findAll('strong').some(text => text.text() === 'حوار ثقافي')).toBe(true);
+    expect(editor.findAll('li').map(item => item.text())).toContain('قصائد');
+    expect(mutations).toHaveLength(0);
+    await wrapper.get('#program-description').setValue('##Heading needs a space');
+    await editor.findAll('button').find(button => button.text() === 'Check formatting')!.trigger('click');
+    expect(editor.text()).toContain('Line 1');
+    await wrapper.get('.program-editor').trigger('submit'); await flushPromises();
+    expect(mutations[0].body.description).toBe('##Heading needs a space');
+    expect(wrapper.get('#program-description').element).toHaveProperty('value', '##Heading needs a space');
+  });
+
   it('creates a new program and normalizes a manually entered playlist URL even when playlist discovery is unavailable', async () => {
     playlistStatus = 503;
     const wrapper = await open();
@@ -134,9 +153,10 @@ describe('English program management with Arabic content', () => {
     const wrapper = await open();
     await wrapper.get('#program-title').setValue('تعديل البرنامج لم يحفظ');
     await wrapper.get('#programs-page-title').setValue('برامج إذاعة الريان');
-    await wrapper.get('#programs-page-note').setValue('يمكنك مشاهدة حلقات البرامج هنا');
+    await wrapper.get('#programs-page-note').setValue('يمكنك **مشاهدة حلقات البرامج** هنا');
+    await wrapper.get('#programs-page-description-en').setValue('## Program guide\n\nMeet our **radio voices**.');
     await wrapper.get('.page-settings form').trigger('submit'); await flushPromises();
-    expect(mutations[0]).toMatchObject({ path: '/api/admin/programs-page', method: 'PUT', body: { title: 'برامج إذاعة الريان', note: 'يمكنك مشاهدة حلقات البرامج هنا', revision: 2 } });
+    expect(mutations[0]).toMatchObject({ path: '/api/admin/programs-page', method: 'PUT', body: { title: 'برامج إذاعة الريان', note: 'يمكنك **مشاهدة حلقات البرامج** هنا', descriptionEn: '## Program guide\n\nMeet our **radio voices**.', revision: 2 } });
     expect(wrapper.get('#program-title').element).toHaveProperty('value', 'تعديل البرنامج لم يحفظ');
   });
 

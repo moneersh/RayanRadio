@@ -66,6 +66,19 @@ test('unchanged editorial content has identical RSS bytes when the request clock
   assert.doesNotMatch(first, /2026-12-11T12:0/);
 });
 
+test('program Markdown becomes readable RSS descriptions while saved dates and link destinations remain intact', async () => {
+  const f = fixture();
+  f.state.page.descriptionEn = '## Radio programs\n\n**Meet the presenters.**';
+  f.state.page.noteEn = 'Read [the guide](https://rayanfm.net/programs/).';
+  f.state.programs[0].descriptionEn = '## Community\n\n- **Culture**\n- [Listen](https://rayanfm.net/)';
+  const document = await documentOf(await f.read(CONTENT_FEEDS.en));
+  const directory = document.querySelectorAll('item')[0].querySelector('description').textContent;
+  const program = document.querySelectorAll('item')[2].querySelector('description').textContent;
+  assert.equal(directory, 'Radio programs Meet the presenters. Read the guide (https://rayanfm.net/programs/).');
+  assert.equal(program, 'Community Culture Listen (https://rayanfm.net/) Rayan presenter Every Thursday');
+  assert.ok([...document.querySelectorAll('item > pubDate')].every(date => Date.parse(date.textContent) === Date.parse(earlier)));
+});
+
 test('directory copy, program schedules and subsecond saved updates change feed bytes', async () => {
   const f = fixture();
   let before = await (await f.read(CONTENT_FEEDS.en)).text();

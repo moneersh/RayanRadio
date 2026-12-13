@@ -3,6 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PublishedChairmanMessage } from '../../types/chairman';
 import { fetchPublicChairmanMessage } from '../../utils/chairmanApi';
+import MarkdownContent from '../common/MarkdownContent.vue';
 
 const { t, locale } = useI18n();
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
@@ -12,7 +13,7 @@ watch(message, value => emit('availability', Boolean(value)), { immediate: true 
 const portraitFailed = ref(false);
 const controller = new AbortController();
 const name = computed(() => locale.value === 'ar' ? message.value?.name_ar : message.value?.name_en);
-const paragraphs = computed(() => (locale.value === 'ar' ? message.value?.message_ar : message.value?.message_en)?.split(/\n\s*\n/).map(paragraph => paragraph.trim()).filter(Boolean) ?? []);
+const statement = computed(() => (locale.value === 'ar' ? message.value?.message_ar : message.value?.message_en) || '');
 const publishedDate = computed(() => message.value ? new Intl.DateTimeFormat(locale.value, {
   dateStyle: 'long', timeZone: 'UTC',
 }).format(new Date(message.value.published_at)) : '');
@@ -112,14 +113,11 @@ onBeforeUnmount(() => controller.abort());
           >
             <path d="M18 4C8 6 3 13 3 23v9h15V17h-7c1-4 3-6 7-7V4Zm23 0C31 6 26 13 26 23v9h15V17h-7c1-4 3-6 7-7V4Z" />
           </svg>
-          <div class="chairman-copy">
-            <p
-              v-for="(paragraph, index) in paragraphs"
-              :key="index"
-            >
-              {{ paragraph }}
-            </p>
-          </div>
+          <MarkdownContent
+            class="chairman-copy"
+            :content="statement"
+            :heading-level="3"
+          />
           <div class="chairman-date">
             <span
               class="chairman-calendar"
@@ -171,8 +169,9 @@ onBeforeUnmount(() => controller.abort());
 .chairman-position { margin: 0; padding-inline-start: 16px; border-inline-start: 3px solid #f57e20; font-size: clamp(1.125rem, 1.8vw, 1.375rem); line-height: 1.6; font-weight: 600; color: #1a4d9f; }
 .chairman-statement { min-width: 0; padding: clamp(24px, 3vw, 40px); border: 1px solid #e0e7f3; border-radius: 24px; background: linear-gradient(145deg, #f5f8fe, #fff); }
 .chairman-quote { display: block; margin-bottom: 20px; color: #f57e20; }
-.chairman-copy p { margin: 0 0 22px; font-size: 17px; line-height: 2; color: #435678; white-space: pre-line; overflow-wrap: anywhere; }
-.chairman-copy p:last-child { margin-bottom: 0; }
+.chairman-statement .chairman-copy { font-size: 17px; line-height: 2; color: #435678; }
+.chairman-copy :deep(p) { margin: 0 0 22px; }
+.chairman-copy :deep(p:last-child) { margin-bottom: 0; }
 .chairman-date { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; margin-top: 32px; padding: 14px 18px; border: 1px solid #dee5f3; border-radius: 16px; background: #fff; }
 .chairman-calendar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px; color: #a8480d; background: #fff0e4; }
 .chairman-date-label { display: block; margin-bottom: 3px; color: #4a5d82; font-size: 14px; line-height: 1.5; }
@@ -190,7 +189,7 @@ onBeforeUnmount(() => controller.abort());
   .chairman-profile h3 { font-size: clamp(2.25rem, 8vw, 2.875rem); }
   .chairman-position { display: inline-block; padding-inline: 0; padding-top: 12px; border-inline-start: 0; border-top: 3px solid #f57e20; font-size: 20px; }
   .chairman-statement { padding: 24px 20px; border-radius: 20px; }
-  .chairman-copy p { font-size: 16px; }
+  .chairman-statement .chairman-copy { font-size: 16px; }
   .chairman-date { gap: 10px; padding: 12px; }
 }
 </style>

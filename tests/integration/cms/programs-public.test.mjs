@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
+import { build } from 'esbuild';
+
+const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
 
 const origin = 'https://rayanfm.net';
 const admin = 'https://admin.rayanfm.net';
@@ -15,6 +18,7 @@ async function fixture(t) {
   const files = ['programs-public.mjs', 'programs.mjs', 'errors.mjs'].map(name => ({ type: 'ESModule', path: `/virtual/server/cms/${name}`, contents: readFileSync(new URL(`../../../server/cms/${name}`, import.meta.url), 'utf8') }));
   files.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
+  files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
     import { renderProgramsPublic } from './server/cms/programs-public.mjs';
     import { ProgramsStore, programInput, programsPageInput } from './server/cms/programs.mjs';
@@ -63,6 +67,29 @@ async function fixture(t) {
 const documentOf = async response => new JSDOM(await response.text()).window.document;
 const meta = (document, selector) => document.querySelector(selector)?.content;
 const schema = document => JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'];
+
+test('program Markdown renders full safe details while cards and search descriptions stay plain', async t => {
+  const f = await fixture(t);
+  const description = '## تفاصيل البرنامج\n\n**قصص** عن [المحطة](https://rayanfm.net/).\n\n<script>alert(1)</script>';
+  const descriptionEn = '## Program stories\n\n**Heritage** from [the station](https://rayanfm.net/).\n\n<script>alert(1)</script>';
+  await f.change({ create: { ...sample, description, descriptionEn, seoDescription: '', seoDescriptionEn: '' } });
+  await f.change({ page: { ...page, description: '**مقدمة البرامج**', descriptionEn: '**Program introduction**', note: '[المحطة](https://rayanfm.net/)', noteEn: '[The station](https://rayanfm.net/)', revision: 1 } });
+  for (const [prefix, heading, bold] of [['', 'تفاصيل البرنامج', 'قصص'], ['/en', 'Program stories', 'Heritage']]) {
+    const detail = await documentOf(await f.read(`${prefix}/programs/new-program/`));
+    assert.equal(detail.querySelector('.cms-program-panel .cms-markdown h3').textContent, heading);
+    assert.equal(detail.querySelector('.cms-program-panel .cms-markdown strong').textContent, bold);
+    assert.equal(detail.querySelector('.cms-program-panel .cms-markdown a').href, origin + '/');
+    assert.equal(detail.querySelectorAll('h1').length, 1);
+    assert.equal(detail.querySelectorAll('.cms-program-panel script').length, 0);
+    assert.doesNotMatch(meta(detail, 'meta[name="description"]'), /##|\*\*|\]\(/);
+    assert.doesNotMatch(schema(detail).find(item => item['@type'] === 'RadioSeries').description, /##|\*\*|\]\(/);
+    const directory = await documentOf(await f.read(`${prefix}/programs/`));
+    assert.equal(directory.querySelectorAll('.cms-program-card a').length, 1, 'A linked card cannot contain links from its summary');
+    assert.doesNotMatch(directory.querySelector('.cms-program-description').textContent, /##|\*\*|\]\(/);
+    assert.ok(directory.querySelector('.cms-program-intro strong'));
+    assert.ok(directory.querySelector('.cms-program-note a'));
+  }
+});
 
 test('edge search metadata stays aligned with the Vue route metadata in both languages', async t => {
   const f = await fixture(t);

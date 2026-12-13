@@ -31,6 +31,23 @@ afterEach(() => {
 });
 
 describe('CMS station programs', () => {
+  it('renders rich page copy but keeps linked program summaries free of Markdown and nested links', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(document([
+      program({ descriptionEn: '## Stories\n\n**Heritage** and [the station](https://rayanfm.net/).' }),
+    ], { ...copy, descriptionEn: '**Explore our programs**', noteEn: '[Station news](https://rayanfm.net/news/)' }))));
+    const wrapper = mount(StationPrograms, { props: { pageHeader: true }, global: {
+      plugins: [createPinia(), createI18n({ legacy: false, locale: 'en', messages: { ar, en } })],
+      stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
+    } });
+    wrappers.push(wrapper); await flushPromises();
+    expect(wrapper.get('.station-programs-description strong').text()).toBe('Explore our programs');
+    expect(wrapper.get('.station-programs-note a').attributes('href')).toBe('https://rayanfm.net/news/');
+    const card = wrapper.get('.station-program-link');
+    expect(card.get('.program-description').text()).toContain('Heritage and the station');
+    expect(card.get('.program-description').text()).not.toMatch(/##|\*\*|\]\(/);
+    expect(card.find('a').exists()).toBe(false);
+  });
+
   it('starts without bundled programs and requests only the public CMS feed without credentials', async () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(document()));
     vi.stubGlobal('fetch', fetchMock);

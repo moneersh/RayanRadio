@@ -1,4 +1,5 @@
 import { CmsError } from './errors.mjs';
+import { articleMarkdownCodeRanges } from '../../shared/article-markdown.mjs';
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fields = {
@@ -11,11 +12,12 @@ const fields = {
 const pageFields = { title: 200, titleEn: 200, description: 3000, descriptionEn: 3000, note: 3000, noteEn: 3000 };
 const playlistPattern = /^(?:PL|UU|UULF|UULP|OLAK5uy_)[A-Za-z0-9_-]{8,96}$/;
 
-function text(value, maximum, required = false) {
+function text(value, maximum, required = false, markdown = false) {
   if (value === undefined && !required) return '';
   if (typeof value !== 'string') throw new CmsError('program_fields_invalid', 400);
-  const result = value.trim();
-  // Text is rendered with Vue interpolation; reject control characters, retain paragraph breaks.
+  if (markdown && value.length > maximum) throw new CmsError('program_fields_invalid', 400);
+  const result = markdown && articleMarkdownCodeRanges(value).blocks.length ? value : value.trim();
+  // Long text uses the safe Markdown renderer; keep names and other fields plain.
   if (result.length > maximum || required && !result || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(result)) throw new CmsError('program_fields_invalid', 400);
   return result;
 }
@@ -49,7 +51,7 @@ function tags(value) {
 export function programInput(value, updating = false) {
   const allowed = new Set([...Object.keys(fields), 'tags', 'tagsEn', 'playlistId', 'sortOrder', 'isActive', ...(updating ? ['revision'] : [])]);
   if (!object(value) || Object.keys(value).some(key => !allowed.has(key))) throw new CmsError('unexpected_program_fields', 400);
-  const input = Object.fromEntries(Object.entries(fields).map(([key, maximum]) => [key, text(value[key], maximum, ['title', 'slug'].includes(key))]));
+  const input = Object.fromEntries(Object.entries(fields).map(([key, maximum]) => [key, text(value[key], maximum, ['title', 'slug'].includes(key), ['description', 'descriptionEn'].includes(key))]));
   if (!/\p{Script=Arabic}/u.test(input.title)) throw new CmsError('program_arabic_title_required', 400);
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)) throw new CmsError('program_slug_invalid', 400);
   const image = input.image;
@@ -65,7 +67,7 @@ export function programInput(value, updating = false) {
 
 export function programsPageInput(value) {
   if (!object(value) || Object.keys(value).some(key => ![...Object.keys(pageFields), 'revision'].includes(key))) throw new CmsError('unexpected_program_fields', 400);
-  const page = Object.fromEntries(Object.entries(pageFields).map(([key, maximum]) => [key, text(value[key], maximum, key === 'title')]));
+  const page = Object.fromEntries(Object.entries(pageFields).map(([key, maximum]) => [key, text(value[key], maximum, key === 'title', ['description', 'descriptionEn', 'note', 'noteEn'].includes(key))]));
   if (!/\p{Script=Arabic}/u.test(page.title)) throw new CmsError('program_arabic_title_required', 400);
   return { ...page, revision: programRevision(value.revision) };
 }

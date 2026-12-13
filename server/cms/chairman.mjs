@@ -1,5 +1,5 @@
 import { CmsError } from './errors.mjs';
-import { TRANSLATION_MODEL } from './translate.mjs';
+import { TRANSLATION_MODEL, MARKDOWN_TRANSLATION_INSTRUCTIONS, usesMarkdownTranslation, prepareMarkdownTranslation, markdownTranslationChunks, markdownTranslationLanguageText } from './translate.mjs';
 
 export const CHAIRMAN_MESSAGE_LIMIT = 50000;
 export const CHAIRMAN_TRANSLATION_CHUNK_LIMIT = 2500;
@@ -16,13 +16,14 @@ export function chairmanRevision(value) {
 }
 
 function text(value, maximum, label, { optional = false, multiline = false } = {}) {
+  const preserveMarkdown = multiline && usesMarkdownTranslation(value);
   // eslint-disable-next-line no-control-regex -- Text editors must reject ASCII controls other than multiline whitespace.
   const invalidControls = (multiline ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u : /[\u0000-\u001f\u007f]/u).test(value);
-  if (typeof value !== 'string' || (!optional && !value.trim()) || value.trim().length > maximum
+  if (typeof value !== 'string' || (!optional && !value.trim()) || (preserveMarkdown ? value.length : value.trim().length) > maximum
     || invalidControls) {
     throw new CmsError(`${label}_invalid`, 400);
   }
-  return value.trim();
+  return preserveMarkdown ? value : value.trim();
 }
 
 export function chairmanInput(value) {
@@ -37,7 +38,7 @@ export function chairmanInput(value) {
   };
   if (!/\p{Script=Arabic}/u.test(input.name_ar) || !/[A-Za-z]/.test(input.name_en) || /\p{Script=Arabic}/u.test(input.name_en)
     || input.message_ar && !/\p{Script=Arabic}/u.test(input.message_ar)
-    || input.message_en && (!/[A-Za-z]/.test(input.message_en) || /\p{Script=Arabic}/u.test(input.message_en))) {
+    || input.message_en && (!/[A-Za-z]/.test(input.message_en) || /\p{Script=Arabic}/u.test(markdownTranslationLanguageText(input.message_en)))) {
     throw new CmsError('field_language_invalid', 400);
   }
   if (input.photo_url && !imagePath.test(input.photo_url)) throw new CmsError('uploaded_image_required', 400);
@@ -103,7 +104,11 @@ export function chairmanTranslationChunks(value) {
 export async function translateChairmanText(ai, value, { now = Date.now, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, logger } = {}) {
   if (typeof ai?.run !== 'function') throw new CmsError('translation_not_configured');
   if (typeof value !== 'string' || !value.trim() || value.length > CHAIRMAN_MESSAGE_LIMIT) throw new CmsError('arabic_message_invalid', 400);
-  const chunks = chairmanTranslationChunks(value);
+  let plan, chunks;
+  try {
+    plan = usesMarkdownTranslation(value) ? prepareMarkdownTranslation(value) : null;
+    chunks = plan ? markdownTranslationChunks(plan.text, CHAIRMAN_TRANSLATION_CHUNK_LIMIT) : chairmanTranslationChunks(value);
+  } catch { throw new CmsError('translation_unavailable'); }
   const translated = new Array(chunks.length);
   const stop = new globalThis.AbortController();
   const started = now();
@@ -115,7 +120,7 @@ export async function translateChairmanText(ai, value, { now = Date.now, setTime
 
   async function translateChunk(index) {
     if (stop.signal.aborted || now() >= deadline) throw primaryFailure || failure('deadline_total', index);
-    if (!/\p{L}/u.test(chunks[index].text)) {
+    if (!/\p{L}/u.test(plan ? plan.editorial(chunks[index].text) : chunks[index].text)) {
       // Frequencies, numbers and punctuation have no language to translate.
       translated[index] = chunks[index].text;
       return;
@@ -132,7 +137,7 @@ export async function translateChairmanText(ai, value, { now = Date.now, setTime
         Promise.resolve().then(() => {
           if (stop.signal.aborted) throw primaryFailure || failure('deadline_total', index);
           return ai.run(TRANSLATION_MODEL, {
-            messages: [{ role: 'system', content: instructions }, { role: 'user', content: JSON.stringify({ text: chunks[index].text, part: index + 1, total: chunks.length }) }],
+            messages: [{ role: 'system', content: instructions + (plan ? MARKDOWN_TRANSLATION_INSTRUCTIONS : '') }, { role: 'user', content: JSON.stringify({ text: chunks[index].text, part: index + 1, total: chunks.length }) }],
             // The provider documents max_completion_tokens and low reasoning.
             // Bounded source chunks leave room for a complete translation.
             max_completion_tokens: 8192, reasoning_effort: 'low', temperature: 0, stream: false,
@@ -150,8 +155,9 @@ export async function translateChairmanText(ai, value, { now = Date.now, setTime
       if (typeof content !== 'string' || !content) throw failure('empty_output', index);
       if (content.length > CHAIRMAN_MESSAGE_LIMIT) throw failure('oversized_output', index);
       if (!/[A-Za-z]/.test(content)) throw failure('non_english_output', index);
-      if (/\p{Script=Arabic}/u.test(content)) throw failure('arabic_in_english_output', index);
+      if (/\p{Script=Arabic}/u.test(plan ? plan.editorial(content) : content)) throw failure('arabic_in_english_output', index);
       if (unsafeContent) throw failure('unsafe_output', index);
+      if (plan) try { plan.verify(content, chunks[index].text); } catch { throw failure('formatting_changed', index); }
       translated[index] = content;
     } finally {
       clearTimer(timer);
@@ -171,7 +177,9 @@ export async function translateChairmanText(ai, value, { now = Date.now, setTime
   try {
     await Promise.all(Array.from({ length: Math.min(chunkConcurrency, chunks.length) }, consume));
     if (stop.signal.aborted || translated.some(content => !content)) throw failure('incomplete_translation');
-    const result = translated.map((content, index) => content + (chunks[index].separator || (index < chunks.length - 1 ? ' ' : ''))).join('').trim();
+    const combined = translated.map((content, index) => content + (chunks[index].separator || (!plan && index < chunks.length - 1 ? ' ' : ''))).join('').trim();
+    let result;
+    try { result = plan ? plan.restore(combined) : combined; } catch { throw failure('formatting_changed'); }
     if (!result || result.length > CHAIRMAN_MESSAGE_LIMIT) throw failure('combined_output_too_large');
     return result;
   } catch (error) {

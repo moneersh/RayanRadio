@@ -1,5 +1,6 @@
 /** Public program HTML comes from the same published CMS rows as the Vue app. */
 import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
+import { articleMarkdownPlainText, renderArticleMarkdown } from '../../shared/article-markdown.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -73,12 +74,12 @@ export function directoryHtml(data, locale, pageHeader = false) {
   const page = data.page || {};
   const heading = pageHeader ? 'h1' : 'h2';
   const cardHeading = pageHeader ? 'h2' : 'h3';
-  return `<div class="cms-programs cms-program-directory" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><header class="cms-program-header">${pageHeader ? '<span class="cms-program-eyebrow" dir="ltr">RAYAN FM · 90.2</span>' : ''}<div class="cms-program-heading"><span class="cms-program-mark" aria-hidden="true"></span><${heading} id="station-programs-title">${escape(translated(page, 'title', locale) || copy.directory)}</${heading}></div>${translated(page, 'description', locale) ? `<p class="cms-program-intro">${escape(translated(page, 'description', locale))}</p>` : ''}</header><ul class="cms-program-grid">${data.programs.map(program => {
+  return `<div class="cms-programs cms-program-directory" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><header class="cms-program-header">${pageHeader ? '<span class="cms-program-eyebrow" dir="ltr">RAYAN FM · 90.2</span>' : ''}<div class="cms-program-heading"><span class="cms-program-mark" aria-hidden="true"></span><${heading} id="station-programs-title">${escape(translated(page, 'title', locale) || copy.directory)}</${heading}></div>${translated(page, 'description', locale) ? `<div class="cms-program-intro cms-markdown">${renderArticleMarkdown(translated(page, 'description', locale), { headingLevel: pageHeader ? 2 : 3 })}</div>` : ''}</header><ul class="cms-program-grid">${data.programs.map(program => {
     const title = translated(program, 'title', locale);
     const host = translated(program, 'host', locale);
     const schedule = translated(program, 'schedule', locale);
-    return `<li><article class="cms-program-card"><a href="${pathFor(program.slug, locale)}"><img src="${escape(image(program))}" alt="${escape(title)}" loading="lazy" decoding="async" width="640" height="640"><div class="cms-program-card-copy"><span class="cms-program-category">${escape(category(program, locale))}</span><${cardHeading}>${escape(title)}</${cardHeading}><p class="cms-program-description">${escape(translated(program, 'description', locale))}</p>${host ? `<p class="cms-program-host">${copy.host} ${escape(host)}</p>` : ''}${schedule ? `<p class="cms-program-schedule">${escape(schedule)}</p>` : ''}${facts(program, locale, false)}${tags(program, locale, 3)}<span class="cms-program-more"><span>${copy.more}</span><span aria-hidden="true">↗</span></span></div></a></article></li>`;
-  }).join('')}</ul>${!data.programs.length ? `<p>${copy.empty}</p>` : ''}${translated(page, 'note', locale) ? `<p class="cms-program-note">${escape(translated(page, 'note', locale))}</p>` : ''}</div>`;
+    return `<li><article class="cms-program-card"><a href="${pathFor(program.slug, locale)}"><img src="${escape(image(program))}" alt="${escape(title)}" loading="lazy" decoding="async" width="640" height="640"><div class="cms-program-card-copy"><span class="cms-program-category">${escape(category(program, locale))}</span><${cardHeading}>${escape(title)}</${cardHeading}><p class="cms-program-description">${escape(articleMarkdownPlainText(translated(program, 'description', locale)))}</p>${host ? `<p class="cms-program-host">${copy.host} ${escape(host)}</p>` : ''}${schedule ? `<p class="cms-program-schedule">${escape(schedule)}</p>` : ''}${facts(program, locale, false)}${tags(program, locale, 3)}<span class="cms-program-more"><span>${copy.more}</span><span aria-hidden="true">↗</span></span></div></a></article></li>`;
+  }).join('')}</ul>${!data.programs.length ? `<p>${copy.empty}</p>` : ''}${translated(page, 'note', locale) ? `<div class="cms-program-note cms-markdown">${renderArticleMarkdown(translated(page, 'note', locale), { headingLevel: pageHeader ? 2 : 3 })}</div>` : ''}</div>`;
 }
 
 function detailHtml(program, locale) {
@@ -87,8 +88,23 @@ function detailHtml(program, locale) {
   const host = translated(program, 'host', locale);
   const schedule = translated(program, 'schedule', locale);
   const playlist = typeof program.playlistId === 'string' && /^[A-Za-z0-9_-]{10,150}$/.test(program.playlistId) ? program.playlistId : null;
-  return `<section class="cms-programs cms-program-detail" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><a class="cms-program-back" href="${pathFor('', locale)}#station-programs">${copy.back}</a><div class="cms-program-layout"><aside class="cms-program-artwork"><img src="${escape(image(program))}" alt="${escape(title)}" width="800" height="800" decoding="async">${facts(program, locale)}</aside><article><span class="cms-program-category">${escape(category(program, locale))}</span><h1>${escape(title)}</h1>${host ? `<p class="cms-program-intro">${copy.host} <strong>${escape(host)}</strong></p>` : ''}${schedule ? `<section class="cms-program-panel"><h2>${copy.schedule}</h2><p>${escape(schedule)}</p></section>` : ''}<section class="cms-program-panel"><h2>${copy.about}</h2><p>${escape(translated(program, 'description', locale))}</p></section>${tags(program, locale)}${playlist ? `<p><a class="cms-program-back" href="https://www.youtube.com/playlist?list=${escape(playlist)}" target="_blank" rel="noopener noreferrer">${copy.episodes} ↗</a></p>` : ''}</article></div></section>`;
+  return `<section class="cms-programs cms-program-detail" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><a class="cms-program-back" href="${pathFor('', locale)}#station-programs">${copy.back}</a><div class="cms-program-layout"><aside class="cms-program-artwork"><img src="${escape(image(program))}" alt="${escape(title)}" width="800" height="800" decoding="async">${facts(program, locale)}</aside><article><span class="cms-program-category">${escape(category(program, locale))}</span><h1>${escape(title)}</h1>${host ? `<p class="cms-program-intro">${copy.host} <strong>${escape(host)}</strong></p>` : ''}${schedule ? `<section class="cms-program-panel"><h2>${copy.schedule}</h2><p>${escape(schedule)}</p></section>` : ''}<section class="cms-program-panel"><h2>${copy.about}</h2><div class="cms-markdown">${renderArticleMarkdown(translated(program, 'description', locale), { headingLevel: 3 })}</div></section>${tags(program, locale)}${playlist ? `<p><a class="cms-program-back" href="https://www.youtube.com/playlist?list=${escape(playlist)}" target="_blank" rel="noopener noreferrer">${copy.episodes} ↗</a></p>` : ''}</article></div></section>`;
 }
+
+export const publicMarkdownStyles = `
+.cms-markdown{white-space:normal;overflow-wrap:anywhere}
+.cms-markdown p{white-space:normal;margin:0 0 1em}
+.cms-markdown :is(h2,h3,h4,h5,h6){font-weight:800;line-height:1.5;margin:1.25em 0 .55em;color:#25397c}
+.cms-markdown h2{font-size:1.4em}.cms-markdown h3{font-size:1.2em}.cms-markdown :is(h4,h5,h6){font-size:1.05em}
+.cms-markdown :is(ul,ol){margin:1em 0;padding-inline-start:1.5em}.cms-markdown li{margin:.35em 0}
+.cms-markdown blockquote{margin:1em 0;padding:12px 16px;border-inline-start:3px solid #f57e20;background:#f5f7fc}
+.cms-markdown pre{direction:ltr;text-align:left;max-width:100%;overflow:auto;white-space:pre;padding:16px;background:#edf1fa;border:1px solid #dee5f3;border-radius:10px}
+.cms-markdown code{padding:2px 5px;background:#edf1fa;border-radius:4px;font-size:.88em}.cms-markdown pre code{padding:0;background:transparent}
+.cms-markdown hr{border:0;border-top:1px solid #dee5f3;margin:1.5em 0}
+.cms-markdown a{color:#25397c;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.cms-markdown a:focus-visible{outline:2px solid #f57e20;outline-offset:3px}
+.cms-markdown>:first-child{margin-top:0}.cms-markdown>:last-child{margin-bottom:0}
+`;
 
 const STYLES = `
 .cms-programs{padding:48px 24px;color:#25397c;max-width:1280px;margin:auto;line-height:1.8}
@@ -116,6 +132,7 @@ const STYLES = `
 .cms-program-facts dd{font-size:14px;font-weight:600;margin:0}
 .cms-program-panel{padding:24px;background:#fff;border:1px solid #dee5f3;border-radius:16px;margin:24px 0}
 .cms-program-panel h2{font-size:20px}
+.cms-program-panel>.cms-markdown{color:#4a5d82;line-height:2}
 .cms-program-tags{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:20px 0;padding:0}
 .cms-program-tags li{padding:6px 10px;border:1px solid #dee5f3;border-radius:8px;background:#fff;font-size:12px;overflow-wrap:anywhere}
 .cms-programs a:focus-visible{outline:2px solid #f57e20;outline-offset:4px}
@@ -150,6 +167,7 @@ const STYLES = `
 @media(max-width:1023px){.cms-program-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-program-layout{gap:28px}}
 @media(max-width:639px){.cms-programs{padding:32px 20px}.cms-program-directory{padding:0 20px}.cms-program-grid,.cms-program-layout{grid-template-columns:minmax(0,1fr)}.cms-program-directory .cms-program-grid{gap:20px}.cms-program-directory .cms-program-card-copy{padding:20px}}
 @media(prefers-reduced-motion:reduce){.cms-program-directory .cms-program-card{transition:none}.cms-program-directory .cms-program-card:hover{transform:none}}
+${publicMarkdownStyles}
 `;
 
 export const directoryStyles = STYLES;
@@ -159,7 +177,7 @@ function metadata(data, program, locale) {
   const page = data.page || {};
   const name = program ? translated(program, 'title', locale) : translated(page, 'title', locale) || copy.directory;
   const title = program ? `${name} | ${SEO[locale].siteName} FM 90.2` : SEO[locale].title;
-  const description = program ? translated(program, 'seoDescription', locale) || translated(program, 'description', locale) || title : SEO[locale].description;
+  const description = program ? articleMarkdownPlainText(translated(program, 'seoDescription', locale) || translated(program, 'description', locale)) || title : SEO[locale].description;
   const ogTitle = program ? title : SEO[locale].ogTitle;
   const ogDescription = program ? description : SEO[locale].ogDescription;
   const canonical = SITE + pathFor(program?.slug || '', locale);
@@ -167,7 +185,7 @@ function metadata(data, program, locale) {
   const alternates = [['ar', SITE + pathFor(program?.slug || '')], ['en', SITE + pathFor(program?.slug || '', 'en')], ['x-default', SITE + pathFor(program?.slug || '')]];
   const station = { '@type': 'RadioStation', '@id': `${SITE}/#station`, name: SEO[locale].siteName, alternateName: ['Rayan FM', 'Rayan Radio', 'إذاعة الريان'], url: `${SITE}/`, logo: `${SITE}/assets/logos/rayan-logo.png`, sameAs: SOCIAL };
   const graph = [station, { '@type': 'WebPage', '@id': `${canonical}#webpage`, url: canonical, name: title, description, inLanguage: locale, isPartOf: { '@id': `${SITE}/#website` }, ...(timestamp(program?.updatedAt || data.updatedAt || page.updatedAt) ? { dateModified: timestamp(program?.updatedAt || data.updatedAt || page.updatedAt) } : {}) }];
-  if (program) graph.push({ '@type': 'RadioSeries', '@id': `${canonical}#program`, url: canonical, name, description: translated(program, 'description', locale), inLanguage: 'ar', image: artwork, publisher: { '@id': station['@id'] }, productionCompany: { '@id': station['@id'] }, mainEntityOfPage: { '@id': `${canonical}#webpage` }, keywords: locale === 'en' && program.tagsEn?.length ? program.tagsEn : program.tags, ...(translated(program, 'host', locale) ? { actor: { '@type': 'Person', name: translated(program, 'host', locale) } } : {}), ...(category(program, locale) ? { genre: category(program, locale) } : {}), ...(timestamp(program.updatedAt) ? { dateModified: timestamp(program.updatedAt) } : {}) });
+  if (program) graph.push({ '@type': 'RadioSeries', '@id': `${canonical}#program`, url: canonical, name, description: articleMarkdownPlainText(translated(program, 'description', locale)), inLanguage: 'ar', image: artwork, publisher: { '@id': station['@id'] }, productionCompany: { '@id': station['@id'] }, mainEntityOfPage: { '@id': `${canonical}#webpage` }, keywords: locale === 'en' && program.tagsEn?.length ? program.tagsEn : program.tags, ...(translated(program, 'host', locale) ? { actor: { '@type': 'Person', name: translated(program, 'host', locale) } } : {}), ...(category(program, locale) ? { genre: category(program, locale) } : {}), ...(timestamp(program.updatedAt) ? { dateModified: timestamp(program.updatedAt) } : {}) });
   else graph.push({ '@type': 'ItemList', '@id': `${canonical}#programs`, name, numberOfItems: data.programs.length, itemListElement: data.programs.map((entry, index) => ({ '@type': 'ListItem', position: index + 1, url: SITE + pathFor(entry.slug, locale), name: translated(entry, 'title', locale), image: image(entry) })) });
   const crumbs = [{ name: copy.home, item: `${SITE}${locale === 'en' ? '/en' : ''}/` }, { name: copy.directory, item: SITE + pathFor('', locale) }, ...(program ? [{ name, item: canonical }] : [])];
   graph.push({ '@type': 'BreadcrumbList', '@id': `${canonical}#breadcrumbs`, itemListElement: crumbs.map((entry, index) => ({ '@type': 'ListItem', position: index + 1, ...entry })) });

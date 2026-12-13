@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
+import { build } from 'esbuild';
+
+const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
 
 const origin = 'https://rayanfm.net';
 const shell = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title data-seo-prerender>Rayan FM</title><meta name="robots" content="noindex"><meta name="googlebot" content="noindex"><link rel="canonical" href="https://rayanfm.net/PATH"><link rel="stylesheet" href="/assets/main-hashed.css"><script type="module" src="/assets/main-hashed.js"></script><script id="analytics">window.analyticsPreserved=true</script><script data-seo-prerender type="application/ld+json" data-seo-schema>SCHEMA</script></head><body><div id="app"><header id="site-header">Station header</header><main>CONTENT</main><footer id="site-footer">Station footer</footer></div></body></html>`;
@@ -17,6 +20,7 @@ const program = { title: 'برنامج جديد', titleEn: 'New radio program', 
 async function fixture(t) {
   const paths = ['server/cms/content-public.mjs', 'server/cms/programs-public.mjs', 'server/cms/programs.mjs', 'server/cms/store.mjs', 'server/cms/errors.mjs', 'shared/staff-social-links.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs'];
   const files = paths.map(path => ({ type: 'ESModule', path: `/virtual/${path}`, contents: readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8') }));
+  files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/server/cms/entry.mjs', contents: `
     import { renderContentPublic } from './content-public.mjs';
     import { CmsStore } from './store.mjs';
@@ -73,6 +77,25 @@ async function fixture(t) {
 }
 
 const documentOf = async response => new JSDOM(await response.text()).window.document;
+
+test('published profile biographies and chairman statements share safe Markdown with contextual headings', async t => {
+  const f = await fixture(t);
+  await f.change({ createStaff: { ...staff, bioAr: '## الخبرة\n\n**إعداد البرامج** و[المحطة](https://rayanfm.net/).', bioEn: '## Experience\n\n**Program production** and [the station](https://rayanfm.net/).' } });
+  const { result: draft } = await f.change({ saveChairman: { ...chairman, revision: 1,
+    message_ar: '## رسالتنا\n\n**صوت المجتمع**\n\n- الثقافة\n- التراث\n\n<script>alert(1)</script>',
+    message_en: '## Our mission\n\n**Community voices**\n\n- Culture\n- Heritage\n\n<script>alert(1)</script>' } });
+  await f.change({ publishChairman: draft.revision });
+  for (const [prefix, bioHeading, messageHeading] of [['', 'الخبرة', 'رسالتنا'], ['/en', 'Experience', 'Our mission']]) {
+    const document = await documentOf(await f.read(`${prefix}/about/`));
+    assert.equal(document.querySelector('.cms-public-bio h4').textContent, bioHeading);
+    assert.ok(document.querySelector('.cms-public-bio strong'));
+    assert.equal(document.querySelector('.cms-public-bio a').href, origin + '/');
+    assert.equal(document.querySelector('.cms-public-statement h3').textContent, messageHeading);
+    assert.equal(document.querySelectorAll('.cms-public-statement li').length, 2);
+    assert.equal(document.querySelectorAll('.cms-public-statement script').length, 0);
+    assert.equal(document.querySelectorAll('h1').length, 1);
+  }
+});
 
 test('home HTML reflects new programs and removals immediately while preserving the complete site shell', async t => {
   const f = await fixture(t);

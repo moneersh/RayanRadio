@@ -118,6 +118,25 @@ describe('chairman message editing', () => {
     expect(mutations).toHaveLength(0);
   });
 
+  it('renders unsaved Markdown in both message previews while preserving the review and publication gates', async () => {
+    const view = await open();
+    const arabic = '## رسالتنا\n\n**صوت المجتمع**\n\n- التراث\n- الثقافة';
+    const english = '## Our message\n\n**Community voices** <img src=x onerror=alert(1)>';
+    await view.get('#chairman-message-ar').setValue(arabic);
+    await view.get('#chairman-message-en').setValue(english);
+    await view.get('button[aria-controls="chairman-preview"]').trigger('click');
+    expect(view.get('#chairman-preview article[lang="ar"] .preview-message h4').text()).toBe('رسالتنا');
+    expect(view.get('#chairman-preview article[lang="ar"] strong').text()).toBe('صوت المجتمع');
+    expect(view.get('#chairman-preview article[lang="en"] .preview-message h4').text()).toBe('Our message');
+    expect(view.get('#chairman-preview article[lang="en"] strong').text()).toBe('Community voices');
+    expect(view.find('#chairman-preview [onerror]').exists()).toBe(false);
+    expect(view.get('#chairman-preview article[lang="en"]').text()).toContain('<img src=x onerror=alert(1)>');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    expect(mutations).toHaveLength(0);
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(mutations[0].body).toMatchObject({ message_ar: arabic, message_en: english, english_reviewed: false });
+  });
+
   it('preserves an unavailable-translation draft and accepts an explicit manual review save', async () => {
     translationFails = true;
     const view = await open();

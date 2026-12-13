@@ -3,6 +3,7 @@ import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { useProgramsStore } from "../../store/useProgramsStore";
 import ProgramCard from "../cards/ProgramCard.vue";
+import MarkdownContent from "../common/MarkdownContent.vue";
 
 const { locale, t } = useI18n();
 defineProps<{ pageHeader?: boolean }>();
@@ -50,12 +51,12 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
           {{ copy?.title || t('programs.title') }}
         </component>
       </div>
-      <p
+      <MarkdownContent
         v-if="copy?.description"
+        :content="copy.description"
+        :heading-level="pageHeader ? 2 : 3"
         class="station-programs-description"
-      >
-        {{ copy?.description }}
-      </p>
+      />
       <p
         v-if="store.loading"
         role="status"
@@ -90,12 +91,12 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
           />
         </li>
       </ul>
-      <p
+      <MarkdownContent
         v-if="copy?.note"
+        :content="copy.note"
+        :heading-level="pageHeader ? 2 : 3"
         class="station-programs-note"
-      >
-        {{ copy?.note }}
-      </p>
+      />
     </div>
   </section>
 </template>

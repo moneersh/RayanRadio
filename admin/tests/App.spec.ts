@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import App from '../src/EmployeeProfiles.vue';
+import MarkdownEditor from '../src/components/MarkdownEditor.vue';
 import type { StaffMember } from '../src/types';
 import { emptyStaffSocialLinks } from '../../shared/staff-social-links.mjs';
 
@@ -105,6 +106,25 @@ describe('staff management editing', () => {
     await flushPromises();
     expect(view.findAll('.field-error')).toHaveLength(0);
     expect(mutations[0].body).toMatchObject({ positionAr: members[0].positionAr, bioAr: members[0].bio.ar });
+  });
+
+  it('previews Arabic biography Markdown and safely formats the readonly English version', async () => {
+    members[0].bio.en = '## Our team\n\n**Program host** <script>private()</script>';
+    const view = await open();
+    expect(view.get('.english-bio h4').text()).toBe('Our team');
+    expect(view.get('.english-bio strong').text()).toBe('Program host');
+    expect(view.get('.english-bio').text()).toContain('<script>private()</script>');
+    expect(view.find('.english-bio script').exists()).toBe(false);
+    const body = '## نبذة عن المذيعة\n\n**تقدّم البرامج** والحوارات الثقافية.';
+    await view.get('#bio-ar').setValue(body);
+    const editor = view.findComponent(MarkdownEditor);
+    await editor.findAll('button').find(button => button.text() === 'Preview content')!.trigger('click');
+    expect(editor.findAll('h4').some(heading => heading.text() === 'نبذة عن المذيعة')).toBe(true);
+    expect(editor.findAll('strong').some(text => text.text() === 'تقدّم البرامج')).toBe(true);
+    expect(mutations).toHaveLength(0);
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(mutations[0].body.bioAr).toBe(body);
+    expect(view.get('#bio-ar').element).toHaveProperty('value', body);
   });
 
   it('submits Arabic edits and preserves manual bilingual names while showing generated English', async () => {
