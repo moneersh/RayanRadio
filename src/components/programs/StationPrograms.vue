@@ -5,6 +5,7 @@ import { useProgramsStore } from "../../store/useProgramsStore";
 import ProgramCard from "../cards/ProgramCard.vue";
 
 const { locale, t } = useI18n();
+defineProps<{ pageHeader?: boolean }>();
 const store = useProgramsStore();
 const programs = computed(() => store.featuredPrograms);
 const copy = computed(() => {
@@ -23,20 +24,31 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
   <section
     id="station-programs"
     class="station-programs"
-    :aria-labelledby="copy?.title ? 'station-programs-title' : undefined"
+    :class="{ 'station-programs-page': pageHeader }"
+    :aria-labelledby="copy?.title || pageHeader ? 'station-programs-title' : undefined"
   >
     <div class="station-programs-container container mx-auto">
+      <p
+        v-if="pageHeader"
+        class="station-programs-eyebrow"
+        dir="ltr"
+      >
+        RAYAN FM · 90.2
+      </p>
       <div
-        v-if="copy?.title"
+        v-if="copy?.title || pageHeader"
         class="station-programs-heading"
       >
         <span
           class="section-mark"
           aria-hidden="true"
         />
-        <h2 id="station-programs-title">
-          {{ copy?.title }}
-        </h2>
+        <component
+          :is="pageHeader ? 'h1' : 'h2'"
+          id="station-programs-title"
+        >
+          {{ copy?.title || t('programs.title') }}
+        </component>
       </div>
       <p
         v-if="copy?.description"
@@ -73,6 +85,7 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
         >
           <ProgramCard
             :program="program"
+            :heading-level="pageHeader ? 'h2' : 'h3'"
             class="station-program-link"
           />
         </li>
@@ -88,12 +101,16 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
 </template>
 
 <style scoped>
-.station-programs { padding-block: 56px 64px; color: #25397c; background: #fff; border-top: 1px solid #dee5f3; }
-.station-programs-container { padding-inline: 24px; }
+.station-programs { padding-block: 48px 56px; color: #25397c; background: #fff; border-top: 1px solid #dee5f3; }
+.station-programs-page { border-top: 0; }
+.station-programs-container { max-width: 1280px; padding-inline: 24px; }
+.station-programs-eyebrow { margin: 0 0 14px; color: #a8480d; font: 700 12px/1.5 'Inter', sans-serif; letter-spacing: .12em; text-align: start; }
+[dir='rtl'] .station-programs-eyebrow { text-align: right; }
 .station-programs-heading { display: flex; align-items: center; gap: 12px; }
-.section-mark { width: 4px; height: 28px; flex-shrink: 0; border-radius: 3px; background: #f57e20; }
-.station-programs-heading h2 { margin: 0; font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; }
-.station-programs-description { max-width: 75ch; margin: 14px 0 28px; color: #4a5d82; font-size: 15px; line-height: 1.9; }
+.section-mark { width: 4px; height: 32px; flex-shrink: 0; border-radius: 3px; background: #f57e20; }
+.station-programs-heading :is(h1, h2) { margin: 0; font-size: clamp(24px, 3vw, 32px); font-weight: 800; line-height: 1.5; }
+.station-programs-heading h1 { font-size: clamp(30px, 4vw, 42px); line-height: 1.35; }
+.station-programs-description { max-width: 75ch; margin: 16px 0 32px; color: #4a5d82; font-size: 16px; line-height: 1.8; }
 .station-programs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
 .station-programs-grid > li { min-width: 0; }
 .station-program-link { height: 100%; }

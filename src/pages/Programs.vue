@@ -3,43 +3,7 @@
     class="programs-page"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
   >
-    <section
-      class="programs-hero"
-      :style="{ backgroundImage: `url('${currentBackground}')` }"
-    >
-      <div
-        class="hero-shade"
-        aria-hidden="true"
-      />
-      <div class="programs-container container mx-auto">
-        <span
-          class="hero-eyebrow"
-          dir="ltr"
-        >RAYAN FM · 90.2</span>
-        <h1>{{ t('programs.title') }}</h1>
-        <p>{{ t('programs.subtitle') }}</p>
-        <div class="hero-actions">
-          <a
-            href="#programs"
-            class="programs-button button-orange"
-          >{{ t('youtube.browseVideos') }}</a>
-          <button
-            type="button"
-            class="programs-button button-glass"
-            @click="playLive"
-          >
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            ><path d="M8 5v14l11-7z" /></svg>
-            {{ t('hero.listenLive') }}
-          </button>
-        </div>
-      </div>
-    </section>
+    <StationPrograms page-header />
 
     <section
       id="programs"
@@ -57,12 +21,28 @@
               {{ t('youtube.libraryTitle') }}
             </h2>
           </div>
-          <a
-            :href="YOUTUBE_CHANNEL_URL"
-            target="_blank"
-            rel="noopener"
-            class="channel-link"
-          ><span>{{ t('youtube.channelAttribution') }}</span><bdi dir="ltr">@RayanFMRadio</bdi><span aria-hidden="true">↗</span></a>
+          <div class="catalog-actions">
+            <a
+              :href="YOUTUBE_CHANNEL_URL"
+              target="_blank"
+              rel="noopener"
+              class="channel-link"
+            ><span>{{ t('youtube.channelAttribution') }}</span><bdi dir="ltr">@RayanFMRadio</bdi><span aria-hidden="true">↗</span></a>
+            <button
+              type="button"
+              class="programs-button button-glass"
+              @click="playLive"
+            >
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              ><path d="M8 5v14l11-7z" /></svg>
+              {{ t('hero.listenLive') }}
+            </button>
+          </div>
         </div>
 
         <div class="youtube-disclosure">
@@ -359,7 +339,6 @@
         </div>
       </div>
     </section>
-    <StationPrograms />
   </div>
 </template>
 
@@ -371,7 +350,6 @@ import StationPrograms from '../components/programs/StationPrograms.vue';
 import { useYouTubeCatalog } from '../store/useYouTubeCatalog';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useSeo } from '../composables/useSeo';
-import { useRandomBackground } from '../composables/useRandomBackground';
 import { localizedPath } from '../seo/site';
 import { YOUTUBE_CHANNEL_URL, youtubeWatchUrl } from '../utils/youtubeApi';
 import type { YouTubeVideo } from '../types/youtube';
@@ -379,7 +357,6 @@ import type { YouTubeVideo } from '../types/youtube';
 const { locale, t } = useI18n({ useScope: 'global' });
 const catalogStore = useYouTubeCatalog();
 const playerStore = usePlayerStore();
-const { currentBackground } = useRandomBackground();
 const catalogVisible = ref(true);
 const selectedVideo = ref<YouTubeVideo | null>(null);
 const playerRegion = ref<HTMLElement | null>(null);
@@ -442,19 +419,13 @@ useSeo();
 
 <style scoped>
 .programs-page { color: #25397C; background: #F5F7FC; }
-.programs-container { padding-inline: 24px; }
+.programs-container { max-width: 1280px; padding-inline: 24px; }
 .programs-page [id] { scroll-margin-top: 120px; }
-.programs-hero { position: relative; isolation: isolate; padding-block: 64px; background-size: cover; background-position: center; background-color: #25397C; color: #fff; }
-.hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 87%), rgb(26 77 159 / 72%)); }
-.hero-eyebrow { display: inline-flex; font: 600 12px/1.5 "Inter", sans-serif; letter-spacing: 0.16em; color: #ffb47b; margin-bottom: 16px; }
-.programs-hero h1 { font-size: clamp(36px, 4.5vw, 56px); font-weight: 800; line-height: 1.4; margin: 0 0 14px; }
-.programs-hero p { font-size: 18px; line-height: 1.9; color: #e0e8f7; margin: 0; max-width: 68ch; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
 .programs-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background 180ms ease, border-color 180ms ease; }
 .button-orange { background: #F57E20; color: #172656; }
 .button-orange:hover { background: #ffa356; }
-.button-glass { background: rgb(255 255 255 / 5%); border-color: rgb(255 255 255 / 30%); color: #fff; }
-.button-glass:hover { background: rgb(255 255 255 / 12%); border-color: #fff; }
+.button-glass { background: #fff; border-color: #d1dbec; color: #25397c; }
+.button-glass:hover { background: #edf1fa; border-color: #bac9e5; }
 .button-blue { background: #25397C; color: #fff; }
 .button-blue:hover { background: #1A4D9F; }
 .programs-section { padding-block: 64px; }
@@ -474,8 +445,6 @@ useSeo();
 @media (max-width: 1023px) { .programs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
   .programs-container { padding-inline: 20px; }
-  .programs-hero { padding-block: 44px; }
-  .programs-hero p { font-size: 16px; }
   .programs-section { padding-block: 40px; }
   .programs-cta { padding-bottom: 40px; }
   .listen-panel { flex-direction: column; align-items: flex-start; gap: 24px; padding: 28px; border-radius: 18px; }
@@ -486,6 +455,7 @@ useSeo();
 
 .catalog-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 28px; }
 .catalog-heading .section-heading { margin-bottom: 0; }
+.catalog-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; }
 .channel-link { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; color: #25397c; font-size: 13px; text-decoration: none; }
 .channel-link bdi { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .youtube-disclosure { margin-bottom: 24px; padding: 20px 24px; border: 1px solid #dee5f3; border-radius: 14px; background: #fff; }

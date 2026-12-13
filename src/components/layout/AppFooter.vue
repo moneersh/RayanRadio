@@ -281,7 +281,7 @@ const currentYear = new Date().getFullYear();
 const quickLinks = [
   { path: "/", key: "nav.home" },
   { path: "/about", key: "nav.about" },
-  { path: "/programs#programs", key: "nav.programs" },
+  { path: "/programs#station-programs", key: "nav.programs" },
   { path: "/contact", key: "nav.contact" },
 ];
 const socialItems = [

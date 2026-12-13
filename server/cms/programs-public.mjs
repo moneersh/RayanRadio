@@ -57,26 +57,28 @@ function redirect(request, path) {
   return new Response(null, { status: 301, headers: { Location: `${SITE}${path}${url.search}`, 'Cache-Control': 'public, max-age=0, must-revalidate' } });
 }
 
-function facts(program, locale) {
+function facts(program, locale, includeCategory = true) {
   const copy = COPY[locale];
-  const fields = [['category', category(program, locale)], ['duration', translated(program, 'duration', locale)], ['frequency', translated(program, 'frequency', locale)]];
-  return `<dl class="cms-program-facts">${fields.filter(([, value]) => value).map(([key, value]) => `<div><dt>${copy[key]}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
+  const fields = [...(includeCategory ? [['category', category(program, locale)]] : []), ['duration', translated(program, 'duration', locale)], ['frequency', translated(program, 'frequency', locale)]].filter(([, value]) => value);
+  return fields.length ? `<dl class="cms-program-facts">${fields.map(([key, value]) => `<div><dt>${copy[key]}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>` : '';
 }
 
-function tags(program, locale) {
+function tags(program, locale, limit = Infinity) {
   const values = locale === 'en' && program.tagsEn?.length ? program.tagsEn : program.tags;
-  return Array.isArray(values) && values.length ? `<ul class="cms-program-tags">${values.map(tag => `<li><bdi>#${escape(String(tag).trim().replace(/\s+/g, '_'))}</bdi></li>`).join('')}</ul>` : '';
+  return Array.isArray(values) && values.length ? `<ul class="cms-program-tags">${values.slice(0, limit).map(tag => `<li><bdi>#${escape(String(tag).trim().replace(/\s+/g, '_'))}</bdi></li>`).join('')}</ul>` : '';
 }
 
-export function directoryHtml(data, locale) {
+export function directoryHtml(data, locale, pageHeader = false) {
   const copy = COPY[locale];
   const page = data.page || {};
-  return `<div class="cms-programs" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><h2 id="station-programs-title">${escape(translated(page, 'title', locale) || copy.directory)}</h2>${translated(page, 'description', locale) ? `<p class="cms-program-intro">${escape(translated(page, 'description', locale))}</p>` : ''}<ul class="cms-program-grid">${data.programs.map(program => {
+  const heading = pageHeader ? 'h1' : 'h2';
+  const cardHeading = pageHeader ? 'h2' : 'h3';
+  return `<div class="cms-programs cms-program-directory" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><header class="cms-program-header">${pageHeader ? '<span class="cms-program-eyebrow" dir="ltr">RAYAN FM · 90.2</span>' : ''}<div class="cms-program-heading"><span class="cms-program-mark" aria-hidden="true"></span><${heading} id="station-programs-title">${escape(translated(page, 'title', locale) || copy.directory)}</${heading}></div>${translated(page, 'description', locale) ? `<p class="cms-program-intro">${escape(translated(page, 'description', locale))}</p>` : ''}</header><ul class="cms-program-grid">${data.programs.map(program => {
     const title = translated(program, 'title', locale);
     const host = translated(program, 'host', locale);
     const schedule = translated(program, 'schedule', locale);
-    return `<li><article class="cms-program-card"><a href="${pathFor(program.slug, locale)}"><img src="${escape(image(program))}" alt="${escape(title)}" loading="lazy" decoding="async" width="640" height="480"><div class="cms-program-card-copy"><span class="cms-program-category">${escape(category(program, locale))}</span><h3>${escape(title)}</h3><p>${escape(translated(program, 'description', locale))}</p>${host ? `<p><strong>${copy.host}:</strong> ${escape(host)}</p>` : ''}${schedule ? `<p><strong>${copy.schedule}:</strong> ${escape(schedule)}</p>` : ''}${facts(program, locale)}${tags(program, locale)}<span class="cms-program-more">${copy.more} ↗</span></div></a></article></li>`;
-  }).join('')}</ul>${!data.programs.length ? `<p>${copy.empty}</p>` : ''}${translated(page, 'note', locale) ? `<p class="cms-program-intro">${escape(translated(page, 'note', locale))}</p>` : ''}</div>`;
+    return `<li><article class="cms-program-card"><a href="${pathFor(program.slug, locale)}"><img src="${escape(image(program))}" alt="${escape(title)}" loading="lazy" decoding="async" width="640" height="640"><div class="cms-program-card-copy"><span class="cms-program-category">${escape(category(program, locale))}</span><${cardHeading}>${escape(title)}</${cardHeading}><p class="cms-program-description">${escape(translated(program, 'description', locale))}</p>${host ? `<p class="cms-program-host">${copy.host} ${escape(host)}</p>` : ''}${schedule ? `<p class="cms-program-schedule">${escape(schedule)}</p>` : ''}${facts(program, locale, false)}${tags(program, locale, 3)}<span class="cms-program-more"><span>${copy.more}</span><span aria-hidden="true">↗</span></span></div></a></article></li>`;
+  }).join('')}</ul>${!data.programs.length ? `<p>${copy.empty}</p>` : ''}${translated(page, 'note', locale) ? `<p class="cms-program-note">${escape(translated(page, 'note', locale))}</p>` : ''}</div>`;
 }
 
 function detailHtml(program, locale) {
@@ -88,7 +90,67 @@ function detailHtml(program, locale) {
   return `<section class="cms-programs cms-program-detail" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><a class="cms-program-back" href="${pathFor('', locale)}#station-programs">${copy.back}</a><div class="cms-program-layout"><aside class="cms-program-artwork"><img src="${escape(image(program))}" alt="${escape(title)}" width="800" height="800" decoding="async">${facts(program, locale)}</aside><article><span class="cms-program-category">${escape(category(program, locale))}</span><h1>${escape(title)}</h1>${host ? `<p class="cms-program-intro">${copy.host} <strong>${escape(host)}</strong></p>` : ''}${schedule ? `<section class="cms-program-panel"><h2>${copy.schedule}</h2><p>${escape(schedule)}</p></section>` : ''}<section class="cms-program-panel"><h2>${copy.about}</h2><p>${escape(translated(program, 'description', locale))}</p></section>${tags(program, locale)}${playlist ? `<p><a class="cms-program-back" href="https://www.youtube.com/playlist?list=${escape(playlist)}" target="_blank" rel="noopener noreferrer">${copy.episodes} ↗</a></p>` : ''}</article></div></section>`;
 }
 
-const STYLES = `.cms-programs{padding:48px 24px;color:#25397c;max-width:1280px;margin:auto;line-height:1.8}.cms-programs h1{font-size:clamp(30px,4vw,46px);font-weight:800;line-height:1.45;margin:0 0 16px}.cms-programs h2{font-size:26px;font-weight:800;margin:0 0 16px}.cms-program-intro{color:#4a5d82;white-space:pre-line;margin:16px 0 28px}.cms-program-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;list-style:none;margin:28px 0;padding:0}.cms-program-card{height:100%;overflow:hidden;border:1px solid #dee5f3;border-radius:18px;background:#fff}.cms-program-card>a{display:block;height:100%;color:inherit;text-decoration:none}.cms-program-card img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#edf1fa}.cms-program-card-copy{padding:24px}.cms-program-card h3{font-size:22px;font-weight:800;margin:12px 0}.cms-program-card p,.cms-program-panel p{white-space:pre-line;overflow-wrap:anywhere;color:#4a5d82;margin:12px 0}.cms-program-category{display:inline-flex;background:#fff0e4;color:#a8480d;padding:5px 12px;border-radius:8px;font-size:13px}.cms-program-more,.cms-program-back{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:#25397c}.cms-program-back{margin-bottom:24px;text-decoration:underline;text-underline-offset:5px}.cms-program-layout{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.5fr);gap:48px}.cms-program-artwork{overflow:hidden;align-self:start;border:1px solid #dee5f3;border-radius:20px;background:#fff}.cms-program-artwork>img{display:block;width:100%;aspect-ratio:1;object-fit:contain}.cms-program-facts{padding:16px 0;margin:0}.cms-program-artwork .cms-program-facts{padding:24px}.cms-program-facts>div{display:flex;justify-content:space-between;gap:16px;margin:8px 0}.cms-program-facts dt{font-size:13px;color:#4a5d82}.cms-program-facts dd{font-size:14px;font-weight:600;margin:0}.cms-program-panel{padding:24px;background:#fff;border:1px solid #dee5f3;border-radius:16px;margin:24px 0}.cms-program-panel h2{font-size:20px}.cms-program-tags{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:20px 0;padding:0}.cms-program-tags li{padding:6px 10px;border:1px solid #dee5f3;border-radius:8px;background:#fff;font-size:12px;overflow-wrap:anywhere}.cms-programs a:focus-visible{outline:2px solid #f57e20;outline-offset:4px}@media(max-width:1023px){.cms-program-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-program-layout{gap:28px}}@media(max-width:639px){.cms-programs{padding:32px 20px}.cms-program-grid,.cms-program-layout{grid-template-columns:minmax(0,1fr)}}`;
+const STYLES = `
+.cms-programs{padding:48px 24px;color:#25397c;max-width:1280px;margin:auto;line-height:1.8}
+.cms-programs h1{font-size:clamp(30px,4vw,46px);font-weight:800;line-height:1.45;margin:0 0 16px}
+.cms-programs h2{font-size:26px;font-weight:800;margin:0 0 16px}
+.cms-program-intro{color:#4a5d82;white-space:pre-line;margin:16px 0 28px}
+.cms-program-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;list-style:none;margin:28px 0;padding:0}
+.cms-program-grid>li{min-width:0}
+.cms-program-card{height:100%;overflow:hidden;border:1px solid #dee5f3;border-radius:18px;background:#fff}
+.cms-program-card>a{display:block;height:100%;color:inherit;text-decoration:none}
+.cms-program-card img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#edf1fa}
+.cms-program-card-copy{padding:24px}
+.cms-program-card h3{font-size:22px;font-weight:800;margin:12px 0}
+.cms-program-card p,.cms-program-panel p{white-space:pre-line;overflow-wrap:anywhere;color:#4a5d82;margin:12px 0}
+.cms-program-category{display:inline-flex;background:#fff0e4;color:#a8480d;padding:5px 12px;border-radius:8px;font-size:13px}
+.cms-program-more,.cms-program-back{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:#25397c}
+.cms-program-back{margin-bottom:24px;text-decoration:underline;text-underline-offset:5px}
+.cms-program-layout{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.5fr);gap:48px}
+.cms-program-artwork{overflow:hidden;align-self:start;border:1px solid #dee5f3;border-radius:20px;background:#fff}
+.cms-program-artwork>img{display:block;width:100%;aspect-ratio:1;object-fit:contain}
+.cms-program-facts{padding:16px 0;margin:0}
+.cms-program-artwork .cms-program-facts{padding:24px}
+.cms-program-facts>div{display:flex;justify-content:space-between;gap:16px;margin:8px 0}
+.cms-program-facts dt{font-size:13px;color:#4a5d82}
+.cms-program-facts dd{font-size:14px;font-weight:600;margin:0}
+.cms-program-panel{padding:24px;background:#fff;border:1px solid #dee5f3;border-radius:16px;margin:24px 0}
+.cms-program-panel h2{font-size:20px}
+.cms-program-tags{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:20px 0;padding:0}
+.cms-program-tags li{padding:6px 10px;border:1px solid #dee5f3;border-radius:8px;background:#fff;font-size:12px;overflow-wrap:anywhere}
+.cms-programs a:focus-visible{outline:2px solid #f57e20;outline-offset:4px}
+.cms-program-directory{padding:0 24px}
+.cms-program-eyebrow{display:inline-flex;margin-bottom:14px;color:#a8480d;font:700 12px/1.5 "Inter",sans-serif;letter-spacing:.12em}
+.cms-program-heading{display:flex;align-items:center;gap:12px}
+.cms-program-mark{width:4px;height:32px;flex-shrink:0;border-radius:3px;background:#f57e20}
+.cms-program-directory h1{font-size:clamp(30px,4vw,42px);font-weight:800;line-height:1.35;margin:0}
+.cms-program-directory .cms-program-heading h2{font-size:clamp(24px,3vw,32px);font-weight:800;line-height:1.5;margin:0}
+.cms-program-directory .cms-program-intro{max-width:75ch;margin:16px 0 32px;font-size:16px;line-height:1.8}
+.cms-program-directory .cms-program-grid{margin:0}
+.cms-program-directory .cms-program-card{border-radius:20px;box-shadow:0 4px 18px rgb(37 57 124 / 5%);transition:transform 180ms ease,border-color 180ms ease,box-shadow 180ms ease}
+.cms-program-directory .cms-program-card:hover{border-color:#bac9e5;box-shadow:0 12px 28px rgb(37 57 124 / 12%);transform:translateY(-3px)}
+.cms-program-directory .cms-program-card:focus-within{outline:2px solid #f57e20;outline-offset:4px}
+.cms-program-directory .cms-program-card>a{display:flex;flex-direction:column}
+.cms-program-directory .cms-program-card img{height:auto;aspect-ratio:1;border-bottom:1px solid #edf1fa}
+.cms-program-directory .cms-program-card-copy{display:flex;flex:1;flex-direction:column;padding:24px}
+.cms-program-directory .cms-program-category{align-self:flex-start;max-width:100%;margin-bottom:12px;padding:5px 10px;border-radius:7px;font-size:12px;font-weight:600;line-height:1.6;overflow-wrap:anywhere}
+.cms-program-directory .cms-program-card :is(h2,h3){font-size:22px;font-weight:800;line-height:1.45;margin:0 0 12px;overflow-wrap:anywhere}
+.cms-program-directory .cms-program-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:0 0 14px;font-size:14px;line-height:1.8}
+.cms-program-directory .cms-program-host{margin:0 0 12px;color:#25397c;font-size:13px;line-height:1.7}
+.cms-program-directory .cms-program-schedule{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:#f5f7fc;font-size:13px;line-height:1.8}
+.cms-program-directory .cms-program-facts{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0 0 18px;padding:14px 0;border-block:1px solid #edf1fa}
+.cms-program-directory .cms-program-facts>div{display:grid;gap:3px;min-width:0;margin:0}
+.cms-program-directory .cms-program-facts dt{color:#4a5d82;font-size:11px;line-height:1.6}
+.cms-program-directory .cms-program-facts dd{color:#25397c;font-size:12px;font-weight:600;line-height:1.7;overflow-wrap:anywhere}
+.cms-program-directory .cms-program-tags{gap:6px;margin:0 0 20px}
+.cms-program-directory .cms-program-tags li{max-width:100%;padding:4px 8px;border:0;border-radius:6px;background:#f5f7fc;color:#4a5d82;font-size:11px;line-height:1.8}
+.cms-program-directory .cms-program-more{display:flex;justify-content:space-between;gap:12px;margin-top:auto;padding-top:16px;border-top:1px solid #edf1fa;font-size:13px;font-weight:700}
+.cms-program-directory .cms-program-more>span:last-child{color:#a8480d;flex-shrink:0}
+.cms-program-note{margin:20px 0 0;color:#4a5d82;font-size:13px;line-height:1.9;white-space:pre-line}
+@media(max-width:1023px){.cms-program-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cms-program-layout{gap:28px}}
+@media(max-width:639px){.cms-programs{padding:32px 20px}.cms-program-directory{padding:0 20px}.cms-program-grid,.cms-program-layout{grid-template-columns:minmax(0,1fr)}.cms-program-directory .cms-program-grid{gap:20px}.cms-program-directory .cms-program-card-copy{padding:20px}}
+@media(prefers-reduced-motion:reduce){.cms-program-directory .cms-program-card{transition:none}.cms-program-directory .cms-program-card:hover{transform:none}}
+`;
 
 export const directoryStyles = STYLES;
 
@@ -231,7 +293,7 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
       .on('head', { element(element) { heads++; element.append(metadata(data, program, locale), { html: true }); } })
       .on('script[type="module"][src]', { element() { modules++; } })
       .on('main', { element(element) { mains++; if (program) element.setInnerContent(detailHtml(program, locale), { html: true }); } })
-      .on('#station-programs', { element(element) { directories++; if (!program) element.setInnerContent(directoryHtml(data, locale), { html: true }); } });
+      .on('#station-programs', { element(element) { directories++; if (!program) element.setInnerContent(directoryHtml(data, locale, true), { html: true }); } });
     const transformed = await rewriter.transform(new Response(origin.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })).text();
     if (mains !== 1 || heads !== 1 || modules < 1 || (!program && directories !== 1)) throw new Error('invalid_program_shell');
     const headers = publicHeaders();

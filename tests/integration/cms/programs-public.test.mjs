@@ -122,8 +122,8 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
   const { result: first } = await f.change({ create: sample });
   const directory = await documentOf(await f.read('/en/programs/'));
   assert.ok(directory.querySelector('#youtube-catalog button'), 'The original YouTube UI is preserved');
-  assert.equal(directory.querySelector('#station-programs h2').textContent, page.titleEn);
-  assert.equal(directory.querySelector('.cms-program-card h3').textContent, sample.titleEn);
+  assert.equal(directory.querySelector('#station-programs h1').textContent, page.titleEn);
+  assert.equal(directory.querySelector('.cms-program-card h2').textContent, sample.titleEn);
   assert.equal(directory.querySelector('.cms-program-card img').src, `${origin}/media/current-photo.webp`);
   assert.equal(directory.querySelector('.cms-program-card a').href, '/en/programs/new-program/');
   assert.doesNotMatch(directory.querySelector('#station-programs').textContent, /Stale program/);
