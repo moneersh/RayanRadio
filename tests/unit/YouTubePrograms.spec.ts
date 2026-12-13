@@ -12,7 +12,7 @@ vi.mock('../../src/composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../src/composables/useRandomBackground', () => ({ useRandomBackground: () => ({ currentBackground: '' }) }));
 vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => radio }));
 
-let radio: { isPlaying: boolean; stop: ReturnType<typeof vi.fn>; playLiveStream: ReturnType<typeof vi.fn> };
+let radio: { isPlaying: boolean; isLoading: boolean; hasPlayIntent: boolean; stop: ReturnType<typeof vi.fn>; togglePlay: ReturnType<typeof vi.fn> };
 let playerOptions: { events: { onError: () => void } }[];
 let playerConstructor: ReturnType<typeof vi.fn>;
 let destroyPlayer: ReturnType<typeof vi.fn>;
@@ -35,7 +35,7 @@ type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>
 
 beforeEach(() => {
   vi.stubEnv('VITE_YOUTUBE_API_BASE_URL', '');
-  radio = reactive({ isPlaying: false, stop: vi.fn(), playLiveStream: vi.fn().mockResolvedValue(undefined) });
+  radio = reactive({ isPlaying: false, isLoading: false, hasPlayIntent: false, stop: vi.fn(), togglePlay: vi.fn(async () => { radio.isPlaying = !radio.isPlaying; radio.hasPlayIntent = radio.isPlaying; }) });
   playerOptions = [];
   destroyPlayer = vi.fn();
   playerConstructor = vi.fn(function (_element: HTMLIFrameElement, options: { events: { onError: () => void } }) {
@@ -98,10 +98,34 @@ describe('YouTube program catalog', () => {
   it('loads the catalog without interrupting radio and keeps live radio controls usable', async () => {
     const { wrapper, fetchMock } = await setup();
     expect(radio.stop).not.toHaveBeenCalled();
-    expect(radio.playLiveStream).not.toHaveBeenCalled();
+    expect(radio.togglePlay).not.toHaveBeenCalled();
     await wrapper.get('.button-glass').trigger('click');
-    expect(radio.playLiveStream).toHaveBeenCalledOnce();
+    expect(radio.togglePlay).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['ar', 'en'])('both radio buttons toggle the shared playback state and permit cancellation (%s)', async locale => {
+    const { wrapper } = await setup(undefined, locale);
+    const top = wrapper.get('.catalog-actions .programs-button');
+    const bottom = wrapper.get('.listen-actions .programs-button');
+    const messages = locale === 'ar' ? ar : en;
+    expect(top.text()).toBe(messages.hero.listenLive);
+    await top.trigger('click');
+    await flushPromises();
+    expect(top.text()).toBe(messages.player.pause);
+    expect(bottom.text()).toBe(messages.player.pause);
+    expect(bottom.attributes('aria-pressed')).toBe('true');
+    await bottom.trigger('click');
+    await flushPromises();
+    expect(top.text()).toBe(messages.hero.listenLive);
+    expect(bottom.attributes('aria-pressed')).toBe('false');
+    radio.hasPlayIntent = true;
+    radio.isLoading = true;
+    await flushPromises();
+    expect(top.text()).toBe(messages.player.cancelPlayback);
+    expect(bottom.attributes('disabled')).toBeUndefined();
+    await bottom.trigger('click');
+    expect(radio.togglePlay).toHaveBeenCalledTimes(3);
   });
 
   it('loads eighteen initially and appends later pages without duplicate videos', async () => {
@@ -315,7 +339,7 @@ describe('YouTube program catalog', () => {
     await flushPromises();
     expect(wrapper.find('iframe').exists()).toBe(false);
     expect(document.activeElement).toBe(wrapper.get(`[data-video-id="${video(2).id}"]`).element);
-    expect(radio.playLiveStream).not.toHaveBeenCalled();
+    expect(radio.togglePlay).not.toHaveBeenCalled();
   });
 
   it('loads the official player API only after a video click and preserves a direct fallback', async () => {
@@ -376,7 +400,7 @@ describe('YouTube program catalog', () => {
     expect(wrapper.find('iframe').exists()).toBe(false);
     expect(wrapper.get('.hide-youtube').attributes('aria-expanded')).toBe('true');
     expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(radio.playLiveStream).not.toHaveBeenCalled();
+    expect(radio.togglePlay).not.toHaveBeenCalled();
   });
 
   it('cancels an automatic catalog request when hidden and ignores its late response', async () => {
@@ -413,7 +437,7 @@ describe('YouTube program catalog', () => {
     await flushPromises();
     expect(wrapper.find('iframe').exists()).toBe(false);
     expect(destroyPlayer).toHaveBeenCalledOnce();
-    expect(radio.playLiveStream).toHaveBeenCalledOnce();
+    expect(radio.togglePlay).toHaveBeenCalledOnce();
   });
 
   it('uses a configured public API origin without placing credentials in browser requests', async () => {

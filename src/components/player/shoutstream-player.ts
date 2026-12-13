@@ -615,7 +615,10 @@ export function createShoutstreamPlayer(
   const checkPlayback = () => {
     if (destroyed || !wantedPlaying || !audio) return;
     if (sessionInterrupted()) { suspendForInterruption(); return; }
-    if (interruptionPending) return;
+    // A frozen page can miss the focus-return event even though the native
+    // Audio Session now reports active. Reconcile that confirmed state before
+    // leaving recovery suspended; inactive still does not grant audio focus.
+    if (interruptionPending) { onAudioSessionChange(); return; }
     // Sample native playback first: background JavaScript timers can be suspended
     // for minutes even though the phone has continued to play healthy audio.
     if (observeProgress()) return;
@@ -911,6 +914,7 @@ export function createShoutstreamPlayer(
       stopViz();
       reducedMotion?.removeEventListener?.("change", onMotionChange);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("resume", checkPlayback);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("pageshow", onVisibilityChange);
@@ -921,6 +925,8 @@ export function createShoutstreamPlayer(
   };
   reducedMotion?.addEventListener?.("change", onMotionChange);
   document.addEventListener("visibilitychange", onVisibilityChange);
+  // Chromium can thaw a background page without making it visible first.
+  document.addEventListener("resume", checkPlayback);
   window.addEventListener("online", onOnline);
   window.addEventListener("offline", onOffline);
   window.addEventListener("pageshow", onVisibilityChange);

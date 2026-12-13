@@ -3,10 +3,19 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { NEWS_RADIO_CLIENT } from '../../../server/cms/news-radio-client.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
 import { renderPublishingPublic } from '../../../server/cms/publishing-public.mjs';
 import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
 import { NEWS_FEEDS, NEWS_WEBSUB_HUB } from '../../../shared/news-discovery.mjs';
+
+function trustedRadioClient(document) {
+  const scripts = [...document.querySelectorAll('script[data-news-radio-client]')];
+  assert.equal(scripts.length, 1, 'Exactly one trusted radio client exists');
+  assert.equal(scripts[0].textContent, NEWS_RADIO_CLIENT);
+  assert.equal(scripts[0].getAttribute('nonce'), document.querySelector('style').getAttribute('nonce'));
+  assert.equal(scripts[0].hasAttribute('src'), false);
+}
 
 const sample = {
   id: 'article-1', slug: 'station-news', title: 'أخبار الريان & المجتمع', summary: 'Station news & community updates.',
@@ -57,7 +66,8 @@ test('article HTML is server-rendered, canonical, indexable and safe for Arabic 
   assert.equal(document.querySelector('link[rel=canonical]').href, 'https://rayanfm.net/news/station-news/');
   assert.equal(document.querySelectorAll('.article-body p').length, 2);
   assert.ok(document.querySelector('.article-body').textContent.includes('<script>alert("x")</script>'));
-  assert.equal(document.querySelectorAll('script').length, 1);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1);
+  trustedRadioClient(document);
   const structured = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
   assert.equal(structured['@type'], 'Article');
   assert.equal(structured.headline, sample.title);
@@ -114,10 +124,12 @@ test('hostile draft-like fields cannot inject HTML, JSON-LD or unsafe media into
   const response = await f.read('/news/station-news/');
   const html = await response.text();
   const document = new JSDOM(html).window.document;
-  assert.equal(document.querySelectorAll('script').length, 1);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1);
+  trustedRadioClient(document);
   assert.equal(document.querySelectorAll('article img').length, 0);
   assert.deepEqual([...document.querySelectorAll('img')].map(image => image.src), [
     'https://rayanfm.net/assets/logos/rayan-logo.png', 'https://rayanfm.net/assets/logos/rayan-logo.png',
+    'https://rayanfm.net/assets/logos/rayan-icon-64.png',
   ]);
   assert.equal(document.querySelector('h1').textContent, '</script><script>alert(1)</script>');
   assert.equal(JSON.parse(document.querySelector('script').textContent).headline, '</script><script>alert(1)</script>');
@@ -342,7 +354,8 @@ test('Arabic archive and empty state share the station logo, navigation, social 
   assert.ok(document.querySelector('.footer-referral').textContent.includes('قد نحصل على عمولة'));
   assert.ok(document.querySelector('.footer-legal-links a[href="https://rayanfm.net/terms-of-service/"]'));
   assert.equal(document.querySelectorAll('.card').length, 0);
-  assert.equal(document.querySelectorAll('script').length, 0);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 0);
+  trustedRadioClient(document);
   assert.equal(document.querySelectorAll('audio,iframe').length, 0);
   assert.ok(document.querySelector('link[rel="stylesheet"]').href.startsWith('https://fonts.googleapis.com/css2?family=Cairo'));
 });
@@ -406,7 +419,8 @@ test('named and automatic article links are escaped, isolated and clickable whil
   assert.deepEqual(links.map(link => link.textContent), ['اقرأ المزيد', 'https://rayanfm.net/contact/', '<img src=x onerror=alert(1)>']);
   assert.ok(links.every(link => link.target === '_blank' && link.rel === 'noopener noreferrer' && link.dir === 'auto' && link.querySelector('bdi')));
   assert.equal(article.querySelectorAll('img,script,[onclick],[onerror]').length, 0);
-  assert.equal(document.querySelectorAll('script').length, 1, 'Only escaped JSON-LD exists');
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1, 'Only escaped JSON-LD exists outside the fixed trusted radio client');
+  trustedRadioClient(document);
   assert.ok(article.textContent.includes('[Unsafe](javascript:alert(1);https://evil.example/)'));
   assert.ok(article.textContent.includes('![Image](https://example.com/image.jpg)'));
   assert.ok(article.textContent.includes('[broken](https://example.com "onclick=alert(1)")'));
@@ -451,5 +465,26 @@ test('canonical redirects retain the requested language and pagination query', a
     const response = await f.read(path, {}, host);
     assert.equal(response.status, 308);
     assert.equal(response.headers.get('Location'), 'https://rayanfm.net' + target);
+  }
+});
+
+
+test('Arabic and English News controls have a fixed nonced client and a working navigation fallback', async () => {
+  for (const locale of ['ar', 'en']) {
+    const response = await fixture([]).read('/news/' + (locale === 'en' ? '?lang=en' : ''));
+    const document = new JSDOM(await response.text()).window.document;
+    trustedRadioClient(document);
+    const player = document.querySelector('#news-radio-player');
+    assert.equal(player.hidden, true, 'The JS-only player is hidden without client enhancement');
+    const link = document.querySelector('a[data-news-radio-toggle]');
+    assert.equal(link.href, 'https://rayanfm.net/' + (locale === 'en' ? 'en/' : '') + '#home-listen-title');
+    assert.equal(link.getAttribute('role'), null, 'Fallback remains a native navigation link without JS');
+    assert.equal(player.querySelector('button').getAttribute('aria-pressed'), 'false');
+    assert.equal(document.querySelectorAll('audio').length, 0, 'No audio resource is created before a listener action');
+    const policy = response.headers.get('Content-Security-Policy');
+    assert.ok(policy.includes('media-src https://broadcast.shoutstream.co.uk;'));
+    assert.ok(policy.includes('connect-src https://broadcast.shoutstream.co.uk;'));
+    assert.ok(!policy.includes('unsafe-inline'));
+    assert.ok(!NEWS_RADIO_CLIENT.toLowerCase().includes('</script'));
   }
 });

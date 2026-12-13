@@ -75,10 +75,12 @@
               <!-- Local Stream Player Button -->
               <button
                 v-if="platform.action === 'play-stream'"
+                type="button"
+                :aria-pressed="radioActive"
                 class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap"
                 @click="handleStreamPlay"
               >
-                {{ locale === "ar" ? "استمع الآن" : "Listen Now" }}
+                {{ radioActionLabel }}
               </button>
               <!-- External Platform Link -->
               <a
@@ -155,8 +157,10 @@ import platformData from "../../data/BroadcastingPlatforms.json";
 import platformsUrl from "../../data/BroadcastingPlatforms.json?url";
 import { getAssetPath } from "../../utils/assets";
 import logoUrl from "../../assets/logos/logo.png";
+import { useRadioToggle } from "../../composables/useRadioToggle";
 
 const { locale } = useI18n();
+const { radioActive, radioActionLabel } = useRadioToggle(() => locale.value === 'ar' ? 'استمع الآن' : 'Listen Now');
 
 // Define platform data structure based on JSON
 interface JsonPlatform {

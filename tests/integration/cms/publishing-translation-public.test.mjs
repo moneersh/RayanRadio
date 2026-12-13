@@ -1,3 +1,4 @@
+import { NEWS_RADIO_CLIENT } from '../../../server/cms/news-radio-client.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
@@ -98,7 +99,11 @@ test('translated HTML and link labels remain text while supported links retain t
   assert.equal(link.textContent, '<img src=x onerror=alert(1)>'); assert.equal(link.dir, 'auto'); assert.ok(link.querySelector('bdi'));
   assert.equal(link.target, '_blank'); assert.equal(link.rel, 'noopener noreferrer');
   assert.ok(body.textContent.includes('[bad](javascript:alert(1))'));
-  assert.equal(document.querySelectorAll('script').length, 1);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1);
+  const trustedClient = document.querySelectorAll('script[data-news-radio-client]');
+  assert.equal(trustedClient.length, 1);
+  assert.equal(trustedClient[0].textContent, NEWS_RADIO_CLIENT);
+  assert.equal(trustedClient[0].getAttribute('nonce'), document.querySelector('style').getAttribute('nonce'));
   assert.equal(schemaOf(document).headline, hostile.translation.title);
 });
 

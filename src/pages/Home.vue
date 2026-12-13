@@ -25,6 +25,7 @@
             <button
               type="button"
               class="home-button button-orange"
+              :aria-pressed="radioActive"
               @click="handlePlayStream"
             >
               <svg
@@ -33,8 +34,8 @@
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 aria-hidden="true"
-              ><path d="M8 5v14l11-7z" /></svg>
-              {{ t('hero.listenLive') }}
+              ><path :d="radioIcon" /></svg>
+              {{ radioActionLabel }}
             </button>
             <router-link
               :to="localizedPath('/programs', locale)"
@@ -205,7 +206,7 @@
 
 <script setup lang="ts">
 import { localizedPath } from "../seo/site";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { useRadioToggle } from "../composables/useRadioToggle";
 import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.vue";
@@ -214,8 +215,8 @@ import ListenerVoices from "../components/home/ListenerVoices.vue";
 import NewsFeature from "../components/home/NewsFeature.vue";
 import { useI18n } from "vue-i18n";
 
-const playerStore = usePlayerStore();
 const { t, locale } = useI18n();
+const { radioActive, radioActionLabel, radioIcon, toggleRadioPlayback } = useRadioToggle(() => t('hero.listenLive'));
 
 // Random background
 const { currentBackground } = useRandomBackground();
@@ -226,7 +227,7 @@ useSeo();
 // Handle stream play action from BroadcastingPlatforms component
 const handlePlayStream = async () => {
   try {
-    await playerStore.playLiveStream();
+    await toggleRadioPlayback();
   } catch {
     // Handle error silently or show user-friendly message
     // Could implement toast notification or error state here

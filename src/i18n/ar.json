@@ -130,6 +130,7 @@
     "couldNotPlay": "تعذر تشغيل البث",
     "play": "تشغيل",
     "pause": "إيقاف",
+    "cancelPlayback": "إلغاء التشغيل",
     "stop": "توقف",
     "volume": "الصوت",
     "mute": "كتم الصوت",

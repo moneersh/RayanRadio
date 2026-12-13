@@ -201,6 +201,67 @@ describe.each([
   });
 
   if (audioSession) {
+    it.each(['visibilitychange', 'pageshow', 'online', 'resume'])(
+      'recovers returned audio focus on %s when its statechange event was missed while frozen',
+      async event => {
+        const { audio } = await start();
+        const phoneSession = (navigator as Navigator & { audioSession: ActiveAudioSession }).audioSession;
+        phoneSession.change('interrupted');
+        audio.pause();
+        expect(latest.hasPlayIntent).toBe(true);
+        // Native focus and wall time can change while page callbacks are frozen.
+        vi.setSystemTime(Date.now() + 2 * 60000);
+        phoneSession.state = 'active';
+        if (event === 'visibilitychange' || event === 'pageshow') hidden = false;
+        (event === 'visibilitychange' || event === 'resume' ? document : window).dispatchEvent(new Event(event));
+        expect(audio.play).toHaveBeenCalledTimes(2);
+        expect(audio.load).toHaveBeenCalledOnce();
+        await flushPromises();
+        expect(latest.isPlaying).toBe(true);
+        expect(session.playbackState).toBe('playing');
+        expect(BackgroundAudio.instances).toEqual([audio]);
+      },
+    );
+
+    it('preserves a native resume when focus returns without a statechange callback', async () => {
+      const { audio } = await start();
+      const phoneSession = (navigator as Navigator & { audioSession: ActiveAudioSession }).audioSession;
+      phoneSession.change('interrupted');
+      audio.pause();
+      phoneSession.state = 'active';
+      audio.paused = false;
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(latest.isPlaying).toBe(true);
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.load).not.toHaveBeenCalled();
+    });
+
+    it('does not resume on page restoration until focus is active, or after the listener cancels', async () => {
+      const { controller, audio } = await start();
+      const phoneSession = (navigator as Navigator & { audioSession: ActiveAudioSession }).audioSession;
+      phoneSession.change('interrupted');
+      audio.pause();
+      for (const state of ['interrupted', 'inactive'] as const) {
+        phoneSession.state = state;
+        document.dispatchEvent(new Event('resume'));
+        window.dispatchEvent(new Event('online'));
+        expect(audio.play).toHaveBeenCalledOnce();
+      }
+      controller.pause();
+      phoneSession.state = 'active';
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+      document.dispatchEvent(new Event('resume'));
+      window.dispatchEvent(new Event('online'));
+      await flushPromises();
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.paused).toBe(true);
+      expect(latest.hasPlayIntent).toBe(false);
+    });
+
     it('lets one explicit notification Play request audio focus while interruption state remains reported', async () => {
       const { audio } = await start();
       const phoneSession = (navigator as Navigator & { audioSession: ActiveAudioSession }).audioSession;

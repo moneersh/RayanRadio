@@ -130,6 +130,7 @@
     "couldNotPlay": "Unable to play",
     "play": "Play",
     "pause": "Pause",
+    "cancelPlayback": "Cancel playback",
     "stop": "Stop",
     "volume": "Volume",
     "mute": "Mute",

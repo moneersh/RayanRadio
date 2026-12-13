@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia } from 'pinia';
+import { reactive } from 'vue';
 import { createHead } from '@unhead/vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from 'vue-i18n';
@@ -12,8 +13,10 @@ import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
 import { pageSeo } from '../../src/seo/site';
 
-const { playLiveStream } = vi.hoisted(() => ({ playLiveStream: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => ({ playLiveStream }) }));
+const { togglePlay } = vi.hoisted(() => ({ togglePlay: vi.fn().mockResolvedValue(undefined) }));
+const radio = reactive({ isPlaying: false, isLoading: false, hasPlayIntent: false, togglePlay });
+vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => radio }));
+beforeEach(() => { radio.isPlaying = false; radio.isLoading = false; radio.hasPlayIntent = false; togglePlay.mockReset().mockResolvedValue(undefined); });
 
 async function setup(id: string, locale = 'en') {
   const router = createRouter({ history: createMemoryHistory(), routes: [
@@ -68,13 +71,40 @@ describe('listed program detail pages', () => {
     });
   }
 
-  it('starts the live stream from the listen button', async () => {
+  it('toggles the live stream from the listen button and reflects a pause action', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => document }));
     const wrapper = await setup('1');
     await flushPromises();
     await wrapper.get('.listen-button').trigger('click');
     await flushPromises();
-    expect(playLiveStream).toHaveBeenCalledOnce();
+    expect(togglePlay).toHaveBeenCalledOnce();
+    radio.isPlaying = true;
+    radio.hasPlayIntent = true;
+    await flushPromises();
+    expect(wrapper.get('.listen-button').text()).toBe(en.player.pause);
+    expect(wrapper.get('.listen-button').attributes('aria-pressed')).toBe('true');
+    await wrapper.get('.listen-button').trigger('click');
+    expect(togglePlay).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it.each(['ar', 'en'])('allows canceling a pending connection or interrupted play intent (%s)', async locale => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => document }));
+    const wrapper = await setup('1', locale);
+    await flushPromises();
+    radio.hasPlayIntent = true;
+    radio.isLoading = true;
+    await flushPromises();
+    const button = wrapper.get('.listen-button');
+    expect(button.attributes('disabled')).toBeUndefined();
+    expect(button.text()).toBe((locale === 'ar' ? ar : en).player.cancelPlayback);
+    await button.trigger('click');
+    expect(togglePlay).toHaveBeenCalledOnce();
+    radio.isLoading = false;
+    await flushPromises();
+    expect(button.text()).toBe((locale === 'ar' ? ar : en).player.cancelPlayback);
+    await button.trigger('click');
+    expect(togglePlay).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 

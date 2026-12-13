@@ -131,11 +131,11 @@
             <button
               type="button"
               class="listen-button"
-              :disabled="isStarting"
+              :aria-pressed="radioActive"
               @click="playLive"
             >
               <span
-                v-if="isStarting"
+                v-if="radioConnecting"
                 class="loading loading-spinner loading-xs"
                 aria-hidden="true"
               />
@@ -146,8 +146,8 @@
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 aria-hidden="true"
-              ><path d="M8 5v14l11-7z" /></svg>
-              {{ t(isStarting ? 'player.loading' : 'hero.listenLive') }}
+              ><path :d="radioIcon" /></svg>
+              {{ radioActionLabel }}
             </button>
           </div>
           <p
@@ -173,7 +173,7 @@ import { localizedPath } from "../../seo/site";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Program } from "../../types/content";
-import { usePlayerStore } from "../../store/usePlayerStore";
+import { useRadioToggle } from "../../composables/useRadioToggle";
 import { programImageUrl } from "../../utils/programsApi";
 import logoUrl from "../../assets/logos/logo.png";
 import ProgramEpisodes from "./ProgramEpisodes.vue";
@@ -181,9 +181,8 @@ import MarkdownContent from "../common/MarkdownContent.vue";
 
 const props = defineProps<{ program: Program }>();
 const { locale, t } = useI18n();
-const playerStore = usePlayerStore();
+const { radioActive, radioConnecting, radioActionLabel, radioIcon, toggleRadioPlayback } = useRadioToggle(() => t('hero.listenLive'));
 const hasImageError = ref(false);
-const isStarting = ref(false);
 const playError = ref(false);
 const artworkUrl = computed(() => programImageUrl(props.program.image));
 const localizedTitle = computed(() => locale.value === "en" ? props.program.titleEn || props.program.title : props.program.title);
@@ -204,11 +203,9 @@ const localizedDuration = computed(() => locale.value === "en" ? props.program.d
 const localizedFrequency = computed(() => locale.value === "en" ? props.program.frequencyEn || frequencies[props.program.frequency || ""] || props.program.frequency : props.program.frequency);
 watch(() => [props.program.id, props.program.image], () => { hasImageError.value = false; playError.value = false; });
 const playLive = async () => {
-  isStarting.value = true;
   playError.value = false;
-  try { await playerStore.playLiveStream(); }
+  try { await toggleRadioPlayback(); }
   catch { playError.value = true; }
-  finally { isStarting.value = false; }
 };
 </script>
 
@@ -250,7 +247,6 @@ const playLive = async () => {
 .listen-frequency { color: #e0e8f7; font: 600 13px/1.5 "Inter", sans-serif; letter-spacing: 0.1em; }
 .listen-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 12px; color: #172656; background: #F57E20; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 180ms ease; }
 .listen-button:hover { background: #ffa356; }
-.listen-button:disabled { cursor: wait; opacity: 0.7; }
 .play-error { color: #b42323; font-size: 14px; margin-top: 12px; }
 .program-detail :is(a, button):focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; border-radius: 10px; }
 @media (max-width: 1023px) { .detail-layout { gap: 28px; } }

@@ -31,6 +31,7 @@
             <button
               type="button"
               class="programs-button button-glass"
+              :aria-pressed="radioActive"
               @click="playLive"
             >
               <svg
@@ -39,8 +40,8 @@
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 aria-hidden="true"
-              ><path d="M8 5v14l11-7z" /></svg>
-              {{ t('hero.listenLive') }}
+              ><path :d="radioIcon" /></svg>
+              {{ radioActionLabel }}
             </button>
           </div>
         </div>
@@ -324,6 +325,7 @@
             <button
               type="button"
               class="programs-button button-orange"
+              :aria-pressed="radioActive"
               @click="playLive"
             >
               <svg
@@ -332,7 +334,7 @@
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 aria-hidden="true"
-              ><path d="M8 5v14l11-7z" /></svg>{{ t('player.liveStream') }}
+              ><path :d="radioIcon" /></svg>{{ radioActionLabel }}
             </button>
             <span class="app-coming-soon">{{ t('youtube.appComingSoon') }}</span>
           </div>
@@ -350,6 +352,7 @@ import StationPrograms from '../components/programs/StationPrograms.vue';
 import { useYouTubeCatalog } from '../store/useYouTubeCatalog';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useSeo } from '../composables/useSeo';
+import { useRadioToggle } from '../composables/useRadioToggle';
 import { localizedPath } from '../seo/site';
 import { YOUTUBE_CHANNEL_URL, youtubeWatchUrl } from '../utils/youtubeApi';
 import type { YouTubeVideo } from '../types/youtube';
@@ -357,6 +360,7 @@ import type { YouTubeVideo } from '../types/youtube';
 const { locale, t } = useI18n({ useScope: 'global' });
 const catalogStore = useYouTubeCatalog();
 const playerStore = usePlayerStore();
+const { radioActive, radioActionLabel, radioIcon, toggleRadioPlayback } = useRadioToggle(() => t('hero.listenLive'));
 const catalogVisible = ref(true);
 const selectedVideo = ref<YouTubeVideo | null>(null);
 const playerRegion = ref<HTMLElement | null>(null);
@@ -408,8 +412,8 @@ async function openVideo(video: YouTubeVideo, event: Event) {
   playerRegion.value?.scrollIntoView?.({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
 }
 async function playLive() {
-  await closePlayer(false);
-  try { await playerStore.playLiveStream(); } catch { /* The radio player presents playback feedback. */ }
+  void closePlayer(false);
+  try { await toggleRadioPlayback(); } catch { /* The radio player presents playback feedback. */ }
 }
 watch(() => playerStore.isPlaying, playing => { if (playing && selectedVideo.value) void closePlayer(false); });
 onMounted(() => { void catalogStore.initialize(); });

@@ -12,6 +12,7 @@ export interface PlayerController {
 
 interface PlayerState {
   isPlaying: boolean;
+  hasPlayIntent: boolean;
   isLive: boolean;
   isLoading: boolean;
   currentTrack: { title: string; image?: string } | null;
@@ -28,6 +29,7 @@ const controllers = new WeakMap<object, PlayerController>();
 export const usePlayerStore = defineStore("player", {
   state: (): PlayerState => ({
     isPlaying: false,
+    hasPlayIntent: false,
     isLive: true,
     isLoading: false,
     currentTrack: null,
@@ -54,11 +56,13 @@ export const usePlayerStore = defineStore("player", {
       if (controllers.get(this) !== controller) return;
       controllers.delete(this);
       this.isPlaying = false;
+      this.hasPlayIntent = false;
       this.isLoading = false;
     },
 
     updatePlayback(update: PlaybackUpdate) {
       if (update.isPlaying !== undefined) this.isPlaying = update.isPlaying;
+      if (update.hasPlayIntent !== undefined) this.hasPlayIntent = update.hasPlayIntent;
       if (update.isLoading !== undefined) this.isLoading = update.isLoading;
       if (update.isLive !== undefined) this.isLive = update.isLive;
       if (update.isMuted !== undefined) this.isMuted = update.isMuted;
@@ -85,6 +89,7 @@ export const usePlayerStore = defineStore("player", {
     stop() {
       controllers.get(this)?.pause();
       this.isPlaying = false;
+      this.hasPlayIntent = false;
       this.isLoading = false;
     },
 
