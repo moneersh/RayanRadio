@@ -147,13 +147,6 @@
               </a>
             </template>
           </div>
-          <a
-            v-if="siteStore.settings.socialMedia.whatsappChannel"
-            :href="siteStore.settings.socialMedia.whatsappChannel"
-            class="whatsapp-channel-link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >{{ t('footer.followWhatsAppChannel') }}</a>
           <div
             class="frequency-card"
             dir="ltr"
@@ -306,9 +299,14 @@ const socialItems = [
     "path": "M12 10.2v3.92h6.44c-.26 1.67-1.95 4.9-6.44 4.9-3.88 0-7.05-3.21-7.05-7.17S8.12 4.68 12 4.68c2.21 0 3.69.94 4.54 1.75l3.09-2.98C17.66 1.6 15.1.5 12 .5 5.65.5.5 5.65.5 12S5.65 23.5 12 23.5c6.63 0 11.03-4.66 11.03-11.22 0-.75-.08-1.32-.18-1.88H12z"
   },
   {
-    "key": "telegram",
-    "name": "Telegram",
-    "path": "M11.944 0C5.348 0 0 5.348 0 11.944s5.348 11.944 11.944 11.944 11.944-5.348 11.944-11.944S18.54 0 11.944 0zm4.618 7.703l-1.73 8.165c-.13.596-.469.744-.95.463l-2.625-1.934-1.267 1.22c-.14.14-.259.259-.532.259l.19-2.683 4.87-4.4c.212-.188-.046-.293-.329-.106l-6.026 3.796-2.596-.811c-.564-.177-.576-.564.118-.834l10.15-3.914c.469-.177.881.106.727.835z"
+    "key": "x",
+    "name": "X",
+    "path": "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932zM17.61 20.644h2.039L6.486 3.24H4.298z"
+  },
+  {
+    "key": "tiktok",
+    "name": "TikTok",
+    "path": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.11-.01 2.17-.65 2.75-1.59.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.08z"
   },
   {
     "key": "whatsappChannel",
@@ -393,8 +391,6 @@ const socialItems = [
   transition: color 180ms ease, background 180ms ease, border-color 180ms ease;
 }
 .social-link:hover { color: #F57E20; border-color: #F57E20; background: rgb(255 255 255 / 10%); }
-.whatsapp-channel-link { display: flex; align-items: center; min-height: 44px; margin-top: 14px; color: #fff; font-size: 13px; line-height: 1.8; text-decoration: underline; text-underline-offset: 4px; }
-.whatsapp-channel-link:hover { color: #ffb47b; }
 .frequency-card {
   display: inline-flex;
   align-items: center;

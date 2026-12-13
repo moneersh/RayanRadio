@@ -90,6 +90,8 @@ export interface SiteSettings {
     instagram?: string;
     youtube?: string;
     telegram?: string;
+    x?: string;
+    tiktok?: string;
     google?: string;
     whatsapp?: string;
     whatsappChannel?: string;

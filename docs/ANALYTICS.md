@@ -14,7 +14,7 @@ Use this custom event to measure content engagement independently of Google's wi
 
 ## Official channel visits
 
-Production builds send a separate `rayan_channel_click` event when a visitor follows a link to the station's official Facebook, YouTube, Instagram, Google Profile, Telegram, or WhatsApp channel profile. It uses the shared `SOCIAL_CHANNELS` registry in `src/seo/site.ts`, so structured metadata and channel measurement use the same profile identities. The delegated listener also works for links added after client-side navigation.
+Production builds send a separate `rayan_channel_click` event when a visitor follows a link to the station's official Facebook, YouTube, Instagram, Google Profile, X, TikTok, or WhatsApp channel profile. It uses the shared `SOCIAL_CHANNELS` registry in `src/seo/site.ts`, so structured metadata and channel measurement use the same profile identities. The delegated listener also works for links added after client-side navigation.
 
 Parameters are `channel` (the registry ID), `link_url` (the registry's canonical public profile URL), `page_location`, `page_title`, and `language`. Source-page query strings and fragments are removed. Destination query strings, message text, form values, private WhatsApp conversations, unrelated accounts, and arbitrary YouTube video URLs are not copied into this custom event. Google's existing enhanced `click` event remains separate; do not sum the two event types as if they were distinct visits.
 

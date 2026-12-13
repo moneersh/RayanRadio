@@ -333,7 +333,7 @@ test('Arabic archive and empty state share the station logo, navigation, social 
     assert.ok(Number(image.width) > 0 && Number(image.height) > 0);
   }
   const social = [...document.querySelectorAll('.social-link')];
-  assert.equal(social.length, 6);
+  assert.equal(social.length, 7);
   assert.ok(social.some(link => link.href === 'https://www.facebook.com/RayanFMRadio'));
   assert.ok(social.some(link => link.href === 'https://www.instagram.com/rayanfm.90.2/'));
   assert.ok(social.every(link => link.getAttribute('aria-label') && link.rel.includes('noopener')));

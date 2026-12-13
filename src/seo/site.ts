@@ -19,7 +19,8 @@ export const SOCIAL_CHANNELS = [
   { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/@RayanFMRadio' },
   { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/rayanfm.90.2/' },
   { id: 'google', name: 'Google Profile', url: GOOGLE_PROFILE_URL },
-  { id: 'telegram', name: 'Telegram', url: 'https://t.me/RayanFMRadio' },
+  { id: 'x', name: 'X', url: 'https://x.com/RayanFMRadio' },
+  { id: 'tiktok', name: 'TikTok', url: 'https://www.tiktok.com/@rayanfmradio' },
   { id: 'whatsapp', name: 'WhatsApp Channel', url: WHATSAPP_CHANNEL },
 ];
 export const SOCIAL_LINKS = SOCIAL_CHANNELS.map(channel => channel.url);

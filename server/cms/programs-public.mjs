@@ -5,7 +5,7 @@ const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 const CORE = ['/', '/about/', '/programs/', '/careers/', '/contact/', '/privacy-policy/', '/terms-of-service/'];
-const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://t.me/RayanFMRadio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
+const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://x.com/RayanFMRadio', 'https://www.tiktok.com/@rayanfmradio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
 // These are the public route titles from src/i18n/{ar,en}.json, also used by Vue.
 const SEO = {
   ar: { siteName: 'إذاعة الریّان', title: 'برامج إذاعة الريّان وفيديوهات YouTube | FM 90.2', description: 'اكتشف برامج إذاعة الريّان FM 90.2 في الشعر النبطي والتراث والثقافة وشؤون المجتمع. شاهد الفيديوهات وقوائم التشغيل من قناة الإذاعة على YouTube.', ogTitle: 'اكتشف برامج إذاعة الريّان FM 90.2', ogDescription: 'شعر نبطي وتراث شعبي وثقافة وأصوات من المجتمع. تعرّف إلى برامج إذاعة الريّان وشاهد الفيديوهات وقوائم التشغيل العامة من قناة الإذاعة على YouTube.' },
