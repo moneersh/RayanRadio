@@ -20,6 +20,9 @@ export interface StaffMember {
   sortOrder?: number;
   revision?: number;
   active?: boolean;
+  /** Actual saved CMS timestamps; older public snapshots can omit these. */
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface StaffDepartment {

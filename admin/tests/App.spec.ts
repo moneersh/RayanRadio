@@ -71,6 +71,25 @@ describe('staff management editing', () => {
     return wrapper;
   }
 
+  it('shows stable bilingual public links for saved profiles and generates them after creating a profile', async () => {
+    const view = await open();
+    const urls = () => view.findAll('.public-profile-links a').map(link => link.attributes('href'));
+    expect(urls()).toEqual(['https://rayanfm.net/team/1/', 'https://rayanfm.net/en/team/1/']);
+    expect(view.findAll('.public-profile-links a').every(link => link.attributes('target') === '_blank' && link.attributes('rel')?.includes('noopener'))).toBe(true);
+    await view.get('#name-en').setValue('Updated display name');
+    expect(urls()).toEqual(['https://rayanfm.net/team/1/', 'https://rayanfm.net/en/team/1/']);
+    expect(view.get('.public-profile-links-note').text()).toContain('last saved profile');
+    await view.get('button[aria-label="Add staff member"]').trigger('click');
+    expect(view.find('.public-profile-links').exists()).toBe(false);
+    await view.get('#name-en').setValue('New Staff Member');
+    await view.get('#name-ar').setValue('عضو جديد');
+    await view.get('#position-ar').setValue('محرر');
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(urls()).toEqual(['https://rayanfm.net/team/new-staff/', 'https://rayanfm.net/en/team/new-staff/']);
+    expect(view.find('.public-profile-links-note').exists()).toBe(false);
+  });
+
   it('creates a title-only profile with manual bilingual names and no photo or description', async () => {
     const view = await open();
     await view.get('button[aria-label="Add staff member"]').trigger('click');

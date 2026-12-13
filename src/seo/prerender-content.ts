@@ -79,6 +79,12 @@ export async function fetchPrerenderContent(origin: string, request: typeof fetc
   return content;
 }
 
+/** Profile pages must never silently disappear because the public roster failed. */
+export function requirePublishedStaff(content: PrerenderContent): StaffData {
+  if (!content.staff) throw new Error('Published staff content is unavailable; static deployment is blocked.');
+  return content.staff;
+}
+
 export function requirePublishedCareers(content: PrerenderContent): CareersDocument {
   if (!content.careers) throw new Error('Published careers content is unavailable; static deployment is blocked.');
   return content.careers;

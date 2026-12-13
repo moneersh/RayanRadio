@@ -19,10 +19,11 @@ async function fixture(t) {
   files.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
+  for (const name of ['staff-profile.mjs', 'staff-social-links.mjs']) files.push({ type: 'ESModule', path: '/virtual/shared/' + name, contents: readFileSync(new URL('../../../shared/' + name, import.meta.url), 'utf8') });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
     import { renderProgramsPublic } from './server/cms/programs-public.mjs';
     import { ProgramsStore, programInput, programsPageInput } from './server/cms/programs.mjs';
-    let mode = '', observed = [], careers = [], careersModified = null, modified = Date.parse('2026-01-01T12:00:00Z');
+    let mode = '', observed = [], careers = [], careersModified = null, members = [], staffModified = '2026-01-10T12:00:00.000Z', modified = Date.parse('2026-01-01T12:00:00Z');
     const initialShell = ${JSON.stringify(shell)};
     export default { async fetch(request, env) {
       const url = new URL(request.url), store = new ProgramsStore(env.CMS_DB, { now: () => modified });
@@ -32,6 +33,8 @@ async function fixture(t) {
         if (operation.modified !== undefined) modified = operation.modified;
         if (operation.careers !== undefined) careers = operation.careers;
         if (operation.careersModified !== undefined) careersModified = operation.careersModified;
+        if (operation.members !== undefined) members = operation.members;
+        if (operation.staffModified !== undefined) staffModified = operation.staffModified;
         let result = null;
         if (operation.create) result = await store.create(programInput(operation.create), 'test-editor');
         if (operation.update) result = await store.update(operation.update.id, programInput(operation.update.input, true), 'test-editor');
@@ -41,7 +44,7 @@ async function fixture(t) {
       }
       const source = mode === 'storage-error' ? { data() { throw Error('D1 unavailable'); } } : store;
       return renderProgramsPublic(request, env, source, { hrStore: { async publicList() { return careers; }, async publicUpdatedAt() { if (mode === 'careers-error') throw Error('Careers metadata unavailable'); return careersModified; } }, contentStore: {
-        async publicData() { if (mode === 'staff-error') throw Error('Staff unavailable'); return { metadata: { lastUpdated: '2026-01-10T12:00:00.000Z' } }; },
+        async publicData() { if (mode === 'staff-error') throw Error('Staff unavailable'); return { members, metadata: { lastUpdated: staffModified } }; },
         async publicChairman() { if (mode === 'chairman-error') throw Error('Chairman unavailable'); return { updated_at: '2026-01-20T12:00:00.000Z' }; },
       }, fetcher: async incoming => {
         observed.push({ url: incoming.url, method: incoming.method, redirect: incoming.redirect, headers: [...incoming.headers] });
@@ -220,6 +223,30 @@ test('main sitemap shares stable Careers freshness and pairs the Arabic and Engl
   const unavailable = await f.read('/sitemap.xml');
   assert.equal(unavailable.status, 503);
   assert.match(unavailable.headers.get('X-Robots-Tag'), /noindex/);
+});
+
+test('main sitemap adds only active bilingual employee profiles with their actual saved timestamps and removes archives immediately', async t => {
+  const f = await fixture(t), firstAt = '2026-02-01T12:00:00.000Z', changedAt = '2026-02-02T12:00:00.000Z';
+  const member = { id: 'Presenter_A-9', nameAr: 'مقدم الإذاعة', nameEn: 'Radio presenter', image: `${origin}/media/presenter.webp`, updatedAt: firstAt };
+  await f.change({ members: [member, { ...member, id: 'private-inactive', active: false }, { ...member, id: 'private-deleted', deleted: true }], staffModified: firstAt });
+  const readMap = async () => new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
+  let document = await readMap();
+  for (const path of [`/team/${member.id}/`, `/en/team/${member.id}/`]) {
+    const entry = [...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
+    assert.ok(entry); assert.equal(entry.querySelector('lastmod').textContent, firstAt);
+    assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, member.image);
+    assert.deepEqual(Object.fromEntries([...entry.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')].map(link => [link.getAttribute('hreflang'), link.getAttribute('href')])), {
+      ar: `${origin}/team/${member.id}/`, en: `${origin}/en/team/${member.id}/`, 'x-default': `${origin}/team/${member.id}/`,
+    });
+  }
+  assert.doesNotMatch(document.documentElement.outerHTML, /private-inactive|private-deleted/);
+  assert.doesNotMatch(await (await f.read('/programs-sitemap.xml')).text(), /\/team\//);
+  await f.change({ members: [{ ...member, nameEn: 'Renamed employee', updatedAt: changedAt }], staffModified: changedAt });
+  document = await readMap();
+  assert.ok([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === `${origin}/team/${member.id}/`).textContent.includes(changedAt));
+  await f.change({ members: [], staffModified: changedAt }); document = await readMap();
+  assert.doesNotMatch(document.documentElement.outerHTML, /\/team\//);
+  for (const path of ['/about/', '/en/about/']) assert.equal([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path).querySelector('lastmod').textContent, changedAt);
 });
 
 test('canonical aliases, locale metadata, HEAD, noindex JSON, inactive pages and invalid methods are correct', async t => {

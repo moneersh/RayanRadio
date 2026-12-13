@@ -13,6 +13,7 @@ import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 
 const wrappers: VueWrapper[] = [];
+const routerLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const languages = (locale = 'en') => createI18n({ legacy: false, locale, messages: { ar, en } });
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
@@ -33,7 +34,7 @@ const setup = (locale = 'en', cmsSnapshot?: StaffData) => {
   const store = useStaffStore(pinia);
   if (cmsSnapshot) store.staffData = cmsSnapshot;
   const i18n = languages(locale);
-  const wrapper = mount(StaffTeam, { global: { plugins: [pinia, i18n] } });
+  const wrapper = mount(StaffTeam, { global: { plugins: [pinia, i18n], stubs: { RouterLink: routerLink } } });
   wrappers.push(wrapper);
   return { wrapper, store, i18n };
 };
@@ -91,6 +92,16 @@ afterEach(() => {
 });
 
 describe('public CMS staff content', () => {
+  it.each(['ar', 'en'])('links each published photo, name and action to its stable profile in %s', async locale => {
+    vi.stubGlobal('fetch', vi.fn(async () => response(updated())));
+    const { wrapper } = setup(locale);
+    await flushPromises();
+    const expected = `${locale === 'en' ? '/en' : ''}/team/cms-staff-1/`;
+    expect(wrapper.get('a.staff-portrait').attributes('href')).toBe(expected);
+    expect(wrapper.get('.staff-name a').attributes('href')).toBe(expected);
+    expect(wrapper.get('.staff-profile-link').attributes('href')).toBe(expected);
+  });
+
   it('renders safe Markdown biographies with headings below each staff name', async () => {
     const profile = updated();
     profile.members[0].bio = { ar: '## الخبرة\n\n**إعداد البرامج**', en: '## Experience\n\n**Program production** and [our station](https://rayanfm.net/).\n\n<img src=x onerror=alert(1)>' };
@@ -161,12 +172,12 @@ describe('public CMS staff content', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     const pinia = createPinia();
-    const app = createSSRApp(StaffTeam).use(pinia).use(languages(locale));
+    const app = createSSRApp(StaffTeam).component('RouterLink', routerLink).use(pinia).use(languages(locale));
     const emptyHtml = await renderToString(app);
     expect(emptyHtml).not.toContain('staff-card-slot');
     expect(emptyHtml).not.toContain(locale === 'ar' ? seed.teamInfo.descriptionAr : seed.teamInfo.descriptionEn);
     useStaffStore(pinia).staffData = parseStaffData(updated());
-    const publishedApp = createSSRApp(StaffTeam).use(pinia).use(languages(locale));
+    const publishedApp = createSSRApp(StaffTeam).component('RouterLink', routerLink).use(pinia).use(languages(locale));
     const html = await renderToString(publishedApp);
     const document = globalThis.document.createElement('div');
     document.innerHTML = html;

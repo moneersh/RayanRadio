@@ -27,6 +27,7 @@ import { handleContentFeed, readContentFeedSnapshot } from './content-feeds.mjs'
 import { ProgramsStore, programInput, programRevision, programsPageInput, createProgramPlaylists } from './programs.mjs';
 import { renderProgramsPublic } from './programs-public.mjs';
 import { renderContentPublic } from './content-public.mjs';
+import { renderStaffPublic } from './staff-public.mjs';
 import { createHrApi } from './hr/api.mjs';
 import { authenticateHrAccess, hrIdentity, handleHrMemberships } from './hr-access.mjs';
 import { renderCareersPublic } from './hr/public.mjs';
@@ -162,7 +163,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
     feedReader: (url, env) => renderPublishingPublic(new Request(url), env, publishingCenter),
   }),
   contentDiscovery = createContentDiscovery({ logger,
-    snapshotReader: env => readContentFeedSnapshot(programsStoreFactory(env), new HrStore(env.CMS_DB)),
+    snapshotReader: env => readContentFeedSnapshot(programsStoreFactory(env), new HrStore(env.CMS_DB), { contentStore: storeFactory(env) }),
   }),
 } = {}) {
   return {
@@ -179,9 +180,10 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
-        if (path === '/content-updates.xml') return await handleContentFeed(request, programsStoreFactory(env), new HrStore(env.CMS_DB));
+        if (path === '/content-updates.xml') return await handleContentFeed(request, programsStoreFactory(env), new HrStore(env.CMS_DB), { contentStore: storeFactory(env) });
         if (path === '/api/careers' || path.startsWith('/api/careers/')) return await hrApi.handlePublic(request, env);
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && /^\/(?:en\/)?careers/.test(path)) return await renderCareersPublic(request, env);
+        if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && (path === '/staff-snapshot.json' || /^\/(?:en\/)?team(?:\/|$)/.test(path))) return await renderStaffPublic(request, env, storeFactory(env));
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname)
           && (path === '/programs' || path.startsWith('/programs/') || path === '/en/programs' || path.startsWith('/en/programs/')
             || ['/sitemap.xml', '/programs-sitemap.xml', '/programs-snapshot.json'].includes(path))) {

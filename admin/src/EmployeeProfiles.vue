@@ -6,6 +6,7 @@ import MarkdownEditor from './components/MarkdownEditor.vue';
 import MarkdownContent from '../../src/components/common/MarkdownContent.vue';
 import type { AdminSession, StaffDraft, StaffMember } from './types';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
+import { staffProfilePath } from '../../shared/staff-profile.mjs';
 
 const socialLabels = { facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', github: 'GitHub', youtube: 'YouTube episodes' };
 const socialPlaceholders = {
@@ -38,6 +39,9 @@ const baseline = ref('');
 const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== baseline.value);
 const busy = computed(() => saving.value || deleting.value || uploading.value || reloading.value);
 const selected = computed(() => members.value.find(member => member.id === selectedId.value));
+const publicProfileLinks = computed(() => selected.value && selected.value.active !== false
+  ? (['ar', 'en'] as const).map(locale => ({ locale, label: locale === 'ar' ? 'Arabic profile' : 'English profile',
+    url: `https://rayanfm.net${staffProfilePath(selected.value!.id, locale)}` })) : []);
 const filtered = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();
   return members.value.filter(member => `${member.nameEn} ${member.nameAr} ${member.positionAr} ${member.positionEn}`.toLocaleLowerCase().includes(query));
@@ -445,6 +449,31 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
             :class="{ 'has-changes': dirty }"
           >{{ dirty ? 'Unsaved changes' : selected ? 'Saved profile' : 'New draft' }}</span>
         </div>
+        <section
+          v-if="publicProfileLinks.length"
+          class="public-profile-links"
+          aria-labelledby="public-profile-links-title"
+        >
+          <h3 id="public-profile-links-title">
+            Public profile pages
+          </h3>
+          <p>Each saved employee has an Arabic and English page. Saving updates the public information and search metadata. Search engines decide when to index changes.</p>
+          <div class="public-profile-links-grid">
+            <a
+              v-for="link in publicProfileLinks"
+              :key="link.locale"
+              :href="link.url"
+              target="_blank"
+              rel="noopener noreferrer"
+            ><strong>{{ link.label }} ↗</strong><span dir="ltr">{{ link.url }}</span></a>
+          </div>
+          <p
+            v-if="dirty"
+            class="public-profile-links-note"
+          >
+            These pages show the last saved profile. Save your changes to update them.
+          </p>
+        </section>
         <div
           v-if="message"
           class="notice notice-success"
@@ -786,6 +815,17 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
 </template>
 
 <style scoped>
+.public-profile-links { margin: 20px 0; padding: 18px; border: 1px solid #dce4f0; border-radius: 12px; background: #f7f9fd; }
+.public-profile-links h3 { margin: 0 0 6px; color: #25397c; font-size: 16px; }
+.public-profile-links p { margin: 0; color: #52647f; font-size: 13px; line-height: 1.7; }
+.public-profile-links-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.public-profile-links-grid a { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 44px; padding: 12px; border: 1px solid #dce4f0; border-radius: 8px; color: #25397c; background: #fff; text-decoration: none; }
+.public-profile-links-grid a:hover { border-color: #f57e20; }
+.public-profile-links-grid a:focus-visible { outline: 2px solid #f57e20; outline-offset: 3px; }
+.public-profile-links-grid strong { font-size: 13px; }
+.public-profile-links-grid span { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.public-profile-links .public-profile-links-note { margin-top: 10px; }
+@media (max-width: 640px) { .public-profile-links-grid { grid-template-columns: minmax(0, 1fr); } }
 .social-links-fields { min-width: 0; margin: 24px 0; padding: 20px 0 0; border: 0; border-top: 1px solid #e0e6f0; }
 .social-links-fields legend { padding-inline-end: 10px; color: #34496d; font-size: 15px; line-height: 1.7; font-weight: 650; }
 .social-links-fields > .field-help { margin: 8px 0 18px; }

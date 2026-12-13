@@ -1,5 +1,6 @@
 import { CONTENT_FEEDS, CONTENT_WEBSUB_HUB } from '../../shared/content-discovery.mjs';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
+import { staffProfilePath } from '../../shared/staff-profile.mjs';
 
 const SITE = 'https://rayanfm.net';
 const PATH = '/content-updates.xml';
@@ -24,18 +25,19 @@ const plain = (value, maximum = 1600) => {
 };
 const markdownPlain = value => { plain(value); return articleMarkdownPlainText(value); };
 const copy = {
-  ar: { title: 'الريان FM · البرامج والفرص', description: 'جديد برامج إذاعة الريان وفرص العمل والتطوع والتدريب المنشورة.', programs: 'برامج إذاعة الريان', careers: 'فرص العمل والتطوع', careersIntro: 'اكتشف فرص العمل والتطوع والتدريب والعمل الحر في إذاعة الريان، وتعرّف إلى متطلبات الفرص المتاحة وكيفية التقديم.' },
-  en: { title: 'Rayan FM · Programs and Opportunities', description: 'New and updated Rayan FM radio programs and published employment, volunteering and training opportunities.', programs: 'Rayan FM radio programs', careers: 'Careers & Opportunities', careersIntro: 'Explore employment, volunteering, internships and freelance opportunities at Rayan FM, with current requirements and application details.' },
+  ar: { title: 'الريان FM · البرامج والفريق والفرص', description: 'جديد برامج إذاعة الريان وفريقها وفرص العمل والتطوع والتدريب المنشورة.', programs: 'برامج إذاعة الريان', team: 'فريق إذاعة الريان', careers: 'فرص العمل والتطوع', careersIntro: 'اكتشف فرص العمل والتطوع والتدريب والعمل الحر في إذاعة الريان، وتعرّف إلى متطلبات الفرص المتاحة وكيفية التقديم.' },
+  en: { title: 'Rayan FM · Programs, Team and Opportunities', description: 'New and updated Rayan FM radio programs, public team profiles and published employment, volunteering and training opportunities.', programs: 'Rayan FM radio programs', team: 'The Rayan FM team', careers: 'Careers & Opportunities', careersIntro: 'Explore employment, volunteering, internships and freelance opportunities at Rayan FM, with current requirements and application details.' },
 };
 const programFields = ['slug', 'title', 'titleEn', 'description', 'descriptionEn', 'host', 'hostEn', 'schedule', 'scheduleEn', 'updatedAt'];
 const opportunityFields = ['slug', 'title', 'title_ar', 'description', 'description_ar', 'updated_at', 'published_at', 'application_deadline'];
 const pick = (item, fields) => Object.fromEntries(fields.filter(key => item[key] !== undefined).map(key => [key, item[key]]));
 
-/** One public snapshot serves both languages; the three reads use five D1 calls. */
-export async function readContentFeedSnapshot(programsStore, hrStore, { now = Date.now } = {}) {
+/** One public snapshot serves both languages; private recruitment records are never queried. */
+export async function readContentFeedSnapshot(programsStore, hrStore, { now = Date.now, contentStore } = {}) {
   const at = now();
-  const [source, opportunities, careersUpdatedAt] = await Promise.all([
+  const [source, opportunities, careersUpdatedAt, staff] = await Promise.all([
     programsStore.data({ publicOnly: true, origin: SITE }), hrStore.publicList(), hrStore.publicUpdatedAt(),
+    contentStore ? contentStore.publicData(SITE) : null,
   ]);
   if (!object(source) || !Array.isArray(source.programs) || !object(source.page) || !Array.isArray(opportunities)) throw Error('content_feed_source_unavailable');
   const programs = source.programs.filter(item => object(item) && item.isActive === true);
@@ -43,11 +45,18 @@ export async function readContentFeedSnapshot(programsStore, hrStore, { now = Da
   const positions = opportunities.filter(item => object(item) && item.status === 'published'
     && (!item.application_deadline || Number.isFinite(Date.parse(item.application_deadline)) && Date.parse(item.application_deadline) > at));
   if (positions.some(item => !opportunitySlug(item.slug) || !opportunityText(item, 'title', 'ar').trim())) throw Error('invalid_public_opportunity');
+  if (contentStore && (!object(staff) || !object(staff.teamInfo) || !object(staff.metadata) || !Array.isArray(staff.members))) throw Error('content_feed_staff_unavailable');
+  const members = staff ? staff.members.filter(item => object(item) && item.active !== false && item.deleted !== true) : [];
+  if (members.some(item => typeof item.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(item.id)
+    || !['nameAr', 'nameEn', 'positionAr', 'positionEn'].every(key => typeof item[key] === 'string')
+    || !object(item.bio) || typeof item.bio.ar !== 'string' || typeof item.bio.en !== 'string')) throw Error('invalid_public_staff');
   return {
     programs: programs.map(item => pick(item, programFields)),
     page: pick(source.page, ['title', 'titleEn', 'description', 'descriptionEn', 'note', 'noteEn', 'updatedAt']),
     programsUpdatedAt: latest([source.updatedAt, source.page.updatedAt, ...programs.map(item => item.updatedAt)], at),
     opportunities: positions.map(item => pick(item, opportunityFields)), careersUpdatedAt: savedDate(careersUpdatedAt, at),
+    ...(staff ? { members: members.map(item => ({ ...pick(item, ['id', 'nameAr', 'nameEn', 'positionAr', 'positionEn', 'updatedAt']), bio: pick(item.bio, ['ar', 'en']) })),
+      team: pick(staff.teamInfo, ['titleAr', 'titleEn', 'descriptionAr', 'descriptionEn']), staffUpdatedAt: savedDate(staff.metadata.lastUpdated, at) } : {}),
   };
 }
 
@@ -72,9 +81,10 @@ function route(request) {
 }
 
 function rss(snapshot, locale, now) {
-  if (!object(snapshot) || !Array.isArray(snapshot.programs) || !object(snapshot.page) || !Array.isArray(snapshot.opportunities)) throw Error('invalid_feed_snapshot');
+  if (!object(snapshot) || !Array.isArray(snapshot.programs) || !object(snapshot.page) || !Array.isArray(snapshot.opportunities)
+    || snapshot.members !== undefined && !Array.isArray(snapshot.members)) throw Error('invalid_feed_snapshot');
   const t = copy[locale], prefix = locale === 'en' ? '/en' : '';
-  const recent = (items, date) => [...items].sort((a, b) => (Date.parse(b[date]) || 0) - (Date.parse(a[date]) || 0) || a.slug.localeCompare(b.slug)).slice(0, MAX_ITEMS_PER_TYPE);
+  const recent = (items, date, key = 'slug') => [...items].sort((a, b) => (Date.parse(b[date]) || 0) - (Date.parse(a[date]) || 0) || a[key].localeCompare(b[key])).slice(0, MAX_ITEMS_PER_TYPE);
   const items = [
     { title: translated(snapshot.page, 'title', locale) || t.programs, url: `${SITE}${prefix}/programs/`,
       description: [translated(snapshot.page, 'description', locale), translated(snapshot.page, 'note', locale)].filter(Boolean).map(markdownPlain).join('\n\n'), updatedAt: snapshot.programsUpdatedAt },
@@ -83,6 +93,10 @@ function rss(snapshot, locale, now) {
       description: [markdownPlain(translated(item, 'description', locale)), translated(item, 'host', locale), translated(item, 'schedule', locale)].filter(Boolean).join('\n\n'), updatedAt: item.updatedAt })),
     ...recent(snapshot.opportunities, 'updated_at').map(item => ({ title: opportunityText(item, 'title', locale), url: `${SITE}${prefix}/careers/${encodeURIComponent(item.slug)}/`,
       description: opportunityText(item, 'description', locale), updatedAt: item.updated_at || item.published_at })),
+    ...(snapshot.team ? [{ title: snapshot.team[`title${locale === 'ar' ? 'Ar' : 'En'}`] || t.team, url: `${SITE}${prefix}/about/`,
+      description: markdownPlain(snapshot.team[`description${locale === 'ar' ? 'Ar' : 'En'}`] || ''), updatedAt: snapshot.staffUpdatedAt }] : []),
+    ...recent(snapshot.members || [], 'updatedAt', 'id').map(item => ({ title: item[`name${locale === 'ar' ? 'Ar' : 'En'}`] || item.nameAr || item.nameEn,
+      url: SITE + staffProfilePath(item, locale), description: [item[`position${locale === 'ar' ? 'Ar' : 'En'}`], markdownPlain(item.bio?.[locale] || '')].filter(Boolean).join('\n\n'), updatedAt: item.updatedAt })),
   ];
   const modified = latest(items.map(item => item.updatedAt), now);
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${t.title}</title><link>${SITE}${prefix}/</link><language>${locale}</language><description>${t.description}</description><atom:link href="${escape(CONTENT_FEEDS[locale])}" rel="self" type="application/rss+xml"/><atom:link href="${CONTENT_WEBSUB_HUB}" rel="hub"/>${modified ? `<lastBuildDate>${new Date(modified).toUTCString()}</lastBuildDate><atom:updated>${modified}</atom:updated>` : ''}${items.map(item => {
@@ -108,11 +122,11 @@ export function renderContentFeed(request, snapshot, { now = Date.now } = {}) {
 }
 
 /** Validate routes before touching D1, then fail closed on a broken source. */
-export async function handleContentFeed(request, programsStore, hrStore, { now = Date.now } = {}) {
+export async function handleContentFeed(request, programsStore, hrStore, { now = Date.now, contentStore } = {}) {
   const { response } = route(request);
   if (response) return response;
   try {
     if (request.signal.aborted) throw Error('cancelled');
-    return renderContentFeed(request, await readContentFeedSnapshot(programsStore, hrStore, { now }), { now });
+    return renderContentFeed(request, await readContentFeedSnapshot(programsStore, hrStore, { now, contentStore }), { now });
   } catch { return failure(request, 503); }
 }

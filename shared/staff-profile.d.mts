@@ -1,0 +1,29 @@
+import type { StaffSocialLinks } from './staff-social-links.mjs';
+export type StaffProfileLocale = 'ar' | 'en';
+export interface StaffProfileMember {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  positionAr: string;
+  positionEn: string;
+  image: string;
+  bio: { ar: string; en: string };
+  socialLinks?: Partial<StaffSocialLinks>;
+  active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+export declare const STAFF_PROFILE_ORIGIN: 'https://rayanfm.net';
+export declare function staffProfilePath(memberOrId: Pick<StaffProfileMember, 'id'> | string, locale?: string): string;
+export declare function staffProfileName(member: StaffProfileMember, locale?: string): string;
+export declare function staffProfilePosition(member: StaffProfileMember, locale?: string): string;
+export declare function staffProfileBio(member: StaffProfileMember, locale?: string): string;
+export declare function staffProfileImage(member: Pick<StaffProfileMember, 'image'>): string;
+export declare function staffProfileGraph(member: StaffProfileMember, locale?: string): Record<string, unknown>[];
+export interface StaffProfileMetadata {
+  title: string; description: string; ogTitle: string; ogDescription: string; ogType: 'profile';
+  url: string; image: string; imageAlt: string; imageWidth?: number; imageHeight?: number;
+  noindex: boolean; graph: Record<string, unknown>[];
+  alternates: { hreflang: string; href: string }[];
+}
+export declare function staffProfileMeta(member: StaffProfileMember, locale?: string): StaffProfileMetadata;

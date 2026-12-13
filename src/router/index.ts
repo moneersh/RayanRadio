@@ -5,6 +5,7 @@ import { routes } from './routes';
 import { localizedPath, programPath, resolveLegacyPage, resolveProgram } from '../seo/site';
 import { createPageScroll } from '../utils/pageScroll';
 import { requiresPrivateDocumentNavigation } from '../utils/recruitmentPrivacy';
+import { staffProfilePath } from '../../shared/staff-profile.mjs';
 
 const history = createWebHistory(import.meta.env.BASE_URL);
 const pageScroll = createPageScroll();
@@ -44,6 +45,14 @@ router.beforeEach(to => {
   if (to.query.lang === 'ar' || to.query.lang === 'en') {
     const { lang, ...query } = to.query;
     return { path: localizedPath(to.path, String(lang)), query, hash: to.hash, replace: true };
+  }
+  if (to.name === 'staff-profile') {
+    const id = String(to.params.id);
+    // IDs remain case sensitive even when normalizing a legacy route prefix.
+    if (/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
+      const canonical = staffProfilePath(id, /^\/en(?:\/|$)/i.test(to.path) ? 'en' : 'ar');
+      if (canonical !== to.path) return { path: canonical, query: to.query, hash: to.hash, replace: true };
+    }
   }
   const legacyPage = resolveLegacyPage(to.path);
   if (legacyPage) {

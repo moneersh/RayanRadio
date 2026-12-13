@@ -78,6 +78,17 @@ test('saved program revisions and opportunity removals automatically create fres
   assert.equal(f.requests.length, 6);
 });
 
+test('saved staff revisions and archives automatically announce current public employee pages in both languages', async t => {
+  const f = fixture(); t.after(() => f.sqlite.close());
+  const current = snapshot(); current.team = { titleAr: 'فريق الإذاعة', titleEn: 'Radio team' }; current.staffUpdatedAt = stamp;
+  current.members = [{ id: 'current-presenter', nameAr: 'مقدم الإذاعة', nameEn: 'Radio presenter', positionAr: 'تقديم', positionEn: 'Presenter', bio: { ar: '', en: '' }, updatedAt: stamp }];
+  f.source(current); assert.equal((await f.discovery.synchronize(f.env)).notified, 2);
+  current.members[0].updatedAt = new Date(clock).toISOString(); current.staffUpdatedAt = new Date(clock).toISOString();
+  assert.equal((await f.discovery.synchronize(f.env)).notified, 2, 'A public photo, role or bio revision changes both feeds');
+  current.members = []; assert.equal((await f.discovery.synchronize(f.env)).notified, 2);
+  assert.equal(f.requests.length, 6);
+});
+
 test('failed announcements retry the newest public snapshot after durable backoff without replaying expired content', async t => {
   const f = fixture(); t.after(() => f.sqlite.close());
   f.failHub();

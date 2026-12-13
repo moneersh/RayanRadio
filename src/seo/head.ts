@@ -14,7 +14,7 @@ export function seoMetaTags(seo: PageSeo, locale: SiteLocale) {
       { property: 'og:image:width', content: String(seo.imageWidth) },
       { property: 'og:image:height', content: String(seo.imageHeight) },
     ] : []),
-    { property: 'og:type', content: 'website' },
+    { property: 'og:type', content: seo.ogType || 'website' },
     { property: 'og:site_name', content: 'Rayan FM' },
     { property: 'og:locale', content: locale === 'ar' ? 'ar_SY' : 'en_US' },
     { property: 'og:locale:alternate', content: locale === 'ar' ? 'en_US' : 'ar_SY' },

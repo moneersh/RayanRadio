@@ -1,6 +1,7 @@
 /** Public program HTML comes from the same published CMS rows as the Vue app. */
 import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
 import { articleMarkdownPlainText, renderArticleMarkdown } from '../../shared/article-markdown.mjs';
+import { staffProfilePath, staffProfileImage } from '../../shared/staff-profile.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -215,6 +216,10 @@ function sitemap(data, programsOnly) {
     const modified = timestamp(opportunity.updated_at);
     entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
   }
+  if (!programsOnly) for (const member of data.members || []) {
+    const path = staffProfilePath(member), alternate = staffProfilePath(member, 'en'), modified = timestamp(member.updatedAt), picture = staffProfileImage(member);
+    entries.push({ path, alternate, locale: 'ar', modified, image: picture }, { path: alternate, alternate: path, locale: 'en', modified, image: picture });
+  }
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entries.map(entry => `<url><loc>${escape(SITE + entry.path)}</loc>${entry.modified ? `<lastmod>${entry.modified}</lastmod>` : ''}${entry.alternate ? `<xhtml:link rel="alternate" hreflang="${entry.locale}" href="${escape(SITE + entry.path)}"/><xhtml:link rel="alternate" hreflang="${entry.locale === 'ar' ? 'en' : 'ar'}" href="${escape(SITE + entry.alternate)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${escape(SITE + (entry.locale === 'ar' ? entry.path : entry.alternate))}"/>` : ''}${entry.image ? `<image:image><image:loc>${escape(entry.image)}</image:loc></image:image>` : ''}</url>`).join('')}</urlset>`;
 }
 
@@ -289,7 +294,9 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
       if (url.hostname !== 'rayanfm.net') return redirect(request, url.pathname);
       if (url.pathname === '/sitemap.xml') {
         const [staff, chairman] = await Promise.all([contentStore.publicData(SITE), contentStore.publicChairman(SITE)]);
-        if (!staff?.metadata || chairman !== null && typeof chairman !== 'object') throw new Error('public_content_unavailable');
+        if (!staff?.metadata || !Array.isArray(staff.members) || chairman !== null && typeof chairman !== 'object') throw new Error('public_content_unavailable');
+        data.members = staff.members.filter(member => member?.active !== false && member?.deleted !== true);
+        if (data.members.some(member => !member || typeof member.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(member.id))) throw new Error('invalid_public_staff');
         data.aboutUpdatedAt = latest([staff.metadata.lastUpdated, chairman?.updated_at]);
         data.opportunities = hrStore ? await hrStore.publicList() : [];
         data.careersUpdatedAt = hrStore ? await hrStore.publicUpdatedAt() : null;

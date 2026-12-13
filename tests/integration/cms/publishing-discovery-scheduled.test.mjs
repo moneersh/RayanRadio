@@ -20,13 +20,14 @@ const digest = async value => [...new Uint8Array(await crypto.subtle.digest('SHA
 
 function fixture({ hubFailure = false } = {}) {
   const db = new DatabaseSync(':memory:');
-  for (const name of ['0006_facebook_comments', '0012_radio_listener_history', '0013_publishing', '0014_publication_expiry',
+  for (const name of ['0001_cms', '0002_optional_staff_details', '0007_staff_social_links', '0006_facebook_comments', '0012_radio_listener_history', '0013_publishing', '0014_publication_expiry',
     '0015_publication_archive', '0016_publication_translations', '0017_publication_discovery', '0018_station_programs', '0019_hr', '0020_content_discovery']) {
     db.exec(readFileSync(new URL(`../../../deployment/cms/migrations/${name}.sql`, import.meta.url), 'utf8'));
   }
   const approved = Array.from({ length: 100 }, (_, index) => ({ index, post: `${page}_${1000 + index}`, id: `${1000 + index}_${5000 + index}` }));
   const discovered = Array.from({ length: 10 }, (_, index) => `${page}_${2000 + index}`);
   const created = clock - 3600000;
+  db.prepare("INSERT INTO cms_settings(key,value) VALUES('teamInfo',?),('departments','[]')").run(JSON.stringify({ titleAr: 'فريق الإذاعة', titleEn: 'The radio team' }));
   db.prepare('UPDATE cms_programs_page SET content_json=?,updated_at=? WHERE id=1').run(JSON.stringify({ title: 'برامج الإذاعة', titleEn: 'Radio programs', description: 'برامج منشورة', descriptionEn: 'Published programs' }), created);
   db.prepare('UPDATE cms_programs SET created_at=?,updated_at=?').run(created, created);
   db.prepare('INSERT INTO cms_programs(id,slug,content_json,active,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('current-program', 'current-program', JSON.stringify({ title: 'برنامج ثقافي', titleEn: 'Cultural program', description: 'حول الثقافة', descriptionEn: 'About culture', image: '' }), 1, created, created);

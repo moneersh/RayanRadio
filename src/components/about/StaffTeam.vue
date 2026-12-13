@@ -101,7 +101,11 @@
             class="staff-card card"
             :class="{ 'is-scroll-active': activeMemberId === member.id }"
           >
-            <figure class="staff-portrait">
+            <router-link
+              :to="staffProfilePath(member.id, locale)"
+              class="staff-portrait"
+              :aria-label="locale === 'ar' ? `الملف التعريفي — ${member.name}` : `View profile — ${member.name}`"
+            >
               <img
                 v-if="member.image && !brokenImages.has(member.image)"
                 :src="member.image"
@@ -156,11 +160,13 @@
                   focusable="false"
                 ><path d="M3 13v6m8-10v14m8-18v22m8-15v8m8-18v28m8-22v16m8-13v10m8-16v22m8-17v12m8-9v6m8-12v18" /></svg>
               </div>
-            </figure>
+            </router-link>
 
             <div class="staff-card-body card-body">
               <h3 class="staff-name">
-                {{ member.name }}
+                <router-link :to="staffProfilePath(member.id, locale)">
+                  {{ member.name }}
+                </router-link>
               </h3>
               <p class="staff-position">
                 {{ member.position }}
@@ -175,6 +181,13 @@
                 :name="member.name"
                 :links="member.socialLinks"
               />
+              <router-link
+                :to="staffProfilePath(member.id, locale)"
+                class="staff-profile-link"
+              >
+                {{ locale === 'ar' ? 'عرض الملف التعريفي' : 'View profile' }}
+                <span aria-hidden="true">↗</span>
+              </router-link>
             </div>
           </article>
         </div>
@@ -192,6 +205,7 @@ import type { StaffMember } from "../../types/staff";
 import TeamIllustration from "./TeamIllustration.vue";
 import StaffSocialLinks from "./StaffSocialLinks.vue";
 import MarkdownContent from "../common/MarkdownContent.vue";
+import { staffProfilePath } from "../../../shared/staff-profile.mjs";
 
 const { locale } = useI18n();
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
@@ -327,6 +341,11 @@ onBeforeUnmount(() => {
 .staff-soundwave { color: #ffb47b; opacity: 0.95; }
 .staff-card-body { display: block; flex: 1; padding: 26px; border-top: 3px solid #f57e20; }
 .staff-name { margin: 0; color: #25397c; font-size: 22px; line-height: 1.5; font-weight: 800; overflow-wrap: anywhere; }
+.staff-name a { color: inherit; text-decoration: none; }
+.staff-name a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.staff-profile-link { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 16px; color: #25397c; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.staff-profile-link span { color: #a8480d; }
+.staff-card :is(a, button):focus-visible { outline: 2px solid #f57e20; outline-offset: 4px; border-radius: 8px; }
 .staff-position { margin: 8px 0 0; color: #1a4d9f; font-size: 15px; line-height: 1.7; font-weight: 600; overflow-wrap: anywhere; }
 .staff-bio { margin: 18px 0 0; padding-top: 18px; border-top: 1px solid #e6ebf5; color: #4a5d82; font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; }
 @media (hover: hover) {

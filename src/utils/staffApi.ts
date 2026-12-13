@@ -20,7 +20,7 @@ export function resolveStaffApiOrigin(baseUrl: string | undefined, development =
 }
 
 /** Accept station portraits and uploaded CMS media without rewriting absolute URLs. */
-export function staffImageUrl(value: string, origin = resolveStaffApiOrigin(import.meta.env.VITE_STAFF_API_BASE_URL, import.meta.env.DEV), development = import.meta.env.DEV): string {
+export function staffImageUrl(value: string, origin = resolveStaffApiOrigin(import.meta.env?.VITE_STAFF_API_BASE_URL, import.meta.env?.DEV), development = import.meta.env?.DEV): string {
   if (!value || value.length > 2048 || /[\\?#]/.test(value)) return '';
   if (/^\/?images\/staff\/[\w.-]+\.(?:webp|png|jpe?g)$/i.test(value)) return getAssetPath(value);
   if (/^\/media\/[\w.-]+\.(?:webp|png|jpe?g)$/i.test(value)) return origin === null ? '' : `${origin}${value}`;
@@ -52,7 +52,7 @@ export function parseStaffData(value: unknown): StaffData {
     || !text(team.descriptionAr, 6000, true) || !text(team.descriptionEn, 6000, true)) return invalid();
   const ids = new Set<string>();
   const members: StaffMember[] = value.members.map(member => {
-    if (!object(member) || !text(member.id, 80) || ids.has(member.id)
+    if (!object(member) || !text(member.id, 80) || !/^[A-Za-z0-9_-]{1,80}$/.test(member.id) || ids.has(member.id)
       || !text(member.nameAr, 120) || !text(member.nameEn, 120)
       || !text(member.positionAr, 1000) || !text(member.positionEn, 2560)
       || !text(member.image, 2048, true) || !object(member.bio)
@@ -60,6 +60,8 @@ export function parseStaffData(value: unknown): StaffData {
       || member.sortOrder !== undefined && (!integer(member.sortOrder) || member.sortOrder > 1000)
       || member.revision !== undefined && !integer(member.revision)
       || member.active !== undefined && typeof member.active !== 'boolean'
+      || member.createdAt !== undefined && (!text(member.createdAt, 50) || !Number.isFinite(Date.parse(member.createdAt)))
+      || member.updatedAt !== undefined && (!text(member.updatedAt, 50) || !Number.isFinite(Date.parse(member.updatedAt)))
       || member.speciality !== undefined && !text(member.speciality, 200, true)
       || member.experience !== undefined && !text(member.experience, 200, true)
       || member.programs !== undefined && (!Array.isArray(member.programs) || member.programs.length > 100 || !member.programs.every(program => text(program, 200)))) return invalid();
@@ -81,6 +83,8 @@ export function parseStaffData(value: unknown): StaffData {
       ...(member.sortOrder !== undefined ? { sortOrder: member.sortOrder as number } : {}),
       ...(member.revision !== undefined ? { revision: member.revision as number } : {}),
       ...(member.active !== undefined ? { active: member.active as boolean } : {}),
+      ...(member.createdAt !== undefined ? { createdAt: member.createdAt as string } : {}),
+      ...(member.updatedAt !== undefined ? { updatedAt: member.updatedAt as string } : {}),
       ...(member.speciality !== undefined ? { speciality: member.speciality as string } : {}),
       ...(member.experience !== undefined ? { experience: member.experience as string } : {}),
       ...(member.programs !== undefined ? { programs: member.programs as string[] } : {}),
@@ -104,7 +108,7 @@ export function parseStaffData(value: unknown): StaffData {
 }
 
 export async function fetchPublicStaff(signal?: AbortSignal): Promise<StaffData> {
-  const origin = resolveStaffApiOrigin(import.meta.env.VITE_STAFF_API_BASE_URL, import.meta.env.DEV);
+  const origin = resolveStaffApiOrigin(import.meta.env?.VITE_STAFF_API_BASE_URL, import.meta.env?.DEV);
   if (origin === null) throw new Error('invalid_staff_configuration');
   const controller = new AbortController();
   const abort = () => controller.abort();

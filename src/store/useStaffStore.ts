@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import type { StaffData, StaffMember } from '../types/staff';
 import { fetchPublicStaff } from '../utils/staffApi';
+import { setPublishedStaff } from '../seo/site';
 
 export type { StaffData, StaffDepartment, StaffMember } from '../types/staff';
 
@@ -37,7 +38,10 @@ export const useStaffStore = defineStore('staff', {
       this.error = null;
       try {
         const staffData = await fetchPublicStaff(signal);
-        if (!signal?.aborted) this.staffData = staffData;
+        if (!signal?.aborted) {
+          this.staffData = staffData;
+          setPublishedStaff(staffData.members);
+        }
       } catch {
         // A failed refresh may retain a previously received CMS roster, never a bundled one.
         if (!signal?.aborted) this.error = 'staff_unavailable';

@@ -140,6 +140,28 @@ test('the social-links migration preserves profiles and history while adding bla
   } finally { database.close(); }
 });
 
+test('public profile timestamps come from saved rows and a name edit keeps the employee identity stable', async () => {
+  const context = await setup();
+  try {
+    const id = context.current().id;
+    const created = Date.parse('2026-01-01T12:00:00Z'), modified = Date.parse('2026-02-01T12:00:00Z');
+    context.sqlite.prepare('UPDATE cms_staff SET created_at=?,updated_at=? WHERE id=?').run(created, modified, id);
+    const before = (await (await context.call('/api/staff')).json()).members.find(member => member.id === id);
+    assert.equal(before.createdAt, new Date(created).toISOString());
+    assert.equal(before.updatedAt, new Date(modified).toISOString());
+    assert.equal(Object.hasOwn(before, 'updated_by'), false);
+    const response = await context.call(`/api/admin/staff/${id}`, { method: 'PUT', data: { ...context.input(), nameEn: 'Updated employee name' } });
+    assert.equal(response.status, 200);
+    const { member } = await response.json();
+    assert.equal(member.id, id);
+    assert.equal(member.createdAt, before.createdAt);
+    assert.ok(Date.parse(member.updatedAt) > modified);
+    const published = (await (await context.call('/api/staff')).json()).members.find(member => member.id === id);
+    assert.equal(published.updatedAt, member.updatedAt);
+    assert.equal(published.nameEn, 'Updated employee name');
+  } finally { context.sqlite.close(); }
+});
+
 test('optional social profiles and a YouTube episode round-trip through staff creation and the public feed', async () => {
   const context = await setup();
   try {

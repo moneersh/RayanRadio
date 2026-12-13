@@ -186,3 +186,30 @@ test('large directories include recent saved updates deterministically and keep 
   assert.ok(xml.includes('/programs/program-0/'));
   assert.ok(!xml.includes('/programs/program-149/'));
 });
+
+test('employee profile updates and removals enter bilingual public discovery with saved dates and no private columns', async () => {
+  const f = fixture();
+  const member = { id: 'Presenter_A-9', nameAr: 'مقدم الريان', nameEn: 'Rayan presenter', positionAr: 'مقدم برامج', positionEn: 'Radio presenter',
+    bio: { ar: '## السيرة\n\n**خبرة إذاعية**', en: '## Biography\n\n**Radio experience**' }, updatedAt: earlier, privateNote: 'PRIVATE_NOTE', updatedBy: 'PRIVATE_EDITOR' };
+  const staff = { teamInfo: { titleAr: 'فريق الريان', titleEn: 'Our radio team', descriptionAr: 'الفريق المنشور', descriptionEn: 'Published team' },
+    metadata: { lastUpdated: earlier }, members: [member, { ...member, id: 'hidden-employee', active: false, nameEn: 'PRIVATE_INACTIVE' }] };
+  const contentStore = { async publicData(origin) { assert.equal(origin, 'https://rayanfm.net'); return staff; } };
+  const read = locale => handleContentFeed(new Request(CONTENT_FEEDS[locale]), f.programs, f.hr, { now: () => clock, contentStore });
+  for (const locale of ['ar', 'en']) {
+    const response = await read(locale); assert.equal(response.status, 200);
+    const d = await documentOf(response), prefix = locale === 'en' ? '/en' : '';
+    const entry = [...d.querySelectorAll('item')].find(item => item.querySelector('link').textContent === `https://rayanfm.net${prefix}/team/${member.id}/`);
+    assert.ok(entry); assert.equal(entry.querySelector('title').textContent, locale === 'en' ? member.nameEn : member.nameAr);
+    assert.match(entry.querySelector('description').textContent, locale === 'en' ? /Radio experience/ : /خبرة إذاعية/);
+    assert.equal(entry.getElementsByTagNameNS(atom, 'updated')[0].textContent, earlier);
+    assert.doesNotMatch(d.documentElement.outerHTML, /PRIVATE_|hidden-employee|privateNote|updatedBy/);
+  }
+  const before = await (await read('en')).text();
+  member.nameEn = 'Changed presenter'; member.updatedAt = '2026-12-11T11:00:00.000Z'; staff.metadata.lastUpdated = member.updatedAt;
+  const updated = await (await read('en')).text(); assert.notEqual(updated, before); assert.match(updated, /Changed presenter/);
+  member.active = false; staff.metadata.lastUpdated = new Date(clock).toISOString();
+  const removed = await (await read('en')).text(); assert.doesNotMatch(removed, /\/team\//); assert.match(removed, /2026-12-11T12:00:00.000Z/);
+  const snapshot = await readContentFeedSnapshot(f.programs, f.hr, { now: () => clock, contentStore }); assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE_|privateNote|updatedBy/);
+  contentStore.publicData = async () => { throw Error('PRIVATE_STORAGE'); };
+  const failed = await read('en'); assert.equal(failed.status, 503); assert.match(failed.headers.get('X-Robots-Tag'), /noindex/);
+});

@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
-import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, activeOpportunities, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities } from '../../src/seo/site';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, activeOpportunities, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
@@ -41,7 +41,7 @@ const committedUpdate = (route: string) => {
     '/privacy-policy': ['src/pages/PrivacyPolicy.vue'],
     '/terms-of-service': ['src/pages/TermsOfService.vue'],
   };
-  const sources = [...shared, ...(specific[route] || (route.startsWith('/careers/') ? specific['/careers'] : ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/utils/programsApi.ts']))];
+  const sources = [...shared, ...(specific[route] || (route.startsWith('/team/') ? ['shared/staff-profile.mjs', 'src/pages/StaffProfile.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts'] : route.startsWith('/careers/') ? specific['/careers'] : ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/utils/programsApi.ts']))];
   try {
     // A shallow checkout cannot establish the last real source change reliably.
     if (execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true') return undefined;
@@ -56,12 +56,14 @@ const allCss = (entry: string, visited = new Set<string>()): string[] => {
 };
 try {
   const { render } = await server.ssrLoadModule('/src/entry-prerender.ts');
-  const { fetchPrerenderContent, requirePublishedPrograms, requirePublishedCareers } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
+  const { fetchPrerenderContent, requirePublishedPrograms, requirePublishedCareers, requirePublishedStaff } = await server.ssrLoadModule('/src/seo/prerender-content.ts');
   // Every build uses published CMS content for staff and the chairman statement.
-  // A failed public read leaves those profiles absent instead of restoring a seed.
+  // A failed public read blocks deployment instead of dropping profile pages.
   const cmsOrigin = process.env.PRERENDER_CMS_ORIGIN || process.env.VITE_STAFF_API_BASE_URL || SITE_URL;
   const content: PrerenderContent = await fetchPrerenderContent(cmsOrigin);
   for (const warning of content?.warnings || []) process.stderr.write(`SEO content: ${warning}\n`);
+  const staff = requirePublishedStaff(content);
+  setPublishedStaff(staff.members);
   const programs = requirePublishedPrograms(content);
   const careers = requirePublishedCareers(content);
   setPublishedPrograms(programs.programs);
@@ -69,9 +71,11 @@ try {
   // Records the public content used by this build for deployment verification.
   await writeFile(path.join(dist, 'programs-snapshot.json'), JSON.stringify(programs));
   await writeFile(path.join(dist, 'careers-snapshot.json'), JSON.stringify(careers));
+  await writeFile(path.join(dist, 'staff-snapshot.json'), JSON.stringify(staff));
   if (content?.staff) process.stdout.write(`SEO content: refreshed ${content.staff.members.length} published staff profiles.\n`);
   for (const route of indexablePaths) {
     const sourceUpdate = committedUpdate(route);
+    const member = activeStaff.find(item => route === staffProfilePath(item).replace(/\/$/, ''));
     const program = activePrograms.find(item => route === programPath(item));
     const opportunity = activeOpportunities.find(item => route === `/careers/${item.slug}`);
     const lastmod = latestContentDate([
@@ -79,13 +83,14 @@ try {
       ...(route === '/about' ? [content?.staff?.metadata.lastUpdated, content?.chairman?.updated_at] : []),
       ...(['/', '/programs'].includes(route) ? [programs.updatedAt, programs.page.updatedAt] : []),
       program?.updatedAt,
+      member?.updatedAt,
       opportunity?.updated_at,
       ...(route === '/careers' ? careers.opportunities.map(item => item.updated_at) : []),
     ]);
     for (const locale of ['ar', 'en'] as const) {
       const routePath = localizedPath(route, locale);
       const seo = pageSeo(route, locale);
-      const pageFile = pageFiles[route] || (opportunity ? 'careers/OpportunityDetails' : 'ProgramDetailsPage');
+      const pageFile = pageFiles[route] || (member ? 'StaffProfile' : opportunity ? 'careers/OpportunityDetails' : 'ProgramDetailsPage');
       const routeCss = allCss(`src/pages/${pageFile}.vue`).filter(file => !template.includes(file));
       const head = [
         ...routeCss.map(file => `<link rel="stylesheet" href="/${file}">`),
@@ -118,7 +123,7 @@ try {
         await writeFile(path.join(aliasDirectory, 'index.html'), html);
         legacyAliases++;
       }
-      const entry = `  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${program ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`;
+      const entry = `  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${program || member?.image ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`;
       urls.push(entry);
       const programModified = program && latestContentDate([program.updatedAt]);
       if (program) programUrls.push(`  <url><loc>${escape(seo.url)}</loc>${programModified ? `<lastmod>${programModified}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}<image:image><image:loc>${escape(seo.image)}</image:loc></image:image></url>`);
@@ -134,7 +139,7 @@ const sitemap = xml(urls);
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);
 await writeFile(path.join(dist, 'programs-sitemap.xml'), xml(programUrls));
 await writeFile('public/sitemap.xml', sitemap);
-const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/programs\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Station news\n- [News and announcements](${SITE_URL}/news/)\n- [Live news sitemap](${SITE_URL}/news/sitemap.xml)\n\n## Official channels\n${SOCIAL_CHANNELS.map(channel => `- [${channel.name}](${channel.url})`).join('\n')}\n\n## Listen live\n- [Direct station stream](${LIVE_STREAM_URL})\n${LISTENING_PLATFORMS.map(platform => `- [${platform.nameEn}](${platform.url})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => { const title = program.titleEn ? `${program.titleEn} — ${program.title}` : program.title; const description = articleMarkdownPlainText(program.descriptionEn || program.description).replace(/\s+/g, ' ').trim(); return `- [${title}](${SITE_URL + localizedPath(programPath(program), 'en')})${description ? `: ${description}` : ''}`; }).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
+const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/(?:programs|team)\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Station news\n- [News and announcements](${SITE_URL}/news/)\n- [Live news sitemap](${SITE_URL}/news/sitemap.xml)\n\n## Official channels\n${SOCIAL_CHANNELS.map(channel => `- [${channel.name}](${channel.url})`).join('\n')}\n\n## Listen live\n- [Direct station stream](${LIVE_STREAM_URL})\n${LISTENING_PLATFORMS.map(platform => `- [${platform.nameEn}](${platform.url})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => { const title = program.titleEn ? `${program.titleEn} — ${program.title}` : program.title; const description = articleMarkdownPlainText(program.descriptionEn || program.description).replace(/\s+/g, ' ').trim(); return `- [${title}](${SITE_URL + localizedPath(programPath(program), 'en')})${description ? `: ${description}` : ''}`; }).join('\n')}\n\n## Station team\n${activeStaff.map(member => `- [${member.nameEn || member.nameAr}](${SITE_URL + staffProfilePath(member, 'en')})`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
 await writeFile('public/llms.txt', llms);
 await writeFile(path.join(dist, 'llms.txt'), llms);
 process.stdout.write(`Rendered ${urls.length} canonical pages and ${legacyAliases} legacy aliases; generated sitemap.xml and llms.txt.\n`);

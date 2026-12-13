@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities } from '../../src/seo/site';
+import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath } from '../../src/seo/site';
 import { parseProgramsDocument, programImageUrl } from '../../src/utils/programsApi';
 import { parseCareersDocument } from '../../src/utils/careersApi';
+import { parseStaffData } from '../../src/utils/staffApi';
+import { staffProfileMeta, staffProfileName } from '../../shared/staff-profile.mjs';
 import type { Program } from '../../src/types/content';
 
 // Metadata expectations must use the same published CMS document as the build.
@@ -14,6 +16,8 @@ const snapshot: unknown = JSON.parse(readFileSync('dist/programs-snapshot.json',
 setPublishedPrograms(snapshot === null ? [] : parseProgramsDocument(snapshot).programs);
 const careers = parseCareersDocument(JSON.parse(readFileSync('dist/careers-snapshot.json', 'utf8')));
 setPublishedOpportunities(careers.opportunities);
+const staff = parseStaffData(JSON.parse(readFileSync('dist/staff-snapshot.json', 'utf8')));
+setPublishedStaff(staff.members);
 const programTitle = (program: Program, locale: string) => locale === 'en' ? program.titleEn || program.title : program.title;
 const programDescription = (program: Program, locale: string) => locale === 'en' ? program.descriptionEn || program.description : program.description;
 
@@ -59,7 +63,9 @@ for (const locale of ['ar', 'en'] as const) {
       assert.equal(document.querySelectorAll('link[rel="canonical"]').length, 1);
       assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), expected.url);
       assert.equal(document.querySelectorAll('h1').length, 1);
-      assert.ok((document.querySelector('main')?.textContent || '').length > 100);
+      const member = activeStaff.find(member => route === staffProfilePath(member).replace(/\/$/, ''));
+      const mainText = document.querySelector('main')?.textContent || '';
+      assert.ok(member ? mainText.includes(staffProfileName(member, locale)) : mainText.length > 100);
       const headings = [...document.querySelectorAll('main h1, main h2, main h3, main h4, main h5, main h6')];
       assert.equal(headings[0]?.tagName, 'H1', 'The page heading must introduce the main content');
       for (let index = 1; index < headings.length; index++) {
@@ -86,6 +92,15 @@ for (const locale of ['ar', 'en'] as const) {
         return readFileSync(asset, 'utf8');
       }).join('');
       for (const id of new Set(html.match(/data-v-[a-f0-9]+/g))) assert.ok(css.includes(id), `Missing production CSS for ${id}`);
+      if (member) {
+        assert.equal(document.querySelector('h1')?.textContent?.trim(), staffProfileName(member, locale));
+        const expectedGraph = staffProfileMeta(member, locale).graph;
+        for (const expectedEntity of expectedGraph) {
+          const entity = schema['@graph'].find((item: Record<string, unknown>) => item['@id'] === expectedEntity['@id']);
+          assert.ok(entity, 'ProfilePage and Person are present before JavaScript');
+          for (const [key, value] of Object.entries(expectedEntity)) assert.deepEqual(entity[key], value);
+        }
+      }
       const program = activePrograms.find(item => route === programPath(item));
       if (program) {
         assert.equal(document.querySelector('h1')?.textContent?.trim(), programTitle(program, locale));
@@ -195,6 +210,7 @@ test('previously published page URLs ship full content with their current canoni
 test('the optional AI-readable summary links to descriptive canonical program pages', () => {
   const summary = readFileSync('dist/llms.txt', 'utf8');
   assert.ok(summary.startsWith('# Rayan FM'));
+  for (const member of activeStaff) assert.ok(summary.includes(SITE_URL + staffProfilePath(member, 'en')));
   for (const program of activePrograms) assert.ok(summary.includes(SITE_URL + localizedPath(programPath(program), 'en')));
   for (const line of summary.split('\n').filter(value => value.includes('/en/programs/'))) {
     assert.ok(!line.includes('- [ — '), 'Programs without an English title must use their published Arabic name');

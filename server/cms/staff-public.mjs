@@ -1,0 +1,138 @@
+/** Current public employee profiles, rendered inside the fixed About site shell. */
+import { renderArticleMarkdown } from '../../shared/article-markdown.mjs';
+import { STAFF_SOCIAL_PLATFORMS, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
+import { STAFF_SOCIAL_ICONS } from '../../shared/staff-social-icons.mjs';
+import { staffProfilePath, staffProfileMeta, staffProfileName, staffProfilePosition, staffProfileBio, staffProfileImage } from '../../shared/staff-profile.mjs';
+import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
+import { publicMarkdownStyles } from './programs-public.mjs';
+import { readContentShell, validatePublicStaff } from './content-public.mjs';
+
+const SITE = 'https://rayanfm.net';
+const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+const pick = (value, fields) => Object.fromEntries(fields.filter(key => value[key] !== undefined).map(key => [key, value[key]]));
+const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+const safeJson = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+const COPY = {
+  ar: { back: 'العودة إلى فريق الإذاعة', about: 'عن', unavailable: 'معلومات الفريق غير متاحة مؤقتاً', missing: 'الصفحة غير موجودة', method: 'الطريقة غير مسموحة', home: 'الرئيسية', episodes: 'الحلقات على YouTube' },
+  en: { back: 'Back to the team', about: 'About', unavailable: 'Team information is temporarily unavailable', missing: 'Page not found', method: 'Method not allowed', home: 'Home', episodes: 'YouTube episodes' },
+};
+
+export const staffProfileStyles = `
+.staff-profile { min-height: 60vh; padding-block: 28px 64px; color: #25397c; background: #f5f7fc; }
+.staff-profile-container { margin-inline: auto; max-width: 1240px; padding-inline: 24px; }
+.staff-profile-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 24px; color: #25397c; font-size: 14px; font-weight: 600; text-underline-offset: 4px; }
+.staff-profile-layout { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); align-items: start; gap: 40px; }
+.staff-profile-portrait { margin: 0; overflow: hidden; aspect-ratio: 8 / 9; border: 1px solid #dee5f3; border-radius: 22px; background: linear-gradient(135deg, #e3ebfa, #f8eee7); }
+.staff-profile-photo { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.staff-profile-initials { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #25397c; font-size: clamp(64px, 8vw, 120px); font-weight: 800; }
+.staff-profile-content { min-width: 0; padding: 32px; border: 1px solid #dee5f3; border-top: 3px solid #f57e20; border-radius: 20px; background: #fff; }
+.staff-profile-eyebrow { display: inline-block; margin: 0 0 16px; color: #a8480d; font-size: 12px; font-weight: 700; letter-spacing: .1em; }
+.staff-profile-name { margin: 0; font-size: clamp(30px, 4vw, 44px); font-weight: 800; line-height: 1.5; overflow-wrap: anywhere; }
+.staff-profile-position { margin: 12px 0 0; color: #1a4d9f; font-size: 18px; font-weight: 600; line-height: 1.8; overflow-wrap: anywhere; }
+.staff-profile-biography { margin-top: 28px; padding-top: 24px; border-top: 1px solid #e6ebf5; }
+.staff-profile-biography h2 { margin: 0 0 16px; font-size: 20px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
+.staff-profile-bio { color: #4a5d82; font-size: 16px; line-height: 2; overflow-wrap: anywhere; }
+.staff-profile-social { margin-top: 24px; }
+.staff-profile-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding-inline: 24px; text-align: center; }
+.staff-profile-state h1 { margin: 0 0 12px; font-size: 28px; font-weight: 800; }
+.staff-profile-state p { margin: 0 0 20px; color: #4a5d82; line-height: 1.8; }
+.staff-profile-state button, .staff-profile-state a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.staff-profile-state button { border: 0; color: #fff; background: #25397c; cursor: pointer; }
+.staff-profile :is(a, button):focus-visible { outline: 2px solid #f57e20; outline-offset: 4px; border-radius: 8px; }
+@media (max-width: 900px) { .staff-profile-layout { gap: 24px; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); } .staff-profile-content { padding: 24px; } }
+@media (max-width: 639px) { .staff-profile { padding-block: 20px 40px; } .staff-profile-container { padding-inline: 20px; } .staff-profile-layout { grid-template-columns: minmax(0, 1fr); } .staff-profile-portrait { max-width: 420px; width: 100%; justify-self: center; } .staff-profile-content { padding: 22px; } .staff-profile-position { font-size: 16px; } }
+.staff-social-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+.staff-social-link { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid #dee5f3; border-radius: 13px; background: #f5f7fc; color: #25397c; text-decoration: none; transition: color 180ms ease, background 180ms ease, border-color 180ms ease; }
+.staff-social-link:hover { color: #a8480d; background: #fff0e4; border-color: #f5b98a; }
+.staff-social-link:focus-visible { outline: 2px solid #f57e20; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .staff-social-link { transition: none; }
+}
+${publicMarkdownStyles}
+`;
+
+function profileHtml(member, locale) {
+  const t = COPY[locale], name = staffProfileName(member, locale), bio = staffProfileBio(member, locale), picture = staffProfileImage(member);
+  const initials = name.trim().split(/\s+/u).slice(0, 2).map(part => Array.from(part)[0] || '').join('');
+  const links = STAFF_SOCIAL_PLATFORMS.flatMap(platform => {
+    const href = normalizeStaffSocialLink(platform, member.socialLinks?.[platform] || '');
+    const icon = STAFF_SOCIAL_ICONS[platform], label = `${icon[locale]} — ${name}${locale === 'ar' ? ' (يفتح في علامة تبويب جديدة)' : ' (opens in a new tab)'}`;
+    return href ? [`<a class="staff-social-link" data-platform="${platform}" href="${escape(href)}" target="_blank" rel="noopener noreferrer" aria-label="${escape(label)}" title="${escape(label)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="${icon.outline ? 'none' : 'currentColor'}"${icon.outline ? ' stroke="currentColor" stroke-width="1.7"' : ''} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${icon.path}"></path></svg></a>`] : [];
+  });
+  return `<section class="staff-profile" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><div class="staff-profile-container container mx-auto"><a class="staff-profile-back" href="${locale === 'en' ? '/en' : ''}/about/#team">${t.back}</a><article class="staff-profile-layout"><figure class="staff-profile-portrait">${picture ? `<img class="staff-profile-photo" src="${escape(picture)}" alt="${escape(name)}" width="640" height="720" decoding="async" fetchpriority="high">` : `<span class="staff-profile-initials" aria-hidden="true">${escape(initials)}</span>`}</figure><div class="staff-profile-content"><p class="staff-profile-eyebrow" dir="ltr">RAYAN FM · 90.2</p><h1 class="staff-profile-name" dir="auto">${escape(name)}</h1><p class="staff-profile-position" dir="auto">${escape(staffProfilePosition(member, locale))}</p>${bio ? `<section class="staff-profile-biography" aria-labelledby="staff-profile-bio-title"><h2 id="staff-profile-bio-title">${t.about} ${escape(name)}</h2><div class="staff-profile-bio cms-markdown">${renderArticleMarkdown(bio, { headingLevel: 3 })}</div></section>` : ''}${links.length ? `<div class="staff-profile-social staff-social-links" role="group" aria-label="${escape(`${locale === 'ar' ? 'روابط' : 'Links for'} ${name}`)}">${links.join('')}</div>` : ''}</div></article></div></section>`;
+}
+
+function metadata(member, locale) {
+  const meta = staffProfileMeta(member, locale);
+  const metas = [['name', 'description', meta.description], ['name', 'robots', ROBOTS], ['property', 'og:title', meta.ogTitle], ['property', 'og:description', meta.ogDescription], ['property', 'og:url', meta.url], ['property', 'og:image', meta.image], ['property', 'og:image:alt', meta.imageAlt], ['property', 'og:type', 'profile'], ['property', 'og:site_name', 'Rayan FM'], ['property', 'og:locale', locale === 'ar' ? 'ar_SY' : 'en_US'], ['property', 'og:locale:alternate', locale === 'ar' ? 'en_US' : 'ar_SY'], ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', meta.ogTitle], ['name', 'twitter:description', meta.ogDescription], ['name', 'twitter:image', meta.image], ['name', 'twitter:image:alt', meta.imageAlt]];
+  if (meta.imageWidth) metas.push(['property', 'og:image:width', meta.imageWidth]);
+  if (meta.imageHeight) metas.push(['property', 'og:image:height', meta.imageHeight]);
+  return `<title data-seo-prerender>${escape(meta.title)}</title>${metas.map(([attribute, key, value]) => `<meta data-seo-prerender ${attribute}="${key}" content="${escape(value)}">`).join('')}<link data-seo-prerender rel="canonical" href="${escape(meta.url)}">${meta.alternates.map(item => `<link data-seo-prerender rel="alternate" hreflang="${escape(item.hreflang)}" href="${escape(item.href)}">`).join('')}<script data-seo-prerender data-seo-schema type="application/ld+json">${safeJson({ '@context': 'https://schema.org', '@graph': meta.graph })}</script><link data-seo-prerender rel="alternate" type="application/rss+xml" title="Rayan FM content updates" href="${escape(CONTENT_FEEDS[locale])}"><style data-seo-prerender>${staffProfileStyles}</style>`;
+}
+
+function headers(status = 200) {
+  return new Headers({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': status === 200 ? 'public, max-age=0, must-revalidate' : 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Robots-Tag': status === 200 ? ROBOTS : 'noindex, nofollow' });
+}
+
+function failure(request, status, locale = 'ar') {
+  const t = COPY[locale], title = status === 404 ? t.missing : status === 405 ? t.method : t.unavailable, responseHeaders = headers(status);
+  if (status === 503) responseHeaders.set('Retry-After', '60');
+  if (status === 405) responseHeaders.set('Allow', 'GET, HEAD');
+  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title} | Rayan FM</title></head><body><main><h1>${title}</h1><a href="${locale === 'en' ? '/en' : ''}/">${t.home}</a></main></body></html>`, { status, headers: responseHeaders });
+}
+
+function publicSnapshot(data) {
+  const members = data.members.filter(member => member.active !== false && member.deleted !== true).map(member => ({
+    ...pick(member, ['id', 'nameAr', 'nameEn', 'positionAr', 'positionEn', 'sortOrder', 'revision', 'active', 'createdAt', 'updatedAt']),
+    image: staffProfileImage(member), bio: pick(member.bio, ['ar', 'en']),
+    socialLinks: Object.fromEntries(STAFF_SOCIAL_PLATFORMS.map(platform => [platform, normalizeStaffSocialLink(platform, member.socialLinks?.[platform] || '') || ''])),
+    ...(typeof member.speciality === 'string' ? { speciality: member.speciality } : {}),
+    ...(typeof member.experience === 'string' ? { experience: member.experience } : {}),
+    ...(Array.isArray(member.programs) ? { programs: member.programs.filter(value => typeof value === 'string') } : {}),
+  }));
+  const ids = new Set(members.map(member => member.id));
+  return {
+    teamInfo: pick(data.teamInfo, ['titleAr', 'titleEn', 'descriptionAr', 'descriptionEn']), members,
+    departments: (Array.isArray(data.departments) ? data.departments : []).map(department => ({
+      ...pick(department, ['nameAr', 'nameEn']), memberIds: (Array.isArray(department.memberIds) ? department.memberIds : []).filter(id => ids.has(id)),
+    })),
+    metadata: { ...pick(data.metadata || {}, ['lastUpdated', 'version']), totalMembers: members.length, departments: Array.isArray(data.departments) ? data.departments.length : 0 },
+  };
+}
+
+/** Only active public CMS rows can produce a profile, never draft/admin records. */
+export async function renderStaffPublic(request, _env, store, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
+  const url = new URL(request.url), isSnapshot = url.pathname === '/staff-snapshot.json', match = /^(\/en)?\/team\/([^/]+)\/?$/.exec(url.pathname), locale = url.pathname.startsWith('/en/') ? 'en' : 'ar';
+  if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) || !isSnapshot && !match) return failure(request, 404, locale);
+  let id;
+  try { if (match) id = decodeURIComponent(match[2]); } catch { return failure(request, 404, locale); }
+  if (!isSnapshot && !ID.test(id)) return failure(request, 404, locale);
+  if (!['GET', 'HEAD'].includes(request.method)) return failure(request, 405, locale);
+  try {
+    const data = validatePublicStaff(await store.publicData(SITE));
+    if (isSnapshot) {
+      if (url.hostname !== 'rayanfm.net') return new Response(null, { status: 308, headers: { Location: `${SITE}/staff-snapshot.json${url.search}`, 'Cache-Control': 'public, max-age=0, must-revalidate' } });
+      const responseHeaders = headers(); responseHeaders.set('Content-Type', 'application/json; charset=utf-8'); responseHeaders.set('X-Robots-Tag', 'noindex, nofollow');
+      return new Response(request.method === 'HEAD' ? null : JSON.stringify(publicSnapshot(data)), { headers: responseHeaders });
+    }
+    const member = data.members.find(item => item.id === id && item.active !== false && item.deleted !== true);
+    if (!member) return failure(request, 404, locale);
+    const canonicalPath = staffProfilePath(member, locale);
+    if (url.hostname !== 'rayanfm.net' || url.pathname !== canonicalPath) return new Response(null, { status: 308, headers: { Location: SITE + canonicalPath + url.search, 'Cache-Control': 'public, max-age=0, must-revalidate' } });
+    if (!HTMLRewriterClass) throw Error('html_rewriter_unavailable');
+    const origin = await readContentShell(request, `${locale === 'en' ? '/en' : ''}/about/`, fetcher);
+    let mains = 0, heads = 0, modules = 0;
+    const rewriter = new HTMLRewriterClass()
+      .on('html', { element(element) { element.setAttribute('lang', locale); element.setAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr'); } })
+      .on('head > [data-seo-prerender], head title, head meta[name="description"], head meta[name="robots"], head meta[name="googlebot"], head meta[property^="og:"], head meta[name^="twitter:"], head link[rel="canonical"], head link[rel="alternate"][hreflang], head script[type="application/ld+json"]', { element(element) { element.remove(); } })
+      .on('head', { element(element) { heads++; element.append(metadata(member, locale), { html: true }); } })
+      .on('script[type="module"][src]', { element() { modules++; } })
+      .on('main', { element(element) { mains++; element.setInnerContent(profileHtml(member, locale), { html: true }); } });
+    const transformed = await rewriter.transform(new Response(origin.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })).text();
+    if (mains !== 1 || heads !== 1 || modules < 1) throw Error('invalid_staff_shell');
+    const responseHeaders = headers();
+    for (const name of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Permissions-Policy']) if (origin.headers.has(name)) responseHeaders.set(name, origin.headers.get(name));
+    return new Response(request.method === 'HEAD' ? null : transformed, { headers: responseHeaders });
+  } catch { return failure(request, 503, locale); }
+}

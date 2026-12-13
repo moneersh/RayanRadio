@@ -18,7 +18,7 @@ const page = { title: 'برامج الريان', titleEn: 'Current radio program
 const program = { title: 'برنامج جديد', titleEn: 'New radio program', slug: 'new-radio-program', description: 'وصف البرنامج الجديد', descriptionEn: 'A new program from the CMS.', host: 'مقدم البرنامج', hostEn: 'Current presenter', schedule: 'كل يوم أربعاء', scheduleEn: 'Every Wednesday', image: '/media/program.webp', category: 'heritage', categoryLabel: 'تراث', categoryLabelEn: 'Heritage', duration: 'ساعة', durationEn: 'One hour', frequency: 'أسبوعياً', frequencyEn: 'Weekly', tags: ['ثقافة'], tagsEn: ['Culture'], playlistId: '', seoDescription: '', seoDescriptionEn: '', isActive: true, sortOrder: 0 };
 
 async function fixture(t) {
-  const paths = ['server/cms/content-public.mjs', 'server/cms/programs-public.mjs', 'server/cms/programs.mjs', 'server/cms/store.mjs', 'server/cms/errors.mjs', 'shared/staff-social-links.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs'];
+  const paths = ['server/cms/content-public.mjs', 'server/cms/programs-public.mjs', 'server/cms/programs.mjs', 'server/cms/store.mjs', 'server/cms/errors.mjs', 'shared/staff-social-links.mjs', 'shared/staff-profile.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs'];
   const files = paths.map(path => ({ type: 'ESModule', path: `/virtual/${path}`, contents: readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8') }));
   files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/server/cms/entry.mjs', contents: `
@@ -143,7 +143,9 @@ test('About HTML receives staff edits, archives and only explicitly published ch
   assert.match(document.querySelector('#team-panel').textContent, /New presenter|Program presenter|newly published biography/);
   assert.equal(document.querySelector('#team-panel img').src, `${origin}/media/presenter.webp`);
   assert.equal(document.querySelector('#team-panel img').alt, staff.nameEn);
-  assert.equal(document.querySelector('#team-panel a').href, staff.socialLinks.instagram);
+  assert.equal(document.querySelector('#team-panel .cms-public-socials a').href, staff.socialLinks.instagram);
+  assert.equal(document.querySelector('#team-panel h3 a').href, `/en/team/${created.id}/`);
+  assert.equal(document.querySelector('#team-panel .cms-public-profile-link').href, `/en/team/${created.id}/`);
   assert.equal(document.querySelector('#chairman-message-panel').textContent, '');
   assert.equal(document.querySelector('.section-nav a[href="#chairman-message"]'), null);
   assert.match(document.querySelector('[data-about-section="chairman-message"]').getAttribute('style'), /display:none/);
@@ -181,7 +183,8 @@ test('HTML escaping protects published staff text and profile attributes', async
   const document = await documentOf(await f.read('/en/about/'));
   assert.equal(document.querySelector('.cms-public-profile h3').textContent, hostile);
   assert.match(document.querySelector('#team-panel').textContent, /<script>alert\(1\)<\/script>/);
-  assert.equal(document.querySelectorAll('#team-panel script, #team-panel img, #team-panel a').length, 0);
+  assert.equal(document.querySelectorAll('#team-panel script, #team-panel img, #team-panel .cms-public-socials a').length, 0);
+  assert.equal(document.querySelectorAll('#team-panel h3 a, #team-panel .cms-public-profile-link').length, 2);
 });
 
 test('origin and CMS failures return a temporary noindex response instead of stale or fabricated content', async t => {

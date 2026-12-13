@@ -11,6 +11,8 @@ export interface StaffMember {
   sortOrder: number;
   revision: number;
   active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
   socialLinks?: StaffSocialLinks;
 }
 

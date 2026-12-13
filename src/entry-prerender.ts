@@ -9,7 +9,7 @@ import AppHeader from './components/layout/AppHeader.vue';
 import AppFooter from './components/layout/AppFooter.vue';
 import { useProgramsStore } from './store/useProgramsStore';
 import { useSiteStore } from './store/useSiteStore';
-import { setPublishedPrograms, setPublishedOpportunities } from './seo/site';
+import { setPublishedPrograms, setPublishedOpportunities, setPublishedStaff } from './seo/site';
 import ar from './i18n/ar.json';
 import en from './i18n/en.json';
 import { useStaffStore } from './store/useStaffStore';
@@ -28,6 +28,7 @@ export async function render(path: string, locale: 'ar' | 'en', content?: Preren
   setPublishedPrograms(programs.programs);
   setPublishedOpportunities(content?.careers?.opportunities || []);
   if (content?.staff) useStaffStore(pinia).staffData = content.staff;
+  setPublishedStaff(content?.staff?.members || []);
   const site = useSiteStore(pinia);
   site.currentLocale = locale;
   site.isRTL = locale === 'ar';

@@ -1,9 +1,11 @@
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms, setPublishedOpportunities } from '../../src/seo/site';
+import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/utils/programsApi';
 import { parseCareersDocument } from '../../src/utils/careersApi';
+import { parseStaffData } from '../../src/utils/staffApi';
+import { staffProfileMeta, staffProfileName, staffProfileImage } from '../../shared/staff-profile.mjs';
 
 /** Read-only smoke check: never sends Analytics events or requests private reports. */
 export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
@@ -53,6 +55,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   // seed or the program registry left by a previous check in this process.
   setPublishedPrograms([]);
   setPublishedOpportunities([]);
+  setPublishedStaff([]);
   await inspect('/programs-snapshot.json', async () => {
     const response = await request('/programs-snapshot.json');
     requireValue(response.ok, `HTTP ${response.status}`);
@@ -66,6 +69,12 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     requireValue(response.ok, `HTTP ${response.status}`);
     try { setPublishedOpportunities(parseCareersDocument(await response.json()).opportunities); }
     catch { throw new Error('Invalid published careers document'); }
+  });
+  await inspect('/staff-snapshot.json', async () => {
+    const response = await request('/staff-snapshot.json');
+    requireValue(response.ok, `HTTP ${response.status}`);
+    try { setPublishedStaff(parseStaffData(await response.json()).members); }
+    catch { throw new Error('Invalid published staff document'); }
   });
   const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
   const aliases = [
@@ -98,9 +107,24 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
           }
           requireValue(document.querySelector('meta[property="og:url"]')?.getAttribute('content') === expected.url, 'Incorrect social sharing URL');
           requireValue(document.querySelector('meta[property="og:image"]')?.getAttribute('content') === expected.image, 'Incorrect social sharing image');
-          requireValue((document.querySelector('main')?.textContent?.trim().length || 0) > 100, 'Page content is unavailable before JavaScript');
+          const member = activeStaff.find(member => item.route === staffProfilePath(member).replace(/\/$/, ''));
+          const visible = document.querySelector('main')?.textContent?.trim() || '';
+          requireValue(member ? visible.includes(staffProfileName(member, item.locale)) : visible.length > 100, 'Page content is unavailable before JavaScript');
           const schemas = [...document.querySelectorAll('script[type="application/ld+json"]')]
             .flatMap(script => JSON.parse(script.textContent || '{}')['@graph'] || []);
+          if (member) {
+            const profile = schemas.find(entity => entity['@type'] === 'ProfilePage');
+            const person = schemas.find(entity => entity['@type'] === 'Person');
+            const expectedProfile = staffProfileMeta(member, item.locale).graph;
+            requireValue(profile && person && profile.mainEntity?.['@id'] === person['@id']
+              && person.name === staffProfileName(member, item.locale), 'ProfilePage must identify the published employee');
+            for (const entity of expectedProfile) {
+              const current = schemas.find(item => item['@id'] === entity['@id']);
+              for (const [key, value] of Object.entries(entity)) requireValue(JSON.stringify(current?.[key]) === JSON.stringify(value), 'Staff profile metadata does not match the public CMS record');
+            }
+            requireValue(document.querySelector('meta[property="og:type"]')?.getAttribute('content') === 'profile', 'Staff sharing type must be a profile');
+            requireValue(staffProfileImage(member) ? person.image === staffProfileImage(member) : !person.image, 'Only a published portrait may be the Person image');
+          }
           const station = schemas.find(entity => entity['@type'] === 'RadioStation');
           requireValue(station && SOCIAL_LINKS.every(link => station.sameAs?.includes(link)), 'Official channel profiles are missing from station metadata');
           requireValue([...document.querySelectorAll('script[src]')].some(script => {
@@ -208,6 +232,21 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
       requireValue(pages.every(({ route, locale }) => locations.includes(SITE_URL + localizedPath(route, locale))), 'Sitemap does not cover every canonical page');
       requireValue(locations.includes(`${SITE_URL}/news/`), 'Sitemap does not include the live news archive');
       requireValue(locations.includes(`${SITE_URL}/news/?lang=en`), 'Sitemap does not include the English news archive');
+      for (const member of activeStaff) for (const locale of ['ar', 'en'] as const) {
+        const seo = staffProfileMeta(member, locale);
+        const entry = [...dom.window.document.querySelectorAll('url')].find(item => item.querySelector('loc')?.textContent === seo.url);
+        const alternates = entry?.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link');
+        requireValue(alternates?.length === seo.alternates.length && seo.alternates.every(alternate => [...alternates].some(link =>
+          link.getAttribute('rel') === 'alternate' && link.getAttribute('hreflang') === alternate.hreflang && link.getAttribute('href') === alternate.href)), 'Staff sitemap profile has incorrect language alternates');
+        const portraits = entry?.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc');
+        const image = staffProfileImage(member);
+        requireValue(image ? portraits?.length === 1 && portraits[0].textContent === image : portraits?.length === 0, 'Staff sitemap must use only the published portrait');
+        if (member.updatedAt && Number.isFinite(Date.parse(member.updatedAt)) && Date.parse(member.updatedAt) <= Date.now()) {
+          const modified = entry?.querySelector('lastmod')?.textContent || '';
+          requireValue(/^\d{4}-\d{2}-\d{2}T/.test(modified) && Date.parse(modified) >= Date.parse(member.updatedAt)
+            && Date.parse(modified) <= Date.now(), 'Staff sitemap must retain the saved profile modification time');
+        }
+      }
       for (const location of [`${SITE_URL}/news/`, `${SITE_URL}/news/?lang=en`]) {
         const entry = [...dom.window.document.querySelectorAll('url')].find(item => item.querySelector('loc')?.textContent === location);
         const alternates = entry?.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link');

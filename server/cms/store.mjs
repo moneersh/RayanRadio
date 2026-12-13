@@ -11,6 +11,8 @@ const member = row => ({
   positionEn: row.position_en, positionAr: row.position_ar,
   bio: { en: row.bio_en, ar: row.bio_ar }, image: row.image,
   sortOrder: row.sort_order, revision: row.revision, active: row.active === 1,
+  createdAt: new Date(row.created_at).toISOString(),
+  updatedAt: new Date(row.updated_at).toISOString(),
   socialLinks: socialLinks(row.social_links_json),
   ...Object.fromEntries(Object.entries(JSON.parse(row.extras_json)).filter(([key]) => ['speciality', 'experience', 'programs'].includes(key))),
 });
