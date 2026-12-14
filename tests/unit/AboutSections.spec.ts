@@ -158,7 +158,7 @@ describe('About section disclosures', () => {
     await nextTick();
     expect(panel(page, 'editorial').hidden).toBe(true);
     expect(page.get('#team .about-team-directory-link').isVisible()).toBe(true);
-    expect(page.find('#team-panel').exists()).toBe(false);
+    expect(page.get('#team-panel .about-team-directory-link').isVisible()).toBe(true);
   });
 
   it('opens the destination when visitors use the page section links', async () => {

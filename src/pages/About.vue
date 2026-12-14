@@ -251,14 +251,17 @@
           <h2 id="staff-team-title">
             {{ directoryCopy.heading }}
           </h2>
-          <p>{{ directoryCopy.description }}</p>
-          <router-link
-            :to="teamDirectoryPath(locale)"
-            class="about-team-directory-link"
-          >
-            {{ locale === 'ar' ? 'تعرّف على الفريق' : 'View the team' }}
-            <span aria-hidden="true">↗</span>
-          </router-link>
+          <!-- Retain the current CMS shell hook while the two releases switch. -->
+          <div id="team-panel">
+            <p>{{ directoryCopy.description }}</p>
+            <router-link
+              :to="teamDirectoryPath(locale)"
+              class="about-team-directory-link"
+            >
+              {{ locale === 'ar' ? 'تعرّف على الفريق' : 'View the team' }}
+              <span aria-hidden="true">↗</span>
+            </router-link>
+          </div>
         </section>
       </div>
     </div>
