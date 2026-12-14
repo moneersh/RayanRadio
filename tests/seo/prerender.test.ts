@@ -8,6 +8,8 @@ import { parseProgramsDocument, programImageUrl } from '../../src/utils/programs
 import { parseCareersDocument } from '../../src/utils/careersApi';
 import { parseStaffData } from '../../src/utils/staffApi';
 import { staffProfileMeta, staffProfileName } from '../../shared/staff-profile.mjs';
+import { teamDirectoryMeta, teamDirectoryPath, TEAM_DIRECTORY_COPY } from '../../shared/team-directory.mjs';
+import { latestContentDate } from '../../src/seo/prerender-content';
 import type { Program } from '../../src/types/content';
 
 // Metadata expectations must use the same published CMS document as the build.
@@ -262,7 +264,7 @@ test('the team sitemap contains only canonical bilingual names, saved portraits 
   const document = new JSDOM(readFileSync('dist/team/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
   const entries = [...document.querySelectorAll('url')];
   const locations = entries.map(entry => entry.querySelector('loc')?.textContent);
-  assert.equal(entries.length, activeStaff.length * 2);
+  assert.equal(entries.length, activeStaff.length * 2 + 2);
   for (const member of activeStaff) for (const locale of ['ar', 'en'] as const) {
     const seo = staffProfileMeta(member, locale);
     assert.ok(locations.includes(seo.url));
@@ -271,5 +273,25 @@ test('the team sitemap contains only canonical bilingual names, saved portraits 
     const modified = entry.querySelector('lastmod')?.textContent;
     const saved = member.updatedAt && Date.parse(member.updatedAt) <= Date.now() ? new Date(member.updatedAt).toISOString() : undefined;
     assert.equal(modified, saved);
+  }
+});
+
+
+test('the dedicated Team directory is complete, canonical and discoverable in both languages before JavaScript', () => {
+  const teamSitemap = new JSDOM(readFileSync('dist/team/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
+  for (const locale of ['ar', 'en'] as const) {
+    const meta = teamDirectoryMeta(activeStaff, locale);
+    const document = new JSDOM(readFileSync(path.join('dist', teamDirectoryPath(locale), 'index.html'), 'utf8'), { url: meta.url }).window.document;
+    assert.equal(document.querySelector('h1')?.textContent?.trim(), TEAM_DIRECTORY_COPY[locale].heading);
+    assert.ok(document.querySelector('main')?.textContent?.includes(TEAM_DIRECTORY_COPY[locale].description));
+    for (const member of activeStaff) assert.ok([...document.querySelectorAll('main a')].some(link => link.getAttribute('href') === staffProfilePath(member, locale)));
+    const graph = JSON.parse(document.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'];
+    for (const expected of meta.graph) {
+      const entity = graph.find((item: Record<string, unknown>) => item['@id'] === expected['@id']);
+      for (const [key, value] of Object.entries(expected)) assert.deepEqual(entity[key], value);
+    }
+    const entry = [...teamSitemap.querySelectorAll('url')].find(entry => entry.querySelector('loc')?.textContent === meta.url);
+    assert.ok(entry, 'The directory belongs in the Team discovery sitemap');
+    assert.equal(entry.querySelector('lastmod')?.textContent, latestContentDate([staff.metadata.lastUpdated, ...staff.members.map(member => member.updatedAt)]));
   }
 });

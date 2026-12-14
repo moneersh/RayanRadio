@@ -197,7 +197,7 @@ test('public deployment check rejects an invalid snapshot and clears any previou
     ? { body: JSON.stringify({ programs: [{ id: 'unvalidated' }], page: {} }) }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 14 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 16 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
 });
 
@@ -214,7 +214,7 @@ test('public deployment check rejects a null snapshot instead of accepting a fai
     ? { body: 'null' }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 14 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 16 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
 });
 
@@ -233,7 +233,7 @@ test('public deployment check accepts a valid empty CMS document and empty progr
     }) };
     return {};
   }));
-  assert.equal(result.expectedPages, 14 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 16 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
   assert.deepEqual(result.failures, []);
 });
@@ -333,7 +333,7 @@ test('public deployment check requires the current validated staff snapshot and 
   for (const body of ['null', '{"members":[]}']) {
     const result = await checkSeoDeployment(builtSite(pathname => pathname === '/staff-snapshot.json' ? { body } : {}));
     assert.ok(result.failures.includes('/staff-snapshot.json: Invalid published staff document'));
-    assert.equal(result.expectedPages, 14 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
+    assert.equal(result.expectedPages, 16 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
   }
   const missing = await checkSeoDeployment(builtSite(pathname => pathname === '/staff-snapshot.json' ? { status: 503 } : {}));
   assert.ok(missing.failures.includes('/staff-snapshot.json: HTTP 503'));
@@ -343,13 +343,26 @@ test('public deployment check permits an actually empty staff directory without 
   const empty = { ...staffSnapshot, members: [], departments: [], metadata: { ...staffSnapshot.metadata, totalMembers: 0, departments: 0 } };
   const result = await checkSeoDeployment(builtSite((pathname, html) => {
     if (pathname === '/staff-snapshot.json') return { body: JSON.stringify(empty) };
-    if (pathname === '/team/sitemap.xml') return { body: '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>' };
+    if (pathname === '/team/sitemap.xml') return { body: changeXml(html, document => {
+      for (const entry of [...document.querySelectorAll('url')]) if (/\/team\/[^/]+\/$/.test(entry.querySelector('loc')?.textContent || '')) entry.remove();
+    }) };
+    if (pathname === '/team/' || pathname === '/en/team/') {
+      const dom = new JSDOM(html);
+      const document = dom.window.document;
+      for (const card of [...document.querySelectorAll('[data-member-id]')]) card.remove();
+      const script = document.querySelector('script[type="application/ld+json"]')!;
+      const data = JSON.parse(script.textContent!);
+      const list = data['@graph'].find((entity: Record<string, unknown>) => String(entity['@id']).endsWith('#team-directory'));
+      list.numberOfItems = 0; list.itemListElement = [];
+      script.textContent = JSON.stringify(data).replace(/</g, '\\u003c');
+      const body = dom.serialize(); dom.window.close(); return { body };
+    }
     if (pathname === '/sitemap.xml') return { body: changeXml(html, document => {
       for (const entry of [...document.querySelectorAll('url')]) if (/\/team\/[^/]+\/$/.test(entry.querySelector('loc')?.textContent || '')) entry.remove();
     }) };
     return {};
   }));
-  assert.equal(result.expectedPages, 14 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
+  assert.equal(result.expectedPages, 16 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
   assert.deepEqual(result.failures, []);
 });
 
@@ -397,8 +410,26 @@ test('public deployment check rejects staff IDs or duplicate URLs in the canonic
   for (const duplicate of [false, true]) {
     const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === '/team/sitemap.xml' ? { body: changeXml(html, document => {
       if (duplicate) document.documentElement.append(document.querySelector('url')!.cloneNode(true));
-      else document.querySelector('loc')!.textContent = SITE_URL + staffProfilePath(buildStaff[0].id);
+      else [...document.querySelectorAll('loc')].find(location => /\/team\/[^/]+\/$/.test(location.textContent || ''))!.textContent = SITE_URL + staffProfilePath(buildStaff[0].id);
     }) } : {}));
     assert.deepEqual(result.failures, ['/team/sitemap.xml: Team sitemap must contain exactly the published canonical name URLs']);
   }
+});
+
+
+test('public deployment check detects a missing published employee link on the Team directory', { skip: !buildStaff.length }, async () => {
+  const result = await checkSeoDeployment(builtSite((pathname, html) => {
+    if (pathname !== '/en/team/') return {};
+    const dom = new JSDOM(html);
+    const path = staffProfilePath(buildStaff[0], 'en');
+    for (const link of [...dom.window.document.querySelectorAll('main a')]) if (link.getAttribute('href') === path) link.remove();
+    const body = dom.serialize(); dom.window.close(); return { body };
+  }));
+  assert.deepEqual(result.failures, ['/en/team/: Team directory must link every active canonical profile before JavaScript']);
+});
+
+test('public deployment check permits a sparse employee alias when the actual name remains readable', { skip: !buildStaff.length }, async () => {
+  const member = buildStaff[0], alias = staffProfileAliasPaths(member, 'en')[0];
+  const result = await checkSeoDeployment(builtSite((pathname, html) => pathname === alias ? { body: html.replace(/<main(?:\s[^>]*)?>[\s\S]*?<\/main>/, `<main><h1>${member.nameEn}</h1></main>`) } : {}));
+  assert.deepEqual(result.failures, []);
 });

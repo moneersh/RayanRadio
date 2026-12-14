@@ -6,6 +6,7 @@ import { activeStaff, localizedPath, programPath, resolveLegacyPage, resolveProg
 import { createPageScroll } from '../utils/pageScroll';
 import { requiresPrivateDocumentNavigation } from '../utils/recruitmentPrivacy';
 import { staffProfileMatches, staffProfilePath } from '../../shared/staff-profile.mjs';
+import { teamDirectoryPath } from '../../shared/team-directory.mjs';
 
 const history = createWebHistory(import.meta.env.BASE_URL);
 const pageScroll = createPageScroll();
@@ -45,6 +46,10 @@ router.beforeEach(to => {
   if (to.query.lang === 'ar' || to.query.lang === 'en') {
     const { lang, ...query } = to.query;
     return { path: localizedPath(to.path, String(lang)), query, hash: to.hash, replace: true };
+  }
+  if (to.name === 'team') {
+    const canonical = teamDirectoryPath(/^\/en(?:\/|$)/i.test(to.path) ? 'en' : 'ar');
+    if (canonical !== to.path) return { path: canonical, query: to.query, hash: to.hash, replace: true };
   }
   if (to.name === 'staff-profile') {
     const identifier = String(to.params.id);

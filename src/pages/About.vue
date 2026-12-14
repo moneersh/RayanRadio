@@ -39,10 +39,9 @@
             href="#editorial"
             @click="openSection('editorial')"
           >{{ t('about.editorialStandards.title') }}</a>
-          <a
-            href="#team"
-            @click="openSection('team')"
-          >{{ t('about.meetOurTeam') }}</a>
+          <router-link :to="teamDirectoryPath(locale)">
+            {{ t('about.meetOurTeam') }}
+          </router-link>
         </nav>
       </div>
     </section>
@@ -244,43 +243,43 @@
           </AboutDisclosure>
         </div>
 
-        <div
-          class="about-disclosure-slot"
-          data-about-section="team"
+        <section
+          id="team"
+          class="about-team-directory"
+          aria-labelledby="staff-team-title"
         >
-          <AboutDisclosure
-            id="team"
-            :title="t('about.meetOurTeam')"
-            :preview="t('about.sections.teamPreview')"
-            :paths="['M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 21v-2a7 7 0 0 1 14 0v2', 'M18 4a3 3 0 0 1 0 6m3 11v-2a7 7 0 0 0-3-5']"
-            :expanded="expandedSection === 'team'"
-            :emphasized="emphasizedSection === 'team'"
-            :open-label="t('about.sections.open')"
-            :close-label="t('about.sections.close')"
-            @toggle="toggleSection('team')"
+          <h2 id="staff-team-title">
+            {{ directoryCopy.heading }}
+          </h2>
+          <p>{{ directoryCopy.description }}</p>
+          <router-link
+            :to="teamDirectoryPath(locale)"
+            class="about-team-directory-link"
           >
-            <StaffTeam embedded />
-          </AboutDisclosure>
-        </div>
+            {{ locale === 'ar' ? 'تعرّف على الفريق' : 'View the team' }}
+            <span aria-hidden="true">↗</span>
+          </router-link>
+        </section>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AboutDisclosure from "../components/about/AboutDisclosure.vue";
 import ChairmanMessage from "../components/about/ChairmanMessage.vue";
 import EditorialIllustration from "../components/about/EditorialIllustration.vue";
 import GoalsIllustration from "../components/about/GoalsIllustration.vue";
-import StaffTeam from "../components/about/StaffTeam.vue";
+import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from "../../shared/team-directory.mjs";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import type { PublishedChairmanMessage } from "../types/chairman";
 
 const { t, locale } = useI18n();
-type SectionId = "chairman-message" | "mechanisms" | "goals" | "editorial" | "team";
+type SectionId = "chairman-message" | "mechanisms" | "goals" | "editorial";
+const directoryCopy = computed(() => TEAM_DIRECTORY_COPY[locale.value === 'en' ? 'en' : 'ar']);
 const expandedSection = ref<SectionId | null>(null);
 const emphasizedSection = ref<string | null>(null);
 const hasChairman = ref(Boolean(inject<PublishedChairmanMessage | null>("prerender-chairman-message", null)));
@@ -304,12 +303,16 @@ const onChairmanAvailability = (available: boolean) => {
 const openHashSection = () => {
   let hash: string;
   try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+  if (hash === 'team' || hash === 'staff-team-title') {
+    expandedSection.value = null;
+    void nextTick(() => document.getElementById(hash)?.scrollIntoView?.({ block: 'start' }));
+    return;
+  }
   const sections: Record<string, SectionId> = {
     "chairman-message": "chairman-message", "chairman-message-title": "chairman-message",
     mechanisms: "mechanisms", "mechanisms-title": "mechanisms",
     goals: "goals", "goals-title": "goals",
     editorial: "editorial", "editorial-title": "editorial",
-    team: "team", "staff-team-title": "team",
   };
   if (Object.prototype.hasOwnProperty.call(sections, hash)) openSection(sections[hash]);
 };
@@ -529,6 +532,12 @@ useSeo();
 .about-overview { padding-block: 30px 64px; }
 .overview-hint { margin: 0 0 22px; color: #4a5d82; font-size: 14px; line-height: 1.8; }
 .about-disclosures { display: grid; gap: 20px; }
+.about-team-directory { padding: 28px 32px; border: 1px solid #dee5f3; border-radius: 18px; background: #fff; }
+.about-team-directory h2 { margin: 0 0 10px; color: #25397c; font-size: 22px; font-weight: 800; line-height: 1.6; }
+.about-team-directory p { margin: 0; color: #4a5d82; font-size: 15px; line-height: 1.9; }
+.about-team-directory-link { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 16px; padding: 10px 18px; border-radius: 10px; color: #172656; background: #f57e20; font-size: 14px; font-weight: 700; text-decoration: none; }
+.about-team-directory-link:hover { background: #ffa356; }
+.about-team-directory-link:focus-visible { outline: 2px solid #f57e20; outline-offset: 4px; }
 .about-disclosure-slot { min-width: 0; }
 .detail-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 52px; height: 52px; margin-bottom: 18px; border: 1px solid rgb(37 57 124 / 10%); border-radius: 16px; background: linear-gradient(135deg, rgb(37 57 124 / 7%), rgb(245 126 32 / 10%)); color: #25397c; }
 .detail-icon svg { width: 27px; height: 27px; }
@@ -568,6 +577,7 @@ useSeo();
   .about-hero p { font-size: 15px; }
   .about-overview { padding-block: 24px 40px; }
   .about-disclosures { gap: 16px; }
+  .about-team-directory { padding: 22px; }
   .editorial-layout { padding: 20px; }
   .goals-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }

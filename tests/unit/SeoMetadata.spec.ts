@@ -105,7 +105,7 @@ describe('published content for search-engine HTML', () => {
     photo_url: 'https://admin.rayanfm.net/media/chairman.webp',
     published_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-21T10:00:00Z',
   };
-  it('loads public staff and published statements without credentials and renders them into About HTML', async () => {
+  it('loads published staff into Team and the published statement into About without credentials', async () => {
     const staff = structuredClone(seed);
     staff.members[0].nameEn = 'Freshly Published Presenter';
     const request = vi.fn(async (url: RequestInfo | URL, _options?: RequestInit) => new Response(JSON.stringify(
@@ -121,7 +121,10 @@ describe('published content for search-engine HTML', () => {
     // mounting. This direct SSR render must use the real page components.
     transformVNodeArgs();
     const html = await render('/en/about/', 'en', content);
-    expect(html).toContain('Freshly Published Presenter');
+    expect(html).not.toContain('Freshly Published Presenter');
+    expect(html).toContain('/en/team/');
+    const team = await render('/en/team/', 'en', content);
+    expect(team).toContain('Freshly Published Presenter');
     expect(html).toContain(chairman.message_en);
     expect(html).toContain('Station Chairman');
   });

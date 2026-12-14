@@ -1,6 +1,7 @@
 import { CONTENT_FEEDS, CONTENT_WEBSUB_HUB } from '../../shared/content-discovery.mjs';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 import { staffProfilePath } from '../../shared/staff-profile.mjs';
+import { teamDirectoryPath } from '../../shared/team-directory.mjs';
 
 const SITE = 'https://rayanfm.net';
 const PATH = '/content-updates.xml';
@@ -56,7 +57,7 @@ export async function readContentFeedSnapshot(programsStore, hrStore, { now = Da
     programsUpdatedAt: latest([source.updatedAt, source.page.updatedAt, ...programs.map(item => item.updatedAt)], at),
     opportunities: positions.map(item => pick(item, opportunityFields)), careersUpdatedAt: savedDate(careersUpdatedAt, at),
     ...(staff ? { members: members.map(item => ({ ...pick(item, ['id', 'nameAr', 'nameEn', 'positionAr', 'positionEn', 'updatedAt', 'profileSlug', 'profileAliases']), bio: pick(item.bio, ['ar', 'en']) })),
-      team: pick(staff.teamInfo, ['titleAr', 'titleEn', 'descriptionAr', 'descriptionEn']), staffUpdatedAt: savedDate(staff.metadata.lastUpdated, at) } : {}),
+      team: pick(staff.teamInfo, ['titleAr', 'titleEn', 'descriptionAr', 'descriptionEn']), staffUpdatedAt: latest([staff.metadata.lastUpdated, ...members.map(member => member.updatedAt)], at) } : {}),
   };
 }
 
@@ -93,7 +94,7 @@ function rss(snapshot, locale, now) {
       description: [markdownPlain(translated(item, 'description', locale)), translated(item, 'host', locale), translated(item, 'schedule', locale)].filter(Boolean).join('\n\n'), updatedAt: item.updatedAt })),
     ...recent(snapshot.opportunities, 'updated_at').map(item => ({ title: opportunityText(item, 'title', locale), url: `${SITE}${prefix}/careers/${encodeURIComponent(item.slug)}/`,
       description: opportunityText(item, 'description', locale), updatedAt: item.updated_at || item.published_at })),
-    ...(snapshot.team ? [{ title: snapshot.team[`title${locale === 'ar' ? 'Ar' : 'En'}`] || t.team, url: `${SITE}${prefix}/about/`,
+    ...(snapshot.team ? [{ title: snapshot.team[`title${locale === 'ar' ? 'Ar' : 'En'}`] || t.team, url: SITE + teamDirectoryPath(locale),
       description: markdownPlain(snapshot.team[`description${locale === 'ar' ? 'Ar' : 'En'}`] || ''), updatedAt: snapshot.staffUpdatedAt }] : []),
     ...recent(snapshot.members || [], 'updatedAt', 'id').map(item => ({ title: item[`name${locale === 'ar' ? 'Ar' : 'En'}`] || item.nameAr || item.nameEn,
       url: SITE + staffProfilePath(item, locale), description: [item[`position${locale === 'ar' ? 'Ar' : 'En'}`], markdownPlain(item.bio?.[locale] || '')].filter(Boolean).join('\n\n'), updatedAt: item.updatedAt })),

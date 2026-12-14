@@ -11,8 +11,17 @@ beforeEach(() => setPublishedStaff([{
 afterEach(() => setPublishedStaff([]));
 
 describe('stable staff profile navigation', () => {
+  it.each(['ar', 'en'])('opens the dedicated team directory in %s', async locale => {
+    await router.push({ path: `${locale === 'en' ? '/en' : ''}/team/`, force: true });
+    expect(router.currentRoute.value.name).toBe('team');
+    expect(router.currentRoute.value.path).toBe(`${locale === 'en' ? '/en' : ''}/team/`);
+  });
+  it('normalizes a directory route without changing a profile identifier', async () => {
+    await router.push('/EN/TEAM?source=shared#staff-team-title');
+    expect(router.currentRoute.value.fullPath).toBe('/en/team/?source=shared#staff-team-title');
+  });
   it.each(['ar', 'en'])('opens the profile directly in %s', async locale => {
-    await router.push(`${locale === 'en' ? '/en' : ''}/team/nadia_qadi/`);
+    await router.push({ path: `${locale === 'en' ? '/en' : ''}/team/nadia_qadi/`, force: true });
     expect(router.currentRoute.value.name).toBe('staff-profile');
     expect(router.currentRoute.value.params.id).toBe('nadia_qadi');
   });

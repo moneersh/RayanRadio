@@ -30,12 +30,13 @@ const programUrls: string[] = [];
 const staffUrls: string[] = [];
 let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
-const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
+const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/team': 'Team', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
 const committedUpdate = (route: string) => {
   const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
     '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/utils/programsApi.ts'],
-    '/about': ['src/pages/About.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts', 'src/utils/chairmanApi.ts'],
+    '/about': ['src/pages/About.vue', 'src/components/about/AboutDisclosure.vue', 'src/components/about/ChairmanMessage.vue', 'src/components/about/EditorialIllustration.vue', 'src/components/about/GoalsIllustration.vue', 'shared/team-directory.mjs', 'src/utils/chairmanApi.ts'],
+    '/team': ['shared/team-directory.mjs', 'shared/staff-profile.mjs', 'src/pages/Team.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts'],
     '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/utils/programsApi.ts'],
     '/careers': ['src/pages/careers', 'src/components/careers', 'src/utils/careersApi.ts'],
     '/contact': ['src/pages/Contact.vue', 'src/components/contact'],
@@ -81,7 +82,8 @@ try {
     const opportunity = activeOpportunities.find(item => route === `/careers/${item.slug}`);
     const lastmod = latestContentDate([
       sourceUpdate,
-      ...(route === '/about' ? [content?.staff?.metadata.lastUpdated, content?.chairman?.updated_at] : []),
+      ...(route === '/about' ? [content?.chairman?.updated_at] : []),
+      ...(route === '/team' ? [staff.metadata.lastUpdated, ...staff.members.map(member => member.updatedAt)] : []),
       ...(['/', '/programs'].includes(route) ? [programs.updatedAt, programs.page.updatedAt] : []),
       program?.updatedAt,
       member?.updatedAt,
@@ -132,6 +134,10 @@ try {
       }
       const entry = `  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${program || member?.image ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`;
       urls.push(entry);
+      if (route === '/team') {
+        const directoryModified = latestContentDate([staff.metadata.lastUpdated, ...staff.members.map(member => member.updatedAt)]);
+        staffUrls.push(`  <url><loc>${escape(seo.url)}</loc>${directoryModified ? `<lastmod>${directoryModified}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}</url>`);
+      }
       const staffModified = member && latestContentDate([member.updatedAt]);
       if (member) staffUrls.push(`  <url><loc>${escape(seo.url)}</loc>${staffModified ? `<lastmod>${staffModified}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${member.image ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`);
       const programModified = program && latestContentDate([program.updatedAt]);

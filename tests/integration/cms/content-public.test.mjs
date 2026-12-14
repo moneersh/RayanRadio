@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
-import { staffProfilePath } from '../../../shared/staff-profile.mjs';
+import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from '../../../shared/team-directory.mjs';
 import { build } from 'esbuild';
 
 const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
@@ -19,7 +19,7 @@ const page = { title: 'برامج الريان', titleEn: 'Current radio program
 const program = { title: 'برنامج جديد', titleEn: 'New radio program', slug: 'new-radio-program', description: 'وصف البرنامج الجديد', descriptionEn: 'A new program from the CMS.', host: 'مقدم البرنامج', hostEn: 'Current presenter', schedule: 'كل يوم أربعاء', scheduleEn: 'Every Wednesday', image: '/media/program.webp', category: 'heritage', categoryLabel: 'تراث', categoryLabelEn: 'Heritage', duration: 'ساعة', durationEn: 'One hour', frequency: 'أسبوعياً', frequencyEn: 'Weekly', tags: ['ثقافة'], tagsEn: ['Culture'], playlistId: '', seoDescription: '', seoDescriptionEn: '', isActive: true, sortOrder: 0 };
 
 async function fixture(t) {
-  const paths = ['server/cms/content-public.mjs', 'server/cms/programs-public.mjs', 'server/cms/programs.mjs', 'server/cms/store.mjs', 'server/cms/errors.mjs', 'shared/staff-social-links.mjs', 'shared/staff-profile.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs'];
+  const paths = ['server/cms/content-public.mjs', 'server/cms/programs-public.mjs', 'server/cms/programs.mjs', 'server/cms/store.mjs', 'server/cms/errors.mjs', 'shared/staff-social-links.mjs', 'shared/staff-profile.mjs', 'shared/team-directory.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs'];
   const files = paths.map(path => ({ type: 'ESModule', path: `/virtual/${path}`, contents: readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8') }));
   files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/server/cms/entry.mjs', contents: `
@@ -79,7 +79,7 @@ async function fixture(t) {
 
 const documentOf = async response => new JSDOM(await response.text()).window.document;
 
-test('published profile biographies and chairman statements share safe Markdown with contextual headings', async t => {
+test('published chairman statements retain safe Markdown and contextual headings while team content has its own directory', async t => {
   const f = await fixture(t);
   await f.change({ createStaff: { ...staff, bioAr: '## الخبرة\n\n**إعداد البرامج** و[المحطة](https://rayanfm.net/).', bioEn: '## Experience\n\n**Program production** and [the station](https://rayanfm.net/).' } });
   const { result: draft } = await f.change({ saveChairman: { ...chairman, revision: 1,
@@ -88,9 +88,8 @@ test('published profile biographies and chairman statements share safe Markdown 
   await f.change({ publishChairman: draft.revision });
   for (const [prefix, bioHeading, messageHeading] of [['', 'الخبرة', 'رسالتنا'], ['/en', 'Experience', 'Our mission']]) {
     const document = await documentOf(await f.read(`${prefix}/about/`));
-    assert.equal(document.querySelector('.cms-public-bio h4').textContent, bioHeading);
-    assert.ok(document.querySelector('.cms-public-bio strong'));
-    assert.equal(document.querySelector('.cms-public-bio a').href, origin + '/');
+    assert.equal(document.querySelector('.cms-public-bio'), null);
+    assert.doesNotMatch(document.querySelector('#team').textContent, new RegExp(bioHeading));
     assert.equal(document.querySelector('.cms-public-statement h3').textContent, messageHeading);
     assert.equal(document.querySelectorAll('.cms-public-statement li').length, 2);
     assert.equal(document.querySelectorAll('.cms-public-statement script').length, 0);
@@ -137,16 +136,37 @@ test('home HTML reflects new programs and removals immediately while preserving 
   assert.deepEqual(JSON.parse(empty.querySelector('[data-seo-schema]').textContent)['@graph'].find(node => node['@type'] === 'ItemList').itemListElement, []);
 });
 
-test('About HTML receives staff edits, archives and only explicitly published chairman snapshots without rebuilds', async t => {
+test('About keeps a visible bilingual Team link and legacy anchor without duplicating the public staff directory', async t => {
   const f = await fixture(t);
   const { result: created } = await f.change({ createStaff: staff });
+  for (const locale of ['ar', 'en']) {
+    const document = await documentOf(await f.read(locale === 'en' ? '/en/about/' : '/about/'));
+    const team = document.querySelector('#team');
+    assert.ok(team);
+    assert.equal(team.querySelector('h2').id, 'staff-team-title');
+    assert.equal(team.querySelector('h2').textContent, TEAM_DIRECTORY_COPY[locale].heading);
+    assert.equal(team.querySelector('p').textContent, TEAM_DIRECTORY_COPY[locale].description);
+    assert.equal(team.querySelector('a').getAttribute('href'), teamDirectoryPath(locale));
+    assert.equal(team.querySelector('[hidden]'), null);
+    assert.equal(document.querySelectorAll('[data-member-id], #team-panel, .cms-public-staff-grid').length, 0);
+    assert.doesNotMatch(document.querySelector('main').textContent, /New presenter|Program presenter|newly published biography|Old staff snapshot/);
+    assert.equal(document.querySelector('.section-nav a[href="#team"]'), null);
+    assert.ok(document.querySelector('.section-nav a[href="' + teamDirectoryPath(locale) + '"]'));
+    assert.equal(document.querySelectorAll('h1').length, 1);
+  }
+  const { result: edited } = await f.change({ updateStaff: { id: created.id, input: { ...staff, nameEn: 'Edited presenter', revision: created.revision } } });
+  await f.change({ archiveStaff: { id: edited.id, revision: edited.revision } });
+  await f.change({ mode: 'invalid-staff' });
+  const response = await f.read('/en/about/');
+  assert.equal(response.status, 200, 'About no longer depends on a valid staff roster');
+  const document = await documentOf(response);
+  assert.equal(document.querySelector('#team a').getAttribute('href'), '/en/team/');
+  assert.doesNotMatch(document.querySelector('#team').textContent, /Edited presenter|No staff profiles/);
+});
+
+test('About still displays only explicitly published chairman snapshots without rebuilds', async t => {
+  const f = await fixture(t);
   let document = await documentOf(await f.read('/en/about/'));
-  assert.match(document.querySelector('#team-panel').textContent, /New presenter|Program presenter|newly published biography/);
-  assert.equal(document.querySelector('#team-panel img').src, `${origin}/media/presenter.webp`);
-  assert.equal(document.querySelector('#team-panel img').alt, staff.nameEn);
-  assert.equal(document.querySelector('#team-panel .cms-public-socials a').href, staff.socialLinks.instagram);
-  assert.equal(document.querySelector('#team-panel h3 a').href, staffProfilePath(created, 'en'));
-  assert.equal(document.querySelector('#team-panel .cms-public-profile-link').href, staffProfilePath(created, 'en'));
   assert.equal(document.querySelector('#chairman-message-panel').textContent, '');
   assert.equal(document.querySelector('.section-nav a[href="#chairman-message"]'), null);
   assert.match(document.querySelector('[data-about-section="chairman-message"]').getAttribute('style'), /display:none/);
@@ -157,44 +177,33 @@ test('About HTML receives staff edits, archives and only explicitly published ch
   document = await documentOf(await f.read('/en/about/'));
   assert.match(document.querySelector('#chairman-message-panel').textContent, /newly published statement/);
   assert.match(document.querySelector('#chairman-message-panel').textContent, /second paragraph/);
-  assert.equal(document.querySelector('#chairman-message-panel img').src, `${origin}/media/chairman.webp`);
+  assert.equal(document.querySelector('#chairman-message-panel img').src, origin + '/media/chairman.webp');
   assert.equal(document.querySelectorAll('.section-nav a[href="#chairman-message"]').length, 1);
   assert.equal(document.querySelector('[data-about-section="chairman-message"]').hasAttribute('style'), false);
-  assert.ok(document.querySelector('#team-panel').hasAttribute('hidden'), 'The existing disclosure interaction is preserved');
   assert.match(document.querySelector('#editorial').textContent, /Existing station editorial/);
-  const { result: edited } = await f.change({ updateStaff: { id: created.id, input: { ...staff, nameEn: 'Edited presenter', revision: created.revision } } });
   await f.change({ saveChairman: { ...chairman, message_en: 'Private draft statement.', revision: draft.revision + 1 } });
   document = await documentOf(await f.read('/en/about/'));
-  assert.match(document.querySelector('#team-panel').textContent, /Edited presenter/);
-  assert.equal(document.querySelector('#team-panel h3 a').href, staffProfilePath(edited, 'en'));
-  assert.notEqual(staffProfilePath(edited), staffProfilePath(created));
-  assert.doesNotMatch(document.querySelector('main').textContent, /Old staff snapshot|Old chairman snapshot|Private draft/);
+  assert.doesNotMatch(document.querySelector('main').textContent, /Old chairman snapshot|Private draft/);
   assert.match(document.querySelector('#chairman-message-panel').textContent, /newly published statement/);
   document = await documentOf(await f.read('/about/'));
-  assert.match(document.querySelector('#team-panel').textContent, /مقدمة جديدة/);
   assert.match(document.querySelector('#chairman-message-panel').textContent, /كلمة منشورة جديدة/);
-  await f.change({ archiveStaff: { id: edited.id, revision: edited.revision } });
-  document = await documentOf(await f.read('/en/about/'));
-  assert.equal(document.querySelectorAll('[data-member-id]').length, 0);
-  assert.match(document.querySelector('#team-panel').textContent, /No staff profiles/);
 });
 
-test('HTML escaping protects published staff text and profile attributes', async t => {
-  const f = await fixture(t);
-  const hostile = '<img src=x onerror="alert(1)">';
-  await f.change({ createStaff: { ...staff, nameEn: hostile, bioEn: 'Words </p><script>alert(1)</script>', image: 'javascript:alert(1)', socialLinks: { instagram: 'javascript:alert(1)' } } });
+test('HTML escaping protects the published chairman statement and attributes', async t => {
+  const f = await fixture(t), hostile = '<img src=x onerror="alert(1)">';
+  const { result: draft } = await f.change({ saveChairman: { ...chairman, name_en: hostile, message_en: 'Words </p><script>alert(1)</script>', revision: 1 } });
+  await f.change({ publishChairman: draft.revision });
   const document = await documentOf(await f.read('/en/about/'));
   assert.equal(document.querySelector('.cms-public-profile h3').textContent, hostile);
-  assert.match(document.querySelector('#team-panel').textContent, /<script>alert\(1\)<\/script>/);
-  assert.equal(document.querySelectorAll('#team-panel script, #team-panel img, #team-panel .cms-public-socials a').length, 0);
-  assert.equal(document.querySelectorAll('#team-panel h3 a, #team-panel .cms-public-profile-link').length, 2);
+  assert.match(document.querySelector('#chairman-message-panel').textContent, /<script>alert\(1\)<\/script>/);
+  assert.equal(document.querySelectorAll('#chairman-message-panel script, #chairman-message-panel [onerror]').length, 0);
 });
 
 test('origin and CMS failures return a temporary noindex response instead of stale or fabricated content', async t => {
   const f = await fixture(t);
-  for (const mode of ['origin-error', 'origin-redirect', 'too-large', 'stream-too-large', 'invalid-shell', 'invalid-schema', 'storage-error', 'invalid-programs', 'invalid-staff']) {
+  for (const mode of ['origin-error', 'origin-redirect', 'too-large', 'stream-too-large', 'invalid-shell', 'invalid-schema', 'storage-error', 'invalid-programs']) {
     await f.change({ mode });
-    const response = await f.read(mode === 'invalid-staff' ? '/about/' : '/');
+    const response = await f.read('/');
     assert.equal(response.status, 503, mode);
     assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
     assert.equal(response.headers.get('Retry-After'), '60');

@@ -6,6 +6,8 @@ import { parseProgramsDocument } from '../../src/utils/programsApi';
 import { parseCareersDocument } from '../../src/utils/careersApi';
 import { parseStaffData } from '../../src/utils/staffApi';
 import { staffProfileMeta, staffProfileName, staffProfileImage } from '../../shared/staff-profile.mjs';
+import { teamDirectoryMeta, TEAM_DIRECTORY_COPY } from '../../shared/team-directory.mjs';
+import { latestContentDate } from '../../src/seo/prerender-content';
 
 /** Read-only smoke check: never sends Analytics events or requests private reports. */
 export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
@@ -14,6 +16,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   let aliasesChecked = 0;
   let redirectsChecked = 0;
   let missingPagesChecked = 0;
+  let staffDirectoryModified: string | undefined;
   const request = (pathname: string, redirect: RequestRedirect = 'error') => fetcher(SITE_URL + pathname, {
     signal: AbortSignal.timeout(15000), redirect, credentials: 'omit',
     headers: { 'Cache-Control': 'no-cache' },
@@ -73,7 +76,11 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
   await inspect('/staff-snapshot.json', async () => {
     const response = await request('/staff-snapshot.json');
     requireValue(response.ok, `HTTP ${response.status}`);
-    try { setPublishedStaff(parseStaffData(await response.json()).members); }
+    try {
+      const data = parseStaffData(await response.json());
+      setPublishedStaff(data.members);
+      staffDirectoryModified = latestContentDate([data.metadata.lastUpdated, ...data.members.map(member => member.updatedAt)]);
+    }
     catch { throw new Error('Invalid published staff document'); }
   });
   const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
@@ -128,8 +135,20 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
             requireValue(document.querySelector('meta[property="og:type"]')?.getAttribute('content') === 'profile', 'Staff sharing type must be a profile');
             requireValue(staffProfileImage(member) ? person.image === staffProfileImage(member) : !person.image, 'Only a published portrait may be the Person image');
           }
+          if (item.route === '/team') {
+            const expectedGraph = teamDirectoryMeta(activeStaff, item.locale).graph;
+            for (const entity of expectedGraph) {
+              const current = schemas.find(item => item['@id'] === entity['@id']);
+              for (const [key, value] of Object.entries(entity)) requireValue(JSON.stringify(current?.[key]) === JSON.stringify(value), 'Team directory metadata must describe the current published roster');
+            }
+            requireValue(document.querySelector('h1')?.textContent?.trim() === TEAM_DIRECTORY_COPY[item.locale].heading, 'Team directory heading is incorrect');
+            const links = [...document.querySelectorAll('main a[href]')].map(link => new URL(link.getAttribute('href')!, expected.url))
+              .filter(link => link.origin === SITE_URL && /^\/(?:en\/)?team\/[^/]+\/$/.test(link.pathname));
+            const locations = new Set(links.map(link => link.pathname));
+            requireValue(locations.size === activeStaff.length && activeStaff.every(member => locations.has(staffProfilePath(member, item.locale))), 'Team directory must link every active canonical profile before JavaScript');
+          }
           const station = schemas.find(entity => entity['@type'] === 'RadioStation');
-          requireValue(station && SOCIAL_LINKS.every(link => station.sameAs?.includes(link)), 'Official channel profiles are missing from station metadata');
+          if (station || !member && item.route !== '/team') requireValue(station && SOCIAL_LINKS.every(link => station.sameAs?.includes(link)), 'Official channel profiles are missing from station metadata');
           requireValue([...document.querySelectorAll('script[src]')].some(script => {
             const source = new URL(script.getAttribute('src')!, expected.url);
             return source.hostname === 'www.googletagmanager.com' && source.pathname === '/gtm.js' && source.searchParams.get('id') === 'GTM-K5H322X8';
@@ -160,7 +179,9 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
         requireValue(!metaForbidsIndexing(document), 'Alias forbids indexing');
         requireValue(document.documentElement.lang === alias.locale, 'Incorrect alias document language');
         requireValue(document.querySelectorAll('title').length === 1 && document.title === expected.title, 'Incorrect alias page title');
-        requireValue((document.querySelector('main')?.textContent?.trim().length || 0) > 100
+        const staffMember = activeStaff.find(member => alias.target === staffProfilePath(member).replace(/\/$/, ''));
+        const visible = document.querySelector('main')?.textContent?.trim() || '';
+        requireValue((staffMember ? visible.includes(staffProfileName(staffMember, alias.locale)) : visible.length > 100)
           && !!document.querySelector('h1')?.textContent?.trim(), 'Alias content is unavailable before JavaScript');
         aliasesChecked++;
       } finally { dom.window.close(); }
@@ -239,21 +260,24 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
       const alternateNamespace = 'http://www.w3.org/1999/xhtml';
       requireValue(document.documentElement.localName === 'urlset' && document.documentElement.namespaceURI === namespace, 'Team sitemap must be a sitemap XML urlset');
       const entries = [...document.getElementsByTagNameNS(namespace, 'url')];
-      const expected = activeStaff.flatMap(member => (['ar', 'en'] as const).map(locale => ({ member, seo: staffProfileMeta(member, locale) })));
+      const expected = [
+        ...(['ar', 'en'] as const).map(locale => ({ member: null, seo: teamDirectoryMeta(activeStaff, locale) })),
+        ...activeStaff.flatMap(member => (['ar', 'en'] as const).map(locale => ({ member, seo: staffProfileMeta(member, locale) }))),
+      ];
       const locations = entries.map(entry => entry.getElementsByTagNameNS(namespace, 'loc')[0]?.textContent || '');
       requireValue(locations.length === expected.length && new Set(locations).size === locations.length
         && expected.every(item => locations.includes(item.seo.url)), 'Team sitemap must contain exactly the published canonical name URLs');
       for (const { member, seo } of expected) {
         const entry = entries[locations.indexOf(seo.url)];
         const images = [...entry.getElementsByTagNameNS(imageNamespace, 'loc')];
-        const portrait = staffProfileImage(member);
+        const portrait = member ? staffProfileImage(member) : '';
         requireValue(portrait ? images.length === 1 && images[0].textContent === portrait : images.length === 0, 'Team sitemap must use only the published portrait');
         const alternates = [...entry.getElementsByTagNameNS(alternateNamespace, 'link')];
         requireValue(alternates.length === seo.alternates.length && seo.alternates.every(alternate => alternates.some(link =>
           link.getAttribute('rel') === 'alternate' && link.getAttribute('hreflang') === alternate.hreflang
             && link.getAttribute('href') === alternate.href)), 'Team sitemap has incorrect language alternates');
         const lastmods = [...entry.getElementsByTagNameNS(namespace, 'lastmod')];
-        const savedUpdate = member.updatedAt ? Date.parse(member.updatedAt) : NaN;
+        const savedUpdate = member ? member.updatedAt ? Date.parse(member.updatedAt) : NaN : staffDirectoryModified ? Date.parse(staffDirectoryModified) : NaN;
         const hasSavedUpdate = Number.isFinite(savedUpdate) && savedUpdate <= Date.now();
         const lastmod = lastmods[0]?.textContent || '';
         requireValue(hasSavedUpdate ? lastmods.length === 1 && /^\d{4}-\d{2}-\d{2}T/.test(lastmod) && Date.parse(lastmod) === savedUpdate
@@ -269,6 +293,18 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
       requireValue(pages.every(({ route, locale }) => locations.includes(SITE_URL + localizedPath(route, locale))), 'Sitemap does not cover every canonical page');
       requireValue(locations.includes(`${SITE_URL}/news/`), 'Sitemap does not include the live news archive');
       requireValue(locations.includes(`${SITE_URL}/news/?lang=en`), 'Sitemap does not include the English news archive');
+      for (const locale of ['ar', 'en'] as const) {
+        const seo = teamDirectoryMeta(activeStaff, locale);
+        const entry = [...dom.window.document.querySelectorAll('url')].find(item => item.querySelector('loc')?.textContent === seo.url);
+        const alternates = entry?.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link');
+        requireValue(alternates?.length === seo.alternates.length && seo.alternates.every(alternate => [...alternates].some(link =>
+          link.getAttribute('rel') === 'alternate' && link.getAttribute('hreflang') === alternate.hreflang && link.getAttribute('href') === alternate.href)), 'Team directory sitemap has incorrect language alternates');
+        if (staffDirectoryModified) {
+          const modified = entry?.querySelector('lastmod')?.textContent || '';
+          requireValue(/^\d{4}-\d{2}-\d{2}T/.test(modified) && Date.parse(modified) >= Date.parse(staffDirectoryModified)
+            && Date.parse(modified) <= Date.now(), 'Team directory sitemap must retain the saved roster modification time');
+        }
+      }
       for (const member of activeStaff) for (const locale of ['ar', 'en'] as const) {
         const seo = staffProfileMeta(member, locale);
         const entry = [...dom.window.document.querySelectorAll('url')].find(item => item.querySelector('loc')?.textContent === seo.url);

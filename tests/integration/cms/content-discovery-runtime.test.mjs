@@ -9,7 +9,7 @@ const clock = Date.parse('2026-12-11T12:00:00Z');
 test('real Workers/D1 render current bilingual feeds and announce changes without editorial or private-data writes', async t => {
   const names = ['server/cms/content-feeds.mjs', 'server/cms/content-discovery.mjs', 'server/cms/publishing-discovery.mjs',
     'server/cms/programs.mjs', 'server/cms/errors.mjs', 'server/cms/hr/store.mjs', 'server/cms/hr/validation.mjs',
-    'server/cms/store.mjs', 'shared/staff-profile.mjs', 'shared/staff-social-links.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs', 'shared/hr-delivery.mjs'];
+    'server/cms/store.mjs', 'shared/staff-profile.mjs', 'shared/staff-social-links.mjs', 'shared/team-directory.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs', 'shared/hr-delivery.mjs'];
   const modules = names.map(name => ({ type: 'ESModule', path: '/virtual/' + name, contents: readFileSync(new URL('../../../' + name, import.meta.url), 'utf8') }));
   const markdown = await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' });
   modules.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdown.outputFiles[0].text });

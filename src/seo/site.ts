@@ -5,6 +5,7 @@ import type { Program } from '../types/content';
 import type { StaffMember } from '../types/staff';
 import { staffProfilePath, staffProfileMeta, staffProfileMatches, assignStaffProfileSlugs } from '../../shared/staff-profile.mjs';
 export { staffProfilePath, staffProfileAliasPaths } from '../../shared/staff-profile.mjs';
+import { teamDirectoryMeta, TEAM_DIRECTORY_COPY } from '../../shared/team-directory.mjs';
 import { programImageUrl } from '../utils/programsApi';
 import broadcastingPlatforms from '../data/BroadcastingPlatforms.json';
 import { SHOUTSTREAM_LINKS } from '../data/shoutstream';
@@ -40,7 +41,7 @@ export const activePrograms = shallowReactive<Program[]>([]);
 export const activeStaff = shallowReactive<StaffMember[]>([]);
 export interface PublicOpportunitySeo { id: string; slug: string; title: string; title_ar?: string; description: string; description_ar?: string; status: string; updated_at?: string; application_deadline?: string | null }
 export const activeOpportunities = shallowReactive<PublicOpportunitySeo[]>([]);
-const mainPaths = ['/', '/about', '/programs', '/careers', '/contact', '/privacy-policy', '/terms-of-service'];
+const mainPaths = ['/', '/about', '/team', '/programs', '/careers', '/contact', '/privacy-policy', '/terms-of-service'];
 export const indexablePaths = shallowReactive([...mainPaths]);
 
 /** The CMS is the only program source for runtime routes and generated metadata. */
@@ -110,6 +111,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const clean = canonicalPath(path);
   const staff = activeStaff.find(member => clean === staffProfilePath(member).replace(/\/$/, ''));
   const profile = staff ? staffProfileMeta(staff, locale) : null;
+  const team = clean === '/team' ? teamDirectoryMeta(activeStaff, locale) : null;
   const opportunity = activeOpportunities.find(item => clean.replace(/\/apply$/, '') === `/careers/${item.slug}`);
   const privateCareers = /^\/careers\/(?:success|[^/]+\/apply)$/.test(clean);
   const careers = clean === '/careers' || Boolean(opportunity) || privateCareers;
@@ -117,15 +119,15 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
   const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string; ogTitle?: string; ogDescription?: string } : null;
   const opportunityTitle = opportunity ? (locale === 'ar' ? opportunity.title_ar || opportunity.title : opportunity.title || opportunity.title_ar) : '';
-  const title = profile?.title || (careers ? `${privateCareers ? (locale === 'ar' ? 'تقديم طلب' : 'Application') : opportunityTitle || (locale === 'ar' ? 'فرص العمل والتطوع' : 'Careers & Opportunities')} | ${messages.seo.siteName} FM 90.2` : program ? `${locale === 'en' ? program.titleEn || program.title : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`);
+  const title = team?.title || profile?.title || (careers ? `${privateCareers ? (locale === 'ar' ? 'تقديم طلب' : 'Application') : opportunityTitle || (locale === 'ar' ? 'فرص العمل والتطوع' : 'Careers & Opportunities')} | ${messages.seo.siteName} FM 90.2` : program ? `${locale === 'en' ? program.titleEn || program.title : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`);
   const fullDescription = program ? articleMarkdownPlainText(locale === 'en' ? program.descriptionEn || program.description : program.description) : '';
-  const description = profile?.description || (careers ? opportunity ? (locale === 'ar' ? opportunity.description_ar || opportunity.description : opportunity.description || opportunity.description_ar || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 280) : locale === 'ar' ? 'اكتشف فرص العمل والتطوع والتدريب والعمل الحر في إذاعة الريان، وتعرّف إلى متطلبات الفرص المتاحة وكيفية التقديم.' : 'Explore employment, volunteering, internships and freelance opportunities at Rayan FM, with current requirements and application details.' : program ? articleMarkdownPlainText(locale === 'en' ? program.seoDescriptionEn || program.seoDescription : program.seoDescription) || fullDescription || title : page?.metaDescription || messages['404'].description);
-  const ogTitle = page?.ogTitle || title;
-  const ogDescription = page?.ogDescription || description;
+  const description = team?.description || profile?.description || (careers ? opportunity ? (locale === 'ar' ? opportunity.description_ar || opportunity.description : opportunity.description || opportunity.description_ar || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 280) : locale === 'ar' ? 'اكتشف فرص العمل والتطوع والتدريب والعمل الحر في إذاعة الريان، وتعرّف إلى متطلبات الفرص المتاحة وكيفية التقديم.' : 'Explore employment, volunteering, internships and freelance opportunities at Rayan FM, with current requirements and application details.' : program ? articleMarkdownPlainText(locale === 'en' ? program.seoDescriptionEn || program.seoDescription : program.seoDescription) || fullDescription || title : page?.metaDescription || messages['404'].description);
+  const ogTitle = team?.ogTitle || page?.ogTitle || title;
+  const ogDescription = team?.ogDescription || page?.ogDescription || description;
   const url = SITE_URL + localizedPath(clean, locale);
   const artwork = program && programImageUrl(program.image);
-  const image = profile?.image || (artwork ? new URL(artwork, SITE_URL).href : SITE_PREVIEW_IMAGE);
-  const imageAlt = profile?.imageAlt || (program ? (locale === 'en' ? program.titleEn || program.title : program.title) : locale === 'en' ? 'Rayan FM 90.2 logo' : 'شعار إذاعة الريّان 90.2');
+  const image = team?.image || profile?.image || (artwork ? new URL(artwork, SITE_URL).href : SITE_PREVIEW_IMAGE);
+  const imageAlt = team?.imageAlt || profile?.imageAlt || (program ? (locale === 'en' ? program.titleEn || program.title : program.title) : locale === 'en' ? 'Rayan FM 90.2 logo' : 'شعار إذاعة الريّان 90.2');
   const noindex = privateCareers || !indexablePaths.includes(clean);
   const station = {
     '@type': 'RadioStation', '@id': `${SITE_URL}/#station`,
@@ -150,6 +152,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
     publisher: { '@id': `${SITE_URL}/#station` }, isAccessibleForFree: true,
   };
   if (profile) Object.assign(webpage, profile.graph.find(item => item['@type'] === 'ProfilePage'));
+  if (team) Object.assign(webpage, team.graph.find(item => item['@type'] === 'CollectionPage'));
   const graph: Record<string, unknown>[] = [station, {
     '@type': 'WebSite', '@id': `${SITE_URL}/#website`, url: `${SITE_URL}/`,
     name: messages.seo.siteName, alternateName: ['Rayan FM', 'Rayan Radio', 'إذاعة الريان'],
@@ -175,6 +178,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
     publisher: { '@id': `${SITE_URL}/#station` },
   }];
   if (profile) graph.push(...profile.graph.filter(item => item['@type'] !== 'ProfilePage'));
+  if (team) graph.push(...team.graph.filter(item => item['@type'] !== 'CollectionPage'));
   if (clean === '/') webpage.mainEntity = { '@id': `${SITE_URL}/#broadcast` };
   if (clean === '/about' || clean === '/contact') webpage.mainEntity = { '@id': `${SITE_URL}/#station` };
   if (clean === '/contact') webpage.significantLink = [...SOCIAL_LINKS, ...LISTENING_PLATFORMS.map(platform => platform.url)];
@@ -225,9 +229,9 @@ export function pageSeo(path: string, locale: SiteLocale) {
   if (clean !== '/' && !noindex) {
     const crumbs = [{ name: messages.nav.home, item: SITE_URL + localizedPath('/', locale) }];
     if (program) crumbs.push({ name: messages.nav.programs, item: SITE_URL + localizedPath('/programs', locale) });
-    if (staff) crumbs.push({ name: messages.nav.about, item: SITE_URL + localizedPath('/about', locale) });
+    if (staff) crumbs.push({ name: TEAM_DIRECTORY_COPY[locale].heading, item: SITE_URL + localizedPath('/team', locale) });
     if (opportunity) crumbs.push({ name: locale === 'ar' ? 'فرص العمل' : 'Careers', item: SITE_URL + localizedPath('/careers', locale) });
-    crumbs.push({ name: staff ? (locale === 'en' ? staff.nameEn || staff.nameAr : staff.nameAr || staff.nameEn) : program ? (locale === 'en' ? program.titleEn || program.title : program.title) : title.split(' - ')[0], item: url });
+    crumbs.push({ name: team ? TEAM_DIRECTORY_COPY[locale].heading : staff ? (locale === 'en' ? staff.nameEn || staff.nameAr : staff.nameAr || staff.nameEn) : program ? (locale === 'en' ? program.titleEn || program.title : program.title) : title.split(' - ')[0], item: url });
     graph.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: crumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, ...item })) });
     webpage.breadcrumb = { '@id': `${url}#breadcrumbs` };
   }

@@ -9,7 +9,7 @@ import en from '../../src/i18n/en.json';
 vi.mock('../../src/composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../src/composables/useRandomBackground', () => ({ useRandomBackground: () => ({ currentBackground: '' }) }));
 
-const sectionIds = ['mechanisms', 'goals', 'editorial', 'team'];
+const sectionIds = ['mechanisms', 'goals', 'editorial'];
 let wrapper: VueWrapper | undefined;
 let host: HTMLDivElement;
 let originalUrl: string;
@@ -35,7 +35,7 @@ async function open(locale = 'en', message: typeof publishedMessage | null = nul
   });
   wrapper = mount(About, {
     attachTo: host,
-    global: { plugins: [i18n], stubs: { StaffTeam: StaffProfiles } },
+    global: { plugins: [i18n], stubs: { StaffTeam: StaffProfiles, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
   });
   await flushPromises();
   return { page: wrapper, i18n, fetch };
@@ -66,6 +66,16 @@ afterEach(() => {
 });
 
 describe('About section disclosures', () => {
+  it.each(['ar', 'en'])('links directly to the team directory and retains a visible legacy team anchor (%s)', async locale => {
+    const { page } = await open(locale);
+    const href = `${locale === 'en' ? '/en' : ''}/team/`;
+    expect(page.get(`.section-nav a[href="${href}"]`).isVisible()).toBe(true);
+    expect(page.get('#team .about-team-directory-link').attributes('href')).toBe(href);
+    expect(page.get('#staff-team-title').text()).toBe((locale === 'ar' ? ar : en).about.meetOurTeam);
+    expect(page.find('[data-test="staff-profiles"]').exists()).toBe(false);
+    expect(staffMounts).toBe(0);
+  });
+
   it('shows section headings and previews while keeping their details collapsed', async () => {
     const { page } = await open();
     for (const id of sectionIds) {
@@ -100,22 +110,20 @@ describe('About section disclosures', () => {
     expect(sectionIds.every(id => panel(page, id).hidden)).toBe(true);
   });
 
-  it('keeps published chairman and staff content mounted when switching sections', async () => {
+  it('keeps published chairman content mounted while moving the full team roster to its own page', async () => {
     const { page, fetch } = await open('en', publishedMessage);
-    const staffNode = page.get('[data-test="staff-profiles"]').element;
     const statementNode = page.get('.chairman-copy').element;
     expect(control(page, 'chairman-message').isVisible()).toBe(true);
     expect(panel(page, 'chairman-message').hidden).toBe(true);
 
     await control(page, 'chairman-message').trigger('click');
     expect(panel(page, 'chairman-message').hidden).toBe(false);
-    await control(page, 'team').trigger('click');
+    await control(page, 'goals').trigger('click');
     expect(panel(page, 'chairman-message').hidden).toBe(true);
-    expect(panel(page, 'team').hidden).toBe(false);
     await control(page, 'editorial').trigger('click');
-    expect(page.get('[data-test="staff-profiles"]').element).toBe(staffNode);
+    expect(page.find('[data-test="staff-profiles"]').exists()).toBe(false);
     expect(page.get('.chairman-copy').element).toBe(statementNode);
-    expect(staffMounts).toBe(1);
+    expect(staffMounts).toBe(0);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -124,7 +132,7 @@ describe('About section disclosures', () => {
     const chairman = page.find('#chairman-message');
     expect(!chairman.exists() || !chairman.isVisible()).toBe(true);
     expect(page.find('.chairman-copy').exists()).toBe(false);
-    expect(control(page, 'team').isVisible()).toBe(true);
+    expect(page.get('#team .about-team-directory-link').isVisible()).toBe(true);
   });
 
   it('preserves the selected section when switching between English and Arabic', async () => {
@@ -149,7 +157,8 @@ describe('About section disclosures', () => {
     window.dispatchEvent(new Event('hashchange'));
     await nextTick();
     expect(panel(page, 'editorial').hidden).toBe(true);
-    expect(panel(page, 'team').hidden).toBe(false);
+    expect(page.get('#team .about-team-directory-link').isVisible()).toBe(true);
+    expect(page.find('#team-panel').exists()).toBe(false);
   });
 
   it('opens the destination when visitors use the page section links', async () => {

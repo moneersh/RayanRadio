@@ -2,7 +2,7 @@
   <component
     :is="props.embedded ? 'div' : 'section'"
     class="staff-section"
-    :class="{ 'is-embedded': props.embedded }"
+    :class="{ 'is-embedded': props.embedded, 'is-page-header': props.pageHeader }"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
     :aria-labelledby="props.embedded ? undefined : 'staff-team-title'"
   >
@@ -23,16 +23,17 @@
             ><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4" /></svg>
             {{ teamLabels.eyebrow }}
           </span>
-          <h2
+          <component
+            :is="props.pageHeader ? 'h1' : 'h2'"
             v-if="!props.embedded"
             id="staff-team-title"
           >
             {{ teamTitle || $t("about.meetOurTeam") }}
-          </h2>
+          </component>
           <MarkdownContent
             v-if="teamDescription"
             :content="teamDescription"
-            :heading-level="3"
+            :heading-level="props.pageHeader ? 2 : 3"
             class="staff-description"
           />
           <div
@@ -65,13 +66,20 @@
         </div>
       </header>
 
-      <p
+      <div
         v-if="staffStore.error"
         class="staff-status"
-        role="status"
+        :role="props.pageHeader ? 'alert' : 'status'"
       >
-        {{ teamStatus }}
-      </p>
+        <p>{{ teamStatus }}</p>
+        <button
+          v-if="props.pageHeader"
+          type="button"
+          @click="refreshTeam"
+        >
+          {{ locale === 'ar' ? 'إعادة المحاولة' : 'Try again' }}
+        </button>
+      </div>
       <p
         v-if="staffStore.loading"
         class="staff-status"
@@ -163,18 +171,21 @@
             </router-link>
 
             <div class="staff-card-body card-body">
-              <h3 class="staff-name">
+              <component
+                :is="props.pageHeader ? 'h2' : 'h3'"
+                class="staff-name"
+              >
                 <router-link :to="member.profilePath">
                   {{ member.name }}
                 </router-link>
-              </h3>
+              </component>
               <p class="staff-position">
                 {{ member.position }}
               </p>
               <MarkdownContent
                 v-if="member.bio"
                 :content="member.bio"
-                :heading-level="4"
+                :heading-level="props.pageHeader ? 3 : 4"
                 class="staff-bio"
               />
               <StaffSocialLinks
@@ -206,9 +217,10 @@ import TeamIllustration from "./TeamIllustration.vue";
 import StaffSocialLinks from "./StaffSocialLinks.vue";
 import MarkdownContent from "../common/MarkdownContent.vue";
 import { staffProfilePath } from "../../../shared/staff-profile.mjs";
+import { TEAM_DIRECTORY_COPY } from "../../../shared/team-directory.mjs";
 
 const { locale } = useI18n();
-const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
+const props = withDefaults(defineProps<{ embedded?: boolean; pageHeader?: boolean }>(), { embedded: false, pageHeader: false });
 const staffStore = useStaffStore();
 const brokenImages = ref(new Set<string>());
 const controller = new AbortController();
@@ -277,8 +289,9 @@ const roleIcon = (member: StaffMember) => {
   return roleIcons.community;
 };
 
-const teamTitle = computed(() => locale.value === "ar" ? staffStore.staffData?.teamInfo.titleAr : staffStore.staffData?.teamInfo.titleEn);
-const teamDescription = computed(() => locale.value === "ar" ? staffStore.staffData?.teamInfo.descriptionAr : staffStore.staffData?.teamInfo.descriptionEn);
+const directoryCopy = computed(() => TEAM_DIRECTORY_COPY[locale.value === 'en' ? 'en' : 'ar']);
+const teamTitle = computed(() => props.pageHeader ? directoryCopy.value.heading : locale.value === "ar" ? staffStore.staffData?.teamInfo.titleAr : staffStore.staffData?.teamInfo.titleEn);
+const teamDescription = computed(() => props.pageHeader ? directoryCopy.value.description : locale.value === "ar" ? staffStore.staffData?.teamInfo.descriptionAr : staffStore.staffData?.teamInfo.descriptionEn);
 const teamStatus = computed(() => locale.value === "ar"
   ? staffStore.staffData ? "تعذر تحديث معلومات الفريق مؤقتاً." : "معلومات الفريق غير متاحة مؤقتاً."
   : staffStore.staffData ? "Unable to refresh team information temporarily." : "Team information is temporarily unavailable.");
@@ -293,6 +306,7 @@ const teamMembers = computed(() => staffStore.teamMembers.map(member => ({
   socialLinks: member.socialLinks,
 })));
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join("");
+const refreshTeam = () => { void staffStore.fetchStaffData(controller.signal); };
 
 watch(() => teamMembers.value.map(member => member.id), observeScrollCards, { flush: "post" });
 
@@ -303,7 +317,7 @@ onMounted(() => {
   motionMedia?.addEventListener?.("change", observeScrollCards);
   window.addEventListener("resize", observeScrollCards, { passive: true });
   observeScrollCards();
-  void staffStore.fetchStaffData(controller.signal);
+  refreshTeam();
 });
 onBeforeUnmount(() => {
   controller.abort();
@@ -322,7 +336,8 @@ onBeforeUnmount(() => {
 .staff-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); align-items: center; gap: 40px; margin-bottom: 36px; padding: 36px; border: 1px solid #dee5f3; border-radius: 24px; background: linear-gradient(120deg, #fff, #edf2fc); }
 .staff-eyebrow { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; color: #a8480d; font-size: 14px; font-weight: 600; }
 .staff-eyebrow svg { flex-shrink: 0; }
-.staff-intro h2 { margin: 0 0 16px; font-size: clamp(26px, 3vw, 36px); font-weight: 800; line-height: 1.4; }
+.staff-intro :is(h1, h2) { margin: 0 0 16px; font-size: clamp(26px, 3vw, 36px); font-weight: 800; line-height: 1.4; }
+.is-page-header .staff-intro h1 { font-size: clamp(30px, 4vw, 44px); }
 .staff-description { max-width: 76ch; margin: 0; color: #4a5d82; font-size: 16px; line-height: 1.9; }
 .staff-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; padding: 10px 16px; border: 1px solid #dee5f3; border-radius: 12px; background: #fff; font-size: 14px; }
 .staff-summary svg { color: #1a4d9f; }
@@ -330,6 +345,8 @@ onBeforeUnmount(() => {
 .staff-intro-art { width: 100%; max-width: 260px; justify-self: center; text-align: center; }
 .staff-station-label { display: inline-block; margin-top: 12px; color: #4a5d82; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; }
 .staff-status, .staff-empty { padding: 20px; margin: 0 0 24px; border: 1px solid #dee5f3; border-radius: 16px; color: #4a5d82; background: #fff; text-align: center; font-size: 14px; line-height: 1.8; }
+.staff-status p { margin: 0; }
+.staff-status button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 12px; padding: 8px 18px; border: 0; border-radius: 10px; color: #fff; background: #25397c; font: inherit; font-weight: 600; cursor: pointer; }
 .staff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
 .staff-card-slot { display: flex; min-width: 0; }
 .staff-card { position: relative; z-index: 0; display: flex; flex-direction: column; width: 100%; min-width: 0; overflow: hidden; border: 1px solid #dee5f3; border-radius: 22px; background: #fff; box-shadow: 0 4px 16px rgb(37 57 124 / 4%); transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease; }

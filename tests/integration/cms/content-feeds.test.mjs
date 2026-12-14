@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { staffProfilePath } from '../../../shared/staff-profile.mjs';
+import { teamDirectoryPath } from '../../../shared/team-directory.mjs';
 import { CONTENT_FEEDS, CONTENT_WEBSUB_HUB } from '../../../shared/content-discovery.mjs';
 import { handleContentFeed, readContentFeedSnapshot, renderContentFeed } from '../../../server/cms/content-feeds.mjs';
 
@@ -199,6 +200,9 @@ test('employee profile updates and removals enter bilingual public discovery wit
   for (const locale of ['ar', 'en']) {
     const response = await read(locale); assert.equal(response.status, 200);
     const d = await documentOf(response);
+    const directory = [...d.querySelectorAll('item')].find(item => item.querySelector('link').textContent === 'https://rayanfm.net' + teamDirectoryPath(locale));
+    assert.ok(directory); assert.equal(directory.getElementsByTagNameNS(atom, 'updated')[0].textContent, earlier);
+    assert.equal([...d.querySelectorAll('item')].some(item => item.querySelector('link').textContent === 'https://rayanfm.net' + (locale === 'en' ? '/en/about/' : '/about/')), false);
     const entry = [...d.querySelectorAll('item')].find(item => item.querySelector('link').textContent === 'https://rayanfm.net' + staffProfilePath(member, locale));
     assert.ok(entry); assert.equal(entry.querySelector('title').textContent, locale === 'en' ? member.nameEn : member.nameAr);
     assert.match(entry.querySelector('description').textContent, locale === 'en' ? /Radio experience/ : /خبرة إذاعية/);
@@ -212,8 +216,22 @@ test('employee profile updates and removals enter bilingual public discovery wit
   assert.ok(updated.includes('https://rayanfm.net' + staffProfilePath(member, 'en')));
   assert.doesNotMatch(updated, /\/team\/(?:Presenter_A-9|previous_presenter|rayan_presenter)\//);
   member.active = false; staff.metadata.lastUpdated = new Date(clock).toISOString();
-  const removed = await (await read('en')).text(); assert.doesNotMatch(removed, /\/team\//); assert.match(removed, /2026-12-11T12:00:00.000Z/);
+  const removed = await (await read('en')).text(); assert.doesNotMatch(removed, /\/team\/(?:changed_presenter|rayan_presenter)\//); assert.match(removed, /2026-12-11T12:00:00.000Z/);
+  assert.ok(removed.includes('https://rayanfm.net/en/team/'));
   const snapshot = await readContentFeedSnapshot(f.programs, f.hr, { now: () => clock, contentStore }); assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE_|privateNote|updatedBy/);
   contentStore.publicData = async () => { throw Error('PRIVATE_STORAGE'); };
   const failed = await read('en'); assert.equal(failed.status, 503); assert.match(failed.headers.get('X-Robots-Tag'), /noindex/);
+});
+
+test('Team directory freshness follows the latest saved public member or roster change without request-time dates', async () => {
+  const f = fixture(), memberAt = '2026-12-11T11:00:00.000Z', rosterAt = '2026-12-11T11:30:00.000Z';
+  const member = { id: 'staff-1', nameAr: 'مقدم الإذاعة', nameEn: 'Radio presenter', positionAr: 'مقدم', positionEn: 'Presenter', bio: { ar: '', en: '' }, updatedAt: memberAt };
+  const staff = { teamInfo: {}, metadata: { lastUpdated: earlier }, members: [member, { ...member, id: 'inactive', active: false, updatedAt: new Date(clock).toISOString() }] };
+  const contentStore = { async publicData() { return staff; } };
+  const snapshot = () => readContentFeedSnapshot(f.programs, f.hr, { now: () => clock, contentStore });
+  assert.equal((await snapshot()).staffUpdatedAt, memberAt, 'A saved public edit is fresh even if roster metadata is older');
+  staff.members = []; staff.metadata.lastUpdated = rosterAt;
+  assert.equal((await snapshot()).staffUpdatedAt, rosterAt, 'Removing the final member keeps a dated directory');
+  staff.metadata.lastUpdated = '2099-01-01T00:00:00.000Z';
+  assert.equal((await snapshot()).staffUpdatedAt, null, 'Future metadata is not presented as a real saved update');
 });

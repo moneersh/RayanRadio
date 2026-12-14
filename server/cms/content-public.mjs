@@ -1,7 +1,6 @@
 import { directoryHtml, directoryStyles, publicMarkdownStyles } from './programs-public.mjs';
 import { renderArticleMarkdown } from '../../shared/article-markdown.mjs';
-import { STAFF_SOCIAL_PLATFORMS, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
-import { staffProfilePath } from '../../shared/staff-profile.mjs';
+import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from '../../shared/team-directory.mjs';
 
 const SITE = 'https://rayanfm.net';
 const CMS = SITE;
@@ -9,12 +8,29 @@ const PATHS = new Set(['/', '/en/', '/about/', '/en/about/']);
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 const MAX_SHELL_BYTES = 2 * 1024 * 1024;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const localized = (value, key, locale) => String(value[`${key}${locale === 'en' ? 'En' : 'Ar'}`] || '');
 const COPY = {
-  ar: { team: 'فريق إذاعة الريان', empty: 'لا توجد معلومات منشورة عن أعضاء الفريق حالياً.', chairman: 'كلمة رئيس مجلس الإدارة', position: 'رئيس مجلس الإدارة', published: 'تاريخ النشر', profile: 'الملف الشخصي' },
-  en: { team: 'Meet the Rayan FM team', empty: 'No staff profiles are currently published.', chairman: 'Message from the chairman', position: 'Chairman of the board', published: 'Published', profile: 'View profile' },
+  ar: { teamLink: 'تعرّف على الفريق', chairman: 'كلمة رئيس مجلس الإدارة', position: 'رئيس مجلس الإدارة', published: 'تاريخ النشر' },
+  en: { teamLink: 'View the team', chairman: 'Message from the chairman', position: 'Chairman of the board', published: 'Published' },
 };
-const STYLES = `.cms-public-team,.cms-public-chairman{color:#25397c;line-height:1.8}.cms-public-team>p,.cms-public-profile p{white-space:pre-line;overflow-wrap:anywhere}.cms-public-team h3,.cms-public-profile h3{font-weight:800;font-size:22px;margin:12px 0}.cms-public-staff-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;list-style:none;padding:0;margin:24px 0}.cms-public-profile{overflow:hidden;border:1px solid #dee5f3;border-radius:18px;background:#fff}.cms-public-profile>img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#edf1fa}.cms-public-profile-copy{padding:24px}.cms-public-profile-copy p{color:#4a5d82}.cms-public-socials{display:flex;gap:16px;flex-wrap:wrap;list-style:none;padding:0}.cms-public-socials a{color:#25397c;text-decoration:underline;text-underline-offset:4px}.cms-public-chairman{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);gap:28px}.cms-public-statement{padding:8px;color:#435678;font-size:17px;line-height:2}.cms-public-bio{color:#4a5d82}.cms-public-statement p{margin:0 0 20px}.cms-public-date{font-size:14px;color:#4a5d82}@media(max-width:1023px){.cms-public-staff-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:639px){.cms-public-staff-grid,.cms-public-chairman{grid-template-columns:minmax(0,1fr)}}${publicMarkdownStyles}`;
+const STYLES = `
+.cms-public-team,.cms-public-chairman{color:#25397c;line-height:1.8}
+.cms-public-team{padding:28px 32px;border:1px solid #dee5f3;border-radius:18px;background:#fff}
+.cms-public-team h2{font-weight:800;font-size:22px;margin:0 0 16px}
+.cms-public-team>p{color:#4a5d82;line-height:1.9;overflow-wrap:anywhere}
+.cms-public-team>.about-team-directory-link{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:10px 18px;margin-top:16px;border-radius:10px;background:#f57e20;color:#fff;font-weight:700;text-decoration:none}
+.cms-public-team a:focus-visible{outline:2px solid #25397c;outline-offset:4px}
+.cms-public-profile{overflow:hidden;border:1px solid #dee5f3;border-radius:18px;background:#fff}
+.cms-public-profile>img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#edf1fa}
+.cms-public-profile h3{font-weight:800;font-size:22px;margin:12px 0}
+.cms-public-profile p{white-space:pre-line;overflow-wrap:anywhere;color:#4a5d82}
+.cms-public-profile-copy{padding:24px}
+.cms-public-chairman{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);gap:28px}
+.cms-public-statement{padding:8px;color:#435678;font-size:17px;line-height:2}
+.cms-public-statement p{margin:0 0 20px}.cms-public-date{font-size:14px;color:#4a5d82}
+@media(max-width:639px){.cms-public-chairman{grid-template-columns:minmax(0,1fr)}.cms-public-team{padding:24px}}
+${publicMarkdownStyles}
+`;
+
 
 function image(value) {
   if (typeof value !== 'string' || !value) return '';
@@ -24,17 +40,9 @@ function image(value) {
   } catch { return ''; }
 }
 
-function staffHtml(data, locale) {
-  const copy = COPY[locale];
-  const members = data.members.filter(member => member.active !== false).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-  return `<div class="cms-public-team" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><h3>${escape(localized(data.teamInfo, 'title', locale) || copy.team)}</h3>${localized(data.teamInfo, 'description', locale) ? `<div class="cms-markdown">${renderArticleMarkdown(localized(data.teamInfo, 'description', locale), { headingLevel: 4 })}</div>` : ''}${!members.length ? `<p>${copy.empty}</p>` : ''}<ul class="cms-public-staff-grid">${members.map(member => {
-    const name = localized(member, 'name', locale), picture = image(member.image), profilePath = staffProfilePath(member, locale);
-    const links = STAFF_SOCIAL_PLATFORMS.flatMap(platform => {
-      const href = normalizeStaffSocialLink(platform, member.socialLinks?.[platform] || '');
-      return href ? [`<li><a href="${escape(href)}" target="_blank" rel="noopener noreferrer" aria-label="${escape(`${name} — ${platform}`)}">${escape(platform[0].toUpperCase() + platform.slice(1))}</a></li>`] : [];
-    });
-    return `<li><article class="cms-public-profile" data-member-id="${escape(member.id)}">${picture ? `<img src="${escape(picture)}" alt="${escape(name)}" width="640" height="480" loading="lazy" decoding="async">` : ''}<div class="cms-public-profile-copy"><h3><a href="${escape(profilePath)}">${escape(name)}</a></h3><p>${escape(localized(member, 'position', locale))}</p>${member.bio?.[locale] ? `<div class="cms-markdown cms-public-bio">${renderArticleMarkdown(member.bio[locale], { headingLevel: 4 })}</div>` : ''}${links.length ? `<ul class="cms-public-socials">${links.join('')}</ul>` : ''}<a class="cms-public-profile-link" href="${escape(profilePath)}">${copy.profile} ↗</a></div></article></li>`;
-  }).join('')}</ul></div>`;
+function teamLinkHtml(locale) {
+  const copy = TEAM_DIRECTORY_COPY[locale];
+  return `<h2 id="staff-team-title">${escape(copy.heading)}</h2><p>${escape(copy.description)}</p><a class="about-team-directory-link" href="${teamDirectoryPath(locale)}">${COPY[locale].teamLink} <span aria-hidden="true">↗</span></a>`;
 }
 
 function chairmanHtml(message, locale) {
@@ -152,7 +160,7 @@ export async function renderContentPublic(request, _env, store, { programsStore,
   const locale = url.pathname.startsWith('/en/') ? 'en' : 'ar', about = url.pathname.endsWith('/about/');
   try {
     if (!HTMLRewriterClass) throw new Error('html_rewriter_unavailable');
-    const data = about ? await Promise.all([store.publicData(CMS).then(validatePublicStaff), store.publicChairman(CMS).then(validateChairman)])
+    const data = about ? validateChairman(await store.publicChairman(CMS))
       : validatePrograms(await programsStore.data({ publicOnly: true, origin: CMS }));
     const origin = await readContentShell(request, url.pathname, fetcher);
     let mains = 0, heads = 0, modules = 0, directories = 0, teams = 0, chairmen = 0, slots = 0, navigation = 0;
@@ -163,8 +171,9 @@ export async function renderContentPublic(request, _env, store, { programsStore,
       .on('main', { element() { mains++; } })
       .on('script[type="module"][src]', { element() { modules++; } });
     if (about) {
-      const [staff, chairman] = data;
-      rewriter.on('#team-panel', { element(element) { teams++; element.setInnerContent(staffHtml(staff, locale), { html: true }); } })
+      const chairman = data;
+      rewriter.on('#team', { element(element) { teams++; element.setAttribute('class', 'about-team-directory cms-public-team'); element.setAttribute('aria-labelledby', 'staff-team-title'); element.setInnerContent(teamLinkHtml(locale), { html: true }); } })
+        .on('.section-nav a[href="#team"]', { element(element) { element.setAttribute('href', teamDirectoryPath(locale)); } })
         .on('#chairman-message-panel', { element(element) { chairmen++; element.setInnerContent(chairmanHtml(chairman, locale), { html: true }); } })
         .on('[data-about-section="chairman-message"]', { element(element) { slots++; if (chairman) element.removeAttribute('style'); else element.setAttribute('style', 'display:none'); } })
         .on('.section-nav a[href="#chairman-message"]', { element(element) { element.remove(); } })

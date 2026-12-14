@@ -6,7 +6,7 @@
   >
     <div class="staff-profile-container container mx-auto">
       <router-link
-        :to="localizedPath('/about#team', locale)"
+        :to="teamDirectoryPath(locale)"
         class="staff-profile-back"
       >
         {{ locale === 'ar' ? 'العودة إلى الفريق' : 'Back to the team' }}
@@ -97,7 +97,7 @@
       <h1>{{ locale === 'ar' ? 'الملف التعريفي' : 'Team profile' }}</h1>
       <p>{{ locale === 'ar' ? 'جارٍ تحميل معلومات الفريق…' : 'Loading team information…' }}</p>
     </div>
-    <router-link :to="localizedPath('/about#team', locale)">
+    <router-link :to="teamDirectoryPath(locale)">
       {{ locale === 'ar' ? 'العودة إلى الفريق' : 'Back to the team' }}
     </router-link>
   </section>
@@ -110,7 +110,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useStaffStore } from '../store/useStaffStore';
 import { staffImageUrl } from '../utils/staffApi';
-import { localizedPath } from '../seo/site';
+import { teamDirectoryPath } from '../../shared/team-directory.mjs';
 import { useSeo } from '../composables/useSeo';
 import { staffProfileBio, staffProfileMatches, staffProfileName, staffProfilePath, staffProfilePosition } from '../../shared/staff-profile.mjs';
 import MarkdownContent from '../components/common/MarkdownContent.vue';

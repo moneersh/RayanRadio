@@ -65,7 +65,7 @@ describe('published staff profiles', () => {
     expect(wrapper.findAll('.staff-social-link').map(link => link.attributes('data-platform'))).toEqual(['instagram', 'youtube']);
     expect(wrapper.get('[data-platform="youtube"]').attributes('href')).toBe(member.socialLinks!.youtube);
     expect(wrapper.find('iframe').exists()).toBe(false);
-    expect(wrapper.get('.staff-profile-back').attributes('href')).toBe(`${locale === 'en' ? '/en' : ''}/about/#team`);
+    expect(wrapper.get('.staff-profile-back').attributes('href')).toBe(`${locale === 'en' ? '/en' : ''}/team/`);
     expect(wrapper.find('.staff-profile-facts').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('technical-management');
     expect(wrapper.text()).not.toContain('10+ years');

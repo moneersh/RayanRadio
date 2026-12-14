@@ -2,6 +2,7 @@
 import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
 import { articleMarkdownPlainText, renderArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { staffProfilePath, staffProfileImage } from '../../shared/staff-profile.mjs';
+import { teamDirectoryPath } from '../../shared/team-directory.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -205,6 +206,8 @@ function sitemap(data, programsOnly) {
       const modified = path === '/programs/' || path === '/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : path === '/about/' ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : null;
       entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
     }
+    entries.push({ path: teamDirectoryPath('ar'), alternate: teamDirectoryPath('en'), locale: 'ar', modified: data.staffUpdatedAt },
+      { path: teamDirectoryPath('en'), alternate: teamDirectoryPath('ar'), locale: 'en', modified: data.staffUpdatedAt });
     entries.push({ path: '/news/', alternate: '/news/?lang=en', locale: 'ar' }, { path: '/news/?lang=en', alternate: '/news/', locale: 'en' });
   }
   for (const program of data.programs) {
@@ -297,7 +300,8 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
         if (!staff?.metadata || !Array.isArray(staff.members) || chairman !== null && typeof chairman !== 'object') throw new Error('public_content_unavailable');
         data.members = staff.members.filter(member => member?.active !== false && member?.deleted !== true);
         if (data.members.some(member => !member || typeof member.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(member.id))) throw new Error('invalid_public_staff');
-        data.aboutUpdatedAt = latest([staff.metadata.lastUpdated, chairman?.updated_at]);
+        data.aboutUpdatedAt = timestamp(chairman?.updated_at);
+        data.staffUpdatedAt = latest([staff.metadata.lastUpdated, ...data.members.map(member => member.updatedAt)]);
         data.opportunities = hrStore ? await hrStore.publicList() : [];
         data.careersUpdatedAt = hrStore ? await hrStore.publicUpdatedAt() : null;
       }

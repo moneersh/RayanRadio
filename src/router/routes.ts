@@ -5,6 +5,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/Home', redirect: '/' },
   { path: '/', alias: '/en/', name: 'home', component: () => import('../pages/Home.vue') },
   { path: '/about', alias: '/en/about', name: 'about', component: () => import('../pages/About.vue') },
+  { path: '/team', alias: '/en/team', name: 'team', component: () => import('../pages/Team.vue') },
   { path: '/team/:id', alias: '/en/team/:id', name: 'staff-profile', component: () => import('../pages/StaffProfile.vue') },
   { path: '/programs', alias: '/en/programs', name: 'programs', component: () => import('../pages/Programs.vue') },
   { path: '/programs/:id', alias: '/en/programs/:id', name: 'program-details', component: () => import('../pages/ProgramDetailsPage.vue') },

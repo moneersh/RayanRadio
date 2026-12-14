@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
 import { staffProfilePath } from '../../../shared/staff-profile.mjs';
+import { teamDirectoryPath } from '../../../shared/team-directory.mjs';
 import { build } from 'esbuild';
 
 const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
@@ -20,7 +21,7 @@ async function fixture(t) {
   files.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
-  for (const name of ['staff-profile.mjs', 'staff-social-links.mjs']) files.push({ type: 'ESModule', path: '/virtual/shared/' + name, contents: readFileSync(new URL('../../../shared/' + name, import.meta.url), 'utf8') });
+  for (const name of ['staff-profile.mjs', 'staff-social-links.mjs', 'team-directory.mjs']) files.push({ type: 'ESModule', path: '/virtual/shared/' + name, contents: readFileSync(new URL('../../../shared/' + name, import.meta.url), 'utf8') });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
     import { renderProgramsPublic } from './server/cms/programs-public.mjs';
     import { ProgramsStore, programInput, programsPageInput } from './server/cms/programs.mjs';
@@ -171,7 +172,7 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
     assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, `${origin}/media/current-photo.webp`);
   };
   await checkSitemap('/programs-sitemap.xml', 2);
-  await checkSitemap('/sitemap.xml', 18);
+  await checkSitemap('/sitemap.xml', 20);
   const mainMap = new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
   for (const [path, modified] of [['/', first.updatedAt], ['/en/', first.updatedAt], ['/about/', '2026-01-20T12:00:00.000Z'], ['/en/about/', '2026-01-20T12:00:00.000Z']]) {
     const entry = [...mainMap.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
@@ -248,8 +249,32 @@ test('main sitemap adds only active bilingual employee profiles with their actua
   assert.ok([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + staffProfilePath({ ...member, nameEn: 'Renamed employee' })).textContent.includes(changedAt));
   assert.ok(![...document.querySelectorAll('loc')].some(value => value.textContent === origin + staffProfilePath(member)), 'A former name URL is never a second canonical sitemap entry');
   await f.change({ members: [], staffModified: changedAt }); document = await readMap();
-  assert.doesNotMatch(document.documentElement.outerHTML, /\/team\//);
-  for (const path of ['/about/', '/en/about/']) assert.equal([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path).querySelector('lastmod').textContent, changedAt);
+  assert.doesNotMatch(document.documentElement.outerHTML, /\/team\/(?:radio_presenter|renamed_employee)\//);
+  for (const path of ['/about/', '/en/about/']) assert.equal([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path).querySelector('lastmod').textContent, '2026-01-20T12:00:00.000Z');
+  for (const locale of ['ar', 'en']) assert.equal([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + teamDirectoryPath(locale)).querySelector('lastmod').textContent, changedAt);
+});
+
+test('main sitemap keeps bilingual Team directories with reciprocal links and real roster freshness even when empty', async t => {
+  const f = await fixture(t), savedAt = '2026-02-01T12:00:00.000Z', memberAt = '2026-02-02T12:00:00.000Z';
+  const member = { id: 'Presenter_A-9', nameEn: 'Radio presenter', updatedAt: memberAt };
+  const read = async () => new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
+  const entry = (document, locale) => [...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + teamDirectoryPath(locale));
+  await f.change({ members: [member, { ...member, id: 'hidden', active: false, updatedAt: '2026-02-03T12:00:00.000Z' }], staffModified: savedAt });
+  const document = await read();
+  for (const locale of ['ar', 'en']) {
+    const directory = entry(document, locale);
+    assert.ok(directory); assert.equal(directory.querySelector('lastmod').textContent, memberAt);
+    assert.deepEqual(Object.fromEntries([...directory.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')].map(link => [link.getAttribute('hreflang'), link.getAttribute('href')])), {
+      ar: origin + teamDirectoryPath('ar'), en: origin + teamDirectoryPath('en'), 'x-default': origin + teamDirectoryPath('ar'),
+    });
+  }
+  await f.change({ members: [], staffModified: savedAt });
+  const empty = await read();
+  for (const locale of ['ar', 'en']) assert.equal(entry(empty, locale).querySelector('lastmod').textContent, savedAt);
+  assert.equal(empty.documentElement.outerHTML, (await read()).documentElement.outerHTML);
+  await f.change({ staffModified: '2099-01-01T12:00:00.000Z' });
+  for (const locale of ['ar', 'en']) assert.equal(entry(await read(), locale).querySelector('lastmod'), null);
+  assert.doesNotMatch(await (await f.read('/programs-sitemap.xml')).text(), /\/team\//);
 });
 
 test('canonical aliases, locale metadata, HEAD, noindex JSON, inactive pages and invalid methods are correct', async t => {
