@@ -7,6 +7,22 @@
     :aria-labelledby="props.embedded ? undefined : 'staff-team-title'"
   >
     <div class="staff-container container mx-auto">
+      <nav
+        v-if="props.pageHeader"
+        class="mb-4"
+        :aria-label="locale === 'ar' ? 'مسار التصفح' : 'Page navigation'"
+      >
+        <router-link
+          :to="locale === 'en' ? '/en/about/' : '/about/'"
+          class="staff-page-back inline-flex items-center justify-center gap-2.5 min-h-[48px] rounded-xl border border-transparent bg-rayan-blue px-[22px] py-3 text-sm font-bold text-white no-underline transition-colors hover:bg-rayan-royal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rayan-orange"
+        >
+          <span
+            class="staff-page-back-arrow"
+            aria-hidden="true"
+          >←</span>
+          {{ locale === 'ar' ? 'العودة إلى من نحن' : 'Back to About' }}
+        </router-link>
+      </nav>
       <header class="staff-intro">
         <div class="staff-intro-copy">
           <span class="staff-eyebrow">
@@ -335,6 +351,8 @@ onBeforeUnmount(() => {
 .is-embedded .staff-container { padding-inline: 0; }
 .staff-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 260px); align-items: center; gap: 40px; margin-bottom: 36px; padding: 36px; border: 1px solid #dee5f3; border-radius: 24px; background: linear-gradient(120deg, #fff, #edf2fc); }
 .staff-eyebrow { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; color: #a8480d; font-size: 14px; font-weight: 600; }
+.staff-page-back-arrow { display: inline-block; }
+[dir="rtl"] .staff-page-back-arrow { transform: scaleX(-1); }
 .staff-eyebrow svg { flex-shrink: 0; }
 .staff-intro :is(h1, h2) { margin: 0 0 16px; font-size: clamp(26px, 3vw, 36px); font-weight: 800; line-height: 1.4; }
 .is-page-header .staff-intro h1 { font-size: clamp(30px, 4vw, 44px); }

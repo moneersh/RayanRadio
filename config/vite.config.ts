@@ -4,10 +4,18 @@ import vue from "@vitejs/plugin-vue";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
-  const contactDevApiTarget = process.env.CONTACT_DEV_API_TARGET || "http://127.0.0.1:8787";
-  // Public CMS reads work in the ordinary website preview without a local
-  // Worker. Full-stack development opts into its own CMS explicitly.
+  // Public reads work in the ordinary website preview without a local Worker:
+  // every proxy defaults to the deployed public API. Set the matching
+  // *_DEV_API_TARGET variable to use a local Worker instead, as
+  // npm run dev:cloudflare does.
+  const siteOrigin = "https://rayanfm.net";
   const staffDevApiTarget = process.env.STAFF_DEV_API_TARGET || "https://admin.rayanfm.net";
+  const cmsDevApiTarget = process.env.CMS_DEV_API_TARGET || staffDevApiTarget;
+  const newsDevApiTarget = process.env.NEWS_DEV_API_TARGET || siteOrigin;
+  const contactDevApiTarget = process.env.CONTACT_DEV_API_TARGET
+    || "https://rayan-fm-contact-api.rayanfm902.workers.dev";
+  const youtubeDevApiTarget = process.env.YOUTUBE_DEV_API_TARGET
+    || "https://rayan-fm-youtube-api.rayanfm902.workers.dev";
   const publicCmsProxy = {
     target: staffDevApiTarget,
     changeOrigin: true,
@@ -15,6 +23,13 @@ export default defineConfig(({ command, mode }) => {
     // same-origin instead of forwarding localhost as a cross-origin caller.
     headers: { Origin: new URL(staffDevApiTarget).origin },
   };
+  // The station APIs allow the public website origin only, so present that
+  // origin instead of localhost.
+  const siteCorsProxy = (target: string) => ({
+    target,
+    changeOrigin: true,
+    headers: { Origin: siteOrigin },
+  });
   const isGitHubPages =
     env.VITE_DEPLOY_TARGET === "github-pages" || mode === "github-pages";
   const base = env.VITE_BASE === "./"
@@ -33,17 +48,17 @@ export default defineConfig(({ command, mode }) => {
       host: true,
       port: 3000,
       proxy: {
-        "/news": { target: "http://127.0.0.1:8789", changeOrigin: false },
-        "/api/radio": { target: "http://127.0.0.1:8789", changeOrigin: false },
-        "/api/careers": { target: "http://127.0.0.1:8789", changeOrigin: false },
+        "/news": siteCorsProxy(newsDevApiTarget),
+        "/api/radio": siteCorsProxy(cmsDevApiTarget),
+        "/api/careers": siteCorsProxy(cmsDevApiTarget),
+        "/api/public/facebook-comments": siteCorsProxy(cmsDevApiTarget),
         "/api/staff": publicCmsProxy,
         "/api/station-programs": publicCmsProxy,
         "/api/public/chairman-message": publicCmsProxy,
-        "/api/public/facebook-comments": { target: "http://127.0.0.1:8789", changeOrigin: false },
         "/media": publicCmsProxy,
-        "/api/programs": { target: "http://127.0.0.1:8788", changeOrigin: false },
-        "/api/videos": { target: "http://127.0.0.1:8788", changeOrigin: false },
-        "/api": { target: contactDevApiTarget, changeOrigin: false },
+        "/api/programs": siteCorsProxy(youtubeDevApiTarget),
+        "/api/videos": siteCorsProxy(youtubeDevApiTarget),
+        "/api": siteCorsProxy(contactDevApiTarget),
       },
       cors: true,
       hmr: { overlay: false, port: 24678 },

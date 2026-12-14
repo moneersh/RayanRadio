@@ -7,8 +7,12 @@
     <div class="staff-profile-container container mx-auto">
       <router-link
         :to="teamDirectoryPath(locale)"
-        class="staff-profile-back"
+        :class="[backButtonClass, 'mb-6']"
       >
+        <span
+          class="staff-profile-back-arrow"
+          aria-hidden="true"
+        >←</span>
         {{ locale === 'ar' ? 'العودة إلى الفريق' : 'Back to the team' }}
       </router-link>
       <article class="staff-profile-layout">
@@ -97,7 +101,14 @@
       <h1>{{ locale === 'ar' ? 'الملف التعريفي' : 'Team profile' }}</h1>
       <p>{{ locale === 'ar' ? 'جارٍ تحميل معلومات الفريق…' : 'Loading team information…' }}</p>
     </div>
-    <router-link :to="teamDirectoryPath(locale)">
+    <router-link
+      :to="teamDirectoryPath(locale)"
+      :class="backButtonClass"
+    >
+      <span
+        class="staff-profile-back-arrow"
+        aria-hidden="true"
+      >←</span>
       {{ locale === 'ar' ? 'العودة إلى الفريق' : 'Back to the team' }}
     </router-link>
   </section>
@@ -121,6 +132,8 @@ const route = useRoute();
 const router = useRouter();
 const { locale } = useI18n();
 const staffStore = useStaffStore();
+// Same button look as the Home page "View all" action: filled brand blue, 48px tall, 12px radius.
+const backButtonClass = 'staff-profile-back inline-flex items-center justify-center gap-2.5 min-h-[48px] rounded-xl border border-transparent bg-rayan-blue px-[22px] py-3 text-sm font-bold text-white no-underline transition-colors hover:bg-rayan-royal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rayan-orange';
 const member = computed(() => staffStore.teamMembers.find(item => staffProfileMatches(item, String(route.params.id))) || null);
 const name = computed(() => member.value ? staffProfileName(member.value, locale.value) : '');
 const position = computed(() => member.value ? staffProfilePosition(member.value, locale.value) : '');
@@ -154,7 +167,9 @@ onBeforeUnmount(() => { mounted = false; controller.abort(); });
 <style scoped>
 .staff-profile { min-height: 60vh; padding-block: 28px 64px; color: #25397c; background: #f5f7fc; }
 .staff-profile-container { max-width: 1240px; padding-inline: 24px; }
-.staff-profile-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 24px; color: #25397c; font-size: 14px; font-weight: 600; text-underline-offset: 4px; }
+.staff-profile-back-arrow { display: inline-block; }
+[dir="rtl"] .staff-profile-back-arrow { transform: scaleX(-1); }
+@media (prefers-reduced-motion: reduce) { .staff-profile-back { transition: none; } }
 .staff-profile-layout { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); align-items: start; gap: 40px; }
 .staff-profile-portrait { margin: 0; overflow: hidden; aspect-ratio: 8 / 9; border: 1px solid #dee5f3; border-radius: 22px; background: linear-gradient(135deg, #e3ebfa, #f8eee7); }
 .staff-profile-photo { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
@@ -170,7 +185,7 @@ onBeforeUnmount(() => { mounted = false; controller.abort(); });
 .staff-profile-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding-inline: 24px; text-align: center; }
 .staff-profile-state h1 { margin: 0 0 12px; font-size: 28px; font-weight: 800; }
 .staff-profile-state p { margin: 0 0 20px; color: #4a5d82; line-height: 1.8; }
-.staff-profile-state button, .staff-profile-state a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.staff-profile-state button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; }
 .staff-profile-state button { border: 0; color: #fff; background: #25397c; cursor: pointer; }
 .staff-profile :is(a, button):focus-visible { outline: 2px solid #f57e20; outline-offset: 4px; border-radius: 8px; }
 @media (max-width: 900px) { .staff-profile-layout { gap: 24px; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); } .staff-profile-content { padding: 24px; } }

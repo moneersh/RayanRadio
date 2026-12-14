@@ -3,6 +3,7 @@ import { createSSRApp, nextTick } from 'vue';
 import { renderToString } from '@vue/server-renderer';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
+import { createPinia } from 'pinia';
 import ChairmanMessage from '../../src/components/about/ChairmanMessage.vue';
 import About from '../../src/pages/About.vue';
 import { fetchPublicChairmanMessage, parseChairmanMessage } from '../../src/utils/chairmanApi';
@@ -115,12 +116,12 @@ describe('public chairman statement', () => {
 
   it('places the statement on About with Team navigation and the station frequency', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(published())));
-    const wrapper = mount(About, { global: { plugins: [languages()], stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } });
+    const wrapper = mount(About, { global: { plugins: [createPinia(), languages()], stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } });
     wrappers.push(wrapper);
     await flushPromises();
     expect(wrapper.text()).toContain('Tarek Abu Saleh');
+    expect(wrapper.get('#team button[aria-controls="team-panel"]').text()).toContain(en.about.meetOurTeam);
     expect(wrapper.get('#team .about-team-directory-link').attributes('href')).toBe('/en/team/');
-    expect(wrapper.get('#team .about-team-directory-link').isVisible()).toBe(true);
     expect(wrapper.text()).toContain('90.2');
     expect(wrapper.text()).not.toContain('2009');
     expect(wrapper.find('#statistics').exists()).toBe(false);

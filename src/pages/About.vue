@@ -39,9 +39,10 @@
             href="#editorial"
             @click="openSection('editorial')"
           >{{ t('about.editorialStandards.title') }}</a>
-          <router-link :to="teamDirectoryPath(locale)">
-            {{ t('about.meetOurTeam') }}
-          </router-link>
+          <a
+            href="#team"
+            @click="openSection('team')"
+          >{{ t('about.meetOurTeam') }}</a>
         </nav>
       </div>
     </section>
@@ -243,17 +244,50 @@
           </AboutDisclosure>
         </div>
 
-        <section
-          id="team"
-          class="about-team-directory"
-          aria-labelledby="staff-team-title"
+        <div
+          class="about-disclosure-slot"
+          data-about-section="team"
         >
-          <h2 id="staff-team-title">
-            {{ directoryCopy.heading }}
-          </h2>
-          <!-- Retain the current CMS shell hook while the two releases switch. -->
-          <div id="team-panel">
-            <p>{{ directoryCopy.description }}</p>
+          <AboutDisclosure
+            id="team"
+            :title="directoryCopy.heading"
+            :preview="directoryCopy.description"
+            :paths="teamPaths"
+            :expanded="expandedSection === 'team'"
+            :emphasized="emphasizedSection === 'team'"
+            :open-label="t('about.sections.open')"
+            :close-label="t('about.sections.close')"
+            @toggle="toggleSection('team')"
+          >
+            <ul
+              v-if="teamProfiles.length"
+              class="team-profiles"
+              role="list"
+            >
+              <li
+                v-for="profile in teamProfiles"
+                :key="profile.id"
+              >
+                <router-link
+                  :to="profile.path"
+                  class="team-profile-link"
+                >
+                  <span class="team-profile-name">{{ profile.name }}</span>
+                  <span class="team-profile-position">{{ profile.position }}</span>
+                  <span
+                    class="team-profile-arrow"
+                    aria-hidden="true"
+                  >↗</span>
+                </router-link>
+              </li>
+            </ul>
+            <p
+              v-else
+              class="team-profile-status"
+              role="status"
+            >
+              {{ teamStatus }}
+            </p>
             <router-link
               :to="teamDirectoryPath(locale)"
               class="about-team-directory-link"
@@ -261,8 +295,8 @@
               {{ locale === 'ar' ? 'تعرّف على الفريق' : 'View the team' }}
               <span aria-hidden="true">↗</span>
             </router-link>
-          </div>
-        </section>
+          </AboutDisclosure>
+        </div>
       </div>
     </div>
   </div>
@@ -275,13 +309,15 @@ import ChairmanMessage from "../components/about/ChairmanMessage.vue";
 import EditorialIllustration from "../components/about/EditorialIllustration.vue";
 import GoalsIllustration from "../components/about/GoalsIllustration.vue";
 import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from "../../shared/team-directory.mjs";
+import { staffProfilePath } from "../../shared/staff-profile.mjs";
+import { useStaffStore } from "../store/useStaffStore";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import type { PublishedChairmanMessage } from "../types/chairman";
 
 const { t, locale } = useI18n();
-type SectionId = "chairman-message" | "mechanisms" | "goals" | "editorial";
+type SectionId = "chairman-message" | "mechanisms" | "goals" | "editorial" | "team";
 const directoryCopy = computed(() => TEAM_DIRECTORY_COPY[locale.value === 'en' ? 'en' : 'ar']);
 const expandedSection = ref<SectionId | null>(null);
 const emphasizedSection = ref<string | null>(null);
@@ -291,12 +327,34 @@ let cardObserver: IntersectionObserver | null = null;
 let touchMedia: ReturnType<typeof window.matchMedia> | undefined;
 let motionMedia: ReturnType<typeof window.matchMedia> | undefined;
 
+const staffStore = useStaffStore();
+const teamProfiles = computed(() => staffStore.teamMembers.map(member => ({
+  id: member.id,
+  name: locale.value === 'ar' ? member.nameAr : member.nameEn,
+  position: locale.value === 'ar' ? member.positionAr : member.positionEn,
+  path: staffProfilePath(member, locale.value),
+})));
+const teamStatus = computed(() => {
+  if (staffStore.error && !staffStore.loading) return locale.value === 'ar' ? 'معلومات الفريق غير متاحة مؤقتاً.' : 'Team information is temporarily unavailable.';
+  if (staffStore.loading || !staffStore.staffData) return locale.value === 'ar' ? 'جارٍ تحميل معلومات الفريق…' : 'Loading team information…';
+  return locale.value === 'ar' ? 'لا توجد ملفات تعريف منشورة حالياً.' : 'No staff profiles are currently published.';
+});
+const loadTeam = () => {
+  if (!staffStore.loading && (!staffStore.staffData || staffStore.error)) void staffStore.fetchStaffData();
+};
+const teamPaths = [
+  'M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  'M5 21v-2a7 7 0 0 1 14 0v2',
+  'M18 4a3 3 0 0 1 0 6m3 11v-2a7 7 0 0 0-3-5M6 4a3 3 0 0 0 0 6M3 21v-2a7 7 0 0 1 3-5',
+];
+
 const toggleSection = (id: SectionId) => {
   if (expandedSection.value === id) expandedSection.value = null;
   else openSection(id);
 };
 const openSection = (id: SectionId) => {
   expandedSection.value = id;
+  if (id === "team") loadTeam();
   void nextTick(() => document.getElementById(id)?.scrollIntoView?.({ block: "start" }));
 };
 const onChairmanAvailability = (available: boolean) => {
@@ -307,8 +365,7 @@ const openHashSection = () => {
   let hash: string;
   try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
   if (hash === 'team' || hash === 'staff-team-title') {
-    expandedSection.value = null;
-    void nextTick(() => document.getElementById(hash)?.scrollIntoView?.({ block: 'start' }));
+    openSection('team');
     return;
   }
   const sections: Record<string, SectionId> = {
@@ -535,10 +592,14 @@ useSeo();
 .about-overview { padding-block: 30px 64px; }
 .overview-hint { margin: 0 0 22px; color: #4a5d82; font-size: 14px; line-height: 1.8; }
 .about-disclosures { display: grid; gap: 20px; }
-.about-team-directory { padding: 28px 32px; border: 1px solid #dee5f3; border-radius: 18px; background: #fff; }
-.about-team-directory h2 { margin: 0 0 10px; color: #25397c; font-size: 22px; font-weight: 800; line-height: 1.6; }
-.about-team-directory p { margin: 0; color: #4a5d82; font-size: 15px; line-height: 1.9; }
-.about-team-directory-link { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 16px; padding: 10px 18px; border-radius: 10px; color: #172656; background: #f57e20; font-size: 14px; font-weight: 700; text-decoration: none; }
+.team-profiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.team-profile-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 44px; padding: 14px 18px; border: 1px solid #dee5f3; border-radius: 14px; color: #25397c; background: #fff; text-decoration: none; transition: border-color 180ms ease, background 180ms ease; }
+.team-profile-link:hover { border-color: #f5b98a; background: #fff7f0; }
+.team-profile-name { grid-column: 1; font-size: 16px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
+.team-profile-position { grid-column: 1; color: #4a5d82; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.team-profile-arrow { grid-row: 1 / span 2; grid-column: 2; color: #a8480d; font-size: 14px; }
+.team-profile-status { margin: 0 0 16px; color: #4a5d82; font-size: 15px; line-height: 1.9; }
+.about-team-directory-link { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 18px; padding: 10px 18px; border-radius: 10px; color: #172656; background: #f57e20; font-size: 14px; font-weight: 700; text-decoration: none; }
 .about-team-directory-link:hover { background: #ffa356; }
 .about-team-directory-link:focus-visible { outline: 2px solid #f57e20; outline-offset: 4px; }
 .about-disclosure-slot { min-width: 0; }
@@ -580,7 +641,8 @@ useSeo();
   .about-hero p { font-size: 15px; }
   .about-overview { padding-block: 24px 40px; }
   .about-disclosures { gap: 16px; }
-  .about-team-directory { padding: 22px; }
+  .about-team-directory-link { margin-top: 16px; }
+  .team-profiles { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .editorial-layout { padding: 20px; }
   .goals-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }

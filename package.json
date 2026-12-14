@@ -52,7 +52,7 @@
     "youtube:worker:check": "node scripts/youtube/check-deployment.mjs",
     "youtube:d1:migrate": "wrangler d1 migrations apply YOUTUBE_DB --config deployment/youtube/wrangler.jsonc",
     "test": "npm run test:unit -- --run && npm run test:contact && npm run test:youtube && npm run test:cloudflare && npm run test:cms && npm run test:hr && npm run test:public-content && npm run test:messenger && npm run test:cms:ui && npm run test:broadcast",
-    "dev:cloudflare": "npm run cms:build && VITE_CONTACT_API_BASE_URL= VITE_YOUTUBE_API_BASE_URL= VITE_STAFF_API_BASE_URL= STAFF_DEV_API_TARGET=http://127.0.0.1:8789 concurrently --kill-others-on-fail \"npm run contact:worker:dev\" \"npm run youtube:worker:dev\" \"npm run cms:worker:dev\" \"npm run dev\"",
+    "dev:cloudflare": "npm run cms:build && VITE_CONTACT_API_BASE_URL= VITE_YOUTUBE_API_BASE_URL= VITE_STAFF_API_BASE_URL= STAFF_DEV_API_TARGET=http://127.0.0.1:8789 CMS_DEV_API_TARGET=http://127.0.0.1:8789 NEWS_DEV_API_TARGET=http://127.0.0.1:8789 CONTACT_DEV_API_TARGET=http://127.0.0.1:8787 YOUTUBE_DEV_API_TARGET=http://127.0.0.1:8788 concurrently --kill-others-on-fail \"npm run contact:worker:dev\" \"npm run youtube:worker:dev\" \"npm run cms:worker:dev\" \"npm run dev\"",
     "cloudflare:plan": "node --import tsx scripts/cloudflare/manage.mjs plan",
     "cloudflare:status": "node --import tsx scripts/cloudflare/manage.mjs status",
     "cloudflare:check": "node --import tsx scripts/cloudflare/manage.mjs check",

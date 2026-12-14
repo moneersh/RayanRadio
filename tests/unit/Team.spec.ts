@@ -23,6 +23,7 @@ const response = (value: unknown) => new Response(JSON.stringify(value), { heade
 const wrappers: VueWrapper[] = [];
 async function setup(locale = 'en') {
   const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/about/', alias: '/en/about/', name: 'about', component: { template: '<div>About</div>' } },
     { path: '/team/', alias: '/en/team/', name: 'team', component: Team },
     { path: '/team/:id/', alias: '/en/team/:id/', name: 'staff-profile', component: { template: '<div>Profile</div>' } },
   ] });
@@ -43,6 +44,8 @@ describe('dedicated team directory', () => {
     expect(wrapper.get('h1').text()).toBe(messages.about.meetOurTeam);
     expect(wrapper.get('.staff-description').text()).toBe(messages.about.sections.teamPreview);
     expect(wrapper.findAll('.staff-card')).toHaveLength(1);
+    expect(wrapper.get('.staff-page-back').attributes('href')).toBe(`${locale === 'en' ? '/en' : ''}/about/`);
+    expect(wrapper.get('.staff-intro').find('.staff-page-back').exists()).toBe(false);
     expect(wrapper.get('.staff-name').element.tagName).toBe('H2');
     expect(wrapper.get('.staff-bio h3').text()).toBe(locale === 'ar' ? 'الخبرة' : 'Experience');
     expect(wrapper.get('.staff-name a').attributes('href')).toBe(`${locale === 'en' ? '/en' : ''}/team/nadia_qadi/`);

@@ -147,6 +147,8 @@ test('About keeps a visible bilingual Team link and legacy anchor without duplic
     assert.equal(team.querySelector('h2').textContent, TEAM_DIRECTORY_COPY[locale].heading);
     assert.equal(team.querySelector('p').textContent, TEAM_DIRECTORY_COPY[locale].description);
     assert.equal(team.querySelector('a').getAttribute('href'), teamDirectoryPath(locale));
+    assert.equal(team.querySelector('details.cms-public-team-more .cms-public-team-more-open').textContent, locale === 'en' ? 'Read more' : 'اقرأ المزيد');
+    assert.equal(team.querySelector('details.cms-public-team-more .cms-public-team-more-close').textContent, locale === 'en' ? 'Show less' : 'عرض أقل');
     assert.equal(team.querySelector('[hidden]'), null);
     assert.equal(document.querySelectorAll('[data-member-id], #team-panel, .cms-public-staff-grid').length, 0);
     assert.doesNotMatch(document.querySelector('main').textContent, /New presenter|Program presenter|newly published biography|Old staff snapshot/);

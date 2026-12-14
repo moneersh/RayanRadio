@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, nextTick, onMounted } from 'vue';
+import { nextTick } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import About from '../../src/pages/About.vue';
 import ar from '../../src/i18n/ar.json';
@@ -13,7 +14,6 @@ const sectionIds = ['mechanisms', 'goals', 'editorial'];
 let wrapper: VueWrapper | undefined;
 let host: HTMLDivElement;
 let originalUrl: string;
-let staffMounts: number;
 
 const publishedMessage = {
   name_ar: 'طارق أبو صالح', name_en: 'Tarek Abu Saleh',
@@ -29,13 +29,9 @@ async function open(locale = 'en', message: typeof publishedMessage | null = nul
   const fetch = vi.fn(async () => response(message));
   vi.stubGlobal('fetch', fetch);
   const i18n = createI18n({ legacy: false, locale, messages: { ar, en } });
-  const StaffProfiles = defineComponent({
-    setup() { onMounted(() => { staffMounts++; }); },
-    template: '<div id="staff-team-title" data-test="staff-profiles">Current staff profiles</div>',
-  });
   wrapper = mount(About, {
     attachTo: host,
-    global: { plugins: [i18n], stubs: { StaffTeam: StaffProfiles, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
+    global: { plugins: [createPinia(), i18n], stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
   });
   await flushPromises();
   return { page: wrapper, i18n, fetch };
@@ -47,7 +43,6 @@ const panel = (page: VueWrapper, id: string) => page.get(`#${id}-panel`).element
 beforeEach(() => {
   originalUrl = window.location.href;
   window.history.replaceState({}, '', '/about');
-  staffMounts = 0;
   host = document.createElement('div');
   document.body.append(host);
   vi.stubGlobal('matchMedia', vi.fn(() => ({
@@ -66,14 +61,15 @@ afterEach(() => {
 });
 
 describe('About section disclosures', () => {
-  it.each(['ar', 'en'])('links directly to the team directory and retains a visible legacy team anchor (%s)', async locale => {
+  it.each(['ar', 'en'])('offers the team as a read-more card that still reaches the directory (%s)', async locale => {
     const { page } = await open(locale);
-    const href = `${locale === 'en' ? '/en' : ''}/team/`;
-    expect(page.get(`.section-nav a[href="${href}"]`).isVisible()).toBe(true);
-    expect(page.get('#team .about-team-directory-link').attributes('href')).toBe(href);
-    expect(page.get('#staff-team-title').text()).toBe((locale === 'ar' ? ar : en).about.meetOurTeam);
-    expect(page.find('[data-test="staff-profiles"]').exists()).toBe(false);
-    expect(staffMounts).toBe(0);
+    const trigger = control(page, 'team');
+    expect(page.get('.section-nav a[href="#team"]').isVisible()).toBe(true);
+    expect(trigger.isVisible()).toBe(true);
+    expect(trigger.attributes('aria-expanded')).toBe('false');
+    expect(trigger.text()).toContain((locale === 'ar' ? ar : en).about.meetOurTeam);
+    expect(page.get('#team .about-team-directory-link').attributes('href')).toBe(`${locale === 'en' ? '/en' : ''}/team/`);
+    expect(panel(page, 'team').hidden).toBe(true);
   });
 
   it('shows section headings and previews while keeping their details collapsed', async () => {
@@ -110,7 +106,7 @@ describe('About section disclosures', () => {
     expect(sectionIds.every(id => panel(page, id).hidden)).toBe(true);
   });
 
-  it('keeps published chairman content mounted while moving the full team roster to its own page', async () => {
+  it('keeps published chairman content mounted while other cards open and close', async () => {
     const { page, fetch } = await open('en', publishedMessage);
     const statementNode = page.get('.chairman-copy').element;
     expect(control(page, 'chairman-message').isVisible()).toBe(true);
@@ -121,9 +117,7 @@ describe('About section disclosures', () => {
     await control(page, 'goals').trigger('click');
     expect(panel(page, 'chairman-message').hidden).toBe(true);
     await control(page, 'editorial').trigger('click');
-    expect(page.find('[data-test="staff-profiles"]').exists()).toBe(false);
     expect(page.get('.chairman-copy').element).toBe(statementNode);
-    expect(staffMounts).toBe(0);
     expect(fetch).toHaveBeenCalledOnce();
   });
 
@@ -132,7 +126,7 @@ describe('About section disclosures', () => {
     const chairman = page.find('#chairman-message');
     expect(!chairman.exists() || !chairman.isVisible()).toBe(true);
     expect(page.find('.chairman-copy').exists()).toBe(false);
-    expect(page.get('#team .about-team-directory-link').isVisible()).toBe(true);
+    expect(control(page, 'team').isVisible()).toBe(true);
   });
 
   it('preserves the selected section when switching between English and Arabic', async () => {
@@ -157,8 +151,7 @@ describe('About section disclosures', () => {
     window.dispatchEvent(new Event('hashchange'));
     await nextTick();
     expect(panel(page, 'editorial').hidden).toBe(true);
-    expect(page.get('#team .about-team-directory-link').isVisible()).toBe(true);
-    expect(page.get('#team-panel .about-team-directory-link').isVisible()).toBe(true);
+    expect(panel(page, 'team').hidden).toBe(false);
   });
 
   it('opens the destination when visitors use the page section links', async () => {

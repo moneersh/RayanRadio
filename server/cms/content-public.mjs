@@ -9,15 +9,23 @@ const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-vide
 const MAX_SHELL_BYTES = 2 * 1024 * 1024;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const COPY = {
-  ar: { teamLink: 'تعرّف على الفريق', chairman: 'كلمة رئيس مجلس الإدارة', position: 'رئيس مجلس الإدارة', published: 'تاريخ النشر' },
-  en: { teamLink: 'View the team', chairman: 'Message from the chairman', position: 'Chairman of the board', published: 'Published' },
+  ar: { teamLink: 'تعرّف على الفريق', teamMore: 'اقرأ المزيد', teamLess: 'عرض أقل', chairman: 'كلمة رئيس مجلس الإدارة', position: 'رئيس مجلس الإدارة', published: 'تاريخ النشر' },
+  en: { teamLink: 'View the team', teamMore: 'Read more', teamLess: 'Show less', chairman: 'Message from the chairman', position: 'Chairman of the board', published: 'Published' },
 };
 const STYLES = `
 .cms-public-team,.cms-public-chairman{color:#25397c;line-height:1.8}
-.cms-public-team{padding:28px 32px;border:1px solid #dee5f3;border-radius:18px;background:#fff}
-.cms-public-team h2{font-weight:800;font-size:22px;margin:0 0 16px}
-.cms-public-team>p{color:#4a5d82;line-height:1.9;overflow-wrap:anywhere}
-.cms-public-team>.about-team-directory-link{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:10px 18px;margin-top:16px;border-radius:10px;background:#f57e20;color:#fff;font-weight:700;text-decoration:none}
+.cms-public-team{padding:26px 28px;border:1px solid #dee5f3;border-radius:20px;background:#fff}
+.cms-public-team h2{font-weight:800;font-size:22px;margin:0 0 8px;line-height:1.5;overflow-wrap:anywhere}
+.cms-public-team>p{max-width:80ch;margin:0;color:#4a5d82;font-size:15px;line-height:1.9;overflow-wrap:anywhere}
+.cms-public-team-more{margin-top:16px}
+.cms-public-team-more>summary{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:8px 16px;border:1px solid #f4d5bc;border-radius:10px;background:#fff7f0;color:#a8480d;font-size:14px;font-weight:700;cursor:pointer;list-style:none}
+.cms-public-team-more>summary::-webkit-details-marker{display:none}
+.cms-public-team-more>summary .cms-public-team-more-close,.cms-public-team-more[open]>summary .cms-public-team-more-open{display:none}
+.cms-public-team-more[open]>summary .cms-public-team-more-close{display:inline}
+.cms-public-team-more>summary::after{content:"+";font-size:18px;font-weight:700;line-height:1}
+.cms-public-team-more[open]>summary::after{content:"−"}
+.cms-public-team-more>summary:focus-visible{outline:2px solid #f57e20;outline-offset:3px}
+.cms-public-team-more>.about-team-directory-link{display:inline-flex;align-items:center;gap:12px;min-height:44px;margin-top:16px;padding:10px 18px;border-radius:10px;background:#f57e20;color:#fff;font-weight:700;text-decoration:none}
 .cms-public-team a:focus-visible{outline:2px solid #25397c;outline-offset:4px}
 .cms-public-profile{overflow:hidden;border:1px solid #dee5f3;border-radius:18px;background:#fff}
 .cms-public-profile>img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#edf1fa}
@@ -40,9 +48,10 @@ function image(value) {
   } catch { return ''; }
 }
 
-function teamLinkHtml(locale) {
-  const copy = TEAM_DIRECTORY_COPY[locale];
-  return `<h2 id="staff-team-title">${escape(copy.heading)}</h2><p>${escape(copy.description)}</p><a class="about-team-directory-link" href="${teamDirectoryPath(locale)}">${COPY[locale].teamLink} <span aria-hidden="true">↗</span></a>`;
+function teamCardHtml(locale) {
+  const copy = TEAM_DIRECTORY_COPY[locale], text = COPY[locale];
+  // A details element keeps the read-more card usable before the app mounts.
+  return `<h2 id="staff-team-title">${escape(copy.heading)}</h2><p>${escape(copy.description)}</p><details class="cms-public-team-more"><summary><span class="cms-public-team-more-open">${escape(text.teamMore)}</span><span class="cms-public-team-more-close">${escape(text.teamLess)}</span></summary><a class="about-team-directory-link" href="${teamDirectoryPath(locale)}">${escape(text.teamLink)} <span aria-hidden="true">↗</span></a></details>`;
 }
 
 function chairmanHtml(message, locale) {
@@ -172,7 +181,7 @@ export async function renderContentPublic(request, _env, store, { programsStore,
       .on('script[type="module"][src]', { element() { modules++; } });
     if (about) {
       const chairman = data;
-      rewriter.on('#team', { element(element) { teams++; element.setAttribute('class', 'about-team-directory cms-public-team'); element.setAttribute('aria-labelledby', 'staff-team-title'); element.setInnerContent(teamLinkHtml(locale), { html: true }); } })
+      rewriter.on('#team', { element(element) { teams++; element.setAttribute('class', 'cms-public-team'); element.setAttribute('aria-labelledby', 'staff-team-title'); element.setInnerContent(teamCardHtml(locale), { html: true }); } })
         .on('.section-nav a[href="#team"]', { element(element) { element.setAttribute('href', teamDirectoryPath(locale)); } })
         .on('#chairman-message-panel', { element(element) { chairmen++; element.setInnerContent(chairmanHtml(chairman, locale), { html: true }); } })
         .on('[data-about-section="chairman-message"]', { element(element) { slots++; if (chairman) element.removeAttribute('style'); else element.setAttribute('style', 'display:none'); } })
