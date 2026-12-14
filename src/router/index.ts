@@ -2,10 +2,10 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { nextTick } from 'vue';
 import i18n from '../i18n';
 import { routes } from './routes';
-import { localizedPath, programPath, resolveLegacyPage, resolveProgram } from '../seo/site';
+import { activeStaff, localizedPath, programPath, resolveLegacyPage, resolveProgram } from '../seo/site';
 import { createPageScroll } from '../utils/pageScroll';
 import { requiresPrivateDocumentNavigation } from '../utils/recruitmentPrivacy';
-import { staffProfilePath } from '../../shared/staff-profile.mjs';
+import { staffProfileMatches, staffProfilePath } from '../../shared/staff-profile.mjs';
 
 const history = createWebHistory(import.meta.env.BASE_URL);
 const pageScroll = createPageScroll();
@@ -47,12 +47,13 @@ router.beforeEach(to => {
     return { path: localizedPath(to.path, String(lang)), query, hash: to.hash, replace: true };
   }
   if (to.name === 'staff-profile') {
-    const id = String(to.params.id);
-    // IDs remain case sensitive even when normalizing a legacy route prefix.
-    if (/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
-      const canonical = staffProfilePath(id, /^\/en(?:\/|$)/i.test(to.path) ? 'en' : 'ar');
+    const identifier = String(to.params.id);
+    // Resolve published aliases without changing the case of legacy CMS IDs.
+    try {
+      const member = activeStaff.find(item => staffProfileMatches(item, identifier));
+      const canonical = staffProfilePath(member || identifier, /^\/en(?:\/|$)/i.test(to.path) ? 'en' : 'ar');
       if (canonical !== to.path) return { path: canonical, query: to.query, hash: to.hash, replace: true };
-    }
+    } catch { /* Invalid or unknown identifiers remain available to the 404 view. */ }
   }
   const legacyPage = resolveLegacyPage(to.path);
   if (legacyPage) {

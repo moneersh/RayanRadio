@@ -85,8 +85,10 @@ test('saved staff revisions and archives automatically announce current public e
   f.source(current); assert.equal((await f.discovery.synchronize(f.env)).notified, 2);
   current.members[0].updatedAt = new Date(clock).toISOString(); current.staffUpdatedAt = new Date(clock).toISOString();
   assert.equal((await f.discovery.synchronize(f.env)).notified, 2, 'A public photo, role or bio revision changes both feeds');
+  current.members[0].profileSlug = 'renamed_presenter'; current.members[0].profileAliases = ['radio_presenter'];
+  assert.equal((await f.discovery.synchronize(f.env)).notified, 2, 'A canonical profile URL change announces both current feeds');
   current.members = []; assert.equal((await f.discovery.synchronize(f.env)).notified, 2);
-  assert.equal(f.requests.length, 6);
+  assert.equal(f.requests.length, 8);
 });
 
 test('failed announcements retry the newest public snapshot after durable backoff without replaying expired content', async t => {

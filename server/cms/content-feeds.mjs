@@ -55,7 +55,7 @@ export async function readContentFeedSnapshot(programsStore, hrStore, { now = Da
     page: pick(source.page, ['title', 'titleEn', 'description', 'descriptionEn', 'note', 'noteEn', 'updatedAt']),
     programsUpdatedAt: latest([source.updatedAt, source.page.updatedAt, ...programs.map(item => item.updatedAt)], at),
     opportunities: positions.map(item => pick(item, opportunityFields)), careersUpdatedAt: savedDate(careersUpdatedAt, at),
-    ...(staff ? { members: members.map(item => ({ ...pick(item, ['id', 'nameAr', 'nameEn', 'positionAr', 'positionEn', 'updatedAt']), bio: pick(item.bio, ['ar', 'en']) })),
+    ...(staff ? { members: members.map(item => ({ ...pick(item, ['id', 'nameAr', 'nameEn', 'positionAr', 'positionEn', 'updatedAt', 'profileSlug', 'profileAliases']), bio: pick(item.bio, ['ar', 'en']) })),
       team: pick(staff.teamInfo, ['titleAr', 'titleEn', 'descriptionAr', 'descriptionEn']), staffUpdatedAt: savedDate(staff.metadata.lastUpdated, at) } : {}),
   };
 }

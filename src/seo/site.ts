@@ -3,8 +3,8 @@ import en from '../i18n/en.json';
 import { shallowReactive } from 'vue';
 import type { Program } from '../types/content';
 import type { StaffMember } from '../types/staff';
-import { staffProfilePath, staffProfileMeta } from '../../shared/staff-profile.mjs';
-export { staffProfilePath } from '../../shared/staff-profile.mjs';
+import { staffProfilePath, staffProfileMeta, staffProfileMatches, assignStaffProfileSlugs } from '../../shared/staff-profile.mjs';
+export { staffProfilePath, staffProfileAliasPaths } from '../../shared/staff-profile.mjs';
 import { programImageUrl } from '../utils/programsApi';
 import broadcastingPlatforms from '../data/BroadcastingPlatforms.json';
 import { SHOUTSTREAM_LINKS } from '../data/shoutstream';
@@ -53,7 +53,7 @@ function refreshIndexablePaths() {
   indexablePaths.splice(0, indexablePaths.length, ...mainPaths, ...activeStaff.map(member => staffProfilePath(member).replace(/\/$/, '')), ...activePrograms.map(programPath), ...activeOpportunities.filter(item => item.status === 'published' && (!item.application_deadline || Date.parse(item.application_deadline) > Date.now())).map(item => `/careers/${item.slug}`));
 }
 export function setPublishedStaff(members: StaffMember[]) {
-  const published = members.filter(member => member.active !== false);
+  const published = assignStaffProfileSlugs(members).filter(member => member.active !== false);
   for (const member of published) staffProfilePath(member);
   activeStaff.splice(0, activeStaff.length, ...published);
   refreshIndexablePaths();
@@ -91,7 +91,7 @@ function canonicalPath(path: string): string {
   const clean = resolveLegacyPage(path)?.target || basePath(path);
   const staffId = clean.match(/^\/team\/([^/]+)$/)?.[1];
   let member: StaffMember | undefined;
-  try { member = staffId ? activeStaff.find(item => item.id === decodeURIComponent(staffId)) : undefined; } catch { /* Malformed paths remain unknown. */ }
+  try { member = staffId ? activeStaff.find(item => staffProfileMatches(item, decodeURIComponent(staffId))) : undefined; } catch { /* Malformed paths remain unknown. */ }
   if (member) return staffProfilePath(member).replace(/\/$/, '');
   const identifier = clean.match(/^\/programs\/([^/]+)$/)?.[1];
   const program = identifier ? resolveProgram(identifier) : undefined;

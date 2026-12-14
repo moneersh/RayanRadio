@@ -14,7 +14,7 @@ import en from '../../src/i18n/en.json';
 
 const feed = (): StaffData => ({
   teamInfo: { titleAr: 'الفريق', titleEn: 'Team', descriptionAr: '', descriptionEn: '' },
-  members: [{ id: 'CMS-Editor-1', nameAr: 'نادية القاضي', nameEn: 'Nadia Qadi',
+  members: [{ id: 'CMS-Editor-1', profileSlug: 'nadia_qadi', profileAliases: ['nadia_legacy'], nameAr: 'نادية القاضي', nameEn: 'Nadia Qadi',
     positionAr: 'محررة', positionEn: 'Editor', image: 'https://admin.rayanfm.net/media/editor.webp',
     bio: { ar: '## الخبرة\n\n**إعداد البرامج**', en: '## Experience\n\n**Program production** and [our station](https://rayanfm.net/).\n\n<script>alert(1)</script>' },
     speciality: 'technical-management', experience: '10+ years', programs: ['InternalLegacyProgramCode'],
@@ -25,12 +25,12 @@ const feed = (): StaffData => ({
 });
 const reply = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 const wrappers: VueWrapper[] = [];
-async function setup(locale = 'en', id = 'CMS-Editor-1', snapshot?: StaffData) {
+async function setup(locale = 'en', id = 'nadia_qadi', snapshot?: StaffData, suffix = '') {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/team/:id/', alias: '/en/team/:id/', name: 'staff-profile', component: StaffProfile },
     { path: '/:pathMatch(.*)*', component: { template: '<div>Other page</div>' } },
   ] });
-  await router.push(`${locale === 'en' ? '/en' : ''}/team/${encodeURIComponent(id)}/`);
+  await router.push(`${locale === 'en' ? '/en' : ''}/team/${encodeURIComponent(id)}/${suffix}`);
   await router.isReady();
   const pinia = createPinia(), store = useStaffStore(pinia), head = createHead();
   if (snapshot) { store.staffData = snapshot; setPublishedStaff(snapshot.members); }
@@ -42,6 +42,14 @@ async function setup(locale = 'en', id = 'CMS-Editor-1', snapshot?: StaffData) {
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.unstubAllGlobals(); setPublishedStaff([]); });
 
 describe('published staff profiles', () => {
+  it.each(['CMS-Editor-1', 'nadia_legacy'])('resolves a legacy profile address after fetching the roster and replaces it with the name URL (%s)', async identifier => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(feed())));
+    const { wrapper, router } = await setup('en', identifier, undefined, '?source=shared#biography');
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Nadia Qadi');
+    expect(router.currentRoute.value.fullPath).toBe('/en/team/nadia_qadi/?source=shared#biography');
+  });
+
   it.each(['ar', 'en'])('renders a direct CMS profile with localized content, safe rich biography and only populated social links (%s)', async locale => {
     vi.stubGlobal('fetch', vi.fn(async () => reply(feed())));
     const { wrapper, head } = await setup(locale);
@@ -63,7 +71,7 @@ describe('published staff profiles', () => {
     expect(wrapper.text()).not.toContain('10+ years');
     expect(wrapper.text()).not.toContain('InternalLegacyProgramCode');
     const tags = await head.resolveTags();
-    expect(tags.find(tag => tag.tag === 'link' && tag.props.rel === 'canonical')?.props.href).toBe(`https://rayanfm.net${locale === 'en' ? '/en' : ''}/team/CMS-Editor-1/`);
+    expect(tags.find(tag => tag.tag === 'link' && tag.props.rel === 'canonical')?.props.href).toBe(`https://rayanfm.net${locale === 'en' ? '/en' : ''}/team/nadia_qadi/`);
     expect(tags.find(tag => tag.tag === 'meta' && tag.props.name === 'robots')?.props.content).not.toContain('noindex');
   });
 
@@ -110,7 +118,7 @@ describe('published staff profiles', () => {
   it('renders a supplied public prerender snapshot before the browser refresh begins', async () => {
     const snapshot = parseStaffData(feed());
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
-    const { wrapper } = await setup('en', 'CMS-Editor-1', snapshot);
+    const { wrapper } = await setup('en', 'nadia_qadi', snapshot);
     expect(wrapper.get('.staff-profile-name').text()).toBe('Nadia Qadi');
     expect(wrapper.find('.staff-profile-state').exists()).toBe(false);
   });

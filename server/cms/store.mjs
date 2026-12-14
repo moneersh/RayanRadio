@@ -1,12 +1,15 @@
 import { CmsError } from './errors.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
+import { allocateStaffProfileSlug, assignStaffProfileSlugs, isStaffProfileSlug } from '../../shared/staff-profile.mjs';
 
 const socialLinks = value => {
   const links = JSON.parse(value || '{}');
   return Object.fromEntries(STAFF_SOCIAL_PLATFORMS.map(platform => [platform, normalizeStaffSocialLink(platform, links[platform] ?? '') || '']));
 };
 
-const member = row => ({
+const member = row => {
+  const extras = JSON.parse(row.extras_json || '{}');
+  return ({
   id: row.id, nameEn: row.name_en, nameAr: row.name_ar,
   positionEn: row.position_en, positionAr: row.position_ar,
   bio: { en: row.bio_en, ar: row.bio_ar }, image: row.image,
@@ -14,8 +17,12 @@ const member = row => ({
   createdAt: new Date(row.created_at).toISOString(),
   updatedAt: new Date(row.updated_at).toISOString(),
   socialLinks: socialLinks(row.social_links_json),
-  ...Object.fromEntries(Object.entries(JSON.parse(row.extras_json)).filter(([key]) => ['speciality', 'experience', 'programs'].includes(key))),
-});
+  ...(isStaffProfileSlug(extras.profileSlug) ? { profileSlug: extras.profileSlug } : {}),
+  profileAliases: Array.isArray(extras.profileAliases) ? extras.profileAliases.filter(isStaffProfileSlug) : [],
+  ...Object.fromEntries(Object.entries(extras).filter(([key]) => ['speciality', 'experience', 'programs'].includes(key))),
+  });
+};
+const slugConflict = error => String(error?.message || error?.cause?.message || '').includes('cms_staff_profile_slug');
 
 const chairman = row => ({
   name_ar: row.name_ar, name_en: row.name_en, message_ar: row.message_ar, message_en: row.message_en,
@@ -35,8 +42,26 @@ export class CmsStore {
       throw new CmsError('cms_storage_unavailable');
     }
   }
-  list() { return this.safe(async () => (await this.statement('SELECT * FROM cms_staff WHERE active = 1 ORDER BY sort_order, id').all()).results.map(member)); }
-  get(id) { return this.safe(async () => { const row = await this.statement('SELECT * FROM cms_staff WHERE id = ? AND active = 1', id).first(); return row ? member(row) : null; }); }
+  list() { return this.safe(async () => assignStaffProfileSlugs((await this.statement('SELECT * FROM cms_staff ORDER BY sort_order, id').all()).results.map(member)).filter(item => item.active)); }
+  async get(id) { return (await this.list()).find(item => item.id === id) || null; }
+  async profileSlug(nameEn, id) {
+    const rows = (await this.statement('SELECT id, name_en, active, extras_json FROM cms_staff').all()).results;
+    const records = rows.map(row => {
+      const extras = JSON.parse(row.extras_json || '{}');
+      return { id: row.id, nameEn: row.name_en, active: row.active === 1,
+        ...(isStaffProfileSlug(extras.profileSlug) ? { profileSlug: extras.profileSlug } : {}),
+        profileAliases: Array.isArray(extras.profileAliases) ? extras.profileAliases.filter(isStaffProfileSlug) : [] };
+    });
+    const reserved = new Set([id, ...records.map(record => record.id)]);
+    for (const record of records) if (record.id !== id) {
+      if (record.profileSlug) reserved.add(record.profileSlug);
+      for (const alias of record.profileAliases) reserved.add(alias);
+    }
+    for (const record of assignStaffProfileSlugs(records)) {
+      if (record.id !== id) reserved.add(record.profileSlug);
+    }
+    return allocateStaffProfileSlug(nameEn, id, reserved);
+  }
   media(key) { return this.safe(() => this.statement('SELECT content_type, bytes FROM cms_media WHERE key = ?', key).first()); }
   mediaExists(key) { return this.safe(async () => Boolean(await this.statement('SELECT key FROM cms_media WHERE key = ?', key).first())); }
   saveMedia(key, contentType, bytes, actor) { return this.safe(() => this.statement('INSERT INTO cms_media(key, content_type, bytes, created_at, created_by) VALUES(?, ?, ?, ?, ?)', key, contentType, bytes, this.now(), actor).run()); }
@@ -108,22 +133,41 @@ export class CmsStore {
     return this.safe(async () => {
       const id = crypto.randomUUID();
       const now = this.now();
-      const result = await this.statement(`INSERT INTO cms_staff(id, name_en, name_ar, position_en, position_ar, bio_en, bio_ar, image, sort_order, social_links_json, created_at, updated_at, updated_by)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, id, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, JSON.stringify(input.socialLinks || emptyStaffSocialLinks()), now, now, actor).first();
-      return member(result);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const profileSlug = await this.profileSlug(input.nameEn, id);
+        try {
+          const result = await this.statement(`INSERT INTO cms_staff(id, name_en, name_ar, position_en, position_ar, bio_en, bio_ar, image, sort_order, social_links_json, extras_json, created_at, updated_at, updated_by)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, id, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, JSON.stringify(input.socialLinks || emptyStaffSocialLinks()), JSON.stringify({ profileSlug, profileAliases: [] }), now, now, actor).first();
+          return member(result);
+        } catch (error) { if (!slugConflict(error) || attempt) throw error; }
+      }
     });
   }
   async update(id, input, actor) {
     return this.safe(async () => {
-      const row = await this.statement(`UPDATE cms_staff SET name_en=?, name_ar=?, position_en=?, position_ar=?, bio_en=?, bio_ar=?, image=?, sort_order=?, social_links_json=COALESCE(?,social_links_json), revision=revision+1, updated_at=?, updated_by=?
-        WHERE id=? AND active=1 AND revision=? RETURNING *`, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, input.socialLinks === undefined ? null : JSON.stringify(input.socialLinks), this.now(), actor, id, input.revision).first();
-      if (!row) throw new CmsError('revision_conflict', 409);
-      return member(row);
+      const current = await this.get(id);
+      if (!current || current.revision !== input.revision) throw new CmsError('revision_conflict', 409);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const profileSlug = current.nameEn === input.nameEn ? current.profileSlug : await this.profileSlug(input.nameEn, id);
+        const aliases = [...new Set([...(current.profileAliases || []), ...(current.profileSlug !== profileSlug ? [current.profileSlug] : [])])].filter(alias => alias !== profileSlug);
+        try {
+          const row = await this.statement(`UPDATE cms_staff SET name_en=?, name_ar=?, position_en=?, position_ar=?, bio_en=?, bio_ar=?, image=?, sort_order=?, social_links_json=COALESCE(?,social_links_json), extras_json=json_set(extras_json,'$.profileSlug',?,'$.profileAliases',json(?)), revision=revision+1, updated_at=?, updated_by=?
+            WHERE id=? AND active=1 AND revision=? RETURNING *`, input.nameEn, input.nameAr, input.positionEn, input.positionAr, input.bioEn, input.bioAr, input.image, input.sortOrder, input.socialLinks === undefined ? null : JSON.stringify(input.socialLinks), profileSlug, JSON.stringify(aliases), this.now(), actor, id, input.revision).first();
+          if (!row) throw new CmsError('revision_conflict', 409);
+          return member(row);
+        } catch (error) { if (!slugConflict(error) || attempt) throw error; }
+      }
     });
   }
   async archive(id, revision, actor) {
     return this.safe(async () => {
-      const result = await this.statement('UPDATE cms_staff SET active=0, revision=revision+1, updated_at=?, updated_by=? WHERE id=? AND active=1 AND revision=? RETURNING id', this.now(), actor, id, revision).first();
+      const current = await this.get(id);
+      if (!current || current.revision !== revision) throw new CmsError('revision_conflict', 409);
+      // A legacy URL may have been derived on read rather than saved previously.
+      // Reserve it in the same revision-guarded write that archives the profile.
+      const result = await this.statement(`UPDATE cms_staff SET active=0, extras_json=json_set(extras_json,'$.profileSlug',?,'$.profileAliases',json(?)),
+        revision=revision+1, updated_at=?, updated_by=? WHERE id=? AND active=1 AND revision=? RETURNING id`,
+      current.profileSlug, JSON.stringify(current.profileAliases || []), this.now(), actor, id, revision).first();
       if (!result) throw new CmsError('revision_conflict', 409);
     });
   }

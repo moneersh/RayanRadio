@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { ApiError, errorMessage, request } from './api';
+import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
+import { ApiError, errorMessage } from './api';
+import { mutationIsUnconfirmed, requestWithDeadline, type DeadlineRequestOptions } from './requestDeadline';
 import { optimizePhoto } from './photo';
 import MarkdownEditor from './components/MarkdownEditor.vue';
 import MarkdownContent from '../../src/components/common/MarkdownContent.vue';
@@ -24,16 +25,27 @@ const brokenPhoto = ref('');
 const fields = ref<Record<string, string>>({});
 const reviewed = ref(false);
 const previewVisible = ref(false);
+const unconfirmed = ref(false);
+const translationPending = ref(false);
+let activeRequest: AbortController | null = null;
+let disposed = false;
 const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== baseline.value);
 const busy = computed(() => Boolean(operation.value));
-const disabled = computed(() => busy.value || locked.value || conflict.value);
-const arabicChanged = computed(() => draft.message_ar.trim() !== saved.value?.message_ar);
-const englishChanged = computed(() => draft.message_en.trim() !== saved.value?.message_en);
+const disabled = computed(() => busy.value || locked.value || conflict.value || unconfirmed.value);
+const arabicChanged = computed(() => draft.message_ar !== saved.value?.message_ar);
+const englishChanged = computed(() => draft.message_en !== saved.value?.message_en);
 const translationReady = computed(() => saved.value?.translation_status === 'current');
-const canReview = computed(() => !arabicChanged.value && Boolean(draft.message_en.trim()) && (translationReady.value || englishChanged.value));
+const canReview = computed(() => !arabicChanged.value && Boolean(draft.message_en.trim()));
 const photoUrl = computed(() => /^\/media\/[a-zA-Z0-9._-]+$/.test(draft.photo_url) ? draft.photo_url : '');
 const canPublish = computed(() => !disabled.value && !dirty.value && reviewed.value && translationReady.value && Boolean(photoUrl.value && draft.message_ar.trim() && draft.message_en.trim()) && saved.value?.status !== 'published');
 const date = (value?: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : 'Not published';
+
+async function call<T>(path: string, options: DeadlineRequestOptions = {}, timeoutMs = 30000): Promise<T> {
+  const controller = new AbortController();
+  activeRequest = controller;
+  try { return await requestWithDeadline<T>(path, { ...options, signal: controller.signal }, timeoutMs); }
+  finally { if (activeRequest === controller) activeRequest = null; }
+}
 
 function setDraft(value: ChairmanMessage) {
   if (!value || !Number.isSafeInteger(value.revision) || typeof value.message_ar !== 'string' || typeof value.message_en !== 'string') throw new ApiError(503, 'unexpected_response');
@@ -42,6 +54,7 @@ function setDraft(value: ChairmanMessage) {
   baseline.value = JSON.stringify(draft);
   reviewed.value = false;
   conflict.value = false;
+  unconfirmed.value = false;
   fields.value = {};
 }
 
@@ -66,14 +79,17 @@ async function initialize() {
   phase.value = 'loading';
   error.value = '';
   try {
-    const value = await request<AdminSession>('/api/admin/session');
+    const value = await call<AdminSession>('/api/admin/session');
+    if (disposed) return;
     if (value.email?.toLowerCase() !== APPROVED_EMAIL || !value.csrfToken) { phase.value = 'forbidden'; return; }
     session.value = value;
-    const result = await request<{ message: ChairmanMessage }>(endpoint);
+    const result = await call<{ message: ChairmanMessage }>(endpoint);
+    if (disposed) return;
     setDraft(result.message);
     locked.value = false;
     phase.value = 'ready';
   } catch (failure) {
+    if (disposed) return;
     phase.value = failure instanceof ApiError && failure.status === 401 ? 'signed-out' : failure instanceof ApiError && failure.status === 403 ? 'forbidden' : 'error';
     error.value = failureMessage(failure, 'load');
   }
@@ -96,21 +112,43 @@ async function mutate(action: 'save' | 'translate' | 'publish') {
   operation.value = action;
   error.value = '';
   notice.value = '';
+  const source = { ...draft };
+  const approvedReview = reviewed.value && canReview.value;
+  const hasEnglish = Boolean(source.message_en.trim());
+  const reusesEnglish = !arabicChanged.value && hasEnglish && (translationReady.value || englishChanged.value || approvedReview);
+  translationPending.value = action === 'translate' || action === 'save' && Boolean(source.message_ar.trim()) && !reusesEnglish;
   try {
     const payload = action === 'publish' ? { revision: saved.value.revision }
       : action === 'translate' ? { revision: saved.value.revision, message_ar: draft.message_ar }
-      : { ...draft, revision: saved.value.revision, english_reviewed: reviewed.value && canReview.value };
-    const result = await request<{ message: ChairmanMessage }>(`${endpoint}${action === 'save' ? '' : `/${action}`}`, {
+      : { ...source, revision: saved.value.revision, english_reviewed: approvedReview,
+        ...(approvedReview ? { english_reviewed_revision: saved.value.revision } : {}) };
+    const result = await call<{ message: ChairmanMessage }>(`${endpoint}${action === 'save' ? '' : `/${action}`}`, {
       method: action === 'save' ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
       body: JSON.stringify(payload),
-    });
+    }, translationPending.value ? 210000 : 30000);
+    if (disposed) return;
+    if (JSON.stringify(draft) !== JSON.stringify(source)) {
+      unconfirmed.value = true;
+      reviewed.value = false;
+      error.value = 'A saved response arrived after this local draft changed. Your local text is still here. Load the latest saved message before continuing.';
+      return;
+    }
     setDraft(result.message);
+    reviewed.value = action === 'save' && approvedReview && result.message.translation_status === 'current'
+      && result.message.message_ar === source.message_ar && result.message.message_en === source.message_en;
     notice.value = action === 'publish' ? 'Message published. The approved Arabic and English versions are now available on About Radio.'
       : result.message.translation_status !== 'current' ? 'Draft saved. Automatic translation is unavailable. Retry translation or update the English text to match the current Arabic before saving your review.'
       : action === 'translate' ? 'English translation generated. Review it against the Arabic message before publishing.' : 'Draft saved. Review both languages before publishing. The public message has not changed.';
-  } catch (failure) { handleFailure(failure, action); }
-  finally { operation.value = ''; }
+  } catch (failure) {
+    if (disposed) return;
+    if (mutationIsUnconfirmed(failure)) {
+      unconfirmed.value = true;
+      reviewed.value = false;
+      error.value = 'This operation could not be confirmed. It may have completed on the server. Your text is still here; load the latest saved message before saving, translating or publishing again.';
+    } else handleFailure(failure, action);
+  }
+  finally { if (!disposed) { operation.value = ''; translationPending.value = false; } }
 }
 
 async function uploadPhoto(event: Event) {
@@ -122,17 +160,25 @@ async function uploadPhoto(event: Event) {
   photoError.value = '';
   try {
     const optimized = await optimizePhoto(file);
+    if (disposed) return;
     const body = new FormData();
     body.append('file', optimized);
-    const result = await request<{ image: string }>('/api/admin/media', { method: 'POST', headers: { 'X-CSRF-Token': session.value.csrfToken }, body });
+    const result = await call<{ image: string }>('/api/admin/media', { method: 'POST', headers: { 'X-CSRF-Token': session.value.csrfToken }, body }, 45000);
+    if (disposed) return;
     if (!/^\/media\/[a-zA-Z0-9._-]+$/.test(result.image)) throw new ApiError(503, 'unexpected_response');
     draft.photo_url = result.image;
     reviewed.value = false;
     notice.value = 'Portrait uploaded. Save the draft to include it in the message.';
   } catch (failure) {
+    if (disposed) return;
     photoError.value = failure instanceof ApiError ? errorMessage(failure, 'upload') : failure instanceof Error ? failure.message : 'The photo could not be prepared. Please try again.';
     if (failure instanceof ApiError && [401, 403].includes(failure.status)) locked.value = true;
-  } finally { operation.value = ''; }
+    if (mutationIsUnconfirmed(failure)) {
+      unconfirmed.value = true;
+      reviewed.value = false;
+      error.value = 'The photo upload could not be confirmed. Load the latest saved message before another upload or save. Your draft text is still here.';
+    }
+  } finally { if (!disposed) operation.value = ''; }
 }
 
 async function reload() {
@@ -140,23 +186,25 @@ async function reload() {
   operation.value = 'load';
   error.value = '';
   try {
-    const result = await request<{ message: ChairmanMessage }>(endpoint);
+    const result = await call<{ message: ChairmanMessage }>(endpoint);
+    if (disposed) return;
     setDraft(result.message);
     notice.value = 'Loaded the latest saved message.';
-  } catch (failure) { handleFailure(failure, 'load'); }
-  finally { operation.value = ''; }
+  } catch (failure) { if (!disposed) handleFailure(failure, 'load'); }
+  finally { if (!disposed) operation.value = ''; }
 }
 
 function edited() { reviewed.value = false; notice.value = ''; }
 // Tie review to the current text, including model changes made without a DOM input event.
 watch(() => [draft.message_ar, draft.message_en], edited, { flush: 'sync' });
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (!dirty.value) return;
+  if (!dirty.value && !busy.value) return;
   event.preventDefault();
   event.returnValue = '';
 }
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); void initialize(); });
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
+onDeactivated(() => activeRequest?.abort());
+onBeforeUnmount(() => { disposed = true; activeRequest?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
 </script>
 
 <template>
@@ -243,7 +291,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         href="/api/admin/login"
       >Sign in again</a>
       <button
-        v-else-if="conflict"
+        v-else-if="conflict || unconfirmed"
         class="button button-secondary"
         type="button"
         :disabled="busy"
@@ -441,7 +489,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               class="translation-notice"
               role="status"
             >
-              The English text may belong to an earlier Arabic draft. Retry translation, or replace it with a translation of the current Arabic message before saving your review.
+              The English text may belong to an earlier Arabic draft. Retry translation, or review it against the saved Arabic and save your confirmation.
             </p>
             <div class="chairman-field">
               <label
@@ -479,12 +527,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
             v-model="reviewed"
             type="checkbox"
             :disabled="disabled || !canReview"
-          ><span>I reviewed the English version against the Arabic message.<small v-if="!translationReady">Update the English text, then save your review before publishing.</small></span></label>
+          ><span>I reviewed the English version against the Arabic message.<small v-if="!translationReady">If this English text matches the saved Arabic, check this box and save your review before publishing.</small></span></label>
           <p class="chairman-help">
             {{ dirty ? 'Save the draft before publishing. Saving never changes the public message.' : !photoUrl ? 'Upload and save the chairman’s photo before publishing.' : 'Publish makes the saved, reviewed message visible in both languages.' }}
           </p>
           <p
-            v-if="operation === 'translate' || operation === 'save' && arabicChanged"
+            v-if="translationPending"
             class="chairman-help"
             role="status"
           >
@@ -496,7 +544,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               type="submit"
               :disabled="disabled"
             >
-              {{ operation === 'save' ? arabicChanged ? 'Saving and translating…' : 'Saving…' : 'Save Draft' }}
+              {{ operation === 'save' ? translationPending ? 'Saving and translating…' : 'Saving…' : 'Save Draft' }}
             </button>
             <button
               class="button button-secondary"

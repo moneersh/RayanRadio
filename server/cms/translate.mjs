@@ -157,9 +157,9 @@ export async function translateStaffText(ai, value, maximum, { markdown = false 
     const result = await Promise.race([
       ai.run(TRANSLATION_MODEL, {
         messages: [{ role: 'system', content: instructions + (plan ? MARKDOWN_TRANSLATION_INSTRUCTIONS : '') }, { role: 'user', content: JSON.stringify({ text: plan?.text ?? value }) }],
-        max_completion_tokens: 4096, reasoning_effort: 'low', temperature: 0, stream: false,
+        max_completion_tokens: 4096, reasoning_effort: 'low', chat_template_kwargs: { enable_thinking: false }, temperature: 0, stream: false,
       }),
-      new Promise((_, reject) => { timer = globalThis.setTimeout(() => reject(new Error('timeout')), 25000); }),
+      new Promise((_, reject) => { timer = globalThis.setTimeout(() => reject(new Error('timeout')), 90000); }),
     ]);
     const choice = result?.choices?.[0];
     const translated = choice?.message?.content?.trim();

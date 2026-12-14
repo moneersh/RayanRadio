@@ -68,6 +68,7 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   if (!migrations.includes('0018_station_programs.sql')) throw new Error('CMS release requires the local station programs migration.');
   if (!migrations.includes('0019_hr.sql')) throw new Error('CMS release requires the local HR recruitment migration.');
   if (!migrations.includes('0020_content_discovery.sql')) throw new Error('CMS release requires the local content discovery migration.');
+  if (!migrations.includes('0021_staff_profile_slugs.sql')) throw new Error('CMS release requires the local employee profile URL migration.');
   return { ...CMS_RELEASE, configPath, migrations };
 }
 

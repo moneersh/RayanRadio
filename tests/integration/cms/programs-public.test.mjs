@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
+import { staffProfilePath } from '../../../shared/staff-profile.mjs';
 import { build } from 'esbuild';
 
 const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
@@ -231,19 +232,21 @@ test('main sitemap adds only active bilingual employee profiles with their actua
   await f.change({ members: [member, { ...member, id: 'private-inactive', active: false }, { ...member, id: 'private-deleted', deleted: true }], staffModified: firstAt });
   const readMap = async () => new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
   let document = await readMap();
-  for (const path of [`/team/${member.id}/`, `/en/team/${member.id}/`]) {
+  for (const path of [staffProfilePath(member), staffProfilePath(member, 'en')]) {
     const entry = [...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
     assert.ok(entry); assert.equal(entry.querySelector('lastmod').textContent, firstAt);
     assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, member.image);
     assert.deepEqual(Object.fromEntries([...entry.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')].map(link => [link.getAttribute('hreflang'), link.getAttribute('href')])), {
-      ar: `${origin}/team/${member.id}/`, en: `${origin}/en/team/${member.id}/`, 'x-default': `${origin}/team/${member.id}/`,
+      ar: origin + staffProfilePath(member), en: origin + staffProfilePath(member, 'en'), 'x-default': origin + staffProfilePath(member),
     });
   }
   assert.doesNotMatch(document.documentElement.outerHTML, /private-inactive|private-deleted/);
+  assert.doesNotMatch(document.documentElement.outerHTML, /\/team\/Presenter_A-9\//);
   assert.doesNotMatch(await (await f.read('/programs-sitemap.xml')).text(), /\/team\//);
   await f.change({ members: [{ ...member, nameEn: 'Renamed employee', updatedAt: changedAt }], staffModified: changedAt });
   document = await readMap();
-  assert.ok([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === `${origin}/team/${member.id}/`).textContent.includes(changedAt));
+  assert.ok([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + staffProfilePath({ ...member, nameEn: 'Renamed employee' })).textContent.includes(changedAt));
+  assert.ok(![...document.querySelectorAll('loc')].some(value => value.textContent === origin + staffProfilePath(member)), 'A former name URL is never a second canonical sitemap entry');
   await f.change({ members: [], staffModified: changedAt }); document = await readMap();
   assert.doesNotMatch(document.documentElement.outerHTML, /\/team\//);
   for (const path of ['/about/', '/en/about/']) assert.equal([...document.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path).querySelector('lastmod').textContent, changedAt);

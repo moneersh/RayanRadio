@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
+import { staffProfilePath } from '../../../shared/staff-profile.mjs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 const bundled = (await build({ entryPoints: ['server/cms/staff-public.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
 const SITE = 'https://rayanfm.net';
 const shell = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title data-seo-prerender>Old About title</title><meta name="description" content="Old About description"><meta name="robots" content="noindex"><meta name="googlebot" content="noindex"><meta property="og:title" content="Old About"><meta name="twitter:title" content="Old About"><link rel="canonical" href="https://rayanfm.net/about/"><link rel="alternate" hreflang="en" href="https://rayanfm.net/en/about/"><script type="application/ld+json">{"old":true}</script><link rel="stylesheet" href="/assets/index-current.css"><script type="module" src="/assets/index-current.js"></script><script id="analytics">window.preserved=true</script></head><body><div id="app"><header id="site-header">Station header</header><main><h1>Old About snapshot</h1><p>Old staff biographies</p></main><footer id="site-footer">Station footer</footer><section id="persistent-player">Station player</section></div></body></html>';
 const member = {
-  id: 'Presenter_A-9', nameAr: 'مقدمة الريان', nameEn: 'Rayan presenter', positionAr: 'إعداد وتقديم', positionEn: 'Producer and presenter',
+  id: 'Presenter_A-9', profileSlug: 'rayan_presenter', profileAliases: ['old_presenter'], nameAr: 'مقدمة الريان', nameEn: 'Rayan presenter', positionAr: 'إعداد وتقديم', positionEn: 'Producer and presenter',
   bio: { ar: '## الخبرة\n\n**برامج ثقافية** و[المحطة](https://rayanfm.net/).', en: '## Experience\n\n**Cultural programs** and [the station](https://rayanfm.net/).' },
   image: `${SITE}/media/presenter.webp`, active: true, speciality: 'Culture', experience: 'Ten years', programs: ['Morning show'],
   socialLinks: { instagram: 'https://www.instagram.com/rayanfm/', youtube: 'https://www.youtube.com/playlist?list=PLpublicEpisodes' },
@@ -44,7 +45,7 @@ const documentOf = async response => new JSDOM(await response.text()).window.doc
 test('new CMS employees have complete current Arabic and English HTML, stable URLs and shared ProfilePage SEO immediately', async t => {
   const f = await fixture(t);
   for (const locale of ['ar', 'en']) {
-    const prefix = locale === 'en' ? '/en' : '', path = `${prefix}/team/${member.id}/`;
+    const path = staffProfilePath(member, locale);
     const response = await f.read(path + '?utm_source=radio', { headers: { Cookie: 'private=secret', Authorization: 'Bearer secret', 'User-Agent': 'Googlebot' } });
     assert.equal(response.status, 200);
     assert.doesNotMatch(response.headers.get('X-Robots-Tag'), /noindex/);
@@ -66,9 +67,9 @@ test('new CMS employees have complete current Arabic and English HTML, stable UR
     assert.equal(d.querySelectorAll('title').length, 1); assert.equal(d.querySelectorAll('meta[name="description"]').length, 1);
     assert.equal(d.querySelectorAll('meta[name="googlebot"]').length, 0);
     assert.equal(d.querySelectorAll('script[type="application/ld+json"]').length, 1);
-    assert.equal(d.querySelector('link[hreflang="ar"]').href, `${SITE}/team/${member.id}/`);
-    assert.equal(d.querySelector('link[hreflang="en"]').href, `${SITE}/en/team/${member.id}/`);
-    assert.equal(d.querySelector('link[hreflang="x-default"]').href, `${SITE}/team/${member.id}/`);
+    assert.equal(d.querySelector('link[hreflang="ar"]').href, SITE + staffProfilePath(member));
+    assert.equal(d.querySelector('link[hreflang="en"]').href, SITE + staffProfilePath(member, 'en'));
+    assert.equal(d.querySelector('link[hreflang="x-default"]').href, SITE + staffProfilePath(member));
     const graph = JSON.parse(d.querySelector('[data-seo-schema]').textContent)['@graph'], profile = graph.find(node => node['@type'] === 'ProfilePage'), person = graph.find(node => node['@type'] === 'Person');
     assert.equal(profile.url, SITE + path); assert.equal(profile.dateModified, member.updatedAt); assert.equal(profile.dateCreated, member.createdAt);
     assert.equal(profile.mainEntity['@id'], `${SITE}/team/${member.id}/#person`); assert.equal(person.name, name);
@@ -82,23 +83,24 @@ test('new CMS employees have complete current Arabic and English HTML, stable UR
   }
   const { observed } = await f.change({});
   assert.deepEqual(observed, ['/about/', '/en/about/'].map(path => ({ url: SITE + path, method: 'GET', redirect: 'manual', headers: [['accept', 'text/html']] })));
-  const changed = { ...member, nameEn: 'Renamed presenter', bio: { ...member.bio, en: 'Updated **biography** from the CMS.' }, updatedAt: '2026-01-03T12:00:00.000Z' };
+  const changed = { ...member, nameEn: 'Renamed presenter', profileSlug: 'renamed_presenter', profileAliases: [member.profileSlug, ...member.profileAliases], bio: { ...member.bio, en: 'Updated **biography** from the CMS.' }, updatedAt: '2026-01-03T12:00:00.000Z' };
   await f.change({ member: changed });
-  const updated = await documentOf(await f.read(`/en/team/${member.id}/`));
+  const old = await f.read(staffProfilePath(member, 'en')); assert.equal(old.status, 308); assert.equal(old.headers.get('Location'), SITE + staffProfilePath(changed, 'en'));
+  const updated = await documentOf(await f.read(staffProfilePath(changed, 'en')));
   assert.equal(updated.querySelector('h1').textContent, changed.nameEn); assert.match(updated.querySelector('.staff-profile-bio').textContent, /Updated biography/);
-  assert.equal(updated.querySelector('link[rel="canonical"]').href, `${SITE}/en/team/${member.id}/`);
+  assert.equal(updated.querySelector('link[rel="canonical"]').href, SITE + staffProfilePath(changed, 'en'));
   assert.equal(JSON.parse(updated.querySelector('[data-seo-schema]').textContent)['@graph'][0].dateModified, changed.updatedAt);
 });
 
-test('only published active identities resolve and invalid IDs never query staff or static origin', async t => {
+test('only published active identities resolve and invalid identifiers never query staff or static origin', async t => {
   const f = await fixture(t);
-  for (const path of ['/team/', '/team/a%2fb/', '/team/%00/', '/team/%ZZ/', '/team/' + 'a'.repeat(81) + '/', '/team/a.b/', '/en/team/../private/']) {
+  for (const path of ['/team/', '/team/a%2fb/', '/team/rayan_presenter%2Fprivate/', '/team/%00/', '/team/%ZZ/', '/team/' + 'a'.repeat(161) + '/', '/team/a.b/', '/en/team/../private/']) {
     const response = await f.read(path); assert.equal(response.status, 404, path); assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
   }
   let state = await f.change({}); assert.equal(state.reads, 0); assert.deepEqual(state.observed, []);
   for (const value of [null, { ...member, active: false }, { ...member, deleted: true }]) {
     await f.change({ member: value });
-    const response = await f.read(`/team/${member.id}/`); assert.equal(response.status, 404);
+    const response = await f.read(staffProfilePath(member)); assert.equal(response.status, 404);
     assert.doesNotMatch(await response.text(), /Rayan presenter|PRIVATE_|مقدمة الريان/);
   }
   state = await f.change({}); assert.deepEqual(state.observed, []);
@@ -108,18 +110,74 @@ test('canonical slash, host and encoding redirects preserve case and campaign qu
   const f = await fixture(t);
   for (const [path, host] of [[`/team/${member.id}?campaign=radio`, SITE], [`/en/team/${member.id}/?campaign=radio`, 'https://www.rayanfm.net'], ['/team/%50resenter_A-9/?campaign=radio', SITE]]) {
     const response = await f.read(path, {}, host); assert.equal(response.status, 308);
-    assert.equal(response.headers.get('Location'), `${SITE}${path.startsWith('/en') ? '/en' : ''}/team/${member.id}/?campaign=radio`);
+    assert.equal(response.headers.get('Location'), SITE + staffProfilePath(member, path.startsWith('/en') ? 'en' : 'ar') + '?campaign=radio');
   }
-  const head = await f.read(`/team/${member.id}/`, { method: 'HEAD' }); assert.equal(head.status, 200); assert.equal(await head.text(), '');
+  const head = await f.read(staffProfilePath(member), { method: 'HEAD' }); assert.equal(head.status, 200); assert.equal(await head.text(), '');
   const unsupported = await f.read(`/team/${member.id}/`, { method: 'POST' }); assert.equal(unsupported.status, 405); assert.equal(unsupported.headers.get('Allow'), 'GET, HEAD');
   assert.match(unsupported.headers.get('X-Robots-Tag'), /noindex/);
   assert.equal((await f.read(`/team/${member.id.toLowerCase()}/`)).status, 404);
 });
 
+test('legacy IDs and previous name aliases permanently redirect to the published name URL in both languages', async t => {
+  const f = await fixture(t);
+  for (const locale of ['ar', 'en']) {
+    const prefix = locale === 'en' ? '/en' : '';
+    for (const identifier of [member.id, 'old_presenter', 'RAYAN_PRESENTER']) {
+      const response = await f.read(`${prefix}/team/${identifier}/?source=shared`);
+      assert.equal(response.status, 308);
+      assert.equal(response.headers.get('Location'), SITE + staffProfilePath(member, locale) + '?source=shared');
+      assert.equal(await response.text(), '');
+    }
+  }
+  const head = await f.read(`/team/${member.id}/`, { method: 'HEAD' });
+  assert.equal(head.status, 308); assert.equal(head.headers.get('Location'), SITE + staffProfilePath(member));
+  const state = await f.change({}); assert.deepEqual(state.observed, [], 'Redirects never render a legacy profile document');
+});
+
+test('the dedicated employee sitemap publishes only canonical name URLs and current bilingual alternates', async t => {
+  const f = await fixture(t);
+  const response = await f.read('/team/sitemap.xml');
+  assert.equal(response.status, 200); assert.match(response.headers.get('Content-Type'), /application\/xml/);
+  const d = new JSDOM(await response.text(), { contentType: 'application/xml' }).window.document;
+  assert.equal(d.querySelectorAll('parsererror').length, 0);
+  const entries = [...d.querySelectorAll('url')];
+  assert.deepEqual(entries.map(entry => entry.querySelector('loc').textContent), [SITE + staffProfilePath(member), SITE + staffProfilePath(member, 'en')]);
+  for (const entry of entries) {
+    assert.equal(entry.querySelector('lastmod').textContent, member.updatedAt);
+    assert.deepEqual(Object.fromEntries([...entry.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')].map(link => [link.getAttribute('hreflang'), link.getAttribute('href')])), {
+      ar: SITE + staffProfilePath(member), en: SITE + staffProfilePath(member, 'en'), 'x-default': SITE + staffProfilePath(member),
+    });
+  }
+  assert.doesNotMatch(d.documentElement.outerHTML, /Presenter_A-9|old_presenter|PRIVATE_/);
+  assert.equal(await (await f.read('/team/sitemap.xml', { method: 'HEAD' })).text(), '');
+  assert.equal((await f.read('/team/sitemap.xml', { method: 'POST' })).status, 405);
+  const mirror = await f.read('/team/sitemap.xml', {}, 'https://www.rayanfm.net');
+  assert.equal(mirror.status, 308); assert.equal(mirror.headers.get('Location'), SITE + '/team/sitemap.xml');
+  await f.change({ member: { ...member, active: false } });
+  const archived = new JSDOM(await (await f.read('/team/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
+  assert.equal(archived.querySelectorAll('url').length, 0);
+  assert.deepEqual((await f.change({})).observed, [], 'Sitemaps never fetch the static shell');
+});
+
+test('a persisted 160-character name slug remains a readable canonical profile and enters the snapshot and sitemap', async t => {
+  const f = await fixture(t), current = { ...member, profileSlug: 'a'.repeat(160), profileAliases: [member.profileSlug] };
+  await f.change({ member: current });
+  const path = staffProfilePath(current, 'en'), response = await f.read(path);
+  assert.equal(response.status, 200);
+  const d = await documentOf(response);
+  assert.equal(d.querySelector('h1').textContent, member.nameEn);
+  assert.equal(d.querySelector('link[rel="canonical"]').href, SITE + path);
+  const snapshot = await (await f.read('/staff-snapshot.json')).json();
+  assert.equal(snapshot.members[0].profileSlug, current.profileSlug);
+  const sitemap = await (await f.read('/team/sitemap.xml')).text();
+  assert.ok(sitemap.includes(SITE + path));
+  assert.ok(!sitemap.includes(`/team/${member.id}/`));
+});
+
 test('hostile names, biographies, photographs and social URLs remain safe while legacy extras stay absent from the page', async t => {
   const f = await fixture(t), hostile = '</script><script id="injected">alert(1)</script>';
   await f.change({ member: { ...member, nameEn: hostile, image: 'javascript:alert(1)', bio: { ...member.bio, en: '# Biography\n\n<img src=x onerror=alert(1)>\n\n**Safe text**' }, speciality: '<iframe src=x>', programs: [hostile], socialLinks: { instagram: 'https://evil.example/profile', youtube: 'javascript:alert(1)' } } });
-  const d = await documentOf(await f.read(`/en/team/${member.id}/`));
+  const d = await documentOf(await f.read(staffProfilePath(member, 'en')));
   assert.equal(d.querySelector('h1').textContent, hostile); assert.equal(d.querySelectorAll('h1').length, 1);
   assert.equal(d.querySelectorAll('#injected,iframe,img[onerror],.staff-social-link,.staff-profile-photo').length, 0);
   assert.ok(d.querySelector('.staff-profile-initials')); assert.ok(d.querySelector('.staff-profile-bio strong'));
@@ -133,10 +191,10 @@ test('hostile names, biographies, photographs and social URLs remain safe while 
 test('broken public data or static shells fail temporarily without exposing stale profiles or provider details', async t => {
   const f = await fixture(t);
   for (const mode of ['storage-error', 'invalid-data', 'origin-error', 'origin-redirect', 'too-large', 'stream-too-large', 'invalid-shell']) {
-    await f.change({ mode }); const response = await f.read(`/en/team/${member.id}/`);
+    await f.change({ mode }); const response = await f.read(staffProfilePath(member, 'en'));
     assert.equal(response.status, 503, mode); assert.match(response.headers.get('X-Robots-Tag'), /noindex/); assert.equal(response.headers.get('Retry-After'), '60');
     assert.doesNotMatch(await response.text(), /PRIVATE_|Rayan presenter|Old staff|Old About/);
-    assert.equal(await (await f.read(`/en/team/${member.id}/`, { method: 'HEAD' })).text(), '');
+    assert.equal(await (await f.read(staffProfilePath(member, 'en'), { method: 'HEAD' })).text(), '');
   }
 });
 
@@ -145,6 +203,8 @@ test('the live public staff snapshot is current, noindex, allowlisted and remove
   let response = await f.read('/staff-snapshot.json');
   assert.equal(response.status, 200); assert.match(response.headers.get('Content-Type'), /application\/json/); assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
   let value = await response.json(); assert.equal(value.members[0].id, member.id); assert.equal(value.members[0].updatedAt, member.updatedAt);
+  assert.equal(value.members[0].profileSlug, member.profileSlug); assert.deepEqual(value.members[0].profileAliases, member.profileAliases);
+  assert.doesNotMatch(JSON.stringify(value), /\/team\/Presenter_A-9\//);
   assert.doesNotMatch(JSON.stringify(value), /PRIVATE_|privateNote|updatedBy/);
   await f.change({ member: { ...member, nameEn: 'Latest profile name', updatedAt: '2026-01-03T12:00:00.000Z' } });
   value = await (await f.read('/staff-snapshot.json')).json(); assert.equal(value.members[0].nameEn, 'Latest profile name');
@@ -159,6 +219,6 @@ test('the live public staff snapshot is current, noindex, allowlisted and remove
 
 test('a stalled static About body is bounded by the eight-second deadline', async t => {
   const f = await fixture(t); await f.change({ mode: 'body-stall' });
-  const started = Date.now(), response = await f.read(`/team/${member.id}/`);
+  const started = Date.now(), response = await f.read(staffProfilePath(member));
   assert.equal(response.status, 503); assert.ok(Date.now() - started < 11000); assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
 });

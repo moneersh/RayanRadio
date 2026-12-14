@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
+import { staffProfilePath } from '../../../shared/staff-profile.mjs';
 import { build } from 'esbuild';
 
 const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
@@ -144,8 +145,8 @@ test('About HTML receives staff edits, archives and only explicitly published ch
   assert.equal(document.querySelector('#team-panel img').src, `${origin}/media/presenter.webp`);
   assert.equal(document.querySelector('#team-panel img').alt, staff.nameEn);
   assert.equal(document.querySelector('#team-panel .cms-public-socials a').href, staff.socialLinks.instagram);
-  assert.equal(document.querySelector('#team-panel h3 a').href, `/en/team/${created.id}/`);
-  assert.equal(document.querySelector('#team-panel .cms-public-profile-link').href, `/en/team/${created.id}/`);
+  assert.equal(document.querySelector('#team-panel h3 a').href, staffProfilePath(created, 'en'));
+  assert.equal(document.querySelector('#team-panel .cms-public-profile-link').href, staffProfilePath(created, 'en'));
   assert.equal(document.querySelector('#chairman-message-panel').textContent, '');
   assert.equal(document.querySelector('.section-nav a[href="#chairman-message"]'), null);
   assert.match(document.querySelector('[data-about-section="chairman-message"]').getAttribute('style'), /display:none/);
@@ -165,6 +166,8 @@ test('About HTML receives staff edits, archives and only explicitly published ch
   await f.change({ saveChairman: { ...chairman, message_en: 'Private draft statement.', revision: draft.revision + 1 } });
   document = await documentOf(await f.read('/en/about/'));
   assert.match(document.querySelector('#team-panel').textContent, /Edited presenter/);
+  assert.equal(document.querySelector('#team-panel h3 a').href, staffProfilePath(edited, 'en'));
+  assert.notEqual(staffProfilePath(edited), staffProfilePath(created));
   assert.doesNotMatch(document.querySelector('main').textContent, /Old staff snapshot|Old chairman snapshot|Private draft/);
   assert.match(document.querySelector('#chairman-message-panel').textContent, /newly published statement/);
   document = await documentOf(await f.read('/about/'));

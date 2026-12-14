@@ -106,21 +106,22 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useStaffStore } from '../store/useStaffStore';
 import { staffImageUrl } from '../utils/staffApi';
 import { localizedPath } from '../seo/site';
 import { useSeo } from '../composables/useSeo';
-import { staffProfileBio, staffProfileName, staffProfilePosition } from '../../shared/staff-profile.mjs';
+import { staffProfileBio, staffProfileMatches, staffProfileName, staffProfilePath, staffProfilePosition } from '../../shared/staff-profile.mjs';
 import MarkdownContent from '../components/common/MarkdownContent.vue';
 import StaffSocialLinks from '../components/about/StaffSocialLinks.vue';
 import NotFound from './NotFound.vue';
 
 const route = useRoute();
+const router = useRouter();
 const { locale } = useI18n();
 const staffStore = useStaffStore();
-const member = computed(() => staffStore.teamMembers.find(item => item.id === String(route.params.id)) || null);
+const member = computed(() => staffStore.teamMembers.find(item => staffProfileMatches(item, String(route.params.id))) || null);
 const name = computed(() => member.value ? staffProfileName(member.value, locale.value) : '');
 const position = computed(() => member.value ? staffProfilePosition(member.value, locale.value) : '');
 const biography = computed(() => member.value ? staffProfileBio(member.value, locale.value) : '');
@@ -132,6 +133,11 @@ let mounted = false;
 let requested = false;
 
 useSeo();
+watch([member, () => locale.value, () => route.path], ([profile]) => {
+  if (!profile) return;
+  const canonical = staffProfilePath(profile, locale.value);
+  if (canonical !== route.path) void router.replace({ path: canonical, query: route.query, hash: route.hash });
+}, { flush: 'post', immediate: true });
 watch(() => [member.value?.id, member.value?.image], () => { imageFailed.value = false; });
 const loadProfile = () => {
   if (staffStore.loading) return;

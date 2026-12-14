@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath } from '../../src/seo/site';
+import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { parseProgramsDocument, programImageUrl } from '../../src/utils/programsApi';
 import { parseCareersDocument } from '../../src/utils/careersApi';
 import { parseStaffData } from '../../src/utils/staffApi';
@@ -239,4 +239,37 @@ test('the fallback remains non-indexable and its noindex is accessible to crawle
   assert.equal(document.querySelector('meta[name="robots"]')?.getAttribute('content'), 'noindex, follow');
   assert.ok(!/^Disallow:\s*\/404\.html\s*$/m.test(robots), 'Blocking the fallback would prevent crawlers reading its noindex');
   assert.ok(!document.querySelector('link[rel="canonical"][href="https://rayanfm.net/"]'), 'Do not turn the error fallback into an indexable home-page copy');
+});
+
+
+test('staff names are canonical while ID and previous-name pages preserve readable permanent destinations', () => {
+  const sitemap = new JSDOM(readFileSync('dist/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
+  const locations = [...sitemap.querySelectorAll('url > loc')].map(location => location.textContent);
+  for (const member of activeStaff) for (const locale of ['ar', 'en'] as const) {
+    const canonical = SITE_URL + staffProfilePath(member, locale);
+    assert.ok(locations.includes(canonical));
+    for (const alias of staffProfileAliasPaths(member, locale)) {
+      const document = new JSDOM(readFileSync(path.join('dist', alias, 'index.html'), 'utf8')).window.document;
+      assert.equal(document.querySelector('h1')?.textContent?.trim(), staffProfileName(member, locale));
+      assert.equal(document.querySelector('link[rel="canonical"]')?.getAttribute('href'), canonical);
+      assert.ok(!locations.includes(SITE_URL + alias));
+    }
+  }
+});
+
+
+test('the team sitemap contains only canonical bilingual names, saved portraits and actual modification times', () => {
+  const document = new JSDOM(readFileSync('dist/team/sitemap.xml', 'utf8'), { contentType: 'application/xml' }).window.document;
+  const entries = [...document.querySelectorAll('url')];
+  const locations = entries.map(entry => entry.querySelector('loc')?.textContent);
+  assert.equal(entries.length, activeStaff.length * 2);
+  for (const member of activeStaff) for (const locale of ['ar', 'en'] as const) {
+    const seo = staffProfileMeta(member, locale);
+    assert.ok(locations.includes(seo.url));
+    for (const alias of staffProfileAliasPaths(member, locale)) assert.ok(!locations.includes(SITE_URL + alias));
+    const entry = entries[locations.indexOf(seo.url)];
+    const modified = entry.querySelector('lastmod')?.textContent;
+    const saved = member.updatedAt && Date.parse(member.updatedAt) <= Date.now() ? new Date(member.updatedAt).toISOString() : undefined;
+    assert.equal(modified, saved);
+  }
 });

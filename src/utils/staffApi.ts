@@ -1,6 +1,7 @@
 import type { StaffData, StaffDepartment, StaffMember } from '../types/staff';
 import { getAssetPath } from './assets';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from './staffSocialLinks';
+import { assignStaffProfileSlugs, isStaffProfileSlug } from '../../shared/staff-profile.mjs';
 
 export const STAFF_CMS_ORIGIN = 'https://admin.rayanfm.net';
 
@@ -62,6 +63,8 @@ export function parseStaffData(value: unknown): StaffData {
       || member.active !== undefined && typeof member.active !== 'boolean'
       || member.createdAt !== undefined && (!text(member.createdAt, 50) || !Number.isFinite(Date.parse(member.createdAt)))
       || member.updatedAt !== undefined && (!text(member.updatedAt, 50) || !Number.isFinite(Date.parse(member.updatedAt)))
+      || member.profileSlug !== undefined && !isStaffProfileSlug(member.profileSlug)
+      || member.profileAliases !== undefined && (!Array.isArray(member.profileAliases) || member.profileAliases.length > 1000 || !member.profileAliases.every(isStaffProfileSlug))
       || member.speciality !== undefined && !text(member.speciality, 200, true)
       || member.experience !== undefined && !text(member.experience, 200, true)
       || member.programs !== undefined && (!Array.isArray(member.programs) || member.programs.length > 100 || !member.programs.every(program => text(program, 200)))) return invalid();
@@ -85,6 +88,8 @@ export function parseStaffData(value: unknown): StaffData {
       ...(member.active !== undefined ? { active: member.active as boolean } : {}),
       ...(member.createdAt !== undefined ? { createdAt: member.createdAt as string } : {}),
       ...(member.updatedAt !== undefined ? { updatedAt: member.updatedAt as string } : {}),
+      ...(member.profileSlug !== undefined ? { profileSlug: member.profileSlug as string } : {}),
+      ...(member.profileAliases !== undefined ? { profileAliases: member.profileAliases as string[] } : {}),
       ...(member.speciality !== undefined ? { speciality: member.speciality as string } : {}),
       ...(member.experience !== undefined ? { experience: member.experience as string } : {}),
       ...(member.programs !== undefined ? { programs: member.programs as string[] } : {}),
@@ -102,7 +107,7 @@ export function parseStaffData(value: unknown): StaffData {
     || !text(metadata.version, 80)) return invalid();
   return {
     teamInfo: { titleAr: team.titleAr, titleEn: team.titleEn, descriptionAr: team.descriptionAr, descriptionEn: team.descriptionEn },
-    members, departments,
+    members: assignStaffProfileSlugs(members), departments,
     metadata: { totalMembers: metadata.totalMembers, departments: metadata.departments, lastUpdated: metadata.lastUpdated, version: metadata.version },
   };
 }

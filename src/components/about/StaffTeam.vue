@@ -102,7 +102,7 @@
             :class="{ 'is-scroll-active': activeMemberId === member.id }"
           >
             <router-link
-              :to="staffProfilePath(member.id, locale)"
+              :to="member.profilePath"
               class="staff-portrait"
               :aria-label="locale === 'ar' ? `الملف التعريفي — ${member.name}` : `View profile — ${member.name}`"
             >
@@ -164,7 +164,7 @@
 
             <div class="staff-card-body card-body">
               <h3 class="staff-name">
-                <router-link :to="staffProfilePath(member.id, locale)">
+                <router-link :to="member.profilePath">
                   {{ member.name }}
                 </router-link>
               </h3>
@@ -182,7 +182,7 @@
                 :links="member.socialLinks"
               />
               <router-link
-                :to="staffProfilePath(member.id, locale)"
+                :to="member.profilePath"
                 class="staff-profile-link"
               >
                 {{ locale === 'ar' ? 'عرض الملف التعريفي' : 'View profile' }}
@@ -284,6 +284,7 @@ const teamStatus = computed(() => locale.value === "ar"
   : staffStore.staffData ? "Unable to refresh team information temporarily." : "Team information is temporarily unavailable.");
 const teamMembers = computed(() => staffStore.teamMembers.map(member => ({
   id: member.id,
+  profilePath: staffProfilePath(member, locale.value),
   name: locale.value === "ar" ? member.nameAr : member.nameEn,
   position: locale.value === "ar" ? member.positionAr : member.positionEn,
   image: staffImageUrl(member.image),

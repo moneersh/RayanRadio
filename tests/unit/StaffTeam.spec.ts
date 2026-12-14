@@ -20,7 +20,7 @@ const response = (value: unknown, status = 200) => new Response(JSON.stringify(v
 const updated = () => ({
   ...clone(seed),
   members: [{
-    id: 'cms-staff-1', nameAr: 'نادية القاضي', nameEn: 'Nadia Qadi',
+    id: 'cms-staff-1', profileSlug: 'nadia_qadi', profileAliases: ['nadia_legacy'], nameAr: 'نادية القاضي', nameEn: 'Nadia Qadi',
     positionAr: 'محررة', positionEn: 'Editor',
     image: 'https://admin.rayanfm.net/media/12345678-abcd-1234-abcd-123456789abc.webp',
     bio: { ar: 'تنتج برامج عن المجتمع.', en: 'Produces community programs.' },
@@ -96,7 +96,7 @@ describe('public CMS staff content', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(updated())));
     const { wrapper } = setup(locale);
     await flushPromises();
-    const expected = `${locale === 'en' ? '/en' : ''}/team/cms-staff-1/`;
+    const expected = `${locale === 'en' ? '/en' : ''}/team/nadia_qadi/`;
     expect(wrapper.get('a.staff-portrait').attributes('href')).toBe(expected);
     expect(wrapper.get('.staff-name a').attributes('href')).toBe(expected);
     expect(wrapper.get('.staff-profile-link').attributes('href')).toBe(expected);

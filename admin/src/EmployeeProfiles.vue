@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { ApiError, errorMessage, request } from './api';
+import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue';
+import { ApiError, errorMessage } from './api';
+import { mutationIsUnconfirmed, requestWithDeadline, type DeadlineRequestOptions } from './requestDeadline';
 import { optimizePhoto } from './photo';
 import MarkdownEditor from './components/MarkdownEditor.vue';
 import MarkdownContent from '../../src/components/common/MarkdownContent.vue';
@@ -29,6 +30,9 @@ const uploading = ref(false);
 const reloading = ref(false);
 const expired = ref(false);
 const conflict = ref(false);
+const unconfirmed = ref(false);
+let activeRequest: AbortController | null = null;
+let disposed = false;
 const message = ref('');
 const error = ref('');
 const photoError = ref('');
@@ -38,10 +42,11 @@ const draft = reactive<StaffDraft>({ nameEn: '', nameAr: '', positionAr: '', bio
 const baseline = ref('');
 const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== baseline.value);
 const busy = computed(() => saving.value || deleting.value || uploading.value || reloading.value);
+const editingDisabled = computed(() => busy.value || expired.value || unconfirmed.value);
 const selected = computed(() => members.value.find(member => member.id === selectedId.value));
 const publicProfileLinks = computed(() => selected.value && selected.value.active !== false
   ? (['ar', 'en'] as const).map(locale => ({ locale, label: locale === 'ar' ? 'Arabic profile' : 'English profile',
-    url: `https://rayanfm.net${staffProfilePath(selected.value!.id, locale)}` })) : []);
+    url: `https://rayanfm.net${staffProfilePath(selected.value!, locale)}` })) : []);
 const filtered = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();
   return members.value.filter(member => `${member.nameEn} ${member.nameAr} ${member.positionAr} ${member.positionEn}`.toLocaleLowerCase().includes(query));
@@ -57,6 +62,13 @@ const imageUrl = (value: string) => {
 };
 const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || 'RF';
 
+async function call<T>(path: string, options: DeadlineRequestOptions = {}, timeoutMs = 30000): Promise<T> {
+  const controller = new AbortController();
+  activeRequest = controller;
+  try { return await requestWithDeadline<T>(path, { ...options, signal: controller.signal }, timeoutMs); }
+  finally { if (activeRequest === controller) activeRequest = null; }
+}
+
 function setDraft(member?: StaffMember) {
   selectedId.value = member?.id || null;
   Object.assign(draft, {
@@ -70,16 +82,18 @@ function setDraft(member?: StaffMember) {
   photoError.value = '';
   message.value = '';
   conflict.value = false;
+  unconfirmed.value = false;
 }
 
 function selectMember(member?: StaffMember) {
-  if (busy.value || expired.value || member?.id === selectedId.value && member) return;
+  if (editingDisabled.value || member?.id === selectedId.value && member) return;
   if (dirty.value && !window.confirm('Discard your unsaved profile changes?')) return;
   setDraft(member);
 }
 
 async function fetchMembers() {
-  const result = await request<{ members: StaffMember[] }>('/api/admin/staff');
+  const result = await call<{ members: StaffMember[] }>('/api/admin/staff');
+  if (disposed) return;
   if (!Array.isArray(result.members)) throw new ApiError(503, 'unexpected_response');
   members.value = [...result.members].sort((a, b) => a.sortOrder - b.sortOrder || a.nameEn.localeCompare(b.nameEn));
 }
@@ -88,17 +102,20 @@ async function initialize() {
   phase.value = 'loading';
   error.value = '';
   try {
-    const value = await request<AdminSession>('/api/admin/session');
+    const value = await call<AdminSession>('/api/admin/session');
+    if (disposed) return;
     if (value.email?.toLowerCase() !== APPROVED_EMAIL || !value.csrfToken) {
       phase.value = 'forbidden';
       return;
     }
     session.value = value;
     await fetchMembers();
+    if (disposed) return;
     phase.value = 'ready';
     expired.value = false;
     setDraft(members.value[0]);
   } catch (failure) {
+    if (disposed) return;
     phase.value = failure instanceof ApiError && failure.status === 401 ? 'signed-out' : failure instanceof ApiError && failure.status === 403 ? 'forbidden' : 'error';
     error.value = errorMessage(failure, 'load');
   }
@@ -108,6 +125,10 @@ function handleFailure(failure: unknown, action = 'save') {
   error.value = errorMessage(failure, action);
   if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) expired.value = true;
   if (failure instanceof ApiError && failure.status === 409) conflict.value = true;
+  if (action !== 'load' && mutationIsUnconfirmed(failure)) {
+    unconfirmed.value = true;
+    error.value = 'This operation could not be confirmed. It may have completed on the server. Your draft is still here; load the latest saved directory before another save, upload or deletion.';
+  }
 }
 
 function validate() {
@@ -129,7 +150,7 @@ function validate() {
 }
 
 async function save() {
-  if (busy.value || expired.value || conflict.value || !session.value || !validate()) return;
+  if (editingDisabled.value || conflict.value || !session.value || !validate()) return;
   saving.value = true;
   error.value = '';
   photoError.value = '';
@@ -138,21 +159,28 @@ async function save() {
     const member = selected.value;
     const socialLinks = emptyStaffSocialLinks();
     for (const platform of STAFF_SOCIAL_PLATFORMS) socialLinks[platform] = normalizeStaffSocialLink(platform, draft.socialLinks[platform]) ?? '';
-    const result = await request<{ member: StaffMember }>(member ? `/api/admin/staff/${encodeURIComponent(member.id)}` : '/api/admin/staff', {
+    const source = JSON.stringify(draft);
+    const result = await call<{ member: StaffMember }>(member ? `/api/admin/staff/${encodeURIComponent(member.id)}` : '/api/admin/staff', {
       method: member ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
       body: JSON.stringify({ ...draft, socialLinks, ...(member ? { revision: member.revision } : {}) }),
-    });
+    }, 60000);
+    if (disposed) return;
     if (!result.member?.id || !result.member.positionEn || typeof result.member.bio?.en !== 'string') throw new ApiError(503, 'unexpected_response');
+    if (JSON.stringify(draft) !== source) {
+      unconfirmed.value = true;
+      error.value = 'A saved response arrived after this local draft changed. Your local text is still here; load the latest saved directory before continuing.';
+      return;
+    }
     members.value = [...members.value.filter(item => item.id !== result.member.id), result.member].sort((a, b) => a.sortOrder - b.sortOrder || a.nameEn.localeCompare(b.nameEn));
     setDraft(result.member);
     message.value = 'Profile saved. The Arabic title and any description have English translations for the website.';
-  } catch (failure) { handleFailure(failure); }
-  finally { saving.value = false; }
+  } catch (failure) { if (!disposed) handleFailure(failure); }
+  finally { if (!disposed) saving.value = false; }
 }
 
 function removePhoto() {
-  if (busy.value || expired.value) return;
+  if (editingDisabled.value) return;
   draft.image = '';
   delete fields.value.image;
   photoError.value = '';
@@ -161,7 +189,7 @@ function removePhoto() {
 
 async function deleteProfile() {
   const member = selected.value;
-  if (!member || busy.value || expired.value || conflict.value || !session.value) return;
+  if (!member || editingDisabled.value || conflict.value || !session.value) return;
   const warning = `Delete ${member.nameEn}'s profile? This removes it from the website${dirty.value ? ' and discards your unsaved changes' : ''}.`;
   if (!window.confirm(warning)) return;
   deleting.value = true;
@@ -169,11 +197,12 @@ async function deleteProfile() {
   photoError.value = '';
   message.value = '';
   try {
-    const result = await request<{ success: boolean }>(`/api/admin/staff/${encodeURIComponent(member.id)}`, {
+    const result = await call<{ success: boolean }>(`/api/admin/staff/${encodeURIComponent(member.id)}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.value.csrfToken },
       body: JSON.stringify({ revision: member.revision }),
     });
+    if (disposed) return;
     if (result.success !== true) throw new ApiError(503, 'unexpected_response');
     const index = members.value.findIndex(item => item.id === member.id);
     members.value = members.value.filter(item => item.id !== member.id);
@@ -181,32 +210,37 @@ async function deleteProfile() {
     setDraft(members.value[Math.min(index, members.value.length - 1)]);
     message.value = `${member.nameEn}'s profile was removed from the website's staff directory.`;
   } catch (failure) {
+    if (disposed) return;
     handleFailure(failure, 'delete');
     if (failure instanceof ApiError && (failure.code === 'staff_not_found' || failure.status === 0 || failure.status >= 500)) conflict.value = true;
-  } finally { deleting.value = false; }
+  } finally { if (!disposed) deleting.value = false; }
 }
 
 async function uploadPhoto(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
-  if (!file || busy.value || expired.value || !session.value) return;
+  if (!file || editingDisabled.value || !session.value) return;
   uploading.value = true;
   photoError.value = '';
   message.value = '';
   try {
     const optimized = await optimizePhoto(file);
+    if (disposed) return;
     const body = new FormData();
     body.append('file', optimized);
-    const result = await request<{ image: string }>('/api/admin/media', { method: 'POST', headers: { 'X-CSRF-Token': session.value.csrfToken }, body });
+    const result = await call<{ image: string }>('/api/admin/media', { method: 'POST', headers: { 'X-CSRF-Token': session.value.csrfToken }, body }, 45000);
+    if (disposed) return;
     if (!/^\/media\/[a-zA-Z0-9._-]+$/.test(result.image)) throw new ApiError(503, 'unexpected_response');
     draft.image = result.image;
     delete fields.value.image;
     message.value = 'Photo uploaded. Save the profile to publish this change.';
   } catch (failure) {
+    if (disposed) return;
     photoError.value = failure instanceof ApiError ? errorMessage(failure, 'upload') : failure instanceof Error ? failure.message : 'The photo could not be prepared. Please try again.';
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) expired.value = true;
-  } finally { uploading.value = false; }
+    if (mutationIsUnconfirmed(failure)) handleFailure(failure, 'upload');
+  } finally { if (!disposed) uploading.value = false; }
 }
 
 async function reloadSelected() {
@@ -215,21 +249,23 @@ async function reloadSelected() {
   const id = selectedId.value;
   try {
     await fetchMembers();
+    if (disposed) return;
     const member = members.value.find(item => item.id === id);
     setDraft(member);
-    message.value = member ? 'Loaded the latest saved profile.' : 'The profile is no longer available. The directory has been refreshed.';
-  } catch (failure) { handleFailure(failure, 'load'); }
-  finally { reloading.value = false; }
+    message.value = member ? 'Loaded the latest saved profile.' : id ? 'The profile is no longer available. The directory has been refreshed.' : 'Directory refreshed. Check the saved profiles before creating another profile.';
+  } catch (failure) { if (!disposed) handleFailure(failure, 'load'); }
+  finally { if (!disposed) reloading.value = false; }
 }
 
 function markBroken(image: string) { brokenImages.value = new Set([...brokenImages.value, image]); }
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (!dirty.value) return;
+  if (!dirty.value && !busy.value) return;
   event.preventDefault();
   event.returnValue = '';
 }
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); void initialize(); });
-onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); });
+onDeactivated(() => activeRequest?.abort());
+onBeforeUnmount(() => { disposed = true; activeRequest?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
 </script>
 
 <template>
@@ -487,7 +523,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
           role="alert"
         >
           <p>{{ error }}</p><button
-            v-if="conflict"
+            v-if="conflict || unconfirmed"
             type="button"
             class="button button-secondary"
             :disabled="busy || expired"
@@ -724,7 +760,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
               <p>{{ saving ? 'Translating Arabic content into English and saving the profile…' : 'Save publishes both language versions to the staff feed.' }}</p><button
                 class="button button-primary save-button"
                 type="submit"
-                :disabled="busy || expired || conflict || !dirty && !!selected"
+                :disabled="editingDisabled || conflict || !dirty && !!selected"
               >
                 <span
                   v-if="saving"
@@ -747,7 +783,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload)
               <button
                 type="button"
                 class="button button-danger"
-                :disabled="busy || expired || conflict"
+                :disabled="editingDisabled || conflict"
                 @click="deleteProfile"
               >
                 {{ deleting ? 'Deleting profile…' : 'Delete profile' }}

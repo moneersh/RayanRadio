@@ -47,7 +47,8 @@ export default{async fetch(request,env){if(new URL(request.url).pathname==='/__t
     const body = await response.text(), d = new JSDOM(body, { contentType: 'application/xml' }).window.document;
     assert.equal(d.querySelector('channel > language').textContent, language);
     assert.equal(d.querySelectorAll('item').length, 6);
-    assert.ok(body.includes('/team/current-presenter/'));
+    assert.ok(body.includes('/team/current_presenter/'));
+    assert.ok(!body.includes('/team/current-presenter/'));
     assert.ok(!body.includes('PRIVATE_EDITOR') && !body.includes('application_files') && !body.includes('/apply/'));
   }
   assert.deepEqual(await tick(), { enabled: true, notified: 2, unchanged: 0, deferred: 0, failed: 0, hubCalls: 2 });
@@ -58,11 +59,13 @@ export default{async fetch(request,env){if(new URL(request.url).pathname==='/__t
   const updated = await read('/content-updates.xml?lang=en'), body = await updated.text();
   assert.ok(body.includes('Wednesday evening')); assert.ok(!body.includes('/careers/public-position/'));
   assert.ok(body.includes('Updated presenter'));
+  assert.ok(body.includes('/team/updated_presenter/'));
+  assert.ok(!body.includes('/team/current-presenter/') && !body.includes('/team/current_presenter/'));
   const next = await tick(); assert.equal(next.notified, 2); assert.equal(next.hubCalls, 4);
   const receipts = await db.prepare('SELECT notified_hash,last_error FROM cms_content_discovery').all();
   assert.ok(receipts.results.every(row => row.notified_hash && row.last_error === null));
   await db.prepare("UPDATE cms_staff SET active=0,updated_at=? WHERE id='current-presenter'").bind(clock).run();
-  const removed = await (await read('/content-updates.xml?lang=en')).text(); assert.ok(!removed.includes('/team/current-presenter/'));
+  const removed = await (await read('/content-updates.xml?lang=en')).text(); assert.ok(!removed.includes('/team/current_presenter/') && !removed.includes('/team/updated_presenter/'));
   assert.equal((await tick()).notified, 2, 'Removing a public profile announces the current team directory');
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM hr_audit').first()).n, 0);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM applications').first()).n, 0);

@@ -35,7 +35,7 @@ describe('chairman message editing', () => {
       return json({ message });
     }));
   });
-  afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   async function open() { wrapper = mount(ChairmanMessage); await flushPromises(); return wrapper; }
   const publishButton = () => wrapper!.findAll('button').find(button => button.text() === 'Publish')!;
@@ -144,7 +144,8 @@ describe('chairman message editing', () => {
     await view.get('form').trigger('submit'); await flushPromises();
     expect(view.text()).toContain('Draft saved. Automatic translation is unavailable.');
     expect(publishButton().attributes('disabled')).toBeDefined();
-    expect(view.get('input[type="checkbox"]').attributes('disabled')).toBeDefined();
+    expect(view.get('input[type="checkbox"]').attributes('disabled')).toBeUndefined();
+    expect(view.get('input[type="checkbox"]').element).toHaveProperty('checked', false);
     expect(view.text()).toContain('The English text may belong to an earlier Arabic draft.');
     await view.get('#chairman-message-en').setValue('A manually updated English translation of the new Arabic message.');
     await view.get('input[type="checkbox"]').setValue(true);
@@ -153,6 +154,79 @@ describe('chairman message editing', () => {
     expect(mutations[1].body.english_reviewed).toBe(true);
     await view.get('input[type="checkbox"]').setValue(true);
     expect(publishButton().attributes('disabled')).toBeUndefined();
+  });
+
+  it('allows an explicit review of unchanged saved English after automatic translation failed', async () => {
+    message.translation_status = 'unavailable';
+    const view = await open();
+    expect(view.get('input[type="checkbox"]').attributes('disabled')).toBeUndefined();
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    await view.get('input[type="checkbox"]').setValue(true);
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(mutations[0].body).toMatchObject({ message_ar: message.message_ar, message_en: message.message_en, english_reviewed: true });
+    expect(mutations[0].body.english_reviewed_revision).toBe(2);
+    expect(mutations).toHaveLength(1);
+    expect(mutations[0].path).toBe(endpoint);
+    expect(view.text()).not.toContain('The English text may belong to an earlier Arabic draft.');
+    expect(view.get('input[type="checkbox"]').element).toHaveProperty('checked', true);
+    expect(publishButton().attributes('disabled')).toBeUndefined();
+  });
+
+  it('does not mark saved Markdown indentation as an Arabic change or prevent English review', async () => {
+    message.message_ar = '    const title = "نص";\n\n## رسالتنا\n\nخدمة المجتمع.';
+    message.message_en = '    const title = "نص";\n\n## Our message\n\nServing the community.';
+    const view = await open();
+    expect(view.text()).not.toContain('The English translation will be regenerated when you save the Arabic changes.');
+    expect(view.get('input[type="checkbox"]').attributes('disabled')).toBeUndefined();
+    await view.get('input[type="checkbox"]').setValue(true);
+    expect(publishButton().attributes('disabled')).toBeUndefined();
+    expect(mutations).toHaveLength(0);
+  });
+
+  it('shows translation progress for an unavailable saved source even when Arabic has not changed', async () => {
+    message.translation_status = 'unavailable';
+    const view = await open();
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    let settle!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation((path, options = {}) => options.method === 'PUT'
+      ? new Promise<Response>(resolve => { settle = resolve; }) : original(path, options));
+    await view.get('form').trigger('submit');
+    expect(view.text()).toContain('Saving and translating…');
+    expect(view.text()).toContain('Longer statements may take up to three minutes');
+    settle(json({ message })); await flushPromises();
+    expect(view.text()).not.toContain('Saving and translating…');
+    expect(publishButton().attributes('disabled')).toBeDefined();
+  });
+
+  it('bounds a stalled save, keeps the draft and rejects late results until saved state is explicitly reloaded', async () => {
+    const view = await open();
+    vi.useFakeTimers();
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    let settle!: (response: Response) => void;
+    let writes = 0;
+    vi.mocked(fetch).mockImplementation((path, options = {}) => {
+      if (options.method === 'PUT') { writes++; return new Promise<Response>(resolve => { settle = resolve; }); }
+      return original(path, options);
+    });
+    const source = '## رسالة جديدة\n\nنص محفوظ محلياً أثناء انتظار الخادم.';
+    await view.get('#chairman-message-ar').setValue(source);
+    await view.get('form').trigger('submit');
+    await vi.advanceTimersByTimeAsync(210000); await flushPromises();
+    expect(view.text()).not.toContain('Saving and translating…');
+    expect(view.get('.notice-error').text()).toContain('operation could not be confirmed');
+    expect(view.get('#chairman-message-ar').element).toHaveProperty('value', source);
+    expect(view.get('fieldset').attributes('disabled')).toBeDefined();
+    expect(publishButton().attributes('disabled')).toBeDefined();
+    await view.get('form').trigger('submit');
+    expect(writes).toBe(1);
+    settle(json({ message: { ...message, message_ar: 'Older delayed source', revision: 3 } })); await flushPromises();
+    expect(view.get('#chairman-message-ar').element).toHaveProperty('value', source);
+    message = { ...message, message_ar: source, message_en: 'Confirmed saved English.', revision: 3 };
+    await view.get('.notice-error button').trigger('click'); await flushPromises();
+    expect(view.get('#chairman-message-en').element).toHaveProperty('value', 'Confirmed saved English.');
+    expect(view.get('fieldset').attributes('disabled')).toBeUndefined();
+    expect(view.get('input[type="checkbox"]').element).toHaveProperty('checked', false);
+    expect(writes).toBe(1);
   });
 
   it('locks conflicting drafts and never publishes changes that have not been saved', async () => {

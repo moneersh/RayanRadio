@@ -23,6 +23,8 @@ export interface StaffMember {
   /** Actual saved CMS timestamps; older public snapshots can omit these. */
   createdAt?: string;
   updatedAt?: string;
+  profileSlug?: string;
+  profileAliases?: string[];
 }
 
 export interface StaffDepartment {

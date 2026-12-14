@@ -2,12 +2,12 @@ import { CmsError } from './errors.mjs';
 import { TRANSLATION_MODEL, MARKDOWN_TRANSLATION_INSTRUCTIONS, usesMarkdownTranslation, prepareMarkdownTranslation, markdownTranslationChunks, markdownTranslationLanguageText } from './translate.mjs';
 
 export const CHAIRMAN_MESSAGE_LIMIT = 50000;
-export const CHAIRMAN_TRANSLATION_CHUNK_LIMIT = 2500;
+export const CHAIRMAN_TRANSLATION_CHUNK_LIMIT = 1500;
 export const CHAIRMAN_TRANSLATION_TIMEOUT = 180000;
-const chunkTimeout = 60000;
+const chunkTimeout = 90000;
 const chunkConcurrency = 4;
 const imagePath = /^\/media\/[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
-const fields = new Set(['name_ar', 'name_en', 'message_ar', 'message_en', 'photo_url', 'revision', 'english_reviewed']);
+const fields = new Set(['name_ar', 'name_en', 'message_ar', 'message_en', 'photo_url', 'revision', 'english_reviewed', 'english_reviewed_revision']);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export function chairmanRevision(value) {
@@ -29,12 +29,14 @@ function text(value, maximum, label, { optional = false, multiline = false } = {
 export function chairmanInput(value) {
   if (!object(value) || Object.keys(value).some(key => !fields.has(key))) throw new CmsError('unexpected_chairman_fields', 400);
   if (value.english_reviewed !== undefined && typeof value.english_reviewed !== 'boolean') throw new CmsError('english_reviewed_invalid', 400);
+  if (value.english_reviewed_revision !== undefined && (!Number.isSafeInteger(value.english_reviewed_revision) || value.english_reviewed_revision < 1)) throw new CmsError('english_reviewed_revision_invalid', 400);
   const input = {
     name_ar: text(value.name_ar, 120, 'arabic_name'), name_en: text(value.name_en, 120, 'english_name'),
     message_ar: text(value.message_ar, CHAIRMAN_MESSAGE_LIMIT, 'arabic_message', { optional: true, multiline: true }),
     message_en: text(value.message_en, CHAIRMAN_MESSAGE_LIMIT, 'english_message', { optional: true, multiline: true }),
     photo_url: text(value.photo_url, 300, 'image', { optional: true }), revision: chairmanRevision(value.revision),
     english_reviewed: value.english_reviewed === true,
+    ...(value.english_reviewed_revision !== undefined ? { english_reviewed_revision: value.english_reviewed_revision } : {}),
   };
   if (!/\p{Script=Arabic}/u.test(input.name_ar) || !/[A-Za-z]/.test(input.name_en) || /\p{Script=Arabic}/u.test(input.name_en)
     || input.message_ar && !/\p{Script=Arabic}/u.test(input.message_ar)
@@ -138,9 +140,9 @@ export async function translateChairmanText(ai, value, { now = Date.now, setTime
           if (stop.signal.aborted) throw primaryFailure || failure('deadline_total', index);
           return ai.run(TRANSLATION_MODEL, {
             messages: [{ role: 'system', content: instructions + (plan ? MARKDOWN_TRANSLATION_INSTRUCTIONS : '') }, { role: 'user', content: JSON.stringify({ text: chunks[index].text, part: index + 1, total: chunks.length }) }],
-            // The provider documents max_completion_tokens and low reasoning.
+            // Translation needs the final text; disable the model's reasoning pass.
             // Bounded source chunks leave room for a complete translation.
-            max_completion_tokens: 8192, reasoning_effort: 'low', temperature: 0, stream: false,
+            max_completion_tokens: 8192, reasoning_effort: 'low', chat_template_kwargs: { enable_thinking: false }, temperature: 0, stream: false,
           });
         }).catch(error => { throw error instanceof TranslationFailure ? error : failure('provider_failure', index); }),
         expired,
@@ -201,6 +203,12 @@ export async function translatedChairmanInput(input, current, ai, { force = fals
   if (!input.message_ar) return { ...input, translation_status: 'needed' };
   const arabicChanged = input.message_ar !== current.message_ar;
   const englishEdited = Boolean(input.message_en && input.message_en !== current.message_en);
+  // An explicit review can confirm an already-correct English draft without
+  // requiring a cosmetic edit. It cannot approve English carried across an
+  // Arabic change unless the manager also supplied a new English version.
+  if (!force && input.message_en && input.english_reviewed && !arabicChanged && input.english_reviewed_revision === current.revision) {
+    return { ...input, translation_status: 'current' };
+  }
   if (!force && englishEdited && (!arabicChanged || input.english_reviewed)) {
     return { ...input, translation_status: 'current' };
   }

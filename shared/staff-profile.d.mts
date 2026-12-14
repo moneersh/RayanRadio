@@ -12,9 +12,22 @@ export interface StaffProfileMember {
   active?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  profileSlug?: string;
+  profileAliases?: string[];
 }
 export declare const STAFF_PROFILE_ORIGIN: 'https://rayanfm.net';
-export declare function staffProfilePath(memberOrId: Pick<StaffProfileMember, 'id'> | string, locale?: string): string;
+export declare function staffSlugFromName(name: unknown): string;
+export interface StaffSlugMember {
+  id: string; nameEn: string; profileSlug?: string; profileAliases?: string[];
+  active?: boolean | number; deleted?: boolean | number;
+}
+export declare function allocateStaffProfileSlug(nameEn: string, id: string, occupied: Iterable<string>): string;
+export declare function isStaffProfileSlug(value: unknown): value is string;
+export declare function staffProfileSlug(member: StaffSlugMember): string;
+export declare function assignStaffProfileSlugs<T extends StaffSlugMember>(members: readonly T[]): (T & { profileSlug: string; profileAliases: string[] })[];
+export declare function staffProfilePath(memberOrId: StaffSlugMember | string, locale?: string): string;
+export declare function staffProfileAliasPaths(member: StaffSlugMember, locale?: string): string[];
+export declare function staffProfileMatches(member: StaffSlugMember, identifier: string): boolean;
 export declare function staffProfileName(member: StaffProfileMember, locale?: string): string;
 export declare function staffProfilePosition(member: StaffProfileMember, locale?: string): string;
 export declare function staffProfileBio(member: StaffProfileMember, locale?: string): string;

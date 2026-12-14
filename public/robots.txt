@@ -25,3 +25,5 @@ Disallow: /
 
 User-agent: MJ12bot
 Disallow: /
+
+Sitemap: https://rayanfm.net/team/sitemap.xml

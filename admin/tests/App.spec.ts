@@ -61,6 +61,7 @@ describe('staff management editing', () => {
   afterEach(() => {
     wrapper?.unmount();
     wrapper = undefined;
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -71,13 +72,61 @@ describe('staff management editing', () => {
     return wrapper;
   }
 
-  it('shows stable bilingual public links for saved profiles and generates them after creating a profile', async () => {
+  it('clears a stalled profile save without replaying it or losing the local Arabic draft', async () => {
+    const view = await open();
+    vi.useFakeTimers();
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    let settle!: (response: Response) => void;
+    let writes = 0;
+    vi.mocked(fetch).mockImplementation((path, options = {}) => {
+      if (options.method === 'PUT') { writes++; return new Promise<Response>(resolve => { settle = resolve; }); }
+      return original(path, options);
+    });
+    await view.get('#bio-ar').setValue('## الخبرة\n\nنبذة محلية لا تستبدلها استجابة متأخرة.');
+    await view.get('form').trigger('submit');
+    await vi.advanceTimersByTimeAsync(60000); await flushPromises();
+    expect(view.get('.notice-error').text()).toContain('operation could not be confirmed');
+    expect(view.get('#bio-ar').element).toHaveProperty('value', '## الخبرة\n\nنبذة محلية لا تستبدلها استجابة متأخرة.');
+    expect(view.text()).not.toContain('Translating and saving…');
+    await view.get('form').trigger('submit'); expect(writes).toBe(1);
+    settle(json({ member: { ...members[0], bio: { ar: 'Late source', en: 'Late translation' }, revision: 4 } })); await flushPromises();
+    expect(view.get('#bio-ar').element).toHaveProperty('value', '## الخبرة\n\nنبذة محلية لا تستبدلها استجابة متأخرة.');
+    await view.get('.notice-error button').trigger('click'); await flushPromises();
+    expect(view.get('#bio-ar').element).toHaveProperty('value', members[0].bio.ar);
+    expect(writes).toBe(1);
+  });
+
+  it('does not automatically retry an unconfirmed new-profile creation', async () => {
+    const view = await open();
+    await view.get('button[aria-label="Add staff member"]').trigger('click');
+    await view.get('#name-en').setValue('New Presenter');
+    await view.get('#name-ar').setValue('مقدم جديد');
+    await view.get('#position-ar').setValue('مقدم برامج');
+    vi.useFakeTimers();
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    let creates = 0;
+    vi.mocked(fetch).mockImplementation((path, options = {}) => {
+      if (options.method === 'POST') { creates++; return new Promise<Response>(() => {}); }
+      return original(path, options);
+    });
+    await view.get('form').trigger('submit');
+    await vi.advanceTimersByTimeAsync(60000); await flushPromises();
+    expect(view.get('#name-en').element).toHaveProperty('value', 'New Presenter');
+    await view.get('form').trigger('submit');
+    expect(creates).toBe(1);
+    expect(view.get('.notice-error').text()).toContain('load the latest saved directory');
+    await view.get('.notice-error button').trigger('click'); await flushPromises();
+    expect(view.text()).toContain('Check the saved profiles before creating another profile');
+    expect(creates).toBe(1);
+  });
+
+  it('shows bilingual name-based URLs for saved profiles and generates them after creating a profile', async () => {
     const view = await open();
     const urls = () => view.findAll('.public-profile-links a').map(link => link.attributes('href'));
-    expect(urls()).toEqual(['https://rayanfm.net/team/1/', 'https://rayanfm.net/en/team/1/']);
+    expect(urls()).toEqual(['https://rayanfm.net/team/rama_abdul_kareem/', 'https://rayanfm.net/en/team/rama_abdul_kareem/']);
     expect(view.findAll('.public-profile-links a').every(link => link.attributes('target') === '_blank' && link.attributes('rel')?.includes('noopener'))).toBe(true);
     await view.get('#name-en').setValue('Updated display name');
-    expect(urls()).toEqual(['https://rayanfm.net/team/1/', 'https://rayanfm.net/en/team/1/']);
+    expect(urls()).toEqual(['https://rayanfm.net/team/rama_abdul_kareem/', 'https://rayanfm.net/en/team/rama_abdul_kareem/']);
     expect(view.get('.public-profile-links-note').text()).toContain('last saved profile');
     await view.get('button[aria-label="Add staff member"]').trigger('click');
     expect(view.find('.public-profile-links').exists()).toBe(false);
@@ -86,7 +135,7 @@ describe('staff management editing', () => {
     await view.get('#position-ar').setValue('محرر');
     await view.get('form').trigger('submit');
     await flushPromises();
-    expect(urls()).toEqual(['https://rayanfm.net/team/new-staff/', 'https://rayanfm.net/en/team/new-staff/']);
+    expect(urls()).toEqual(['https://rayanfm.net/team/new_staff_member/', 'https://rayanfm.net/en/team/new_staff_member/']);
     expect(view.find('.public-profile-links-note').exists()).toBe(false);
   });
 

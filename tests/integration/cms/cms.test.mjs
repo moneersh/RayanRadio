@@ -7,6 +7,7 @@ import { createAccessAuthenticator, csrfToken, ADMIN_EMAIL } from '../../../serv
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
 import { staffSeedSql } from '../../../scripts/cms/seed.mjs';
 import { translateStaffText, TRANSLATION_MODEL } from '../../../server/cms/translate.mjs';
+import { CmsStore } from '../../../server/cms/store.mjs';
 
 const origin = 'https://admin.rayanfm.net';
 const seed = JSON.parse(readFileSync(new URL('../../../deployment/cms/seed/staff.json', import.meta.url), 'utf8'));
@@ -14,6 +15,7 @@ const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms
 const optionalDetailsMigration = readFileSync(new URL('../../../deployment/cms/migrations/0002_optional_staff_details.sql', import.meta.url), 'utf8');
 const socialLinksMigration = readFileSync(new URL('../../../deployment/cms/migrations/0007_staff_social_links.sql', import.meta.url), 'utf8');
 const arabicSourceMigration = readFileSync(new URL('../../../deployment/cms/migrations/0008_staff_arabic_source.sql', import.meta.url), 'utf8');
+const profileSlugMigration = readFileSync(new URL('../../../deployment/cms/migrations/0021_staff_profile_slugs.sql', import.meta.url), 'utf8');
 const identity = { email: ADMIN_EMAIL, sub: 'manager-google-subject', token: 'test-only-session-token' };
 const csrfSecret = 'cms-test-secret-with-more-than-32-characters';
 const authEnv = { CMS_ACCESS_TEAM_DOMAIN: 'https://rayan-test.cloudflareaccess.com', CMS_ACCESS_AUD: 'cms-application-audience', CMS_ADMIN_EMAIL: ADMIN_EMAIL, CMS_CSRF_SECRET: csrfSecret };
@@ -43,6 +45,7 @@ async function setup({ translationFails = false, translationText = 'Radio transl
   sqlite.exec(optionalDetailsMigration);
   sqlite.exec(socialLinksMigration);
   sqlite.exec(arabicSourceMigration);
+  sqlite.exec(profileSlugMigration);
   sqlite.exec(staffSeedSql());
   const translated = [];
   const env = { ...authEnv, CMS_DB: d1(sqlite), AI: { async run(model, input) {
@@ -154,11 +157,53 @@ test('public profile timestamps come from saved rows and a name edit keeps the e
     assert.equal(response.status, 200);
     const { member } = await response.json();
     assert.equal(member.id, id);
+    assert.equal(member.profileSlug, 'updated_employee_name');
+    assert.ok(member.profileAliases.includes(before.profileSlug));
     assert.equal(member.createdAt, before.createdAt);
     assert.ok(Date.parse(member.updatedAt) > modified);
     const published = (await (await context.call('/api/staff')).json()).members.find(member => member.id === id);
     assert.equal(published.updatedAt, member.updatedAt);
     assert.equal(published.nameEn, 'Updated employee name');
+  } finally { context.sqlite.close(); }
+});
+
+test('name URLs remain unique across concurrent creation, renames, and archived profile aliases', async () => {
+  const context = await setup();
+  try {
+    const store = new CmsStore(context.env.CMS_DB);
+    const input = { nameEn: 'Shared Presenter', nameAr: 'مقدم جديد', positionAr: 'مقدم', positionEn: 'Presenter', bioAr: '', bioEn: '', image: '', sortOrder: 10 };
+    const created = await Promise.all([store.create(input, ADMIN_EMAIL), store.create(input, ADMIN_EMAIL)]);
+    assert.equal(new Set(created.map(member => member.profileSlug)).size, 2);
+    const first = created.find(member => member.profileSlug === 'shared_presenter');
+    assert.ok(first);
+    const renamed = await store.update(first.id, { ...input, nameEn: 'Renamed Presenter', revision: first.revision }, ADMIN_EMAIL);
+    assert.equal(renamed.profileSlug, 'renamed_presenter');
+    assert.deepEqual(renamed.profileAliases, ['shared_presenter']);
+    const next = await store.create(input, ADMIN_EMAIL);
+    assert.notEqual(next.profileSlug, 'shared_presenter', 'An old name URL must keep identifying the original employee');
+    await store.archive(renamed.id, renamed.revision, ADMIN_EMAIL);
+    const replacement = await store.create({ ...input, nameEn: 'Renamed Presenter' }, ADMIN_EMAIL);
+    assert.notEqual(replacement.profileSlug, 'renamed_presenter', 'An archived public URL must never identify a different employee');
+    const data = await store.publicData(origin);
+    assert.equal(data.members.some(member => member.id === first.id), false);
+    assert.equal(new Set(data.members.map(member => member.profileSlug)).size, data.members.length);
+    assert.ok(data.members.every(member => !/^\d+$/.test(member.profileSlug)));
+  } finally { context.sqlite.close(); }
+});
+
+test('archiving a legacy employee reserves its derived name and leaves other canonical names stable', async () => {
+  const context = await setup();
+  try {
+    const store = new CmsStore(context.env.CMS_DB);
+    const before = await store.list(), original = before[0];
+    await store.archive(original.id, original.revision, ADMIN_EMAIL);
+    const archived = context.sqlite.prepare('SELECT extras_json FROM cms_staff WHERE id=?').get(original.id);
+    assert.equal(JSON.parse(archived.extras_json).profileSlug, original.profileSlug);
+    const remaining = await store.list();
+    for (const employee of remaining) assert.equal(employee.profileSlug, before.find(item => item.id === employee.id).profileSlug);
+    const replacement = await store.create({ nameEn: original.nameEn, nameAr: original.nameAr, positionAr: 'مقدم', positionEn: 'Presenter', bioAr: '', bioEn: '', image: '', sortOrder: 10 }, ADMIN_EMAIL);
+    assert.notEqual(replacement.profileSlug, original.profileSlug);
+    assert.equal((await store.list()).some(item => item.id === original.id), false);
   } finally { context.sqlite.close(); }
 });
 
@@ -296,7 +341,7 @@ test('Arabic edits translate only title and biography to English; both provided 
     assert.equal(member.positionEn, 'Radio translation in English');
     assert.equal(member.bio.en, 'Radio translation in English');
     assert.deepEqual(context.translated.map(value => JSON.parse(value.messages[1].content).text).sort(), [input.positionAr, input.bioAr].sort());
-    assert.ok(context.translated.every(value => value.model === TRANSLATION_MODEL && value.max_completion_tokens === 4096));
+    assert.ok(context.translated.every(value => value.model === TRANSLATION_MODEL && value.max_completion_tokens === 4096 && value.chat_template_kwargs.enable_thinking === false));
     assert.ok(context.translated.every(value => !JSON.stringify(value).includes(input.nameEn) && !JSON.stringify(value).includes(input.nameAr)));
     assert.equal((await context.call(`/api/admin/staff/${member.id}`, { method: 'PUT', data: input })).status, 409);
     const before = context.translated.length;

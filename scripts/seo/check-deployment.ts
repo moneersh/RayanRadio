@@ -1,7 +1,7 @@
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath } from '../../src/seo/site';
+import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/utils/programsApi';
 import { parseCareersDocument } from '../../src/utils/careersApi';
 import { parseStaffData } from '../../src/utils/staffApi';
@@ -81,6 +81,9 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     ...activePrograms.flatMap(program => (['ar', 'en'] as const).map(locale => ({
       path: `${locale === 'en' ? '/en' : ''}/programs/${program.id}/`, target: programPath(program), locale, canRedirect: true,
     }))),
+    ...activeStaff.flatMap(member => (['ar', 'en'] as const).flatMap(locale => staffProfileAliasPaths(member, locale).map(path => ({
+      path, target: staffProfilePath(member).replace(/\/$/, ''), locale, canRedirect: true,
+    })))),
     ...legacyPageAliases.map(alias => ({ ...alias, canRedirect: false })),
   ];
 
@@ -188,7 +191,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/sitemap\.xml\s*$/i.test(line)), 'Sitemap is not advertised');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/news\/sitemap\.xml\s*$/i.test(line)), 'Live news sitemap is not advertised');
     requireValue(robots.split(/\r?\n/).some(line => /^sitemap:\s*https:\/\/rayanfm\.net\/programs-sitemap\.xml\s*$/i.test(line)), 'Live program sitemap is not advertised');
-    for (const feed of ['/careers-sitemap.xml', '/content-updates.xml', '/content-updates.xml?lang=en']) {
+    for (const feed of ['/careers-sitemap.xml', '/team/sitemap.xml', '/content-updates.xml', '/content-updates.xml?lang=en']) {
       requireValue(robots.split(/\r?\n/).some(line => line.trim().toLowerCase() === `sitemap: ${SITE_URL}${feed}`.toLowerCase()), `Live discovery source is not advertised: ${feed}`);
     }
   });
@@ -221,6 +224,40 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
         requireValue(hasSavedUpdate
           ? lastmods.length === 1 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(lastmod) && Date.parse(lastmod) === savedUpdate
           : lastmods.length === 0, 'Program sitemap lastmod must match the saved program update time');
+      }
+    } finally { dom.window.close(); }
+  });
+  await inspect('/team/sitemap.xml', async () => {
+    // A sitemap can carry noindex without blocking the profile pages it describes.
+    const response = await request('/team/sitemap.xml');
+    requireValue(response.ok, `HTTP ${response.status}`);
+    const dom = new JSDOM(await response.text(), { contentType: 'application/xml' });
+    try {
+      const document = dom.window.document;
+      const namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+      const imageNamespace = 'http://www.google.com/schemas/sitemap-image/1.1';
+      const alternateNamespace = 'http://www.w3.org/1999/xhtml';
+      requireValue(document.documentElement.localName === 'urlset' && document.documentElement.namespaceURI === namespace, 'Team sitemap must be a sitemap XML urlset');
+      const entries = [...document.getElementsByTagNameNS(namespace, 'url')];
+      const expected = activeStaff.flatMap(member => (['ar', 'en'] as const).map(locale => ({ member, seo: staffProfileMeta(member, locale) })));
+      const locations = entries.map(entry => entry.getElementsByTagNameNS(namespace, 'loc')[0]?.textContent || '');
+      requireValue(locations.length === expected.length && new Set(locations).size === locations.length
+        && expected.every(item => locations.includes(item.seo.url)), 'Team sitemap must contain exactly the published canonical name URLs');
+      for (const { member, seo } of expected) {
+        const entry = entries[locations.indexOf(seo.url)];
+        const images = [...entry.getElementsByTagNameNS(imageNamespace, 'loc')];
+        const portrait = staffProfileImage(member);
+        requireValue(portrait ? images.length === 1 && images[0].textContent === portrait : images.length === 0, 'Team sitemap must use only the published portrait');
+        const alternates = [...entry.getElementsByTagNameNS(alternateNamespace, 'link')];
+        requireValue(alternates.length === seo.alternates.length && seo.alternates.every(alternate => alternates.some(link =>
+          link.getAttribute('rel') === 'alternate' && link.getAttribute('hreflang') === alternate.hreflang
+            && link.getAttribute('href') === alternate.href)), 'Team sitemap has incorrect language alternates');
+        const lastmods = [...entry.getElementsByTagNameNS(namespace, 'lastmod')];
+        const savedUpdate = member.updatedAt ? Date.parse(member.updatedAt) : NaN;
+        const hasSavedUpdate = Number.isFinite(savedUpdate) && savedUpdate <= Date.now();
+        const lastmod = lastmods[0]?.textContent || '';
+        requireValue(hasSavedUpdate ? lastmods.length === 1 && /^\d{4}-\d{2}-\d{2}T/.test(lastmod) && Date.parse(lastmod) === savedUpdate
+          : lastmods.length === 0, 'Team sitemap lastmod must match the saved profile update time');
       }
     } finally { dom.window.close(); }
   });

@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
-import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, activeOpportunities, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath } from '../../src/seo/site';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, activeOpportunities, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
@@ -27,6 +27,7 @@ const server = await createServer({
 });
 const urls: string[] = [];
 const programUrls: string[] = [];
+const staffUrls: string[] = [];
 let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
 const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
@@ -123,8 +124,16 @@ try {
         await writeFile(path.join(aliasDirectory, 'index.html'), html);
         legacyAliases++;
       }
+      if (member) for (const aliasPath of staffProfileAliasPaths(member, locale)) {
+        const aliasDirectory = path.join(dist, aliasPath);
+        await mkdir(aliasDirectory, { recursive: true });
+        await writeFile(path.join(aliasDirectory, 'index.html'), html);
+        legacyAliases++;
+      }
       const entry = `  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${program || member?.image ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`;
       urls.push(entry);
+      const staffModified = member && latestContentDate([member.updatedAt]);
+      if (member) staffUrls.push(`  <url><loc>${escape(seo.url)}</loc>${staffModified ? `<lastmod>${staffModified}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${member.image ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`);
       const programModified = program && latestContentDate([program.updatedAt]);
       if (program) programUrls.push(`  <url><loc>${escape(seo.url)}</loc>${programModified ? `<lastmod>${programModified}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}<image:image><image:loc>${escape(seo.image)}</image:loc></image:image></url>`);
     }
@@ -138,6 +147,8 @@ const xml = (entries: string[]) => `<?xml version="1.0" encoding="UTF-8"?>\n<url
 const sitemap = xml(urls);
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);
 await writeFile(path.join(dist, 'programs-sitemap.xml'), xml(programUrls));
+await mkdir(path.join(dist, 'team'), { recursive: true });
+await writeFile(path.join(dist, 'team/sitemap.xml'), xml(staffUrls));
 await writeFile('public/sitemap.xml', sitemap);
 const llms = `# Rayan FM — إذاعة الريان\n\n> Arabic radio station broadcasting on FM 90.2, based in As-Suwayda. Programs cover heritage, Nabati poetry, culture, and community topics.\n\n## Main pages\n${indexablePaths.filter(route => !/^\/(?:programs|team)\//.test(route)).map(route => `- [${pageSeo(route, 'en').title}](${SITE_URL + localizedPath(route, 'en')})`).join('\n')}\n\n## Station news\n- [News and announcements](${SITE_URL}/news/)\n- [Live news sitemap](${SITE_URL}/news/sitemap.xml)\n\n## Official channels\n${SOCIAL_CHANNELS.map(channel => `- [${channel.name}](${channel.url})`).join('\n')}\n\n## Listen live\n- [Direct station stream](${LIVE_STREAM_URL})\n${LISTENING_PLATFORMS.map(platform => `- [${platform.nameEn}](${platform.url})`).join('\n')}\n\n## Programs\n${activePrograms.map(program => { const title = program.titleEn ? `${program.titleEn} — ${program.title}` : program.title; const description = articleMarkdownPlainText(program.descriptionEn || program.description).replace(/\s+/g, ' ').trim(); return `- [${title}](${SITE_URL + localizedPath(programPath(program), 'en')})${description ? `: ${description}` : ''}`; }).join('\n')}\n\n## Station team\n${activeStaff.map(member => `- [${member.nameEn || member.nameAr}](${SITE_URL + staffProfilePath(member, 'en')})`).join('\n')}\n\n## Arabic content\n- [Arabic home](${SITE_URL}/)\n- [XML sitemap](${SITE_URL}/sitemap.xml)\n\nProgram schedules are published on the individual program pages. A Listen Live button plays the station's live stream, not an on-demand recording of a specific program.\n`;
 await writeFile('public/llms.txt', llms);

@@ -2,7 +2,7 @@
 import { renderArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { STAFF_SOCIAL_PLATFORMS, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 import { STAFF_SOCIAL_ICONS } from '../../shared/staff-social-icons.mjs';
-import { staffProfilePath, staffProfileMeta, staffProfileName, staffProfilePosition, staffProfileBio, staffProfileImage } from '../../shared/staff-profile.mjs';
+import { staffProfilePath, staffProfileMeta, staffProfileName, staffProfilePosition, staffProfileBio, staffProfileImage, assignStaffProfileSlugs, staffProfileMatches, isStaffProfileSlug } from '../../shared/staff-profile.mjs';
 import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
 import { publicMarkdownStyles } from './programs-public.mjs';
 import { readContentShell, validatePublicStaff } from './content-public.mjs';
@@ -84,7 +84,7 @@ function failure(request, status, locale = 'ar') {
 
 function publicSnapshot(data) {
   const members = data.members.filter(member => member.active !== false && member.deleted !== true).map(member => ({
-    ...pick(member, ['id', 'nameAr', 'nameEn', 'positionAr', 'positionEn', 'sortOrder', 'revision', 'active', 'createdAt', 'updatedAt']),
+    ...pick(member, ['id', 'nameAr', 'nameEn', 'positionAr', 'positionEn', 'sortOrder', 'revision', 'active', 'createdAt', 'updatedAt', 'profileSlug', 'profileAliases']),
     image: staffProfileImage(member), bio: pick(member.bio, ['ar', 'en']),
     socialLinks: Object.fromEntries(STAFF_SOCIAL_PLATFORMS.map(platform => [platform, normalizeStaffSocialLink(platform, member.socialLinks?.[platform] || '') || ''])),
     ...(typeof member.speciality === 'string' ? { speciality: member.speciality } : {}),
@@ -101,22 +101,36 @@ function publicSnapshot(data) {
   };
 }
 
+function sitemap(data) {
+  const entries = data.members.filter(member => member.active !== false && member.deleted !== true).flatMap(member => ['ar', 'en'].map(locale => {
+    const meta = staffProfileMeta(member, locale), modified = meta.graph.find(node => node['@type'] === 'ProfilePage')?.dateModified;
+    return `<url><loc>${escape(meta.url)}</loc>${modified ? `<lastmod>${escape(modified)}</lastmod>` : ''}${meta.alternates.map(alternate => `<xhtml:link rel="alternate" hreflang="${alternate.hreflang}" href="${escape(alternate.href)}"/>`).join('')}${staffProfileImage(member) ? `<image:image><image:loc>${escape(staffProfileImage(member))}</image:loc></image:image>` : ''}</url>`;
+  }));
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entries.join('')}</urlset>`;
+}
+
 /** Only active public CMS rows can produce a profile, never draft/admin records. */
 export async function renderStaffPublic(request, _env, store, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
-  const url = new URL(request.url), isSnapshot = url.pathname === '/staff-snapshot.json', match = /^(\/en)?\/team\/([^/]+)\/?$/.exec(url.pathname), locale = url.pathname.startsWith('/en/') ? 'en' : 'ar';
-  if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) || !isSnapshot && !match) return failure(request, 404, locale);
+  const url = new URL(request.url), isSnapshot = url.pathname === '/staff-snapshot.json', isSitemap = url.pathname === '/team/sitemap.xml', match = /^(\/en)?\/team\/([^/]+)\/?$/.exec(url.pathname), locale = url.pathname.startsWith('/en/') ? 'en' : 'ar';
+  if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) || !isSnapshot && !isSitemap && !match) return failure(request, 404, locale);
   let id;
   try { if (match) id = decodeURIComponent(match[2]); } catch { return failure(request, 404, locale); }
-  if (!isSnapshot && !ID.test(id)) return failure(request, 404, locale);
+  if (!isSnapshot && !isSitemap && !ID.test(id) && !isStaffProfileSlug(id)) return failure(request, 404, locale);
   if (!['GET', 'HEAD'].includes(request.method)) return failure(request, 405, locale);
   try {
-    const data = validatePublicStaff(await store.publicData(SITE));
+    const source = validatePublicStaff(await store.publicData(SITE));
+    const data = { ...source, members: assignStaffProfileSlugs(source.members) };
+    if (isSitemap) {
+      if (url.hostname !== 'rayanfm.net') return new Response(null, { status: 308, headers: { Location: `${SITE}/team/sitemap.xml`, 'Cache-Control': 'public, max-age=0, must-revalidate' } });
+      const responseHeaders = headers(); responseHeaders.set('Content-Type', 'application/xml; charset=utf-8'); responseHeaders.set('X-Robots-Tag', 'noindex, follow');
+      return new Response(request.method === 'HEAD' ? null : sitemap(data), { headers: responseHeaders });
+    }
     if (isSnapshot) {
       if (url.hostname !== 'rayanfm.net') return new Response(null, { status: 308, headers: { Location: `${SITE}/staff-snapshot.json${url.search}`, 'Cache-Control': 'public, max-age=0, must-revalidate' } });
       const responseHeaders = headers(); responseHeaders.set('Content-Type', 'application/json; charset=utf-8'); responseHeaders.set('X-Robots-Tag', 'noindex, nofollow');
       return new Response(request.method === 'HEAD' ? null : JSON.stringify(publicSnapshot(data)), { headers: responseHeaders });
     }
-    const member = data.members.find(item => item.id === id && item.active !== false && item.deleted !== true);
+    const member = data.members.find(item => staffProfileMatches(item, id) && item.active !== false && item.deleted !== true);
     if (!member) return failure(request, 404, locale);
     const canonicalPath = staffProfilePath(member, locale);
     if (url.hostname !== 'rayanfm.net' || url.pathname !== canonicalPath) return new Response(null, { status: 308, headers: { Location: SITE + canonicalPath + url.search, 'Cache-Control': 'public, max-age=0, must-revalidate' } });

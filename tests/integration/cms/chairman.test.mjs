@@ -324,12 +324,12 @@ test('chunked translation accepts a full 50,000-character statement, preserves o
   const result = await translateChairmanText(ai, source);
   assert.equal(maximum, 4);
   assert.equal(calls.length, chunks.length);
-  assert.ok(calls.every(call => call.supplied.text.length <= 2500 && call.input.max_completion_tokens === 8192 && call.input.reasoning_effort === 'low'));
+  assert.ok(calls.every(call => call.supplied.text.length <= 2500 && call.input.max_completion_tokens === 8192 && call.input.reasoning_effort === 'low' && call.input.chat_template_kwargs.enable_thinking === false));
   assert.equal(result, chunks.map((chunk, index) => `English section ${index + 1}.` + chunk.separator).join('').trim());
 });
 
 test('unspaced Arabic hard splits keep the source intact while separating translated English sections', async () => {
-  const source = 'ن'.repeat(5001);
+  const source = 'ن'.repeat(CHAIRMAN_TRANSLATION_CHUNK_LIMIT * 2 + 1);
   const chunks = chairmanTranslationChunks(source);
   assert.equal(chunks.map(chunk => chunk.text + chunk.separator).join(''), source);
   assert.equal(chunks.length, 3);
@@ -342,7 +342,7 @@ test('unspaced Arabic hard splits keep the source intact while separating transl
 
 test('a frequency or punctuation-only tail is preserved without an unnecessary translation call', async () => {
   for (const tail of ['90.2', '... — 90.2']) {
-    const source = 'رسالة '.repeat(416) + 'هنا.\n\n' + tail;
+    const source = 'رسالة '.repeat(Math.floor((CHAIRMAN_TRANSLATION_CHUNK_LIMIT - 4) / 6)) + 'هنا.\n\n' + tail;
     let calls = 0;
     const ai = { async run() {
       calls++;
@@ -402,13 +402,13 @@ function fakeClock() {
 }
 async function microtasks() { for (let index = 0; index < 20; index++) await Promise.resolve(); }
 
-test('an unresponsive provider reaches its 60-second per-chunk deadline and releases every deadline timer', async () => {
+test('an unresponsive provider reaches its 90-second per-chunk deadline and releases every deadline timer', async () => {
   const clock = fakeClock();
   let calls = 0;
   const events = [];
   const outcome = assert.rejects(translateChairmanText({ run() { calls++; return new Promise(() => {}); } }, 'رسالة إلى المجتمع.', { ...clock, logger: { error: value => events.push(JSON.parse(value)) } }), { code: 'translation_unavailable' });
   await microtasks();
-  clock.advance(59999);
+  clock.advance(89999);
   await microtasks();
   assert.equal(calls, 1);
   assert.equal(clock.pending, 2);
@@ -504,6 +504,27 @@ test('reviewed bilingual Markdown drafts retain leading code and literal Arabic 
     assert.deepEqual(await (await context.call(publicPath)).json(), { message: null });
     const oversized = await context.save({ message_ar: '    ' + 'ن'.repeat(CHAIRMAN_MESSAGE_LIMIT) });
     assert.equal(oversized.status, 400, 'The raw Markdown source stays within the field limit');
+    assert.deepEqual(await (await context.call(publicPath)).json(), { message: null });
+  } finally { context.sqlite.close(); }
+});
+
+test('an explicit review can approve unchanged saved English after a failed translation without fabricating an edit or publishing', async () => {
+  const context = await setup();
+  try {
+    let attempts = 0;
+    context.env.AI = { async run() { attempts++; throw Error('provider unavailable'); } };
+    const first = await context.save({ message_ar: '## رسالة محفوظة\n\nإذاعة الريان تخدم المجتمع.' });
+    assert.equal(first.status, 200);
+    const unavailable = (await first.json()).message;
+    assert.equal(unavailable.translation_status, 'unavailable');
+    const beforeReview = attempts;
+    const reviewed = await context.save({ english_reviewed: true, english_reviewed_revision: unavailable.revision });
+    assert.equal(reviewed.status, 200);
+    const current = (await reviewed.json()).message;
+    assert.equal(current.message_ar, unavailable.message_ar);
+    assert.equal(current.message_en, unavailable.message_en);
+    assert.equal(current.translation_status, 'current');
+    assert.equal(attempts, beforeReview, 'The manager explicitly reviewed the existing saved English');
     assert.deepEqual(await (await context.call(publicPath)).json(), { message: null });
   } finally { context.sqlite.close(); }
 });

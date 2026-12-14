@@ -13,6 +13,8 @@ export interface StaffMember {
   active?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  profileSlug?: string;
+  profileAliases?: string[];
   socialLinks?: StaffSocialLinks;
 }
 
