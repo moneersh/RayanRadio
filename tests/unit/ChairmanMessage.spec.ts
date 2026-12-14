@@ -113,13 +113,14 @@ describe('public chairman statement', () => {
     expect(wrapper.get('h3').text()).toBe('Tarek Abu Saleh');
   });
 
-  it('places the statement on About while preserving staff and the station frequency', async () => {
+  it('places the statement on About with Team navigation and the station frequency', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(published())));
-    const wrapper = mount(About, { global: { plugins: [languages()], stubs: { StaffTeam: { template: '<div>Current staff profiles</div>' } } } });
+    const wrapper = mount(About, { global: { plugins: [languages()], stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } });
     wrappers.push(wrapper);
     await flushPromises();
     expect(wrapper.text()).toContain('Tarek Abu Saleh');
-    expect(wrapper.text()).toContain('Current staff profiles');
+    expect(wrapper.get('#team .about-team-directory-link').attributes('href')).toBe('/en/team/');
+    expect(wrapper.get('#team .about-team-directory-link').isVisible()).toBe(true);
     expect(wrapper.text()).toContain('90.2');
     expect(wrapper.text()).not.toContain('2009');
     expect(wrapper.find('#statistics').exists()).toBe(false);
