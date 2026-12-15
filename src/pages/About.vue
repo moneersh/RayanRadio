@@ -85,8 +85,7 @@
                 :content="chairmanShareContent"
                 :image="chairmanMessage.photo_url"
                 :url="chairmanShareUrl"
-                :label="t('share.chairmanShare')"
-                variant="button"
+                variant="icon"
               />
             </template>
             <ChairmanMessage

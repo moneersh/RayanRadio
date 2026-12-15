@@ -133,37 +133,49 @@ onBeforeUnmount(() => controller.abort());
             :content="statement"
             :heading-level="3"
           />
-          <div class="chairman-date">
-            <span
-              class="chairman-calendar"
-              aria-hidden="true"
-            >
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                focusable="false"
+          <div class="chairman-dates mt-6 flex flex-wrap gap-3">
+            <div class="chairman-date inline-flex min-w-0 items-center gap-3 rounded-xl border border-rayan-blue/10 bg-white px-4 py-3">
+              <span
+                class="chairman-calendar inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rayan-orange/10 text-rayan-orange"
+                aria-hidden="true"
               >
-                <path d="M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4m-9 7h3m4 0h3m-10 4h3" />
-              </svg>
-            </span>
-            <div>
-              <span class="chairman-date-label">{{ t('about.chairman.published') }}</span>
-              <time :datetime="message.first_published_at || message.published_at">{{ publishedDate }}</time>
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  focusable="false"
+                >
+                  <path d="M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4m-9 7h3m4 0h3m-10 4h3" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <span class="chairman-date-label block text-xs font-semibold text-rayan-blue/60">{{ t('about.chairman.published') }}</span>
+                <time
+                  class="block text-sm font-bold text-rayan-blue"
+                  :datetime="message.first_published_at || message.published_at"
+                >{{ publishedDate }}</time>
+              </div>
             </div>
-          </div>
-          <div
-            v-if="props.dedicated && (message.last_published_at || message.updated_at)"
-            class="chairman-date chairman-update-date"
-          >
-            <div>
-              <span class="chairman-date-label">{{ t('about.chairman.updated') }}</span>
-              <time :datetime="message.last_published_at || message.updated_at">{{ updatedDate }}</time>
+            <div
+              v-if="props.dedicated && (message.last_published_at || message.updated_at)"
+              class="chairman-date inline-flex min-w-0 items-center gap-3 rounded-xl border border-rayan-blue/10 bg-white px-4 py-3"
+            >
+              <span
+                class="h-2 w-2 shrink-0 rounded-full bg-rayan-orange"
+                aria-hidden="true"
+              />
+              <div class="min-w-0">
+                <span class="chairman-date-label block text-xs font-semibold text-rayan-blue/60">{{ t('about.chairman.updated') }}</span>
+                <time
+                  class="block text-sm font-bold text-rayan-blue"
+                  :datetime="message.last_published_at || message.updated_at"
+                >{{ updatedDate }}</time>
+              </div>
             </div>
           </div>
           <SmartShare
@@ -209,11 +221,6 @@ onBeforeUnmount(() => controller.abort());
 .chairman-statement .chairman-copy { font-size: 17px; line-height: 2; color: #435678; }
 .chairman-copy :deep(p) { margin: 0 0 22px; }
 .chairman-copy :deep(p:last-child) { margin-bottom: 0; }
-.chairman-date { display: inline-flex; align-items: center; gap: 14px; max-width: 100%; margin-top: 32px; padding: 14px 18px; border: 1px solid #dee5f3; border-radius: 16px; background: #fff; }
-.chairman-calendar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px; color: #a8480d; background: #fff0e4; }
-.chairman-date-label { display: block; margin-bottom: 3px; color: #4a5d82; font-size: 14px; line-height: 1.5; }
-.chairman-date time { display: block; color: #25397c; font-size: 16px; line-height: 1.6; font-weight: 700; }
-.chairman-update-date { margin-inline-start: 10px; }
 .chairman-share { margin-top: 24px; }
 [dir="rtl"] .chairman-profile h3 { letter-spacing: normal; }
 @media (max-width: 767px) {
@@ -229,6 +236,5 @@ onBeforeUnmount(() => controller.abort());
   .chairman-position { display: inline-block; padding-inline: 0; padding-top: 12px; border-inline-start: 0; border-top: 3px solid #f57e20; font-size: 20px; }
   .chairman-statement { padding: 24px 20px; border-radius: 20px; }
   .chairman-statement .chairman-copy { font-size: 16px; }
-  .chairman-date { gap: 10px; padding: 12px; }
 }
 </style>
