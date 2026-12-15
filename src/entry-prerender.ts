@@ -27,7 +27,8 @@ export async function render(path: string, locale: 'ar' | 'en', content?: Preren
   programs.loaded = Boolean(content?.programs);
   setPublishedPrograms(programs.programs);
   setPublishedOpportunities(content?.careers?.opportunities || []);
-  if (content?.staff) useStaffStore(pinia).staffData = content.staff;
+  const routeName = router.currentRoute.value.name;
+  if (content?.staff && (routeName === 'team' || routeName === 'staff-profile')) useStaffStore(pinia).staffData = content.staff;
   setPublishedStaff(content?.staff?.members || []);
   const site = useSiteStore(pinia);
   site.currentLocale = locale;
