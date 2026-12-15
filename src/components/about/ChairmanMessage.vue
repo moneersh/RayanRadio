@@ -188,8 +188,7 @@ onBeforeUnmount(() => controller.abort());
             :content="statement"
             :image="message.photo_url"
             :url="shareUrl"
-            :label="t('share.chairmanShare')"
-            variant="button"
+            variant="icon"
           />
         </div>
       </div>

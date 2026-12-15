@@ -116,8 +116,8 @@ describe('About section disclosures', () => {
     expect(control(page, 'chairman-message').isVisible()).toBe(true);
     expect(control(page, 'chairman-message').attributes('href')).toBe('/en/about/chairman-message/');
     expect(page.get('#chairman-message .smart-share-trigger').find('.smart-share-label').exists()).toBe(false);
-    expect(page.get('#chairman-message .smart-share-trigger').attributes('aria-label'))
-      .toBe('Share Message from the Chairman of the Board');
+    expect(page.get('#chairman-message .about-disclosure-share').element.nextElementSibling)
+      .toBe(control(page, 'chairman-message').element);
     expect(panel(page, 'chairman-message').hidden).toBe(true);
 
     await control(page, 'goals').trigger('click');

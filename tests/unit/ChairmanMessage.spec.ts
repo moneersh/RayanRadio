@@ -99,6 +99,8 @@ describe('public chairman statement', () => {
     });
     wrappers.push(wrapper);
     await flushPromises();
+    expect(wrapper.get('.chairman-share').classes()).toContain('smart-share--icon');
+    expect(wrapper.find('.chairman-share .smart-share-label').exists()).toBe(false);
     expect(wrapper.get('.chairman-share .smart-share-trigger').attributes('aria-label'))
       .toBe('Share Message from the Chairman of the Board');
   });
