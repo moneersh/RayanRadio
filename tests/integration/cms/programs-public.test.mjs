@@ -172,9 +172,10 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
     assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, `${origin}/media/current-photo.webp`);
   };
   await checkSitemap('/programs-sitemap.xml', 2);
-  await checkSitemap('/sitemap.xml', 20);
+  await checkSitemap('/sitemap.xml', 22);
   const mainMap = new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
-  for (const [path, modified] of [['/', first.updatedAt], ['/en/', first.updatedAt], ['/about/', '2026-01-20T12:00:00.000Z'], ['/en/about/', '2026-01-20T12:00:00.000Z']]) {
+  for (const [path, modified] of [['/', first.updatedAt], ['/en/', first.updatedAt], ['/about/', '2026-01-20T12:00:00.000Z'], ['/en/about/', '2026-01-20T12:00:00.000Z'],
+    ['/about/chairman-message/', '2026-01-20T12:00:00.000Z'], ['/en/about/chairman-message/', '2026-01-20T12:00:00.000Z']]) {
     const entry = [...mainMap.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
     assert.equal(entry.querySelector('lastmod').textContent, modified);
   }

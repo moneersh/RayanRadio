@@ -6,7 +6,7 @@ import { teamDirectoryPath } from '../../shared/team-directory.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
-const CORE = ['/', '/about/', '/programs/', '/careers/', '/contact/', '/privacy-policy/', '/terms-of-service/'];
+const CORE = ['/', '/about/', '/about/chairman-message/', '/programs/', '/careers/', '/contact/', '/privacy-policy/', '/terms-of-service/'];
 const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://x.com/RayanFMRadio', 'https://www.tiktok.com/@rayanfmradio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
 // These are the public route titles from src/i18n/{ar,en}.json, also used by Vue.
 const SEO = {
@@ -203,7 +203,7 @@ function sitemap(data, programsOnly) {
   if (!programsOnly) {
     for (const path of CORE) {
       const alternate = `/en${path}`;
-      const modified = path === '/programs/' || path === '/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : path === '/about/' ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : null;
+      const modified = path === '/programs/' || path === '/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : ['/about/', '/about/chairman-message/'].includes(path) ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : null;
       entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
     }
     entries.push({ path: teamDirectoryPath('ar'), alternate: teamDirectoryPath('en'), locale: 'ar', modified: data.staffUpdatedAt },
