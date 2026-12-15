@@ -35,16 +35,7 @@ const onClick = () => {
     :aria-labelledby="`${id}-heading`"
   >
     <h2 class="about-disclosure-heading">
-      <div
-        class="about-disclosure-top"
-        :class="{ 'has-share': $slots.share }"
-      >
-        <div
-          v-if="$slots.share"
-          class="about-disclosure-share"
-        >
-          <slot name="share" />
-        </div>
+      <div class="about-disclosure-top">
         <component
           :is="props.href ? RouterLink : 'button'"
           :id="`${id}-trigger`"
@@ -130,7 +121,6 @@ const onClick = () => {
 .about-disclosure-heading { margin: 0; font: inherit; }
 .about-disclosure-top { display: flex; align-items: stretch; min-width: 0; }
 .about-disclosure-trigger { display: flex; align-items: center; gap: 22px; flex: 1; width: 100%; min-width: 0; min-height: 128px; padding: 28px; border: 0; border-radius: 19px; color: inherit; background: transparent; font: inherit; text-align: start; text-decoration: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.about-disclosure-share { display: flex; align-items: center; flex: none; padding-inline-start: 28px; }
 .about-disclosure-trigger:focus-visible { outline: 3px solid #f57e20; outline-offset: -5px; }
 .about-disclosure-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 60px; height: 60px; border: 1px solid #e0e7f3; border-radius: 18px; color: #25397c; background: linear-gradient(135deg, #edf2fc, #fff0e4); }
 .about-disclosure-icon svg { width: 30px; height: 30px; }
@@ -155,7 +145,6 @@ const onClick = () => {
 }
 @media (max-width: 767px) {
   .about-disclosure-trigger { gap: 14px; min-height: 110px; padding: 20px 18px; }
-  .about-disclosure-share { padding-inline-start: 18px; }
   .about-disclosure-icon { width: 44px; height: 44px; border-radius: 14px; }
   .about-disclosure-icon svg { width: 25px; height: 25px; }
   .about-disclosure-preview { font-size: 14px; line-height: 1.75; }
@@ -166,7 +155,6 @@ const onClick = () => {
 }
 @media (max-width: 380px) {
   .about-disclosure-trigger { column-gap: 10px; padding-inline: 14px; }
-  .about-disclosure-share { padding-inline-start: 14px; }
   .about-disclosure-icon { width: 36px; height: 36px; border-radius: 12px; }
   .about-disclosure-icon svg { width: 22px; height: 22px; }
 }
