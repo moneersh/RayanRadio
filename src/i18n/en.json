@@ -704,6 +704,7 @@
     "copyContent": "Copy content",
     "copyStream": "Copy direct audio stream",
     "openStream": "Open direct audio stream",
+    "shareStream": "Share direct audio stream",
     "copyFullContent": "Copy full article",
     "qrTitle": "Scan to open",
     "qrLabel": "QR code for {title}",

@@ -704,6 +704,7 @@
     "copyContent": "نسخ المحتوى",
     "copyStream": "نسخ رابط البث المباشر",
     "openStream": "فتح رابط البث المباشر",
+    "shareStream": "مشاركة رابط البث المباشر",
     "copyFullContent": "نسخ نص الخبر كاملاً",
     "qrTitle": "امسح الرمز لفتح الرابط",
     "qrLabel": "رمز QR الخاص بـ {title}",

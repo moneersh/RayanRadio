@@ -38,3 +38,15 @@ test('CMS route configuration and M3U playlist use the permanent public endpoint
   const playlist = readFileSync(new URL('../../../public/radio.m3u', import.meta.url), 'utf8');
   assert.equal(playlist, '#EXTM3U\n#EXTINF:-1,Rayan FM 90.2\nhttps://rayanfm.net/stream\n');
 });
+
+test('M3U route returns a public playlist without the CMS admin fallback', async () => {
+  const worker = createCmsWorker({ logger: { error() {} } });
+  const response = await worker.fetch(new Request('https://rayanfm.net/radio.m3u'), {});
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'audio/x-mpegurl; charset=utf-8');
+  assert.equal(await response.text(), '#EXTM3U\n#EXTINF:-1,Rayan FM 90.2\nhttps://rayanfm.net/stream\n');
+
+  const head = await worker.fetch(new Request('https://rayanfm.net/radio.m3u', { method: 'HEAD' }), {});
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+});

@@ -91,6 +91,17 @@ onMounted(() => {
               :image="radioConfig.artwork"
               variant="button"
             />
+            <SmartShare
+              id="rayan-fm-direct-stream"
+              type="live"
+              :title="radioConfig.name"
+              :description="radioConfig.description"
+              :url="radioConfig.directUrl"
+              :stream-url="radioConfig.directUrl"
+              :image="radioConfig.artwork"
+              :label="t('share.shareStream')"
+              variant="button"
+            />
           </div>
         </div>
 

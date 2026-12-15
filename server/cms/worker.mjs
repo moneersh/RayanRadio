@@ -199,6 +199,14 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (url.search) throw new CmsError('invalid_query', 400);
           return Response.redirect(radioStreamTarget(env), 302);
         }
+        if (path === '/radio.m3u') {
+          if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
+          if (url.search) throw new CmsError('invalid_query', 400);
+          headers.set('Content-Type', 'audio/x-mpegurl; charset=utf-8');
+          headers.set('Cache-Control', 'public, max-age=3600');
+          const playlist = '#EXTM3U\n#EXTINF:-1,Rayan FM 90.2\nhttps://rayanfm.net/stream\n';
+          return new Response(request.method === 'HEAD' ? null : playlist, { status: 200, headers });
+        }
         if (path === '/content-updates.xml') return await handleContentFeed(request, programsStoreFactory(env), new HrStore(env.CMS_DB), { contentStore: storeFactory(env) });
         if (path === '/api/careers' || path.startsWith('/api/careers/')) return await hrApi.handlePublic(request, env);
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && /^\/(?:en\/)?careers/.test(path)) return await renderCareersPublic(request, env);

@@ -131,11 +131,14 @@ describe('Rayan Smart Share dialog', () => {
       title: 'Rayan FM 90.2 — Live radio',
       description: 'Listen live',
       streamUrl: 'https://rayanfm.net/stream',
+      url: 'https://rayanfm.net/stream',
     });
     await openDialog(wrapper);
     const directButton = [...document.querySelectorAll<HTMLButtonElement>('.share-copy-button')]
       .find(button => button.textContent?.includes('Copy direct audio stream'))!;
     expect(directButton).toBeTruthy();
+    expect(document.querySelector('.is-facebook')?.getAttribute('href'))
+      .toBe(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent('https://rayanfm.net/stream')}`);
     directButton.click();
     await flushPromises();
     expect(writeText).toHaveBeenLastCalledWith('https://rayanfm.net/stream');
