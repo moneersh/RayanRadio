@@ -24,7 +24,9 @@ export type PlaybackUpdate = Partial<PlayerState>;
 
 // The mounted player owns the only audio element. Keep its imperative controller
 // outside Pinia's serializable state so Vue never proxies browser audio objects.
-const controllers = new WeakMap<object, PlayerController>();
+// Module scope, not a WeakMap keyed by the store: every action must reach the
+// same controller, whatever proxy the caller invokes the action through.
+let activeController: PlayerController | null = null;
 
 export const usePlayerStore = defineStore("player", {
   state: (): PlayerState => ({
@@ -43,18 +45,18 @@ export const usePlayerStore = defineStore("player", {
 
   actions: {
     registerController(controller: PlayerController) {
-      const previous = controllers.get(this);
+      const previous = activeController;
       if (previous === controller) return;
+      activeController = controller;
       if (previous) previous.destroy();
-      controllers.set(this, controller);
       const { volume, isMuted } = this;
       controller.setVolume(volume);
       controller.setMuted(isMuted);
     },
 
     unregisterController(controller: PlayerController) {
-      if (controllers.get(this) !== controller) return;
-      controllers.delete(this);
+      if (activeController !== controller) return;
+      activeController = null;
       this.isPlaying = false;
       this.hasPlayIntent = false;
       this.isLoading = false;
@@ -73,21 +75,19 @@ export const usePlayerStore = defineStore("player", {
     },
 
     async playLiveStream() {
-      const controller = controllers.get(this);
-      if (!controller) throw new Error("The radio player is not ready.");
+      if (!activeController) throw new Error("The radio player is not ready.");
       // Native phone state can change before its queued events reach the UI.
       // The controller checks actual media state and coalesces healthy requests.
-      await controller.play();
+      await activeController.play();
     },
 
     async togglePlay() {
-      const controller = controllers.get(this);
-      if (!controller) return;
-      await controller.togglePlay();
+      if (!activeController) return;
+      await activeController.togglePlay();
     },
 
     stop() {
-      controllers.get(this)?.pause();
+      activeController?.pause();
       this.isPlaying = false;
       this.hasPlayIntent = false;
       this.isLoading = false;
@@ -96,12 +96,12 @@ export const usePlayerStore = defineStore("player", {
     setVolume(volume: number) {
       if (!Number.isFinite(volume)) return;
       this.volume = Math.max(0, Math.min(1, volume));
-      controllers.get(this)?.setVolume(this.volume);
+      activeController?.setVolume(this.volume);
     },
 
     setMuted(muted: boolean) {
       this.isMuted = muted;
-      controllers.get(this)?.setMuted(muted);
+      activeController?.setMuted(muted);
     },
 
     toggleMute() {

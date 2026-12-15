@@ -98,6 +98,7 @@
   },
   "dependencies": {
     "@unhead/vue": "^1.1.29",
+    "@vueuse/core": "10.11.1",
     "compression": "^1.8.1",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",

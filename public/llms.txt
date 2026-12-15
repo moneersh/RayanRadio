@@ -5,10 +5,13 @@
 ## Main pages
 - [Rayan FM 90.2 | Listen Live from Basalt Mountain](https://rayanfm.net/en/)
 - [About Rayan FM 90.2 | As-Suwayda Radio](https://rayanfm.net/en/about/)
+- [Meet Our Distinguished Team | Rayan FM 90.2](https://rayanfm.net/en/team/)
 - [Radio Programs & YouTube Videos | Rayan FM 90.2](https://rayanfm.net/en/programs/)
+- [Careers & Opportunities | Rayan Radio FM 90.2](https://rayanfm.net/en/careers/)
 - [Contact Rayan FM 90.2 | Inquiries & Support](https://rayanfm.net/en/contact/)
 - [Privacy Policy | Rayan FM 90.2](https://rayanfm.net/en/privacy-policy/)
 - [Terms and Conditions | Rayan FM 90.2](https://rayanfm.net/en/terms-of-service/)
+- [Volunteer Media Content Writer | Rayan Radio FM 90.2](https://rayanfm.net/en/careers/volunteer-media-content-writer/)
 
 ## Station news
 - [News and announcements](https://rayanfm.net/news/)
@@ -19,7 +22,8 @@
 - [YouTube](https://www.youtube.com/@RayanFMRadio)
 - [Instagram](https://www.instagram.com/rayanfm.90.2/)
 - [Google Profile](https://profile.google/@rayanfm.90.2)
-- [Telegram](https://t.me/RayanFMRadio)
+- [X](https://x.com/RayanFMRadio)
+- [TikTok](https://www.tiktok.com/@rayanfmradio)
 - [WhatsApp Channel](https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l)
 
 ## Listen live
@@ -32,13 +36,28 @@
 
 ## Programs
 - [Your Morning with Rama — صباحك مع راما](https://rayanfm.net/en/programs/sabahak-ma-rama/): A diverse morning program that provides a bright start to the day with beautiful songs, latest updates, and interactive segments suitable for the whole family
-- [We Heard Your Voice — سمعنا صوتك](https://rayanfm.net/en/programs/sameena-sotak/): Interactive program that listens to listeners' opinions and issues, discussing important community matters while giving the audience a chance to participate and express their views
+- [صوت السويداء](https://rayanfm.net/en/programs/sawt-al-suwayda/): برنامج «صوت السويداء» من إذاعة الريان Rayan FM 90.2. تابعوا حلقات البرنامج، وعودوا إلى الحلقات السابقة، وشاركونا آراءكم ومقترحاتكم.
 - [Nabati Clusters — عناقيد نبطية](https://rayanfm.net/en/programs/anaqeed-nabatiya/): Program dedicated to authentic Nabati poetry and Arab regional heritage, showcasing the most beautiful Nabati poems and highlighting local poets and original literary heritage from past and present
+- [مآثر من جبل البازلت](https://rayanfm.net/en/programs/maather-jabal-al-bazalt/): برنامج أسبوعي من إذاعة الريان Rayan FM 90.2، يستعرض مآثر العرب ومكارمهم ومفاخرهم، في رحلة مع القصص والمواقف التي تستحق أن تُذكر وتُروى. إعداد وتقديم: الأديب والباحث محمد جابر.
 - [Nabahm — نباهم](https://rayanfm.net/en/programs/nabahm/): Nabati poems that emulate and connect the glorious past with the present
-- [Ancient Gold — ذهب عتيق](https://rayanfm.net/en/programs/dahab-ateeq/): In Ancient Gold, we explore the biographies of authentic art giants in the Arab world; those who carved their names in the memory of nations and left a legacy that never rusts no matter how time changes. From their beginnings, to their success secrets, and milestones that created unrepeatable legends… we tell them with honesty, passion, and respect for this heritage we all cherish
 - [Window on Law — نافذة على القانون](https://rayanfm.net/en/programs/nafida-ala-qanon/): Specialized legal program providing legal advice and explanations about laws and regulations, answering listeners' legal inquiries in a simplified and understandable manner
-- [Did You Know — دخلك بتعرف](https://rayanfm.net/en/programs/dakhlak-bta3ref/): A daily short segment, quick, full of fun, surprising and sometimes strange information that makes you say wow! I didn't know that. From the world to culture, from daily trends to hidden facts... we bring you everything new in a light and cheerful way, every day there's information that charges your brain and opens new horizons for you. Did You Know, a small piece of information... but it changes your view of the world around you
-- [Tell Me About My Country — حكيلي عن بلدي](https://rayanfm.net/en/programs/7keli-3an-baladi/): A weekly segment that takes you on a warm journey through Syrian cities and villages... we delve into the history of places, smell the scent of its soil, and learn about its geography, customs, and kind people. From north to south... from coast to desert... we tell the stories that created Syria's beauty and civilization, and revive the pulse of places where time has passed but loyalty never faded. Tell Me About My Country, a journey of memory and identity... told from the heart
+- [Ancient Gold — ذهب عتيق](https://rayanfm.net/en/programs/dahab-ateeq/): In Ancient Gold, we explore the biographies of authentic art giants in the Arab world; those who carved their names in the memory of nations and left a legacy that never rusts no matter how time changes. From their beginnings, to their success secrets, and milestones that created unrepeatable legends… we tell them with honesty, passion, and respect for this heritage we all cherish
+- [ربابة أبو طلال](https://rayanfm.net/en/programs/rababa-abu-talal/): استمتعوا بصوت الربابة مع أبو طلال عبر إذاعة الريان 90.2. مقاطع لعشاق الربابة والفن الشعبي، تجمع أجواء التراث والموسيقى في مكان واحد.
+- [ذاكرة الضوء](https://rayanfm.net/en/programs/dhakirat-al-daw/): «ذاكرة الضوء» برنامج إذاعي من إذاعة الريان 90.2، يسلّط الضوء على الأدباء والشعراء في السويداء والمهجر، ويحتفي بإسهاماتهم في الحياة الأدبية والثقافية.
+- [أنا الشاهد](https://rayanfm.net/en/programs/ana-al-shahed/): «أنا الشاهد» بودكاست حواري من إذاعة الريان 90.2، يتيح للضيوف مشاركة تجاربهم وشهاداتهم ووجهات نظرهم حول الأحداث والقضايا السورية. تابعوا حلقات البودكاست وأجزاء الحوارات، وشاركونا آراءكم وأسئلتكم.
+
+## Station team
+- [Mazen Abu Hamdan](https://rayanfm.net/en/team/mazen_abu_hamdan/)
+- [Rama Abdul Kareem](https://rayanfm.net/en/team/rama_abdul_kareem/)
+- [Safaa Joudieh](https://rayanfm.net/en/team/safaa_joudieh/)
+- [Shaza Albarbour](https://rayanfm.net/en/team/shaza_albarbour/)
+- [Moneer AL HALABI](https://rayanfm.net/en/team/moneer_al_halabi/)
+- [Rham Farhat](https://rayanfm.net/en/team/rham_farhat/)
+- [Hazem Alnajem](https://rayanfm.net/en/team/hazem_alnajem/)
+- [Reem Al Ghajri](https://rayanfm.net/en/team/reem_al_ghajri/)
+- [Raghad Alshoufi](https://rayanfm.net/en/team/raghad_alshoufi/)
+- [Rateb Gharz Al-Din](https://rayanfm.net/en/team/rateb_gharz_al_din/)
+- [Manar Mounnes](https://rayanfm.net/en/team/manar_mounnes/)
 
 ## Arabic content
 - [Arabic home](https://rayanfm.net/)

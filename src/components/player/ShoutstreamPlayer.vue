@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { useEventListener } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useSiteStore } from "../../store/useSiteStore";
@@ -71,6 +72,7 @@ const updateHeight = () => {
   const height = playerRef.value?.getBoundingClientRect().height;
   if (height) document.documentElement.style.setProperty("--radio-player-height", `${Math.ceil(height)}px`);
 };
+useEventListener(window, "resize", updateHeight);
 const togglePlayback = () => { void controller?.togglePlay(); };
 const onArtworkError = () => {
   if (hasLiveBroadcastTitle.value) liveArtworkFailed.value = true;
@@ -134,7 +136,6 @@ onMounted(() => {
     resizeObserver = new window.ResizeObserver(updateHeight);
     if (playerRef.value) resizeObserver.observe(playerRef.value, { box: "border-box" });
   }
-  window.addEventListener("resize", updateHeight);
   updateHeight();
 });
 
@@ -145,7 +146,6 @@ watch([trackTitle, artist, stationName, artwork, () => playback.value?.isPlaying
 onUnmounted(() => {
   stopRadioStatusPolling?.();
   resizeObserver?.disconnect();
-  window.removeEventListener("resize", updateHeight);
   if (controller) playerStore.unregisterController(controller);
   controller?.destroy();
   mediaSession?.destroy();

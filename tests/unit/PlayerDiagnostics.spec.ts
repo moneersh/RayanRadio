@@ -1,0 +1,208 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPlayerDiagnostics } from '../../src/components/player/player-diagnostics';
+import {
+  createShoutstreamPlayer,
+  STREAM_RECOVERY,
+  type ShoutstreamPlaybackState,
+  type ShoutstreamPlayerController,
+} from '../../src/components/player/shoutstream-player';
+
+class DiagnosticAudio extends EventTarget {
+  static instances: DiagnosticAudio[] = [];
+  src = '';
+  preload = '';
+  volume = 1;
+  muted = false;
+  paused = true;
+  currentTime = 0;
+  readyState = 4;
+  ended = false;
+  error: MediaError | null = null;
+  play = vi.fn(async () => {
+    this.paused = false;
+    this.error = null;
+    this.ended = false;
+    this.dispatchEvent(new Event('play'));
+    this.dispatchEvent(new Event('playing'));
+  });
+  pause = vi.fn(() => {
+    const changed = !this.paused;
+    this.paused = true;
+    if (changed) this.dispatchEvent(new Event('pause'));
+  });
+  load = vi.fn(() => {
+    this.pause();
+    this.currentTime = 0;
+    this.error = null;
+    this.ended = false;
+    this.dispatchEvent(new Event('emptied'));
+  });
+  removeAttribute(name: string) { if (name === 'src') this.src = ''; }
+  constructor() { super(); DiagnosticAudio.instances.push(this); }
+}
+
+class DiagnosticAudioSession extends EventTarget {
+  type = 'auto';
+  state: 'active' | 'inactive' | 'interrupted' = 'active';
+  change(state: DiagnosticAudioSession['state']) {
+    this.state = state;
+    this.dispatchEvent(new Event('statechange'));
+  }
+}
+
+let controller: ShoutstreamPlayerController | undefined;
+let latest: ShoutstreamPlaybackState;
+let session: DiagnosticAudioSession;
+let restoreSession: (() => void) | undefined;
+
+async function start(logDiagnostics = false) {
+  controller = createShoutstreamPlayer({ meta: '' }, {
+    logDiagnostics,
+    onState: state => { latest = state; },
+  });
+  await controller.play();
+  return { player: controller, audio: DiagnosticAudio.instances[0] };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-14T12:00:00Z'));
+  DiagnosticAudio.instances = [];
+  session = new DiagnosticAudioSession();
+  const original = Object.getOwnPropertyDescriptor(navigator, 'audioSession');
+  Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session });
+  restoreSession = () => {
+    if (original) Object.defineProperty(navigator, 'audioSession', original);
+    else delete (navigator as Navigator & { audioSession?: DiagnosticAudioSession }).audioSession;
+  };
+  vi.stubGlobal('Audio', DiagnosticAudio);
+  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+});
+
+afterEach(() => {
+  controller?.destroy();
+  controller = undefined;
+  restoreSession?.();
+  restoreSession = undefined;
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('structured player diagnostics', () => {
+  it('keeps a bounded frozen history, normalizes values and emits structured console entries', () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const received: unknown[] = [];
+    const diagnostics = createPlayerDiagnostics({
+      limit: 2,
+      log: true,
+      onRecord: event => { received.push(event); },
+    });
+    diagnostics.record('playback-attempt', 'info', { reload: false, attempt: 1 });
+    diagnostics.record('buffering', 'warn', {
+      reason: 'x'.repeat(400),
+      readyState: 2,
+      online: true,
+      badNumber: Number.NaN,
+      nested: { secret: 'listener data' } as unknown as string,
+    });
+    const last = diagnostics.record('playback-failed', 'warn', { reason: 'media-error-2' });
+    const entries = diagnostics.getEntries();
+
+    expect(entries).toHaveLength(2);
+    expect(entries.map(entry => entry.event)).toEqual(['buffering', 'playback-failed']);
+    expect(entries[0].details.reason).toHaveLength(160);
+    expect(entries[0].details).toEqual({ reason: 'x'.repeat(160), readyState: 2, online: true });
+    expect(Object.isFrozen(last)).toBe(true);
+    expect(Object.isFrozen(last.details)).toBe(true);
+    expect(info).toHaveBeenCalledWith('[Rayan FM player]', 'playback-attempt', { reload: false, attempt: 1 });
+    expect(warn).toHaveBeenCalledWith('[Rayan FM player]', 'buffering', entries[0].details);
+    expect(received).toHaveLength(3);
+    (entries as unknown as unknown[]).push(last);
+    expect(diagnostics.getEntries()).toHaveLength(2);
+  });
+
+  it('does not let a failing external diagnostic sink break playback logging', () => {
+    const diagnostics = createPlayerDiagnostics({
+      log: false,
+      onRecord: () => { throw new Error('diagnostic sink failed'); },
+    });
+    expect(() => diagnostics.record('playback-started', 'info')).not.toThrow();
+    expect(diagnostics.getEntries()).toHaveLength(1);
+  });
+
+  it('records buffering, failures, recovery attempts and manual pauses without track data', async () => {
+    const events: string[] = [];
+    controller = createShoutstreamPlayer({ meta: '' }, {
+      logDiagnostics: false,
+      onState: state => { latest = state; },
+      onDiagnostic: event => {
+        expect(JSON.stringify(event)).not.toContain('Live radio');
+        events.push(event.event);
+      },
+    });
+    await controller.play();
+    const audio = DiagnosticAudio.instances[0];
+    expect(events).toContain('playback-started');
+
+    audio.dispatchEvent(new Event('waiting'));
+    expect(controller.getDiagnostics().find(entry => entry.event === 'buffering')?.details)
+      .toMatchObject({ reason: 'waiting', readyState: 4, online: true });
+
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    expect(controller.getDiagnostics().find(entry => entry.event === 'playback-failed')?.details)
+      .toMatchObject({ reason: 'media-error-2', confirmedPlayback: true });
+    expect(controller.getDiagnostics().find(entry => entry.event === 'recovery-scheduled')?.details)
+      .toMatchObject({ reason: 'media-error', attempt: 1, delayMs: STREAM_RECOVERY.retryDelayMs, online: true });
+
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(controller.getDiagnostics().find(entry => entry.event === 'recovery-succeeded')?.details)
+      .toMatchObject({ reason: 'media-error', attempts: 1 });
+    expect(latest.isPlaying).toBe(true);
+
+    controller.pause();
+    const diagnostics = controller.getDiagnostics();
+    expect(diagnostics.at(-1)).toMatchObject({
+      event: 'playback-paused',
+      details: { recovering: false, confirmedPlayback: true },
+    });
+    expect(diagnostics.every(entry => /^\d{4}-\d{2}-\d{2}T/.test(entry.timestamp))).toBe(true);
+  });
+
+  it('recovers an interrupted session when the window regains focus without a statechange event', async () => {
+    const { audio } = await start();
+    session.change('interrupted');
+    audio.pause();
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(latest.isPlaying).toBe(false);
+    expect(controller?.getDiagnostics().find(entry => entry.event === 'interruption')?.details)
+      .toMatchObject({ source: 'audio-session', state: 'interrupted' });
+
+    // A frozen page can miss statechange while native audio focus returns.
+    session.state = 'active';
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest.isPlaying).toBe(true);
+    expect(controller?.getDiagnostics().find(entry => entry.event === 'recovery-succeeded')?.details)
+      .toMatchObject({ reason: 'interruption' });
+  });
+
+  it('checks a healthy stream on window focus without reloading or starting another request', async () => {
+    const { audio } = await start();
+    audio.currentTime += 1;
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(latest.isPlaying).toBe(true);
+    expect(controller?.getDiagnostics().some(entry => entry.event === 'recovery-scheduled')).toBe(false);
+  });
+});
