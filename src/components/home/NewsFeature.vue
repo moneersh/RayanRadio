@@ -39,10 +39,10 @@ const copy = computed(() => isArabic.value ? {
         >
           <img
             class="home-news-image"
-            src="/assets/images/live-studio.webp"
+            src="/assets/images/Sunset-Studio-Scene.webp"
             alt=""
-            width="1200"
-            height="675"
+            width="1670"
+            height="941"
             loading="lazy"
             decoding="async"
           >

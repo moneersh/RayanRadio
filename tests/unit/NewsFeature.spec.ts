@@ -23,8 +23,8 @@ describe('homepage news discovery', () => {
     expect(links.length).toBeGreaterThan(0);
     expect(links.every(link => link.getAttribute('href') === (locale === 'ar' ? '/news/' : '/news/?lang=en'))).toBe(true);
     const image = document.querySelector('a.home-news-image-link img.home-news-image');
-    expect(image?.getAttribute('src')).toBe('/assets/images/live-studio.webp');
-    expect(image?.getAttribute('width')).toBe('1200'); expect(image?.getAttribute('height')).toBe('675');
+    expect(image?.getAttribute('src')).toBe('/assets/images/Sunset-Studio-Scene.webp');
+    expect(image?.getAttribute('width')).toBe('1670'); expect(image?.getAttribute('height')).toBe('941');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

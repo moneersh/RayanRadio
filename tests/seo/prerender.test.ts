@@ -160,9 +160,9 @@ for (const locale of ['ar', 'en'] as const) {
     assert.equal(feature.querySelector('a.home-news-image-link')?.getAttribute('href'), expected);
     assert.equal(feature.querySelector('a.home-news-cta')?.getAttribute('href'), expected);
     const image = feature.querySelector('img.home-news-image');
-    assert.equal(image?.getAttribute('src'), '/assets/images/live-studio.webp');
-    assert.equal(image?.getAttribute('width'), '1200');
-    assert.equal(image?.getAttribute('height'), '675');
+    assert.equal(image?.getAttribute('src'), '/assets/images/Sunset-Studio-Scene.webp');
+    assert.equal(image?.getAttribute('width'), '1670');
+    assert.equal(image?.getAttribute('height'), '941');
     assert.equal(image?.getAttribute('alt'), '', 'The image is decorative within its named news link');
     assert.ok(feature.querySelector('a.home-news-image-link')?.getAttribute('aria-label')?.trim());
   });
