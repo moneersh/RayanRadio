@@ -61,7 +61,7 @@ const load = async () => {
   try {
     const results = await Promise.all(scheduleQueryDays(props.range).map(async range => {
       try {
-        const url = new URL(radioConfig.scheduleEventsUrl);
+        const url = new URL(radioConfig.scheduleEventsUrl, window.location.origin);
         url.searchParams.set("start", range.start);
         url.searchParams.set("end", range.end);
         const response = await fetch(url, {
@@ -134,7 +134,7 @@ onUnmounted(() => {
       {{ t("radio.scheduleEmpty") }}
     </p>
     <div
-      v-else
+      v-else-if="props.range === 'today'"
       class="radio-schedule-days"
     >
       <section
@@ -160,6 +160,50 @@ onUnmounted(() => {
         </article>
       </section>
     </div>
+    <div
+      v-else
+      class="radio-schedule-table-wrap"
+    >
+      <table class="radio-schedule-table">
+        <caption class="sr-only">
+          {{ t("radio.weeklySchedule") }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">
+              {{ t("radio.day") }}
+            </th>
+            <th scope="col">
+              {{ t("radio.time") }}
+            </th>
+            <th scope="col">
+              {{ t("radio.program") }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <template
+            v-for="day in days"
+            :key="day.key"
+          >
+            <tr
+              v-for="event in day.events"
+              :key="event.id"
+            >
+              <th scope="row">
+                {{ day.label }}
+              </th>
+              <td dir="ltr">
+                {{ timeRange(event) }}
+              </td>
+              <td dir="auto">
+                {{ event.title }}
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
@@ -172,6 +216,14 @@ onUnmounted(() => {
 .radio-schedule-event:first-of-type { border-top: 0; }
 .radio-schedule-event time { color: #a8480d; font-size: 12px; font-weight: 800; line-height: 1.7; }
 .radio-schedule-event h4 { margin: 0; color: #25397c; font-size: 14px; font-weight: 700; line-height: 1.7; overflow-wrap: anywhere; }
+.radio-schedule-table-wrap { overflow-x: auto; border: 1px solid #dce4f2; border-radius: 18px; background: #fff; box-shadow: 0 10px 28px rgb(37 57 124 / 6%); }
+.radio-schedule-table { width: 100%; min-width: 620px; border-collapse: collapse; color: #25397c; }
+.radio-schedule-table th, .radio-schedule-table td { padding: 14px 16px; border-top: 1px solid #edf1f8; text-align: start; vertical-align: top; }
+.radio-schedule-table thead th { border-top: 0; color: #526485; background: #f5f7fc; font-size: 12px; font-weight: 800; letter-spacing: .04em; }
+.radio-schedule-table tbody th { width: 170px; color: #25397c; font-size: 13px; font-weight: 800; }
+.radio-schedule-table td { font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.radio-schedule-table td:first-of-type { color: #a8480d; font-weight: 800; white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (max-width: 639px) {
   .radio-schedule-event { grid-template-columns: minmax(0, 1fr); gap: 5px; }
 }

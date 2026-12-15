@@ -34,7 +34,7 @@ beforeEach(() => {
   }];
   fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = input instanceof globalThis.Request ? input.url : String(input);
-    if (url.includes('upcomingEvents')) return new Response(JSON.stringify(schedule), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (url.includes('/api/radio/schedule')) return new Response(JSON.stringify(schedule), { status: 200, headers: { 'Content-Type': 'application/json' } });
     if (url.includes('/api/radio/countries')) return new Response(JSON.stringify(countryData), { status: 200, headers: { 'Content-Type': 'application/json' } });
     return new Response(JSON.stringify({ status: true, nowplaying: 'Rayan FM', servername: 'Rayan FM', connections: 56, bitrate: '128', format: 'audio/aacp' }), {
       status: 200, headers: { 'Content-Type': 'application/json' },
@@ -90,7 +90,7 @@ describe('Live Radio page', () => {
     await tabs[1].trigger('click');
     await flushPromises();
     expect(tabs[1].attributes('aria-selected')).toBe('true');
-    const scheduleCalls = fetcher.mock.calls.filter(call => String(call[0]).startsWith(radioConfig.scheduleEventsUrl));
+    const scheduleCalls = fetcher.mock.calls.filter(call => String(call[0]).includes('/api/radio/schedule'));
     expect(scheduleCalls).toHaveLength(8);
 
     await page.get('.direct-stream-link').trigger('click');
@@ -107,12 +107,23 @@ describe('Live Radio page', () => {
     let scheduleCalls = 0;
     fetcher.mockImplementation(async (input: RequestInfo | URL) => {
       const url = input instanceof globalThis.Request ? input.url : String(input);
-      if (url.includes('upcomingEvents')) {
+      if (url.includes('/api/radio/schedule')) {
         scheduleCalls++;
         if (scheduleCalls === 8) throw new Error('later day unavailable');
         return new Response(JSON.stringify(schedule), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
+        });
+
+        it('renders This Week schedule as an accessible table', async () => {
+          const page = await setup();
+          await page.findAll('[role="tab"]')[1].trigger('click');
+          await flushPromises();
+          console.log('partial debug', scheduleCalls, fetcher.mock.calls.map(call => String(call[0])), page.text());
+          expect(page.find('.radio-schedule-table').exists()).toBe(true);
+          expect(page.get('.radio-schedule-table thead').text()).toContain('Day');
+          expect(page.get('.radio-schedule-table thead').text()).toContain('Time');
+          expect(page.get('.radio-schedule-table thead').text()).toContain('Program');
         });
       }
       return new Response(JSON.stringify({ countries: [{ country: 'United Kingdom', listeners: 17 }] }), {
@@ -124,14 +135,14 @@ describe('Live Radio page', () => {
     await page.findAll('[role="tab"]')[1].trigger('click');
     await flushPromises();
     expect(page.find('.radio-schedule-message').exists()).toBe(false);
-    expect(page.get('.radio-schedule-event h4').text()).toBe('Morning schedule');
+    expect(page.get('.radio-schedule-table tbody td:last-child').text()).toBe('Morning schedule');
     expect(scheduleCalls).toBe(8);
   });
 
   it('shows a meaningful unavailable state when a widget fails', async () => {
     fetcher.mockImplementation(async (input: RequestInfo | URL) => {
       const url = input instanceof globalThis.Request ? input.url : String(input);
-      if (url.includes('upcomingEvents')) throw new Error('offline');
+      if (url.includes('/api/radio/schedule')) throw new Error('offline');
       return new Response(JSON.stringify({ countries: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     });
     const page = await setup();

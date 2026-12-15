@@ -4,7 +4,7 @@ import { CmsStore } from './store.mjs';
 import { translateStaffText, usesMarkdownTranslation } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
-import { fetchRadioCountries } from './radio-widget.mjs';
+import { fetchRadioCountries, fetchRadioSchedule } from './radio-widget.mjs';
 import { createRadioSourceStatus } from './radio-source.mjs';
 import { createRadioListeners } from './radio-listeners.mjs';
 import { createRadioConnection } from './radio-connection.mjs';
@@ -163,6 +163,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   programsStoreFactory = env => new ProgramsStore(env.CMS_DB), programPlaylists = createProgramPlaylists(),
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioSourceStatus = createRadioSourceStatus({ logger }),
   radioCountries = fetchRadioCountries,
+  radioScheduleData = fetchRadioSchedule,
   radioListeners = createRadioListeners({ logger }),
   radioConnection = createRadioConnection(), radioVisibility = createRadioVisibility(), radioSchedule = createRadioSchedule({ logger }),
   radioHistory = createRadioHistory({ logger }),
@@ -298,6 +299,18 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (url.search) throw new CmsError('invalid_query', 400);
           headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
           return respond(await radioCountries());
+        }
+        if (path === '/api/radio/schedule') {
+          const origin = request.headers.get('Origin');
+          headers.set('Vary', 'Origin');
+          if (origin && origin !== url.origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
+          if (origin) headers.set('Access-Control-Allow-Origin', origin);
+          if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+          const start = url.searchParams.get('start');
+          const end = url.searchParams.get('end');
+          if (url.searchParams.size !== 2 || !start || !end) throw new CmsError('invalid_query', 400);
+          headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+          return respond(await radioScheduleData(start, end));
         }
         if (path === '/api/staff' || path === '/api/station-programs' || path === '/api/public/chairman-message' || path === '/api/public/facebook-comments'
           || /^\/api\/public\/publications(?:\/[a-z0-9-]{1,100})?$/.test(path)) {
