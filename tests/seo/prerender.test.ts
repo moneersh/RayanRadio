@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
+import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { parseProgramsDocument, programImageUrl } from '../../src/utils/programsApi';
 import { parseCareersDocument } from '../../src/utils/careersApi';
 import { parseStaffData } from '../../src/utils/staffApi';
 import { staffProfileMeta, staffProfileName } from '../../shared/staff-profile.mjs';
 import { teamDirectoryMeta, teamDirectoryPath, TEAM_DIRECTORY_COPY } from '../../shared/team-directory.mjs';
 import { latestContentDate } from '../../src/seo/prerender-content';
+import { parseChairmanMessage } from '../../src/utils/chairmanApi';
 import type { Program } from '../../src/types/content';
 
 // Metadata expectations must use the same published CMS document as the build.
@@ -20,6 +21,28 @@ const careers = parseCareersDocument(JSON.parse(readFileSync('dist/careers-snaps
 setPublishedOpportunities(careers.opportunities);
 const staff = parseStaffData(JSON.parse(readFileSync('dist/staff-snapshot.json', 'utf8')));
 setPublishedStaff(staff.members);
+const chairmanFromDist = (locale: 'ar' | 'en') => {
+  const document = new JSDOM(readFileSync(path.join('dist', locale === 'en' ? 'en' : '', 'about/chairman-message/index.html'), 'utf8')).window.document;
+  const schema = JSON.parse(document.querySelector('script[type="application/ld+json"]')!.textContent!);
+  const article = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'Article');
+  return {
+    description: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    name: article.author.name,
+    photo: document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '',
+    published: document.querySelector('meta[property="article:published_time"]')?.getAttribute('content') || '',
+    modified: document.querySelector('meta[property="article:modified_time"]')?.getAttribute('content') || '',
+  };
+};
+const arChairman = chairmanFromDist('ar');
+const enChairman = chairmanFromDist('en');
+setPublishedChairman(parseChairmanMessage({ message: {
+  status: 'published',
+  name_ar: arChairman.name, name_en: enChairman.name,
+  message_ar: arChairman.description + 'x', message_en: enChairman.description + 'x',
+  photo_url: enChairman.photo, published_at: enChairman.published,
+  first_published_at: enChairman.published, last_published_at: enChairman.modified,
+  created_at: null, version: 1, updated_at: enChairman.modified,
+} }));
 const programTitle = (program: Program, locale: string) => locale === 'en' ? program.titleEn || program.title : program.title;
 const programDescription = (program: Program, locale: string) => locale === 'en' ? program.descriptionEn || program.description : program.description;
 

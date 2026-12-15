@@ -37,7 +37,7 @@ export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
   const isOpen = ref(false);
   const status = ref<ShareStatus>(null);
   const nativeAvailable = ref(canShareNatively(payload.value));
-  const { track, trackRadio } = useShareAnalytics(() => payload.value.type, () => payload.value.id || payload.value.url);
+  const { track, trackRadio, trackChairman } = useShareAnalytics(() => payload.value.type, () => payload.value.id || payload.value.url);
 
   const refreshNativeSupport = () => {
     nativeAvailable.value = canShareNatively(payload.value);
@@ -47,6 +47,7 @@ export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
     status.value = null;
     refreshNativeSupport();
     isOpen.value = true;
+    trackChairman('share_menu_open');
   };
 
   const close = () => {
@@ -64,6 +65,7 @@ export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
         url: payload.value.url,
       });
       track('native');
+      trackChairman('share', 'native');
       return 'shared';
     } catch (error) {
       if ((error as DOMException | undefined)?.name === 'AbortError') return 'cancelled';
@@ -93,15 +95,19 @@ export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
     }
     status.value = {
       tone: 'success',
-      message: t(kind === 'link' ? 'share.linkCopied' : kind === 'stream' ? 'share.streamCopied' : kind === 'headline' ? 'share.headlineCopied' : 'share.contentCopied'),
+      message: t(kind === 'link' ? 'share.linkCopied' : kind === 'stream' ? 'share.streamCopied'
+        : kind === 'headline' ? 'share.headlineCopied'
+          : payload.value.type === 'chairman-message' ? 'share.messageCopied' : 'share.contentCopied'),
     };
     track(kind === 'link' ? 'copy_link' : kind === 'stream' ? 'copy_stream' : kind === 'headline' ? 'copy_headline' : 'copy_content');
     trackRadio(kind === 'stream' ? 'radio_copy_stream' : kind === 'link' ? 'radio_copy_link' : '');
+    trackChairman(kind === 'link' ? 'copy_link' : kind === 'content' ? 'copy_message' : '');
     return true;
   };
 
   const selectPlatform = (platform: string) => {
     track(platform);
+    trackChairman('share', platform);
   };
 
   return {

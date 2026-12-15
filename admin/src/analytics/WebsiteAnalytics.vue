@@ -44,9 +44,29 @@ const knownEmpty = computed(() => {
     && !report.value.countries.some(row => row.activeUsers !== null && row.activeUsers > 0)
     && !report.value.channels.some(row => row.sessions !== null && row.sessions > 0)
     && !report.value.sources.some(row => row.sessions !== null && row.sessions > 0)
-    && !report.value.events.some(row => row.eventCount !== null && row.eventCount > 0);
+    && !report.value.events.some(row => row.eventCount !== null && row.eventCount > 0)
+    && !report.value.languages.some(row => row.screenPageViews !== null && row.screenPageViews > 0);
 });
 const daily = computed(() => report.value?.daily || []);
+const chairmanPaths = new Set(['/about/chairman-message/', '/en/about/chairman-message/']);
+const chairmanRows = computed(() => report.value?.pages.filter(row => chairmanPaths.has(row.pagePath)) || []);
+const chairmanPageViews = computed(() => chairmanRows.value.reduce((sum, row) => sum + (row.screenPageViews ?? 0), 0));
+const chairmanActiveUsers = computed(() => chairmanRows.value.reduce((sum, row) => sum + (row.activeUsers ?? 0), 0));
+const chairmanEngagement = computed(() => {
+  const values = chairmanRows.value.map(row => row.averageSessionDuration).filter((value): value is number => value !== null);
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+});
+const chairmanLanguages = computed(() => {
+  const map = new Map<string, number>();
+  for (const row of report.value?.languages || []) {
+    if (!chairmanPaths.has(row.pagePath) || row.screenPageViews === null) continue;
+    map.set(row.language || 'Unknown', (map.get(row.language || 'Unknown') || 0) + row.screenPageViews);
+  }
+  return [...map.entries()].sort((a, b) => b[1] - a[1]).map(([language, views]) => ({ language, views }));
+});
+const chairmanShares = computed(() => (report.value?.events || [])
+  .filter(row => ['share', 'copy_link', 'copy_message'].includes(row.eventName))
+  .reduce((sum, row) => sum + (row.eventCount ?? 0), 0));
 const chartDaily = computed(() => {
   if (!daily.value.length) return [];
   const dates = daily.value.map(day => day.date).sort();
@@ -430,6 +450,46 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
         </div>
       </details>
     </section>
+    <section
+      v-if="report"
+      class="wa-panel wa-chairman"
+      aria-labelledby="chairman-performance-title"
+    >
+      <div class="wa-panel-heading">
+        <div>
+          <h3 id="chairman-performance-title">
+            Chairman's Message — Performance
+          </h3>
+          <p>Page views, active users, engagement time, language distribution and sharing activity for the dedicated chairman page.</p>
+        </div>
+      </div>
+      <div class="wa-chairman-metrics">
+        <div><span>Page views</span><strong>{{ formatCount(chairmanPageViews) }}</strong></div>
+        <div><span>Active users</span><strong>{{ formatCount(chairmanActiveUsers) }}</strong></div>
+        <div><span>Avg. engagement</span><strong>{{ formatDuration(chairmanEngagement) }}</strong></div>
+        <div><span>Sharing actions</span><strong>{{ formatCount(chairmanShares) }}</strong></div>
+      </div>
+      <div
+        v-if="chairmanLanguages.length"
+        class="wa-chairman-languages"
+      >
+        <p>Language distribution</p>
+        <ul>
+          <li
+            v-for="item in chairmanLanguages"
+            :key="item.language"
+          >
+            <span>{{ item.language }}</span><strong>{{ formatCount(item.views) }}</strong>
+          </li>
+        </ul>
+      </div>
+      <p
+        v-else
+        class="wa-chairman-empty"
+      >
+        No chairman language rows were returned for this period.
+      </p>
+    </section>
     <div class="wa-tables">
       <section
         class="wa-panel"
@@ -652,9 +712,11 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
 
 <style scoped>
 .wa-freshness{margin-top:10px!important;color:#667c9e;font-size:.8125rem;line-height:1.8}.wa-sources{grid-column:1/-1}
+.wa-chairman{margin:24px 0}.wa-chairman-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:20px 23px}.wa-chairman-metrics>div{padding:16px;border:1px solid #e5eaf2;border-radius:10px;background:#fafbfd}.wa-chairman-metrics span{display:block;color:#75839b;font-size:.75rem;font-weight:650}.wa-chairman-metrics strong{display:block;margin-top:8px;color:#25397c;font-size:1.35rem;line-height:1.2}.wa-chairman-languages{padding:0 23px 22px}.wa-chairman-languages>p{margin:0 0 10px;color:#34496d;font-size:.875rem;font-weight:700}.wa-chairman-languages ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}.wa-chairman-languages li{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #e5eaf2;border-radius:8px;color:#53698a;font-size:.8125rem}.wa-chairman-languages strong{color:#25397c}.wa-chairman-empty{margin:0;padding:0 23px 22px;color:#8792a6;font-size:.8125rem}
 .website-analytics{color:#283852;min-width:0}.wa-heading{display:flex;align-items:start;justify-content:space-between;gap:24px;margin-bottom:17px}.wa-eyebrow{color:#7d8aa1;font-size:.75rem;font-weight:750;letter-spacing:.12em;line-height:1.6}.wa-heading h1{margin:5px 0 8px;font-size:1.65rem;font-weight:750;letter-spacing:-.035em;line-height:1.35}.wa-description{max-width:65ch;color:#76859d;font-size:.875rem;line-height:1.8}.wa-toolbar{display:flex;align-items:center;gap:10px;flex-shrink:0;margin-top:6px}.wa-ranges{display:flex;padding:3px;border:1px solid #dce3ef;border-radius:9px;background:#fff}.wa-ranges button{min-height:36px;min-width:64px;padding:8px 10px;border:0;border-radius:6px;color:#6d7c96;background:none;font-size:.875rem;font-weight:600;white-space:nowrap}.wa-ranges button[aria-pressed=true]{color:#25397c;background:#edf1fa}.wa-refresh,.wa-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid #d4deed;border-radius:8px;color:#344d80;background:#fff;font-size:.875rem;font-weight:650;text-decoration:none}.wa-refresh:hover:not(:disabled),.wa-action:hover:not(:disabled){border-color:#9badd0;background:#f8faff}.wa-refresh:disabled,.wa-action:disabled{opacity:.55;cursor:not-allowed}.wa-cooldown{margin-bottom:15px;color:#8792a6;font-size:.75rem;text-align:right}.wa-loading{margin:16px 0;color:#667c9e;font-size:.875rem;line-height:1.7}.wa-spinner{width:14px;height:14px;border:2px solid #25397c40;border-top-color:#25397c;border-radius:50%;animation:wa-spin .8s linear infinite}.wa-notice{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:18px 0;padding:17px 20px;border:1px solid;border-radius:9px;font-size:.875rem;line-height:1.75}.wa-notice h3{margin:0 0 5px;font-size:.9375rem;font-weight:700}.wa-notice p{margin:0}.wa-notice .wa-action{flex-shrink:0}.wa-error{color:#945144;background:#fff8f3;border-color:#eed5c7}.wa-stale{color:#8a662c;background:#fffaf0;border-color:#ecdec0}.wa-stale strong{font-weight:650}.wa-stale p{margin-top:3px;font-size:.8125rem}.wa-report-context{margin:23px 0 24px;padding-bottom:20px;border-bottom:1px solid #e0e6f0;font-size:.875rem;line-height:1.8;color:#546785}.wa-report-context>p{margin:0}.wa-report-context strong{font-weight:650;color:#344767}.wa-report-meta{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:7px;color:#8792a6;font-size:.75rem;line-height:1.8}.wa-report-meta.wa-report-meta{margin-bottom:0}.wa-cached{padding:0 7px;border-radius:4px;background:#eaf0f9;color:#637b9e}.wa-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:25px}.wa-metric{min-width:0;padding:21px 20px 23px;border:1px solid #dfe6f1;border-radius:12px;background:#fff}.wa-metric h3{margin:0;color:#75839b;font-size:.875rem;font-weight:550;line-height:1.65}.wa-metric>p{margin:12px 0 0;color:#25397c;font-size:1.9rem;font-weight:750;line-height:1.15;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.wa-empty-notice{margin-bottom:20px;padding:15px 18px;border:1px solid #d6e4dc;border-radius:8px;color:#597465;background:#f7fbf9;font-size:.875rem;line-height:1.7}.wa-panel{min-width:0;overflow:hidden;border:1px solid #dfe6f1;border-radius:12px;background:#fff}.wa-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:21px 23px;border-bottom:1px solid #edf0f6}.wa-panel-heading h3{margin:0;color:#34496d;font-size:.9375rem;font-weight:700;line-height:1.5}.wa-panel-heading p{margin:5px 0 0;color:#8b96a8;font-size:.75rem;line-height:1.7}.wa-chart-controls{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}.wa-chart-controls label{position:relative;display:block;font-size:.8125rem;color:#7b89a0}.wa-chart-controls input{position:absolute;opacity:0;width:1px;height:1px}.wa-chart-controls span{display:block;padding:7px 10px;border:1px solid transparent;border-radius:6px;line-height:1.5;cursor:pointer}.wa-chart-controls input:checked+span{color:#25397c;border-color:#dce4f1;background:#f2f5fb}.wa-chart-controls input:focus-visible+span{outline:3px solid #f57e20;outline-offset:2px}.wa-chart-controls input:disabled+span{cursor:default;opacity:.55}.wa-chart{min-height:215px;margin:16px 18px 0}.wa-chart svg{display:block;width:100%;height:auto;overflow:visible}.wa-chart-grid line{stroke:#edf0f6;stroke-width:1}.wa-chart-grid text,.wa-chart-date{fill:#8c98ad;font-size:12px;font-family:inherit}.wa-chart-line{fill:none;stroke:#365591;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.wa-chart-point{fill:#fff;stroke:#365591;stroke-width:1.8}.wa-chart-empty{display:flex;align-items:center;justify-content:center;min-height:210px;margin:0;padding:20px;color:#9aa5b6;font-size:.875rem;text-align:center;line-height:1.8}.wa-daily-details{margin:0 23px 20px;padding-top:5px}.wa-daily-details summary{padding:9px 0;color:#4a638c;font-size:.8125rem;font-weight:600;cursor:pointer}.wa-daily-details .wa-table-scroll{margin-top:9px;border:1px solid #e5eaf2;border-radius:8px}.wa-tables{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:24px}.wa-table-scroll{max-height:390px;overflow:auto}.wa-table-scroll table{width:100%;border-collapse:collapse;font-size:.8125rem;line-height:1.7}.wa-table-scroll th,.wa-table-scroll td{padding:12px 22px;text-align:left;vertical-align:top;border-bottom:1px solid #edf0f6}.wa-table-scroll thead th{position:sticky;top:0;color:#8b97ab;background:#fafbfd;font-size:.75rem;font-weight:650;white-space:nowrap}.wa-table-scroll tbody th{max-width:38ch;color:#53698a;font-weight:500;overflow-wrap:anywhere}.wa-table-scroll td{color:#344a6d;font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.wa-table-scroll thead th:not(:first-child){text-align:right}.wa-table-scroll a{color:#46628f;text-decoration:none}.wa-table-scroll a:hover{text-decoration:underline}.wa-table-scroll tr:last-child th,.wa-table-scroll tr:last-child td{border-bottom:0}.wa-table-empty{display:flex;align-items:center;justify-content:center;min-height:130px;margin:0;padding:25px;color:#97a3b6;font-size:.875rem;text-align:center;line-height:1.8}.wa-quality{margin-bottom:24px;padding:17px 20px;border:1px solid #e4decd;border-radius:9px;background:#fffcf5;color:#8d7852}.wa-quality h3{margin:0 0 6px;font-size:.875rem;font-weight:700;line-height:1.6}.wa-quality ul{margin:0;padding-left:20px;font-size:.8125rem;line-height:1.8}.wa-source{margin:20px 0 0;color:#8e9aad;font-size:.75rem;line-height:1.8}.wa-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @keyframes wa-spin{to{transform:rotate(360deg)}}
 @media(max-width:1200px){.wa-heading{flex-direction:column;gap:17px}.wa-toolbar{margin-top:0}.wa-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.wa-trend>.wa-panel-heading{align-items:start;flex-direction:column;gap:13px}}
+@media(max-width:900px){.wa-chairman-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.wa-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wa-tables{grid-template-columns:minmax(0,1fr);gap:18px}.wa-metric{padding:18px}.wa-metric>p{font-size:1.7rem}.wa-notice{align-items:start;flex-direction:column;gap:12px}.wa-panel-heading{padding:19px}.wa-chart{margin-inline:10px}.wa-daily-details{margin-inline:19px}.wa-table-scroll th,.wa-table-scroll td{padding:12px 19px}.wa-heading h1{font-size:1.5rem}.wa-report-meta{gap:5px 13px}}
 @media(max-width:400px){.wa-toolbar{align-items:stretch;width:100%;gap:8px}.wa-ranges{flex:1}.wa-ranges button{min-width:0;flex:1;padding-inline:8px;font-size:.8125rem}.wa-refresh{padding-inline:11px;font-size:.8125rem}.wa-metric{padding:16px 14px}.wa-metric h3{font-size:.8125rem}.wa-metric>p{font-size:1.55rem}.wa-chart-controls{gap:4px}.wa-chart-controls span{padding-inline:7px;font-size:.75rem}.wa-report-context{font-size:.8125rem}.wa-chart{min-height:180px}.wa-chart-empty{min-height:180px}}
 @media(prefers-reduced-motion:reduce){.wa-spinner{animation:none}}

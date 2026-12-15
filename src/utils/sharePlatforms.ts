@@ -3,7 +3,8 @@ import { shareCopyText as rawShareCopyText } from '../../shared/share-targets.mj
 import type { SharePlatformId } from '../../shared/share-targets.mjs';
 
 export { buildShareLinks, normalizeSharePayload, shareHeadline, SHARE_PLATFORM_LABELS } from '../../shared/share-targets.mjs';
-export type { ShareContentType, SharePlatformId } from '../../shared/share-targets.mjs';
+export type { SharePlatformId } from '../../shared/share-targets.mjs';
+export type ShareContentType = 'news' | 'team' | 'program' | 'episode' | 'video' | 'live' | 'chairman-message' | 'page';
 
 export type ShareCopyKind = 'link' | 'headline' | 'content' | 'stream';
 export interface NormalizedSharePayload {

@@ -15,11 +15,12 @@ const summaryMetrics = ['activeUsers', 'totalUsers', 'screenPageViews', 'session
 const definitions = [
   { key: 'summary', dimensions: [], metrics: summaryMetrics, limit: 1 },
   { key: 'daily', dimensions: ['date'], metrics: ['activeUsers', 'sessions', 'screenPageViews'], limit: 90 },
-  { key: 'pages', dimensions: ['pagePath'], metrics: ['screenPageViews'], limit: 10 },
+  { key: 'pages', dimensions: ['pagePath'], metrics: ['screenPageViews', 'activeUsers', 'averageSessionDuration'], limit: 10 },
   { key: 'countries', dimensions: ['country'], metrics: ['activeUsers'], limit: 10 },
   { key: 'channels', dimensions: ['sessionDefaultChannelGroup'], metrics: ['sessions'], limit: 20 },
   { key: 'events', dimensions: ['eventName'], metrics: ['eventCount'], limit: 20 },
   { key: 'sources', dimensions: ['sessionSourceMedium'], metrics: ['sessions'], limit: 20 },
+  { key: 'languages', dimensions: ['pagePath', 'language'], metrics: ['screenPageViews'], limit: 10 },
 ];
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = () => { throw new CmsError('analytics_invalid_response', 502); };
@@ -251,7 +252,7 @@ export function createWebsiteAnalytics({ fetchImpl = globalThis.fetch, now = Dat
       const days = RANGES[range];
       const batches = await Promise.all([definitions.slice(0, 5), definitions.slice(5)].map(group =>
         googleJson(`${DATA_URL}/properties/${config.propertyId}:batchRunReports`, { method: 'POST', headers, body: JSON.stringify({ requests: group.map(definition => reportRequest(definition, days, config.streamId)) }) }, controller)));
-      if (batches.some((batch, index) => !object(batch) || !Array.isArray(batch.reports) || batch.reports.length !== (index === 0 ? 5 : 2))) return fail();
+      if (batches.some((batch, index) => !object(batch) || !Array.isArray(batch.reports) || batch.reports.length !== (index === 0 ? 5 : 3))) return fail();
       const parsed = batches.flatMap(batch => batch.reports).map((report, index) => parseReport(report, definitions[index]));
       const zones = [...new Set(parsed.map(report => report.metadata.timeZone).filter(Boolean))];
       const currencies = [...new Set(parsed.map(report => report.metadata.currencyCode).filter(Boolean))];
@@ -267,6 +268,7 @@ export function createWebsiteAnalytics({ fetchImpl = globalThis.fetch, now = Dat
         channels: parsed[4].rows.map(({ sessionDefaultChannelGroup, ...row }) => ({ channel: sessionDefaultChannelGroup, ...row })),
         events: parsed[5].rows,
         sources: parsed[6].rows.map(({ sessionSourceMedium, ...row }) => ({ sourceMedium: sessionSourceMedium, ...row })),
+        languages: parsed[7].rows,
         generatedAt: new Date(generated).toISOString(),
         dataQuality: {
           subjectToThresholding: parsed.some(report => report.metadata.subjectToThresholding === true),

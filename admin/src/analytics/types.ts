@@ -25,11 +25,12 @@ export interface WebsiteAnalyticsReport {
   period: { days: number; startDate: string | null; endDate: string | null; timeZone: string | null };
   summary: AnalyticsSummary;
   daily: DailyActivity[];
-  pages: { pagePath: string; screenPageViews: MetricValue }[];
+  pages: { pagePath: string; screenPageViews: MetricValue; activeUsers: MetricValue; averageSessionDuration: MetricValue }[];
   countries: { country: string; activeUsers: MetricValue }[];
   channels: { channel: string; sessions: MetricValue }[];
   sources: { sourceMedium: string; sessions: MetricValue }[];
   events: { eventName: string; eventCount: MetricValue }[];
+  languages: { pagePath: string; language: string; screenPageViews: MetricValue }[];
   generatedAt: string;
   cache: { cached: boolean; expiresAt: string | null; refreshAvailableAt: string | null };
   dataQuality: {

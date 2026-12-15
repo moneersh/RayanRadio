@@ -3,20 +3,35 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { PublishedChairmanMessage } from '../../types/chairman';
 import { fetchPublicChairmanMessage } from '../../utils/chairmanApi';
+import { localizedPath, setPublishedChairman, SITE_URL } from '../../seo/site';
 import MarkdownContent from '../common/MarkdownContent.vue';
+import SmartShare from '../sharing/SmartShare.vue';
 
 const { t, locale } = useI18n();
-const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
-const emit = defineEmits<{ (event: 'availability', available: boolean): void }>();
+const props = withDefaults(defineProps<{ embedded?: boolean; dedicated?: boolean }>(), { embedded: false, dedicated: false });
+const emit = defineEmits<{
+  availability: [available: boolean];
+  published: [message: PublishedChairmanMessage | null];
+}>();
 const message = ref(inject<PublishedChairmanMessage | null>('prerender-chairman-message', null));
-watch(message, value => emit('availability', Boolean(value)), { immediate: true });
+watch(message, value => {
+  emit('availability', Boolean(value));
+  emit('published', value);
+  setPublishedChairman(value);
+}, { immediate: true });
 const portraitFailed = ref(false);
 const controller = new AbortController();
 const name = computed(() => locale.value === 'ar' ? message.value?.name_ar : message.value?.name_en);
 const statement = computed(() => (locale.value === 'ar' ? message.value?.message_ar : message.value?.message_en) || '');
 const publishedDate = computed(() => message.value ? new Intl.DateTimeFormat(locale.value, {
   dateStyle: 'long', timeZone: 'UTC',
-}).format(new Date(message.value.published_at)) : '');
+}).format(new Date(message.value.first_published_at || message.value.published_at)) : '');
+const updatedDate = computed(() => message.value ? new Intl.DateTimeFormat(locale.value, {
+  dateStyle: 'long', timeZone: 'UTC',
+}).format(new Date(message.value.last_published_at || message.value.updated_at)) : '');
+const shareTitle = computed(() => t('share.chairmanTitle'));
+const shareDescription = computed(() => t('share.chairmanDescription'));
+const shareUrl = computed(() => `${SITE_URL}${localizedPath('/about/chairman-message', locale.value)}`);
 const initials = computed(() => name.value?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('') ?? '');
 
 onMounted(async () => {
@@ -139,9 +154,31 @@ onBeforeUnmount(() => controller.abort());
             </span>
             <div>
               <span class="chairman-date-label">{{ t('about.chairman.published') }}</span>
-              <time :datetime="message.published_at">{{ publishedDate }}</time>
+              <time :datetime="message.first_published_at || message.published_at">{{ publishedDate }}</time>
             </div>
           </div>
+          <div
+            v-if="props.dedicated && (message.last_published_at || message.updated_at)"
+            class="chairman-date chairman-update-date"
+          >
+            <div>
+              <span class="chairman-date-label">{{ t('about.chairman.updated') }}</span>
+              <time :datetime="message.last_published_at || message.updated_at">{{ updatedDate }}</time>
+            </div>
+          </div>
+          <SmartShare
+            v-if="props.dedicated"
+            id="chairman-message"
+            class="chairman-share"
+            type="chairman-message"
+            :title="shareTitle"
+            :description="shareDescription"
+            :content="statement"
+            :image="message.photo_url"
+            :url="shareUrl"
+            :label="t('share.chairmanShare')"
+            variant="button"
+          />
         </div>
       </div>
     </div>
@@ -176,6 +213,8 @@ onBeforeUnmount(() => controller.abort());
 .chairman-calendar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px; color: #a8480d; background: #fff0e4; }
 .chairman-date-label { display: block; margin-bottom: 3px; color: #4a5d82; font-size: 14px; line-height: 1.5; }
 .chairman-date time { display: block; color: #25397c; font-size: 16px; line-height: 1.6; font-weight: 700; }
+.chairman-update-date { margin-inline-start: 10px; }
+.chairman-share { margin-top: 24px; }
 [dir="rtl"] .chairman-profile h3 { letter-spacing: normal; }
 @media (max-width: 767px) {
   .chairman-section { padding-block: 40px; }

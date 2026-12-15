@@ -33,13 +33,23 @@ export interface ContentShareParameters {
   language: string;
 }
 export type RadioEventName = 'radio_share' | 'radio_copy_link' | 'radio_copy_stream' | 'radio_shared_visit' | 'radio_play' | 'radio_autoplay_blocked' | 'radio_reconnect' | 'radio_recovery_success';
+export type ChairmanEventName = 'page_view' | 'chairman_message_open' | 'chairman_message_read' | 'share_menu_open' | 'share' | 'copy_link' | 'copy_message' | 'chairman_language_change';
 interface RadioEventParameters {
   page_location: string;
   page_title: string;
   language: string;
 }
 type RadioEventCommand = ['event', RadioEventName, RadioEventParameters];
-type AnalyticsCommand = ScrollCommand | ['event', 'rayan_channel_click', ChannelClickParameters] | ['event', 'rayan_content_share', ContentShareParameters] | RadioEventCommand;
+interface ChairmanEventParameters {
+  page_location: string;
+  page_title: string;
+  language: string;
+  method?: string;
+  content_type?: string;
+  item_id?: string;
+}
+type ChairmanEventCommand = ['event', ChairmanEventName, ChairmanEventParameters];
+type AnalyticsCommand = ScrollCommand | ['event', 'rayan_channel_click', ChannelClickParameters] | ['event', 'rayan_content_share', ContentShareParameters] | RadioEventCommand | ChairmanEventCommand;
 type AnalyticsWindow = Window & {
   gtag?: (...command: AnalyticsCommand) => void;
   dataLayer?: unknown[];
@@ -74,6 +84,18 @@ export function trackRadioEvent(eventName: RadioEventName): void {
     page_location: window.location.href.split(/[?#]/, 1)[0],
     page_title: document.title || '',
     language: document.documentElement.lang === 'en' ? 'en' : 'ar',
+  });
+}
+
+export function trackChairmanEvent(eventName: ChairmanEventName, input: { method?: string; content_type?: string; item_id?: string } = {}): void {
+  if (typeof window === 'undefined') return;
+  sendAnalyticsEvent('event', eventName, {
+    page_location: window.location.href.split(/[?#]/, 1)[0],
+    page_title: document.title || '',
+    language: document.documentElement.lang === 'en' ? 'en' : 'ar',
+    ...(input.method ? { method: input.method.slice(0, 32) } : {}),
+    ...(input.content_type ? { content_type: input.content_type.slice(0, 32) } : {}),
+    ...(input.item_id ? { item_id: input.item_id.slice(0, 180) } : {}),
   });
 }
 

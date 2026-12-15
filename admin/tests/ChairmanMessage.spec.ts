@@ -7,7 +7,13 @@ import type { ChairmanMessage as Message } from '../src/types';
 vi.mock('../src/photo', () => ({ optimizePhoto: vi.fn(async file => file) }));
 const endpoint = '/api/admin/chairman-message';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
-const makeMessage = (): Message => ({ name_ar: 'طارق أبو صالح', name_en: 'Tarek Abu Saleh', message_ar: 'رسالة رئيس مجلس الإدارة إلى مستمعي ريان إف إم.', message_en: 'The chairman’s message to Rayan FM listeners.', photo_url: '/media/chairman.webp', status: 'draft', published_at: null, updated_at: '2026-11-22T18:00:00.000Z', revision: 2, published_revision: null, translation_status: 'current' });
+const makeMessage = (): Message => ({
+  name_ar: 'طارق أبو صالح', name_en: 'Tarek Abu Saleh', message_ar: 'رسالة رئيس مجلس الإدارة إلى مستمعي ريان إف إم.',
+  message_en: 'The chairman’s message to Rayan FM listeners.', photo_url: '/media/chairman.webp', status: 'draft',
+  published_at: null, first_published_at: null, last_published_at: null, created_at: null,
+  published_by: null, version: 0, updated_at: '2026-11-22T18:00:00.000Z',
+  revision: 2, published_revision: null, translation_status: 'current',
+});
 
 describe('chairman message editing', () => {
   let wrapper: VueWrapper | undefined;
@@ -27,7 +33,12 @@ describe('chairman message editing', () => {
       const body = JSON.parse(String(options.body || '{}')) as Record<string, unknown>;
       mutations.push({ path, options, body });
       if (mutationStatus !== 200) return json({ error: mutationStatus === 409 ? 'revision_conflict' : 'unauthorized' }, mutationStatus);
-      if (path.endsWith('/publish')) message = { ...message, status: 'published', revision: message.revision + 1, published_revision: message.revision + 1, published_at: message.published_at || '2026-11-22T18:30:00.000Z' };
+      if (path.endsWith('/publish')) {
+        const publishedAt = message.published_at || '2026-11-22T18:30:00.000Z';
+        message = { ...message, status: 'published', revision: message.revision + 1, published_revision: message.revision + 1,
+          published_at: publishedAt, first_published_at: message.first_published_at || publishedAt,
+          last_published_at: publishedAt, published_by: 'rayanfm90.2@gmail.com', version: message.version + 1 };
+      }
       else {
         const arabicChanged = body.message_ar !== message.message_ar;
         message = { ...message, ...(path.endsWith('/translate') ? {} : body), message_ar: String(body.message_ar), message_en: arabicChanged || path.endsWith('/translate') ? 'Automatically translated English statement.' : String(body.message_en), revision: message.revision + 1, status: 'draft', translation_status: translationFails && !body.english_reviewed ? 'unavailable' : 'current' } as Message;

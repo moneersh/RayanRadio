@@ -1,6 +1,6 @@
 import programsPage from '../../deployment/cms/seed/programs-page.json';
 import programSeed from '../../deployment/cms/seed/programs.json';
-import { setPublishedPrograms } from '../../src/seo/site';
+import { setPublishedChairman, setPublishedPrograms } from '../../src/seo/site';
 setPublishedPrograms(programSeed);
 import { describe, expect, it, vi } from 'vitest';
 import { transformVNodeArgs } from 'vue';
@@ -103,8 +103,24 @@ describe('published content for search-engine HTML', () => {
     status: 'published', name_ar: 'رئيس الإذاعة', name_en: 'Station Chairman',
     message_ar: 'رسالة منشورة للمستمعين.', message_en: 'Our published statement to listeners.',
     photo_url: 'https://admin.rayanfm.net/media/chairman.webp',
-    published_at: '2026-11-20T10:00:00Z', updated_at: '2026-11-21T10:00:00Z',
+    published_at: '2026-11-20T10:00:00Z', first_published_at: '2026-11-20T10:00:00Z',
+    last_published_at: '2026-11-21T10:00:00Z', created_at: null, version: 2,
+    updated_at: '2026-11-21T10:00:00Z',
   };
+  it('builds article metadata and structured data for the dedicated chairman page', () => {
+    setPublishedChairman(chairman);
+    try {
+      const seo = pageSeo('/about/chairman-message', 'en');
+      expect(seo.ogType).toBe('article');
+      expect(seo.publishedTime).toBe(chairman.first_published_at);
+      expect(seo.modifiedTime).toBe(chairman.last_published_at);
+      expect(seo.image).toBe(chairman.photo_url);
+      expect(seo.graph.some(item => item['@type'] === 'Article')).toBe(true);
+      expect(seoMetaTags(seo, 'en').some(tag => tag.property === 'article:published_time')).toBe(true);
+    } finally {
+      setPublishedChairman(null);
+    }
+  });
   it('loads published staff into Team and the published statement into About without credentials', async () => {
     const staff = structuredClone(seed);
     staff.members[0].nameEn = 'Freshly Published Presenter';

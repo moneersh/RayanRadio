@@ -36,7 +36,9 @@ const platforms = computed(() => SHARE_PLATFORMS
   .filter(item => item.href));
 const contentLabel = computed(() => props.payload.type === 'news' && props.payload.content
   ? 'share.copyFullContent'
-  : 'share.copyContent');
+  : props.payload.type === 'chairman-message'
+    ? 'share.copyMessage'
+    : 'share.copyContent');
 
 function focusableItems(): HTMLElement[] {
   if (!dialogRef.value) return [];

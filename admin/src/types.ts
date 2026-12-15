@@ -44,6 +44,11 @@ export interface ChairmanMessage {
   photo_url: string;
   status: 'draft' | 'published';
   published_at: string | null;
+  first_published_at: string | null;
+  last_published_at: string | null;
+  created_at: string | null;
+  published_by: string | null;
+  version: number;
   updated_at: string;
   revision: number;
   published_revision: number | null;

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-withDefaults(defineProps<{
+import { RouterLink } from 'vue-router';
+
+const props = withDefaults(defineProps<{
   id: string;
   title: string;
   preview: string;
@@ -8,14 +10,21 @@ withDefaults(defineProps<{
   emphasized?: boolean;
   openLabel?: string;
   closeLabel?: string;
+  href?: string;
 }>(), {
   paths: () => [],
   emphasized: false,
   openLabel: 'Read more',
   closeLabel: 'Show less',
+  href: '',
 });
 
-defineEmits<{ toggle: [] }>();
+const emit = defineEmits<{ toggle: []; navigate: [] }>();
+
+const onClick = () => {
+  if (props.href) emit('navigate');
+  else emit('toggle');
+};
 </script>
 
 <template>
@@ -26,70 +35,80 @@ defineEmits<{ toggle: [] }>();
     :aria-labelledby="`${id}-heading`"
   >
     <h2 class="about-disclosure-heading">
-      <button
-        :id="`${id}-trigger`"
-        class="about-disclosure-trigger"
-        type="button"
-        :aria-expanded="expanded"
-        :aria-controls="`${id}-panel`"
-        :aria-labelledby="`${id}-heading`"
-        :aria-describedby="`${id}-preview`"
-        @click="$emit('toggle')"
-      >
-        <span
-          v-if="paths.length"
-          class="about-disclosure-icon"
-          aria-hidden="true"
+      <div class="about-disclosure-top">
+        <component
+          :is="props.href ? RouterLink : 'button'"
+          :id="`${id}-trigger`"
+          :to="props.href || undefined"
+          class="about-disclosure-trigger"
+          :type="props.href ? undefined : 'button'"
+          :aria-expanded="expanded"
+          :aria-controls="`${id}-panel`"
+          :aria-labelledby="`${id}-heading`"
+          :aria-describedby="`${id}-preview`"
+          @click="onClick"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            focusable="false"
+          <span
+            v-if="paths.length"
+            class="about-disclosure-icon"
+            aria-hidden="true"
           >
-            <path
-              v-for="path in paths"
-              :key="path"
-              :d="path"
-            />
-          </svg>
-        </span>
-        <span class="about-disclosure-copy">
-          <span
-            :id="`${id}-heading`"
-            class="about-disclosure-title"
-          >{{ title }}</span>
-          <span
-            :id="`${id}-preview`"
-            class="about-disclosure-preview"
-          >{{ preview }}</span>
-        </span>
-        <span
-          class="about-disclosure-action"
-          aria-hidden="true"
-        >
-          <span class="about-disclosure-symbol">
             <svg
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="1.8"
+              stroke-width="1.7"
               stroke-linecap="round"
+              stroke-linejoin="round"
               focusable="false"
             >
-              <path d="M5 12h14" />
               <path
-                v-if="!expanded"
-                d="M12 5v14"
+                v-for="path in paths"
+                :key="path"
+                :d="path"
               />
             </svg>
           </span>
-          <span class="about-disclosure-action-label">{{ expanded ? closeLabel : openLabel }}</span>
-        </span>
-      </button>
+          <span class="about-disclosure-copy">
+            <span
+              :id="`${id}-heading`"
+              class="about-disclosure-title"
+            >{{ title }}</span>
+            <span
+              :id="`${id}-preview`"
+              class="about-disclosure-preview"
+            >{{ preview }}</span>
+          </span>
+          <span
+            class="about-disclosure-action"
+            aria-hidden="true"
+          >
+            <span class="about-disclosure-symbol">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                focusable="false"
+              >
+                <path d="M5 12h14" />
+                <path
+                  v-if="!expanded"
+                  d="M12 5v14"
+                />
+              </svg>
+            </span>
+            <span class="about-disclosure-action-label">{{ expanded ? closeLabel : openLabel }}</span>
+          </span>
+        </component>
+        <div
+          v-if="$slots.share"
+          class="about-disclosure-share"
+        >
+          <slot name="share" />
+        </div>
+      </div>
     </h2>
     <div
       :id="`${id}-panel`"
@@ -106,7 +125,9 @@ defineEmits<{ toggle: [] }>();
 <style scoped>
 .about-disclosure { position: relative; min-width: 0; border: 1px solid #dee5f3; border-radius: 20px; color: #25397c; background: #fff; box-shadow: 0 4px 16px rgb(37 57 124 / 3%); transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease; scroll-margin-top: 120px; }
 .about-disclosure-heading { margin: 0; font: inherit; }
-.about-disclosure-trigger { display: flex; align-items: center; gap: 22px; width: 100%; min-width: 0; min-height: 128px; padding: 28px; border: 0; border-radius: 19px; color: inherit; background: transparent; font: inherit; text-align: start; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.about-disclosure-top { display: flex; align-items: stretch; min-width: 0; }
+.about-disclosure-trigger { display: flex; align-items: center; gap: 22px; flex: 1; width: 100%; min-width: 0; min-height: 128px; padding: 28px; border: 0; border-radius: 19px; color: inherit; background: transparent; font: inherit; text-align: start; text-decoration: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.about-disclosure-share { display: flex; align-items: center; flex: none; padding-inline-end: 28px; }
 .about-disclosure-trigger:focus-visible { outline: 3px solid #f57e20; outline-offset: -5px; }
 .about-disclosure-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 60px; height: 60px; border: 1px solid #e0e7f3; border-radius: 18px; color: #25397c; background: linear-gradient(135deg, #edf2fc, #fff0e4); }
 .about-disclosure-icon svg { width: 30px; height: 30px; }
@@ -131,6 +152,7 @@ defineEmits<{ toggle: [] }>();
 }
 @media (max-width: 767px) {
   .about-disclosure-trigger { gap: 14px; min-height: 110px; padding: 20px 18px; }
+  .about-disclosure-share { padding-inline-end: 18px; }
   .about-disclosure-icon { width: 44px; height: 44px; border-radius: 14px; }
   .about-disclosure-icon svg { width: 25px; height: 25px; }
   .about-disclosure-preview { font-size: 14px; line-height: 1.75; }
@@ -141,6 +163,7 @@ defineEmits<{ toggle: [] }>();
 }
 @media (max-width: 380px) {
   .about-disclosure-trigger { column-gap: 10px; padding-inline: 14px; }
+  .about-disclosure-share { padding-inline-end: 14px; }
   .about-disclosure-icon { width: 36px; height: 36px; border-radius: 12px; }
   .about-disclosure-icon svg { width: 22px; height: 22px; }
 }

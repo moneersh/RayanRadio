@@ -364,8 +364,11 @@ onBeforeUnmount(() => { disposed = true; activeRequest?.abort(); window.removeEv
           <h2>Publication</h2>
           <dl>
             <div><dt>Status</dt><dd>{{ dirty ? 'Unsaved draft' : saved?.status === 'published' ? 'Published' : 'Draft' }}</dd></div>
-            <div><dt>First published</dt><dd>{{ date(saved?.published_at) }}</dd></div>
+            <div><dt>First published</dt><dd>{{ date(saved?.first_published_at || saved?.published_at) }}</dd></div>
             <div><dt>Last saved</dt><dd>{{ date(saved?.updated_at) }}</dd></div>
+            <div><dt>Last published update</dt><dd>{{ date(saved?.last_published_at) }}</dd></div>
+            <div><dt>Published version</dt><dd>{{ saved?.version || 0 }}</dd></div>
+            <div><dt>Published by</dt><dd>{{ saved?.published_by || 'Not yet published' }}</dd></div>
           </dl>
           <p class="chairman-help">
             {{ saved?.published_revision ? 'The website keeps the approved version while you edit this draft. The original publication date is preserved.' : 'This draft is private. It will appear on About Radio after publication.' }}

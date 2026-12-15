@@ -14,7 +14,7 @@ const startTime = Date.parse('2026-11-21T01:30:00Z');
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const failure = (code, status) => error => error.code === code && error.status === status;
 const numbers = { activeUsers: '12', totalUsers: '14', screenPageViews: '33', sessions: '20', newUsers: '8', engagementRate: '0.6', averageSessionDuration: '42.25', eventCount: '50' };
-const labels = { date: '20261119', pagePath: '/about/', country: 'Syria', sessionDefaultChannelGroup: 'Organic Search', eventName: 'page_view', sessionSourceMedium: 'youtube.com / referral' };
+const labels = { date: '20261119', pagePath: '/about/', country: 'Syria', sessionDefaultChannelGroup: 'Organic Search', eventName: 'page_view', sessionSourceMedium: 'youtube.com / referral', language: 'ar' };
 
 function providerReport(request, { empty = false } = {}) {
   return {
@@ -77,7 +77,7 @@ test('Google assertions are genuinely signed, read-only, and exchanged only at t
   assert.ok(!JSON.stringify(result).includes('PRIVATE KEY'));
 });
 
-test('all ranges use completed property days and every one of the seven reports is scoped to the website stream', async () => {
+test('all ranges use completed property days and every one of the eight reports is scoped to the website stream', async () => {
   for (const [range, days] of [['7d', 7], ['28d', 28], ['90d', 90]]) {
     const context = fixture();
     const result = await context.report(env, { range });
@@ -85,9 +85,10 @@ test('all ranges use completed property days and every one of the seven reports 
     assert.equal(batches.length, 2);
     assert.ok(batches.every(batch => batch.url === `https://analyticsdata.googleapis.com/v1beta/properties/${env.GA4_PROPERTY_ID}:batchRunReports`));
     const requests = batches.flatMap(batch => JSON.parse(batch.init.body).requests);
-    assert.deepEqual(batches.map(batch => JSON.parse(batch.init.body).requests.length), [5, 2]);
-    assert.deepEqual(requests.map(item => item.dimensions[0]?.name || 'summary'), ['summary', 'date', 'pagePath', 'country', 'sessionDefaultChannelGroup', 'eventName', 'sessionSourceMedium']);
-    assert.deepEqual(requests.map(item => Number(item.limit)), [1, days, 10, 10, 20, 20, 20]);
+    assert.deepEqual(batches.map(batch => JSON.parse(batch.init.body).requests.length), [5, 3]);
+    assert.deepEqual(requests.map(item => item.dimensions.map(dimension => dimension.name).join('+') || 'summary'),
+      ['summary', 'date', 'pagePath', 'country', 'sessionDefaultChannelGroup', 'eventName', 'sessionSourceMedium', 'pagePath+language']);
+    assert.deepEqual(requests.map(item => Number(item.limit)), [1, days, 10, 10, 20, 20, 20, 10]);
     for (const request of requests) {
       assert.deepEqual(request.dateRanges, [{ startDate: `${days}daysAgo`, endDate: 'yesterday' }]);
       assert.deepEqual(request.dimensionFilter, { filter: { fieldName: 'streamId', stringFilter: { matchType: 'EXACT', value: env.GA4_WEB_STREAM_ID } } });
@@ -100,7 +101,7 @@ test('valid empty Google reports produce genuine zero totals and empty lists, no
   const context = fixture({ empty: true });
   const result = await context.report(env, { range: '28d' });
   assert.ok(Object.values(result.summary).every(value => value === 0));
-  for (const key of ['daily', 'pages', 'countries', 'channels', 'events', 'sources']) assert.deepEqual(result[key], []);
+  for (const key of ['daily', 'pages', 'countries', 'channels', 'events', 'sources', 'languages']) assert.deepEqual(result[key], []);
 });
 
 test('data-quality flags and sampling remain attached to the aggregate report', async () => {

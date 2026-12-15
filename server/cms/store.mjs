@@ -28,6 +28,11 @@ const chairman = row => ({
   name_ar: row.name_ar, name_en: row.name_en, message_ar: row.message_ar, message_en: row.message_en,
   photo_url: row.photo_url, status: row.status, translation_status: row.translation_status, revision: row.revision,
   published_revision: row.published_revision, published_at: row.published_at === null ? null : new Date(row.published_at).toISOString(),
+  created_at: row.created_at === null ? null : new Date(row.created_at).toISOString(),
+  first_published_at: row.first_published_at === null ? null : new Date(row.first_published_at).toISOString(),
+  last_published_at: row.last_published_at === null ? null : new Date(row.last_published_at).toISOString(),
+  published_by: row.published_by,
+  version: row.version,
   updated_at: new Date(row.updated_at).toISOString(),
 });
 
@@ -77,7 +82,9 @@ export class CmsStore {
       const row = await this.statement('SELECT published_json FROM cms_chairman_message WHERE id = 1').first();
       if (!row?.published_json) return null;
       const published = JSON.parse(row.published_json);
-      return { ...published, photo_url: `${origin}${published.photo_url}` };
+      const publicMessage = { ...published };
+      delete publicMessage.published_by;
+      return { ...publicMessage, photo_url: `${origin}${publicMessage.photo_url}` };
     });
   }
   saveChairman(input, actor) {
@@ -94,10 +101,14 @@ export class CmsStore {
       const now = this.now();
       const iso = new Date(now).toISOString();
       const row = await this.statement(`UPDATE cms_chairman_message SET status='published', revision=revision+1, published_revision=revision+1,
-        published_at=COALESCE(published_at, ?), updated_at=?, updated_by=?,
+        published_at=COALESCE(published_at, ?), first_published_at=COALESCE(first_published_at, ?),
+        last_published_at=?, published_by=?, version=version+1, updated_at=?, updated_by=?,
         published_json=json_object('name_ar',name_ar,'name_en',name_en,'message_ar',message_ar,'message_en',message_en,
-          'photo_url',photo_url,'status','published','published_at',COALESCE(json_extract(published_json,'$.published_at'),?), 'updated_at',?)
-        WHERE id=1 AND revision=? RETURNING *`, now, now, actor, iso, iso, revision).first();
+          'photo_url',photo_url,'status','published','published_at',COALESCE(json_extract(published_json,'$.published_at'),?),
+          'first_published_at',COALESCE(json_extract(published_json,'$.first_published_at'),?),
+          'last_published_at',?, 'updated_at',?, 'version',version+1, 'published_by',?)
+        WHERE id=1 AND revision=? RETURNING *`,
+      now, now, now, actor, now, actor, iso, iso, iso, iso, actor, revision).first();
       if (!row) throw new CmsError('revision_conflict', 409);
       return chairman(row);
     });

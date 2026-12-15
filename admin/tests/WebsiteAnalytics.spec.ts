@@ -16,11 +16,23 @@ function report(range: AnalyticsRange = '28d', users = 20) {
       { date: '2026-11-18', activeUsers: 8, screenPageViews: 15, sessions: 9 },
       { date: '2026-11-19', activeUsers: 6, screenPageViews: 12, sessions: 7 },
     ],
-    pages: [{ pagePath: '/en/about/', screenPageViews: 12 }],
+    pages: [
+      { pagePath: '/en/about/', screenPageViews: 12, activeUsers: 8, averageSessionDuration: 52 },
+      { pagePath: '/about/chairman-message/', screenPageViews: 7, activeUsers: 5, averageSessionDuration: 90 },
+    ],
     countries: [{ country: 'Syria', activeUsers: users }],
     channels: [{ channel: 'Organic Search', sessions: 8 }],
     sources: [{ sourceMedium: 'youtube.com / referral', sessions: 8 }],
-    events: [{ eventName: 'rayan_content_scroll', eventCount: 10 }],
+    events: [
+      { eventName: 'rayan_content_scroll', eventCount: 10 },
+      { eventName: 'share', eventCount: 3 },
+      { eventName: 'copy_link', eventCount: 2 },
+      { eventName: 'copy_message', eventCount: 4 },
+    ],
+    languages: [
+      { pagePath: '/about/chairman-message/', language: 'ar', screenPageViews: 5 },
+      { pagePath: '/en/about/chairman-message/', language: 'en', screenPageViews: 2 },
+    ],
     generatedAt: '2026-11-20T10:00:00.000Z',
     cache: { cached: true, expiresAt: '2026-11-20T10:05:00.000Z', refreshAvailableAt: '2020-01-01T00:00:00.000Z' },
     dataQuality: { subjectToThresholding: false, dataLossFromOtherRow: false, sampling: [], currencyCode: null },
@@ -72,6 +84,10 @@ describe('website analytics reporting', () => {
     expect(wrapper.get('a[href="https://rayanfm.net/en/about/"]').text()).toBe('/en/about/');
     expect(wrapper.get('.wa-sources').text()).toContain('youtube.com / referral');
     expect(wrapper.get('.wa-freshness').text()).toContain('completed days');
+    expect(wrapper.get('.wa-chairman').text()).toContain("Chairman's Message — Performance");
+    expect(wrapper.get('.wa-chairman').text()).toContain('7');
+    expect(wrapper.get('.wa-chairman').text()).toContain('1m 30s');
+    expect(wrapper.get('.wa-chairman').text()).toContain('9');
   });
 
   it('requests each completed-day filter and replaces the displayed report with its returned range', async () => {
@@ -171,7 +187,7 @@ describe('website analytics reporting', () => {
   it('renders genuine returned zeros as zero, including rate and duration', async () => {
     const zero = report();
     zero.summary = { activeUsers: 0, totalUsers: 0, screenPageViews: 0, sessions: 0, newUsers: 0, engagementRate: 0, averageSessionDuration: 0 };
-    zero.daily = []; zero.pages = []; zero.countries = []; zero.channels = []; zero.events = []; zero.sources = [];
+    zero.daily = []; zero.pages = []; zero.countries = []; zero.channels = []; zero.events = []; zero.sources = []; zero.languages = [];
     fetcher.mockResolvedValueOnce(json(zero));
     const view = await open();
     expect(metric('activeUsers')).toBe('0');

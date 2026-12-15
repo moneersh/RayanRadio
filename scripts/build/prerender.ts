@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { execFileSync } from 'node:child_process';
-import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, activeOpportunities, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
+import { SITE_URL, SITE_LOGO, SOCIAL_CHANNELS, LISTENING_PLATFORMS, LIVE_STREAM_URL, indexablePaths, localizedPath, pageSeo, programPath, activePrograms, activeOpportunities, legacyPageAliases, setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { seoLinks, seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { latestContentDate, type PrerenderContent } from '../../src/seo/prerender-content';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
@@ -30,13 +30,14 @@ const programUrls: string[] = [];
 const staffUrls: string[] = [];
 let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
-const pageFiles: Record<string, string> = { '/': 'Home', '/live': 'Live', '/about': 'About', '/team': 'Team', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
+const pageFiles: Record<string, string> = { '/': 'Home', '/live': 'Live', '/about': 'About', '/about/chairman-message': 'ChairmanMessagePage', '/team': 'Team', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
 const committedUpdate = (route: string) => {
   const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
     '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/utils/programsApi.ts'],
     '/live': ['src/pages/Live.vue', 'src/config/radio.ts'],
     '/about': ['src/pages/About.vue', 'src/components/about/AboutDisclosure.vue', 'src/components/about/ChairmanMessage.vue', 'src/components/about/EditorialIllustration.vue', 'src/components/about/GoalsIllustration.vue', 'shared/team-directory.mjs', 'src/utils/chairmanApi.ts'],
+    '/about/chairman-message': ['src/pages/ChairmanMessagePage.vue', 'src/components/about/ChairmanMessage.vue', 'src/utils/chairmanApi.ts'],
     '/team': ['shared/team-directory.mjs', 'shared/staff-profile.mjs', 'src/pages/Team.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts'],
     '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/utils/programsApi.ts'],
     '/careers': ['src/pages/careers', 'src/components/careers', 'src/utils/careersApi.ts'],
@@ -71,6 +72,7 @@ try {
   const careers = requirePublishedCareers(content);
   setPublishedPrograms(programs.programs);
   setPublishedOpportunities(careers.opportunities);
+  setPublishedChairman(content?.chairman || null);
   // Records the public content used by this build for deployment verification.
   await writeFile(path.join(dist, 'programs-snapshot.json'), JSON.stringify(programs));
   await writeFile(path.join(dist, 'careers-snapshot.json'), JSON.stringify(careers));
@@ -83,7 +85,7 @@ try {
     const opportunity = activeOpportunities.find(item => route === `/careers/${item.slug}`);
     const lastmod = latestContentDate([
       sourceUpdate,
-      ...(route === '/about' ? [content?.chairman?.updated_at] : []),
+      ...(route === '/about' || route === '/about/chairman-message' ? [content?.chairman?.updated_at] : []),
       ...(route === '/team' ? [staff.metadata.lastUpdated, ...staff.members.map(member => member.updatedAt)] : []),
       ...(['/', '/programs'].includes(route) ? [programs.updatedAt, programs.page.updatedAt] : []),
       program?.updatedAt,

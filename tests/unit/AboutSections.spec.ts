@@ -19,7 +19,9 @@ const publishedMessage = {
   name_ar: 'طارق أبو صالح', name_en: 'Tarek Abu Saleh',
   message_ar: 'رسالتنا إلى المستمعين.', message_en: 'Our message to listeners.',
   photo_url: 'https://admin.rayanfm.net/media/12345678-abcd-1234-abcd-123456789abc.webp',
-  status: 'published', published_at: '2026-11-22T00:30:00.000Z', updated_at: '2026-11-23T14:00:00.000Z',
+  status: 'published', published_at: '2026-11-22T00:30:00.000Z',
+  first_published_at: '2026-11-22T00:30:00.000Z', last_published_at: '2026-11-23T14:00:00.000Z',
+  created_at: null, version: 2, updated_at: '2026-11-23T14:00:00.000Z',
 };
 const response = (message: unknown) => new Response(JSON.stringify({ message }), {
   headers: { 'Content-Type': 'application/json' },
@@ -37,7 +39,9 @@ async function open(locale = 'en', message: typeof publishedMessage | null = nul
   return { page: wrapper, i18n, fetch };
 }
 
-const control = (page: VueWrapper, id: string) => page.get(`#${id} button[aria-controls="${id}-panel"]`);
+const control = (page: VueWrapper, id: string) => id === 'chairman-message'
+  ? page.get(`#${id} a[aria-controls="${id}-panel"]`)
+  : page.get(`#${id} button[aria-controls="${id}-panel"]`);
 const panel = (page: VueWrapper, id: string) => page.get(`#${id}-panel`).element as HTMLElement;
 
 beforeEach(() => {
@@ -106,14 +110,13 @@ describe('About section disclosures', () => {
     expect(sectionIds.every(id => panel(page, id).hidden)).toBe(true);
   });
 
-  it('keeps published chairman content mounted while other cards open and close', async () => {
+  it('links the published chairman card to its permanent page and keeps content mounted', async () => {
     const { page, fetch } = await open('en', publishedMessage);
     const statementNode = page.get('.chairman-copy').element;
     expect(control(page, 'chairman-message').isVisible()).toBe(true);
+    expect(control(page, 'chairman-message').attributes('href')).toBe('/en/about/chairman-message/');
     expect(panel(page, 'chairman-message').hidden).toBe(true);
 
-    await control(page, 'chairman-message').trigger('click');
-    expect(panel(page, 'chairman-message').hidden).toBe(false);
     await control(page, 'goals').trigger('click');
     expect(panel(page, 'chairman-message').hidden).toBe(true);
     await control(page, 'editorial').trigger('click');

@@ -20,7 +20,9 @@ const published = () => ({
   message_ar: 'رسالتنا إلى المستمعين.\n\nشكراً لدعمكم.',
   message_en: 'Our message to listeners.\n\nThank you for your support.',
   photo_url: 'https://admin.rayanfm.net/media/12345678-abcd-1234-abcd-123456789abc.webp',
-  status: 'published', published_at: '2026-11-22T00:30:00.000Z', updated_at: '2026-11-23T14:00:00.000Z',
+  status: 'published', published_at: '2026-11-22T00:30:00.000Z',
+  first_published_at: '2026-11-22T00:30:00.000Z', last_published_at: '2026-11-23T14:00:00.000Z',
+  created_at: null, version: 2, updated_at: '2026-11-23T14:00:00.000Z',
 });
 const response = (message: unknown, status = 200) => new Response(JSON.stringify({ message }), { status, headers: { 'Content-Type': 'application/json' } });
 const setup = (locale = 'en') => {
@@ -87,6 +89,18 @@ describe('public chairman statement', () => {
     expect(wrapper.get('img').attributes('alt')).toBe('طارق أبو صالح');
     expect(wrapper.findAll('.chairman-copy p').map(item => item.text())).toEqual(['رسالتنا إلى المستمعين.', 'شكراً لدعمكم.']);
     expect(wrapper.get('time').text()).toBe(new Intl.DateTimeFormat('ar', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(published().published_at)));
+  });
+
+  it('offers centralized sharing on the dedicated chairman page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response(published())));
+    const wrapper = mount(ChairmanMessage, {
+      props: { dedicated: true },
+      global: { plugins: [languages()] },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.get('.chairman-share .smart-share-trigger').attributes('aria-label'))
+      .toBe('Share Message from the Chairman of the Board');
   });
 
   it.each(['unpublished', 'network', 'draft', 'incomplete'])('keeps the section absent for %s content', async state => {

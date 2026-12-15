@@ -9,7 +9,7 @@ import AppHeader from './components/layout/AppHeader.vue';
 import AppFooter from './components/layout/AppFooter.vue';
 import { useProgramsStore } from './store/useProgramsStore';
 import { useSiteStore } from './store/useSiteStore';
-import { setPublishedPrograms, setPublishedOpportunities, setPublishedStaff } from './seo/site';
+import { setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff } from './seo/site';
 import ar from './i18n/ar.json';
 import en from './i18n/en.json';
 import { useStaffStore } from './store/useStaffStore';
@@ -27,6 +27,7 @@ export async function render(path: string, locale: 'ar' | 'en', content?: Preren
   programs.loaded = Boolean(content?.programs);
   setPublishedPrograms(programs.programs);
   setPublishedOpportunities(content?.careers?.opportunities || []);
+  setPublishedChairman(content?.chairman || null);
   const routeName = router.currentRoute.value.name;
   if (content?.staff && (routeName === 'team' || routeName === 'staff-profile')) useStaffStore(pinia).staffData = content.staff;
   setPublishedStaff(content?.staff?.members || []);

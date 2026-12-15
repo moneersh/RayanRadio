@@ -16,6 +16,7 @@ const publicPath = '/api/public/chairman-message';
 const identity = { email: ADMIN_EMAIL, sub: 'chairman-editor', token: 'test-session' };
 const migration = readFileSync(new URL('../../../deployment/cms/migrations/0004_chairman_message.sql', import.meta.url), 'utf8');
 const limitsMigration = readFileSync(new URL('../../../deployment/cms/migrations/0005_chairman_message_limits.sql', import.meta.url), 'utf8');
+const historyMigration = readFileSync(new URL('../../../deployment/cms/migrations/0022_chairman_publication_history.sql', import.meta.url), 'utf8');
 const schema = readFileSync(new URL('../../../deployment/cms/migrations/0001_cms.sql', import.meta.url), 'utf8');
 
 function d1(sqlite) {
@@ -40,7 +41,9 @@ async function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(schema);
   sqlite.exec(migration);
+  sqlite.exec(historyMigration);
   sqlite.exec(limitsMigration);
+  sqlite.exec(historyMigration);
   let now = Date.UTC(2026, 10, 22, 15);
   const calls = [];
   const env = {
@@ -123,17 +126,28 @@ test('the capacity migration preserves a manager-edited published snapshot, newe
     try {
       sqlite.exec(schema);
       sqlite.exec(migration);
-      const store = new CmsStore(d1(sqlite), { now: () => Date.UTC(2026, 10, 22, 18) });
-      const original = await store.chairmanDraft();
-      const edited = await store.saveChairman({ ...original, message_ar: 'نص معتمد من المدير.', message_en: 'A manager-approved statement.', photo_url: '/media/approved.webp' }, ADMIN_EMAIL);
-      const published = await store.publishChairman(edited.revision, ADMIN_EMAIL);
-      if (withNewerDraft) await store.saveChairman({ ...published, message_ar: 'مسودة أحدث لا يجوز أن تظهر للعامة.', translation_status: 'unavailable' }, ADMIN_EMAIL);
+      const publishedAt = Date.UTC(2026, 10, 22, 18);
+      const publishedJson = JSON.stringify({
+        name_ar: 'طارق أبو صالح', name_en: 'Tarek Abu Saleh',
+        message_ar: 'نص معتمد من المدير.', message_en: 'A manager-approved statement.',
+        photo_url: '/media/approved.webp', status: 'published',
+        published_at: new Date(publishedAt).toISOString(), updated_at: new Date(publishedAt).toISOString(),
+      });
+      sqlite.prepare(`UPDATE cms_chairman_message SET message_ar=?,message_en=?,photo_url=?,status='published',
+        revision=3,published_revision=3,published_at=?,published_json=?,updated_at=?,updated_by=? WHERE id=1`)
+        .run('نص معتمد من المدير.', 'A manager-approved statement.', '/media/approved.webp',
+          publishedAt, publishedJson, publishedAt, ADMIN_EMAIL);
+      if (withNewerDraft) sqlite.prepare(`UPDATE cms_chairman_message SET message_ar=?,status='draft',revision=4,
+        updated_at=?,updated_by=? WHERE id=1`)
+        .run('مسودة أحدث لا يجوز أن تظهر للعامة.', publishedAt + 86400000, ADMIN_EMAIL);
       const before = sqlite.prepare('SELECT * FROM cms_chairman_message').all();
       const audit = sqlite.prepare('SELECT * FROM cms_chairman_audit ORDER BY rowid').all();
-      const snapshot = await store.publicChairman(origin);
       sqlite.exec(limitsMigration);
       assert.deepEqual(sqlite.prepare('SELECT * FROM cms_chairman_message').all(), before);
       assert.deepEqual(sqlite.prepare('SELECT * FROM cms_chairman_audit ORDER BY rowid').all(), audit);
+      sqlite.exec(historyMigration);
+      const store = new CmsStore(d1(sqlite), { now: () => publishedAt + 2 * 86400000 });
+      const snapshot = await store.publicChairman(origin);
       assert.deepEqual(await store.publicChairman(origin), snapshot);
       assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name='cms_chairman_message_previous_limit'").get().count, 0);
       sqlite.prepare('UPDATE cms_chairman_message SET message_ar=?,message_en=? WHERE id=1').run('ن'.repeat(50000), 'e'.repeat(50000));
@@ -158,6 +172,10 @@ test('first publication requires an uploaded photo and records a public approved
     const { message } = await response.json();
     assert.equal(message.status, 'published');
     assert.equal(message.published_at, '2026-11-22T15:00:00.000Z');
+    assert.equal(message.first_published_at, message.published_at);
+    assert.equal(message.last_published_at, message.published_at);
+    assert.equal(message.version, 1);
+    assert.equal(message.published_by, ADMIN_EMAIL);
     assert.equal(message.published_revision, message.revision);
     const publicResponse = await context.call(publicPath, { headers: { Origin: 'https://rayanfm.net' } });
     assert.equal(publicResponse.headers.get('Access-Control-Allow-Origin'), 'https://rayanfm.net');
@@ -166,7 +184,10 @@ test('first publication requires an uploaded photo and records a public approved
     assert.equal(snapshot.message_ar, message.message_ar);
     assert.equal(snapshot.message_en, message.message_en);
     assert.equal(snapshot.status, 'published');
-    for (const internal of ['revision', 'published_revision', 'translation_status', 'updated_by']) assert.equal(Object.hasOwn(snapshot, internal), false);
+    assert.equal(snapshot.first_published_at, message.first_published_at);
+    assert.equal(snapshot.last_published_at, message.last_published_at);
+    assert.equal(snapshot.version, 1);
+    for (const internal of ['revision', 'published_revision', 'translation_status', 'updated_by', 'published_by']) assert.equal(Object.hasOwn(snapshot, internal), false);
     assert.equal(context.calls.length, 0, 'Unchanged bilingual seed does not need translation');
   } finally { context.sqlite.close(); }
 });
@@ -194,6 +215,9 @@ test('saving, translating and reviewing drafts never replace the published text 
     const next = (await (await context.call(publicPath)).json()).message;
     assert.equal(next.message_en, 'Reviewed statement for our listeners.\n\nSincerely');
     assert.equal(next.published_at, initial.published_at);
+    assert.equal(next.first_published_at, initial.first_published_at);
+    assert.equal(next.last_published_at, '2026-11-23T15:00:00.000Z');
+    assert.equal(next.version, 2);
     assert.equal(next.updated_at, '2026-11-23T15:00:00.000Z');
     const actions = context.sqlite.prepare('SELECT action FROM cms_chairman_audit ORDER BY rowid').all().map(row => row.action);
     assert.deepEqual(actions, ['draft', 'published', 'draft', 'draft', 'published']);

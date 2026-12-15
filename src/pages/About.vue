@@ -22,11 +22,13 @@
           class="section-nav"
           :aria-label="t('about.sections.label')"
         >
-          <a
+          <router-link
             v-if="hasChairman"
-            href="#chairman-message"
-            @click="openSection('chairman-message')"
-          >{{ t('about.chairman.title') }}</a>
+            :to="localizedPath('/about/chairman-message', locale)"
+            @click="trackChairmanOpen"
+          >
+            {{ t('about.chairman.title') }}
+          </router-link>
           <a
             href="#mechanisms"
             @click="openSection('mechanisms')"
@@ -69,11 +71,28 @@
             :emphasized="emphasizedSection === 'chairman-message'"
             :open-label="t('about.sections.open')"
             :close-label="t('about.sections.close')"
+            :href="localizedPath('/about/chairman-message', locale)"
             @toggle="toggleSection('chairman-message')"
+            @navigate="trackChairmanOpen"
           >
+            <template #share>
+              <SmartShare
+                v-if="chairmanMessage"
+                id="chairman-message"
+                type="chairman-message"
+                :title="t('share.chairmanTitle')"
+                :description="t('share.chairmanDescription')"
+                :content="chairmanShareContent"
+                :image="chairmanMessage.photo_url"
+                :url="chairmanShareUrl"
+                :label="t('share.chairmanShare')"
+                variant="button"
+              />
+            </template>
             <ChairmanMessage
               embedded
               @availability="onChairmanAvailability"
+              @published="onChairmanPublished"
             />
           </AboutDisclosure>
         </div>
@@ -314,6 +333,9 @@ import { useStaffStore } from "../store/useStaffStore";
 import { useSeo } from "../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useRandomBackground } from "../composables/useRandomBackground";
+import SmartShare from "../components/sharing/SmartShare.vue";
+import { localizedPath, SITE_URL } from "../seo/site";
+import { trackChairmanEvent } from "../utils/analytics";
 import type { PublishedChairmanMessage } from "../types/chairman";
 
 const { t, locale } = useI18n();
@@ -322,6 +344,10 @@ const directoryCopy = computed(() => TEAM_DIRECTORY_COPY[locale.value === 'en' ?
 const expandedSection = ref<SectionId | null>(null);
 const emphasizedSection = ref<string | null>(null);
 const hasChairman = ref(Boolean(inject<PublishedChairmanMessage | null>("prerender-chairman-message", null)));
+const chairmanMessage = ref<PublishedChairmanMessage | null>(inject<PublishedChairmanMessage | null>("prerender-chairman-message", null));
+const chairmanShareContent = computed(() => locale.value === 'ar'
+  ? chairmanMessage.value?.message_ar || '' : chairmanMessage.value?.message_en || '');
+const chairmanShareUrl = computed(() => `${SITE_URL}${localizedPath('/about/chairman-message', locale.value)}`);
 const disclosureList = ref<HTMLElement | null>(null);
 let cardObserver: IntersectionObserver | null = null;
 let touchMedia: ReturnType<typeof window.matchMedia> | undefined;
@@ -361,6 +387,10 @@ const onChairmanAvailability = (available: boolean) => {
   hasChairman.value = available;
   if (!available && expandedSection.value === "chairman-message") expandedSection.value = null;
 };
+const onChairmanPublished = (message: PublishedChairmanMessage | null) => {
+  chairmanMessage.value = message;
+};
+const trackChairmanOpen = () => trackChairmanEvent('chairman_message_open');
 const openHashSection = () => {
   let hash: string;
   try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }

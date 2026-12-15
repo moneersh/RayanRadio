@@ -4,10 +4,11 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { checkSeoDeployment } from '../../scripts/seo/check-deployment';
-import { SITE_URL, legacyPageAliases, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
+import { SITE_URL, legacyPageAliases, setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/utils/programsApi';
 import { parseCareersDocument } from '../../src/utils/careersApi';
 import { parseStaffData } from '../../src/utils/staffApi';
+import { parseChairmanMessage } from '../../src/utils/chairmanApi';
 
 const snapshot: unknown = JSON.parse(await readFile('dist/programs-snapshot.json', 'utf8'));
 const buildPrograms = snapshot === null ? [] : parseProgramsDocument(snapshot).programs;
@@ -17,6 +18,29 @@ setPublishedOpportunities(careersSnapshot.opportunities);
 const staffSnapshot = parseStaffData(JSON.parse(await readFile('dist/staff-snapshot.json', 'utf8')));
 const buildStaff = staffSnapshot.members.filter(member => member.active !== false);
 setPublishedStaff(buildStaff);
+const chairmanFromDist = async (locale: 'ar' | 'en') => {
+  const html = await readFile(path.join('dist', locale === 'en' ? 'en' : '', 'about/chairman-message/index.html'), 'utf8');
+  const document = new JSDOM(html).window.document;
+  const schema = JSON.parse(document.querySelector('script[type="application/ld+json"]')!.textContent!);
+  const article = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'Article');
+  return {
+    description: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    name: article.author.name,
+    photo: document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '',
+    published: document.querySelector('meta[property="article:published_time"]')?.getAttribute('content') || '',
+    modified: document.querySelector('meta[property="article:modified_time"]')?.getAttribute('content') || '',
+  };
+};
+const arChairman = await chairmanFromDist('ar');
+const enChairman = await chairmanFromDist('en');
+setPublishedChairman(parseChairmanMessage({ message: {
+  status: 'published',
+  name_ar: arChairman.name, name_en: enChairman.name,
+  message_ar: arChairman.description + 'x', message_en: enChairman.description + 'x',
+  photo_url: enChairman.photo, published_at: enChairman.published,
+  first_published_at: enChairman.published, last_published_at: enChairman.modified,
+  created_at: null, version: 1, updated_at: enChairman.modified,
+} }));
 const staffAliasCount = buildStaff.flatMap(member => ['ar', 'en'].flatMap(locale => staffProfileAliasPaths(member, locale))).length;
 
 function builtSite(change?: (pathname: string, html: string) => { body?: string; headers?: Record<string, string>; status?: number }) {
@@ -197,7 +221,7 @@ test('public deployment check rejects an invalid snapshot and clears any previou
     ? { body: JSON.stringify({ programs: [{ id: 'unvalidated' }], page: {} }) }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 18 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 20 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
 });
 
@@ -214,7 +238,7 @@ test('public deployment check rejects a null snapshot instead of accepting a fai
     ? { body: 'null' }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 18 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 20 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
 });
 
@@ -233,7 +257,7 @@ test('public deployment check accepts a valid empty CMS document and empty progr
     }) };
     return {};
   }));
-  assert.equal(result.expectedPages, 18 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 20 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
   assert.deepEqual(result.failures, []);
 });
@@ -333,7 +357,7 @@ test('public deployment check requires the current validated staff snapshot and 
   for (const body of ['null', '{"members":[]}']) {
     const result = await checkSeoDeployment(builtSite(pathname => pathname === '/staff-snapshot.json' ? { body } : {}));
     assert.ok(result.failures.includes('/staff-snapshot.json: Invalid published staff document'));
-    assert.equal(result.expectedPages, 18 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
+    assert.equal(result.expectedPages, 20 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
   }
   const missing = await checkSeoDeployment(builtSite(pathname => pathname === '/staff-snapshot.json' ? { status: 503 } : {}));
   assert.ok(missing.failures.includes('/staff-snapshot.json: HTTP 503'));
@@ -362,7 +386,7 @@ test('public deployment check permits an actually empty staff directory without 
     }) };
     return {};
   }));
-  assert.equal(result.expectedPages, 18 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
+  assert.equal(result.expectedPages, 20 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
   assert.deepEqual(result.failures, []);
 });
 

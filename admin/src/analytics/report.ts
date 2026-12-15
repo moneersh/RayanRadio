@@ -48,11 +48,17 @@ export function parseReport(value: unknown, range: AnalyticsRange): WebsiteAnaly
       if (!day) throw new ApiError(502, 'analytics_invalid_response');
       return { date: day, activeUsers: measurement(row.activeUsers), sessions: measurement(row.sessions), screenPageViews: measurement(row.screenPageViews) };
     }),
-    pages: rows(source.pages).map(row => ({ pagePath: text(row.pagePath), screenPageViews: measurement(row.screenPageViews) })),
+    pages: rows(source.pages).map(row => ({
+      pagePath: text(row.pagePath), screenPageViews: measurement(row.screenPageViews),
+      activeUsers: measurement(row.activeUsers), averageSessionDuration: measurement(row.averageSessionDuration),
+    })),
     countries: rows(source.countries).map(row => ({ country: text(row.country), activeUsers: measurement(row.activeUsers) })),
     channels: rows(source.channels).map(row => ({ channel: text(row.channel), sessions: measurement(row.sessions) })),
     sources: rows(source.sources).map(row => ({ sourceMedium: text(row.sourceMedium), sessions: measurement(row.sessions) })),
     events: rows(source.events).map(row => ({ eventName: text(row.eventName), eventCount: measurement(row.eventCount) })),
+    languages: rows(source.languages).map(row => ({
+      pagePath: text(row.pagePath), language: text(row.language), screenPageViews: measurement(row.screenPageViews),
+    })),
     generatedAt,
     cache: { cached: cache.cached === true, expiresAt: timestamp(cache.expiresAt), refreshAvailableAt: timestamp(cache.refreshAvailableAt) },
     dataQuality: {
