@@ -139,4 +139,29 @@ describe('Live Radio page', () => {
     expect(page.get('.radio-schedule-message').text()).toContain('temporarily unavailable');
     expect(tracked).toHaveBeenCalledWith('radio_widget_error');
   });
+
+  it('retries listener country loading once after a transient failure', async () => {
+    let attempts = 0;
+    fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = input instanceof globalThis.Request ? input.url : String(input);
+      if (url.includes('/api/radio/countries')) {
+        attempts++;
+        if (attempts === 1) throw new Error('temporary');
+        return new Response(JSON.stringify(countryData), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ status: true, nowplaying: 'Rayan FM', servername: 'Rayan FM', connections: 56, bitrate: '128', format: 'audio/aacp' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    const page = await setup();
+    await flushPromises();
+    await new Promise(resolve => setTimeout(resolve, 800));
+    await flushPromises();
+    expect(attempts).toBe(2);
+    expect(page.get('.listener-countries-list li').text()).toContain('United Kingdom');
+  });
 });

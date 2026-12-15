@@ -23,7 +23,7 @@ const load = async () => {
   const timeout = setTimeout(() => requestController.abort(), 10000);
   loading.value = true;
   failed.value = false;
-  try {
+  const read = async () => {
     const response = await fetch(radioConfig.countriesUrl, {
       method: "GET",
       credentials: "omit",
@@ -34,10 +34,19 @@ const load = async () => {
     if (!response.ok) throw new Error("Country statistics unavailable");
     const value = await response.json() as { countries?: ListenerCountry[] };
     if (!value || !Array.isArray(value.countries)) throw new Error("Country statistics invalid");
-    const parsed = value.countries.filter(item =>
+    return value.countries.filter(item =>
       item && typeof item.country === "string" && item.country.trim()
       && Number.isSafeInteger(item.listeners) && item.listeners >= 0,
     ).slice(0, 10);
+  };
+  try {
+    let parsed: ListenerCountry[];
+    try {
+      parsed = await read();
+    } catch {
+      await new Promise(resolve => setTimeout(resolve, 750));
+      parsed = await read();
+    }
     if (!active || requestController !== controller) return;
     countries.value = parsed;
     loading.value = false;
