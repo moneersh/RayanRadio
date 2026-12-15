@@ -32,7 +32,7 @@ export interface ContentShareParameters {
   page_title: string;
   language: string;
 }
-export type RadioEventName = 'radio_share' | 'radio_copy_link' | 'radio_copy_stream' | 'radio_shared_visit' | 'radio_play' | 'radio_autoplay_blocked' | 'radio_reconnect' | 'radio_recovery_success';
+export type RadioEventName = 'radio_share' | 'radio_copy_link' | 'radio_copy_stream' | 'radio_shared_visit' | 'radio_play' | 'radio_autoplay_blocked' | 'radio_reconnect' | 'radio_recovery_success' | 'radio_schedule_view' | 'radio_schedule_tab_change' | 'radio_country_stats_view' | 'radio_programs_click' | 'radio_widget_error' | 'radio_direct_stream_open' | 'radio_status_view' | 'radio_status_error';
 export type ChairmanEventName = 'page_view' | 'chairman_message_open' | 'chairman_message_read' | 'share_menu_open' | 'share' | 'copy_link' | 'copy_message' | 'chairman_language_change';
 interface RadioEventParameters {
   page_location: string;

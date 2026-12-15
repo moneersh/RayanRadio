@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import SmartShare from "../components/sharing/SmartShare.vue";
-import StationPrograms from "../components/programs/StationPrograms.vue";
+import RadioSchedule from "../components/radio/RadioSchedule.vue";
+import ListenerCountries from "../components/radio/ListenerCountries.vue";
+import ShoutstreamStatus from "../components/radio/ShoutstreamStatus.vue";
 import { radioConfig } from "../config/radio";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSiteStore } from "../store/useSiteStore";
 import { useRadioToggle } from "../composables/useRadioToggle";
 import { useRandomBackground } from "../composables/useRandomBackground";
 import { useSeo } from "../composables/useSeo";
-import { localizedPath, SOCIAL_CHANNELS } from "../seo/site";
+import { localizedPath } from "../seo/site";
 import { trackRadioEvent } from "../utils/analytics";
+
+type ScheduleTab = "today" | "week";
 
 const route = useRoute();
 const { t, locale } = useI18n();
@@ -19,12 +23,23 @@ const playerStore = usePlayerStore();
 const siteStore = useSiteStore();
 const { currentBackground } = useRandomBackground();
 const { radioActive, radioActionLabel, radioIcon, toggleRadioPlayback } = useRadioToggle(() => t("share.liveTitle"));
+const scheduleTab = ref<ScheduleTab>("today");
+let statusViewed = false;
+let statusErrored = false;
+let scheduleViewed = false;
+let countriesViewed = false;
+let widgetErrorTracked = false;
+
 const stationName = computed(() => locale.value === "ar"
   ? siteStore.settings.siteName || "راديو الريان"
   : siteStore.settings.siteNameEn || "Rayan FM");
-const currentTrack = computed(() => playerStore.currentTrackTitle);
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
-const socialChannels = SOCIAL_CHANNELS.filter(channel => ["facebook", "youtube", "instagram", "x"].includes(channel.id));
+const liveStatus = computed(() => {
+  if (playerStore.isPlaying) return t("player.onAir");
+  if (playerStore.isLoading) return t("player.connecting");
+  if (playerStore.hasPlayIntent) return t("player.loading");
+  return t("player.pressPlay");
+});
 
 useSeo();
 
@@ -33,6 +48,43 @@ const changeVolume = (event: Event) => {
 };
 const toggleMute = () => playerStore.setMuted(!playerStore.isMuted);
 const handlePlay = () => { void toggleRadioPlayback(); };
+const setScheduleTab = (tab: ScheduleTab) => {
+  if (scheduleTab.value === tab) return;
+  scheduleTab.value = tab;
+  trackRadioEvent("radio_schedule_tab_change");
+};
+const onScheduleLoad = () => {
+  if (scheduleViewed) return;
+  scheduleViewed = true;
+  trackRadioEvent("radio_schedule_view");
+};
+const onScheduleError = () => {
+  if (widgetErrorTracked) return;
+  widgetErrorTracked = true;
+  trackRadioEvent("radio_widget_error");
+};
+const onCountriesLoad = () => {
+  if (countriesViewed) return;
+  countriesViewed = true;
+  trackRadioEvent("radio_country_stats_view");
+};
+const onCountriesError = () => {
+  if (widgetErrorTracked) return;
+  widgetErrorTracked = true;
+  trackRadioEvent("radio_widget_error");
+};
+const onDirectStreamOpen = () => trackRadioEvent("radio_direct_stream_open");
+const onProgramsClick = () => trackRadioEvent("radio_programs_click");
+const onStatusLoad = () => {
+  if (statusViewed) return;
+  statusViewed = true;
+  trackRadioEvent("radio_status_view");
+};
+const onStatusError = () => {
+  if (statusErrored) return;
+  statusErrored = true;
+  trackRadioEvent("radio_status_error");
+};
 
 onMounted(() => {
   trackRadioEvent("radio_shared_visit");
@@ -107,12 +159,16 @@ onMounted(() => {
 
         <div class="live-console">
           <div class="live-console-head">
-            <div class="live-status">
+            <div
+              class="live-status"
+              role="status"
+              aria-live="polite"
+            >
               <span
                 class="live-status-dot"
                 aria-hidden="true"
               />
-              {{ playerStore.isPlaying ? t("player.onAir") : t("player.ready") }}
+              {{ liveStatus }}
             </div>
             <span
               class="live-frequency"
@@ -129,11 +185,12 @@ onMounted(() => {
             >
           </div>
           <div class="live-now-playing">
-            <p>{{ t("player.currentShow") }}</p>
-            <h2 dir="auto">
-              {{ currentTrack }}
-            </h2>
-            <span dir="auto">{{ stationName }}</span>
+            <ShoutstreamStatus
+              :fallback-title="playerStore.currentTrackTitle"
+              :fallback-station="stationName"
+              @load="onStatusLoad"
+              @error="onStatusError"
+            />
           </div>
           <div class="live-volume">
             <button
@@ -180,6 +237,7 @@ onMounted(() => {
             :href="radioConfig.directUrl"
             target="_blank"
             rel="noopener noreferrer"
+            @click="onDirectStreamOpen"
           >
             {{ t("share.openStream") }}
           </a>
@@ -187,37 +245,121 @@ onMounted(() => {
       </div>
     </div>
 
-    <StationPrograms />
+    <section
+      class="live-schedule py-14 sm:py-16"
+      aria-labelledby="radio-schedule-title"
+    >
+      <div class="container mx-auto px-5 sm:px-6">
+        <div class="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p class="live-section-eyebrow">
+              RAYAN FM · 90.2
+            </p>
+            <h2
+              id="radio-schedule-title"
+              class="text-3xl font-extrabold text-rayan-blue sm:text-4xl"
+            >
+              {{ t("radio.schedule") }}
+            </h2>
+            <p class="mt-3 text-sm font-semibold text-rayan-blue/65">
+              {{ t("radio.timezone") }}
+            </p>
+          </div>
+          <div
+            class="inline-flex w-full rounded-xl border border-rayan-blue/10 bg-white p-1 shadow-sm sm:w-auto"
+            role="tablist"
+            :aria-label="t('radio.schedule')"
+          >
+            <button
+              type="button"
+              role="tab"
+              class="schedule-tab"
+              :class="{ 'is-active': scheduleTab === 'today' }"
+              :aria-selected="scheduleTab === 'today'"
+              aria-controls="radio-schedule-panel"
+              @click="setScheduleTab('today')"
+            >
+              {{ t("radio.today") }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="schedule-tab"
+              :class="{ 'is-active': scheduleTab === 'week' }"
+              :aria-selected="scheduleTab === 'week'"
+              aria-controls="radio-schedule-panel"
+              @click="setScheduleTab('week')"
+            >
+              {{ t("radio.week") }}
+            </button>
+          </div>
+        </div>
 
-    <section class="live-about">
-      <div class="live-about-inner container mx-auto">
-        <div class="live-about-copy">
+        <div
+          id="radio-schedule-panel"
+          role="tabpanel"
+        >
+          <RadioSchedule
+            :range="scheduleTab"
+            @load="onScheduleLoad"
+            @error="onScheduleError"
+          />
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="live-countries py-14 sm:py-16"
+      aria-labelledby="radio-countries-title"
+    >
+      <div class="container mx-auto px-5 sm:px-6">
+        <div class="mb-8 max-w-3xl">
           <p class="live-section-eyebrow">
             RAYAN FM · 90.2
           </p>
-          <h2>{{ t("footer.about") }}</h2>
-          <p>{{ t("hero.aboutText") }}</p>
-          <router-link
-            :to="localizedPath('/about', locale)"
-            class="live-about-link"
+          <h2
+            id="radio-countries-title"
+            class="text-3xl font-extrabold text-rayan-blue sm:text-4xl"
           >
-            {{ t("hero.learnMore") }}
-          </router-link>
+            {{ t("radio.countries") }}
+          </h2>
+          <p class="mt-3 text-base leading-8 text-rayan-blue/65">
+            {{ t("radio.countriesDescription") }}
+          </p>
         </div>
-        <div class="live-social">
-          <p>{{ locale === "ar" ? "تابع إذاعة الريان" : "Follow Rayan FM" }}</p>
-          <div>
-            <a
-              v-for="channel in socialChannels"
-              :key="channel.id"
-              :href="channel.url"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {{ channel.name }}
-            </a>
-          </div>
+        <ListenerCountries
+          @load="onCountriesLoad"
+          @error="onCountriesError"
+        />
+      </div>
+    </section>
+
+    <section class="live-programs-link py-10">
+      <div class="container mx-auto flex flex-col items-start justify-between gap-5 px-5 sm:flex-row sm:items-center sm:px-6">
+        <div>
+          <h2 class="text-2xl font-extrabold text-rayan-blue">
+            {{ t("radio.programsLink") }}
+          </h2>
+          <p class="mt-2 text-sm leading-7 text-rayan-blue/65">
+            {{ t("radio.programsDescription") }}
+          </p>
         </div>
+        <router-link
+          :to="localizedPath('/programs', locale)"
+          class="live-program-link"
+          @click="onProgramsClick"
+        >
+          {{ t("radio.programsLink") }}
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            aria-hidden="true"
+          ><path d="m9 5 7 7-7 7" /></svg>
+        </router-link>
       </div>
     </section>
   </section>
@@ -259,23 +401,22 @@ onMounted(() => {
 .live-volume input::-moz-range-thumb { width: 15px; height: 15px; border: 3px solid #fff; border-radius: 50%; background: #f57e20; }
 .direct-stream-link { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 14px; padding: 10px 14px; border: 1px solid rgb(255 255 255 / 24%); border-radius: 12px; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
 .direct-stream-link:hover { border-color: #ffb47b; background: rgb(255 255 255 / 8%); }
-.live-about { padding-block: 64px; background: #fff; border-top: 1px solid #dee5f3; }
-.live-about-inner { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, .6fr); align-items: end; gap: clamp(32px, 7vw, 96px); padding-inline: 24px; }
+.live-schedule { background: #fff; border-top: 1px solid #dee5f3; }
+.live-countries { background: #f5f7fc; border-top: 1px solid #dee5f3; }
 .live-section-eyebrow { margin-bottom: 12px; color: #a8480d; }
-.live-about-copy h2 { margin: 0; color: #25397c; font-size: clamp(28px, 4vw, 38px); line-height: 1.35; }
-.live-about-copy p:not(.live-section-eyebrow) { max-width: 68ch; margin: 18px 0 0; color: #4a5d82; font-size: 16px; line-height: 1.9; }
-.live-about-link { display: inline-flex; min-height: 44px; align-items: center; margin-top: 22px; color: #25397c; font-size: 14px; font-weight: 800; text-decoration: none; border-block-end: 2px solid #f57e20; }
-.live-social { padding: 24px; border: 1px solid #dce4f2; border-radius: 18px; background: #f5f7fc; }
-.live-social > p { margin: 0 0 14px; color: #25397c; font-size: 14px; font-weight: 800; }
-.live-social > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.live-social a { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 12px; border: 1px solid #cfd9ec; border-radius: 9px; color: #25397c; background: #fff; font-size: 12px; font-weight: 700; text-decoration: none; }
-.live-social a:hover { border-color: #f57e20; color: #a8480d; }
+.schedule-tab { flex: 1; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 9px; color: #526485; background: transparent; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.schedule-tab.is-active { color: #fff; background: #25397c; }
+.widget-error { display: grid; min-height: 260px; place-items: center; padding: 24px; border: 1px solid #dce4f2; border-radius: 16px; background: #fff; color: #526485; text-align: center; }
+.widget-error p { margin: 0; font-size: 15px; font-weight: 700; }
+.live-programs-link { background: #fff; border-top: 1px solid #dee5f3; }
+.live-program-link { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 10px 18px; border: 1px solid #cfd9ec; border-radius: 12px; color: #25397c; background: #f5f7fc; font-size: 14px; font-weight: 800; text-decoration: none; }
+.live-program-link:hover { border-color: #f57e20; background: #fff0e4; }
+[dir="rtl"] .live-program-link svg { transform: rotate(180deg); }
 .live-page :is(button, a, input):focus-visible { outline: 2px solid #f57e20; outline-offset: 3px; }
 @media (max-width: 900px) {
   .live-hero-inner { grid-template-columns: minmax(0, 1fr); min-height: auto; padding-block: 56px; }
   .live-copy { max-width: 760px; }
   .live-console { width: min(100%, 560px); margin-inline: auto; }
-  .live-about-inner { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 639px) {
   .live-hero-inner { padding: 42px 20px 48px; }
@@ -285,8 +426,6 @@ onMounted(() => {
   .live-play-button, .live-actions :deep(.smart-share-trigger) { width: 100%; }
   .live-console { padding: 20px; border-radius: 18px; }
   .live-artwork { max-width: 210px; }
-  .live-about { padding-block: 48px; }
-  .live-about-inner { padding-inline: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .live-page * { transition: none !important; }

@@ -8,5 +8,8 @@ export const radioConfig = Object.freeze({
   listenUrl: `${SITE_URL}/live/?play=1`,
   directUrl: `${SITE_URL}/stream`,
   streamUrl: import.meta.env.VITE_RADIO_STREAM_URL || SHOUTSTREAM_LINKS.stream,
+  jsonUrl: import.meta.env.VITE_RADIO_JSON_URL || "https://broadcast.shoutstream.co.uk:2020/json/stream/8078",
+  scheduleEventsUrl: import.meta.env.VITE_RADIO_SCHEDULE_URL || "https://broadcast.shoutstream.co.uk/controller/Event/332/upcomingEvents",
+  countriesUrl: "/api/radio/countries",
   artwork: import.meta.env.VITE_RADIO_ARTWORK_URL || `${SITE_URL}/assets/images/live-studio.webp`,
 });

@@ -10,6 +10,7 @@ interface ImportMetaEnv {
   readonly BASE_URL: string;
   readonly VITE_CONTACT_API_BASE_URL?: string;
   readonly VITE_RADIO_STREAM_URL?: string;
+  readonly VITE_RADIO_JSON_URL?: string;
   readonly VITE_RADIO_ARTWORK_URL?: string;
   // Add other env variables as needed
 }
