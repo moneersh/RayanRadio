@@ -8,6 +8,7 @@ import { createCmsWorker } from '../../../server/cms/worker.mjs';
 import { CmsStore } from '../../../server/cms/store.mjs';
 import { csrfToken, ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
 import { translateChairmanText, chairmanTranslationChunks, CHAIRMAN_MESSAGE_LIMIT, CHAIRMAN_TRANSLATION_CHUNK_LIMIT, CHAIRMAN_TRANSLATION_TIMEOUT } from '../../../server/cms/chairman.mjs';
+import { SEED_PORTRAIT } from '../../../scripts/cms/seed.mjs';
 
 const origin = 'https://admin.rayanfm.net';
 const { URL, Request, FormData, File } = globalThis;
@@ -73,7 +74,7 @@ async function setup() {
   const portrait = async () => {
     const body = new FormData();
     // Only the existing signed upload endpoint can mint a durable photo reference.
-    body.set('file', new File([readFileSync(new URL('../../../public/images/staff/rama1.webp', import.meta.url))], 'portrait.webp', { type: 'image/webp' }));
+    body.set('file', new File([SEED_PORTRAIT], 'portrait.webp', { type: 'image/webp' }));
     const response = await call('/api/admin/media', { method: 'POST', body });
     assert.equal(response.status, 201);
     return (await response.json()).image;

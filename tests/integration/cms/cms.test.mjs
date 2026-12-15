@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { generateKeyPair, exportJWK, createLocalJWKSet, SignJWT } from 'jose';
 import { createAccessAuthenticator, csrfToken, ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
-import { staffSeedSql } from '../../../scripts/cms/seed.mjs';
+import { SEED_PORTRAIT, staffSeedSql } from '../../../scripts/cms/seed.mjs';
 import { translateStaffText, TRANSLATION_MODEL } from '../../../server/cms/translate.mjs';
 import { CmsStore } from '../../../server/cms/store.mjs';
 
@@ -80,7 +80,7 @@ test('migration imports all five current profiles and exact portraits without ov
       assert.equal(row.position_ar, profile.positionAr);
       assert.equal(row.bio_en, profile.bio.en);
       const stored = database.prepare('SELECT bytes FROM cms_media WHERE key = ?').get(row.image.slice('/media/'.length));
-      assert.deepEqual(Buffer.from(stored.bytes), readFileSync(new URL(`../../../public/${profile.image}`, import.meta.url)));
+      assert.deepEqual(Buffer.from(stored.bytes), SEED_PORTRAIT);
     }
     database.prepare("UPDATE cms_staff SET name_en='Edited by manager',revision=revision+1 WHERE id=?").run(seed.members[0].id);
     database.exec(sql);
@@ -318,7 +318,7 @@ test('public staff and binary images are readable, while every admin request fai
     assert.ok(profiles.members.every(profile => profile.image.startsWith(origin + '/media/')));
     const photo = await worker.fetch(new Request(profiles.members[0].image), context.env);
     assert.equal(photo.status, 200);
-    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), readFileSync(new URL(`../../../public/${seed.members[0].image}`, import.meta.url)));
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), SEED_PORTRAIT);
     for (const route of ['/api/admin/session', '/api/admin/staff', '/api/admin/login', '/api/admin/analytics/website', '/api/admin/analytics/radio']) {
       assert.equal((await worker.fetch(new Request(origin + route), context.env)).status, 401);
     }
@@ -471,7 +471,7 @@ test('deleting a profile requires authentication, same-origin CSRF and its curre
 test('photo uploads validate content, store durable immutable bytes, and reject active SVG content', async () => {
   const context = await setup();
   try {
-    const bytes = readFileSync(new URL('../../../public/images/staff/rama1.webp', import.meta.url));
+    const bytes = SEED_PORTRAIT;
     const body = new FormData();
     body.set('file', new File([bytes], 'photo.webp', { type: 'image/webp' }));
     const upload = await context.call('/api/admin/media', { method: 'POST', body });

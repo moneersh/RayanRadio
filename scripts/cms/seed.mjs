@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const quoted = value => `'${String(value).replace(/'/g, "''")}'`;
 const actor = 'seed:current-website';
+export const SEED_PORTRAIT = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64');
 
 /** Historical program import, retained outside the public frontend bundle. */
 export function programsSeedSql({ programs = JSON.parse(readFileSync(path.join(root, 'deployment/cms/seed/programs.json'), 'utf8')),
@@ -23,7 +24,7 @@ export function programsSeedSql({ programs = JSON.parse(readFileSync(path.join(r
 }
 
 /** Idempotent import; existing CMS edits are never overwritten by a repeat run. */
-export function staffSeedSql({ data = JSON.parse(readFileSync(path.join(root, 'deployment/cms/seed/staff.json'), 'utf8')), readImage = filename => readFileSync(path.join(root, 'public', filename)) } = {}) {
+export function staffSeedSql({ data = JSON.parse(readFileSync(path.join(root, 'deployment/cms/seed/staff.json'), 'utf8')), readImage = () => SEED_PORTRAIT } = {}) {
   const statements = [];
   for (const key of ['teamInfo', 'departments']) {
     statements.push(`INSERT OR IGNORE INTO cms_settings(key,value) VALUES(${quoted(key)},${quoted(JSON.stringify(data[key]))});`);

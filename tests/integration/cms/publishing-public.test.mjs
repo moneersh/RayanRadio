@@ -336,7 +336,7 @@ test('Arabic archive and empty state share the station logo, navigation, social 
   assert.equal(document.querySelector('.skip-link').getAttribute('href'), '#main-content');
   assert.equal(document.querySelector('main').id, 'main-content');
   assert.deepEqual([...document.querySelectorAll('.main-nav a')].map(link => link.href), [
-    'https://rayanfm.net/', 'https://rayanfm.net/about/', 'https://rayanfm.net/programs/', 'https://rayanfm.net/contact/', 'https://rayanfm.net/news/',
+    'https://rayanfm.net/', 'https://rayanfm.net/live/', 'https://rayanfm.net/about/', 'https://rayanfm.net/programs/', 'https://rayanfm.net/contact/', 'https://rayanfm.net/news/',
   ]);
   assert.equal(document.querySelector('.main-nav [aria-current="page"]').textContent, 'الأخبار');
   for (const image of document.querySelectorAll('.brand-logo img')) {
@@ -368,6 +368,7 @@ test('English interface preserves pagination and falls back to the original when
   assert.equal(english.documentElement.dir, 'ltr');
   assert.equal(english.querySelector('h1').textContent, 'News & Updates');
   assert.equal(english.querySelector('.main-nav a').href, 'https://rayanfm.net/en/');
+  assert.equal([...english.querySelectorAll('.main-nav a')][1].href, 'https://rayanfm.net/en/live/');
   assert.equal(english.querySelector('.language-button').href, 'https://rayanfm.net/news/?page=2');
   assert.equal(english.querySelector('.news-pagination a').href, 'https://rayanfm.net/news/?lang=en');
   assert.equal(english.querySelector('.card h3 a').href, 'https://rayanfm.net/news/news-100/?lang=en');
