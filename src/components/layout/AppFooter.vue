@@ -273,6 +273,7 @@ const shoutstreamLogoUrl = getAssetPath("assets/affiliates/shoutstream-logo.svg"
 const currentYear = new Date().getFullYear();
 const quickLinks = [
   { path: "/", key: "nav.home" },
+  { path: "/live", key: "nav.live" },
   { path: "/about", key: "nav.about" },
   { path: "/programs#station-programs", key: "nav.programs" },
   { path: "/contact", key: "nav.contact" },

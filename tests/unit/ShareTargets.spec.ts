@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildShareLinks,
   normalizeSharePayload,
-  shareCopyText,
   SHARE_PLATFORMS,
 } from '../../shared/share-targets.mjs';
+import { shareCopyText } from '../../src/utils/sharePlatforms';
 
 const article = {
   type: 'news',
@@ -38,6 +38,13 @@ describe('share targets and copy text', () => {
     expect(shareCopyText('content', article)).toBe(`${article.title}\n\n${article.content}\n\n${article.attribution}\n\n${article.url}`);
     expect(shareCopyText('content', { ...article, content: '', description: 'ملخص' }))
       .toBe(`${article.title}\n\nملخص\n\n${article.attribution}\n\n${article.url}`);
+  });
+
+  it('copies the permanent direct stream URL separately from the listening page', () => {
+    expect(shareCopyText('stream', {
+      ...article,
+      streamUrl: 'https://rayanfm.net/stream',
+    })).toBe('https://rayanfm.net/stream');
   });
 
   it('rejects unsafe or credential-bearing URLs and cleans payload fields', () => {

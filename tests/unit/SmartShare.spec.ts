@@ -124,6 +124,27 @@ describe('Rayan Smart Share dialog', () => {
     expect(gtag.mock.calls[0][2].page_location).toBe(`${window.location.origin}/news/station-news/`);
   });
 
+  it('copies the permanent direct stream URL for live radio', async () => {
+    const wrapper = setup('en', {
+      type: 'live',
+      id: 'rayan-fm-live',
+      title: 'Rayan FM 90.2 — Live radio',
+      description: 'Listen live',
+      streamUrl: 'https://rayanfm.net/stream',
+    });
+    await openDialog(wrapper);
+    const directButton = [...document.querySelectorAll<HTMLButtonElement>('.share-copy-button')]
+      .find(button => button.textContent?.includes('Copy direct audio stream'))!;
+    expect(directButton).toBeTruthy();
+    directButton.click();
+    await flushPromises();
+    expect(writeText).toHaveBeenLastCalledWith('https://rayanfm.net/stream');
+    expect(document.querySelector('.share-status')?.textContent).toBe('Direct audio stream copied.');
+    expect(gtag.mock.calls.some(call => call[1] === 'radio_copy_stream')).toBe(true);
+    expect(gtag.mock.calls.some(call => call[1] === 'rayan_content_share'
+      && call[2].share_method === 'copy_stream')).toBe(true);
+  });
+
   it('uses the selection fallback when the Clipboard API is denied and reports copy failure', async () => {
     writeText.mockRejectedValueOnce(new Error('denied'));
     const wrapper = setup();

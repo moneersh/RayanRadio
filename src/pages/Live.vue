@@ -1,0 +1,283 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted } from "vue";
+import { useRoute } from "vue-router";
+import { useI18n } from "vue-i18n";
+import SmartShare from "../components/sharing/SmartShare.vue";
+import StationPrograms from "../components/programs/StationPrograms.vue";
+import { radioConfig } from "../config/radio";
+import { usePlayerStore } from "../store/usePlayerStore";
+import { useSiteStore } from "../store/useSiteStore";
+import { useRadioToggle } from "../composables/useRadioToggle";
+import { useRandomBackground } from "../composables/useRandomBackground";
+import { useSeo } from "../composables/useSeo";
+import { localizedPath, SOCIAL_CHANNELS } from "../seo/site";
+import { trackRadioEvent } from "../utils/analytics";
+
+const route = useRoute();
+const { t, locale } = useI18n();
+const playerStore = usePlayerStore();
+const siteStore = useSiteStore();
+const { currentBackground } = useRandomBackground();
+const { radioActive, radioActionLabel, radioIcon, toggleRadioPlayback } = useRadioToggle(() => t("share.liveTitle"));
+const stationName = computed(() => locale.value === "ar"
+  ? siteStore.settings.siteName || "راديو الريان"
+  : siteStore.settings.siteNameEn || "Rayan FM");
+const currentTrack = computed(() => playerStore.currentTrackTitle);
+const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
+const socialChannels = SOCIAL_CHANNELS.filter(channel => ["facebook", "youtube", "instagram", "x"].includes(channel.id));
+
+useSeo();
+
+const changeVolume = (event: Event) => {
+  playerStore.setVolume(Number((event.target as HTMLInputElement).value));
+};
+const toggleMute = () => playerStore.setMuted(!playerStore.isMuted);
+const handlePlay = () => { void toggleRadioPlayback(); };
+
+onMounted(() => {
+  trackRadioEvent("radio_shared_visit");
+  if (route.query.play !== "1") return;
+  void nextTick(() => {
+    void playerStore.playLiveStream();
+  });
+});
+</script>
+
+<template>
+  <section
+    class="live-page"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
+    <div
+      class="live-hero"
+      :style="{ backgroundImage: `url('${currentBackground}')` }"
+    >
+      <div
+        class="live-hero-shade"
+        aria-hidden="true"
+      />
+      <div class="live-hero-inner container mx-auto">
+        <div class="live-copy">
+          <p class="live-eyebrow">
+            RAYAN FM · 90.2
+          </p>
+          <h1>{{ t("share.liveTitle") }}</h1>
+          <p class="live-description">
+            {{ t("share.liveDescription") }}
+          </p>
+          <div class="live-actions">
+            <button
+              type="button"
+              class="live-play-button"
+              :aria-pressed="radioActive"
+              @click="handlePlay"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              ><path :d="radioIcon" /></svg>
+              {{ radioActionLabel }}
+            </button>
+            <SmartShare
+              id="rayan-fm-live"
+              type="live"
+              :title="radioConfig.name"
+              :description="radioConfig.description"
+              :url="radioConfig.listenUrl"
+              :stream-url="radioConfig.directUrl"
+              :image="radioConfig.artwork"
+              variant="button"
+            />
+          </div>
+        </div>
+
+        <div class="live-console">
+          <div class="live-console-head">
+            <div class="live-status">
+              <span
+                class="live-status-dot"
+                aria-hidden="true"
+              />
+              {{ playerStore.isPlaying ? t("player.onAir") : t("player.ready") }}
+            </div>
+            <span
+              class="live-frequency"
+              dir="ltr"
+            >FM 90.2</span>
+          </div>
+          <div class="live-artwork">
+            <img
+              :src="radioConfig.artwork"
+              :alt="t('player.stationArtwork')"
+              width="240"
+              height="240"
+              decoding="async"
+            >
+          </div>
+          <div class="live-now-playing">
+            <p>{{ t("player.currentShow") }}</p>
+            <h2 dir="auto">
+              {{ currentTrack }}
+            </h2>
+            <span dir="auto">{{ stationName }}</span>
+          </div>
+          <div class="live-volume">
+            <button
+              type="button"
+              :aria-label="t(effectiveVolume === 0 ? 'player.unmute' : 'player.mute')"
+              :aria-pressed="effectiveVolume === 0"
+              @click="toggleMute"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M11 5 6 9H3v6h3l5 4z" />
+                <path
+                  v-if="effectiveVolume === 0"
+                  d="m16 9 5 6m0-6-5 6"
+                />
+                <path
+                  v-else
+                  d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"
+                />
+              </svg>
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              dir="ltr"
+              :value="effectiveVolume"
+              :style="{ '--volume': `${effectiveVolume * 100}%` }"
+              :aria-label="t('player.volume')"
+              @input="changeVolume"
+            >
+          </div>
+          <a
+            class="direct-stream-link"
+            :href="radioConfig.directUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ t("share.openStream") }}
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <StationPrograms />
+
+    <section class="live-about">
+      <div class="live-about-inner container mx-auto">
+        <div class="live-about-copy">
+          <p class="live-section-eyebrow">
+            RAYAN FM · 90.2
+          </p>
+          <h2>{{ t("footer.about") }}</h2>
+          <p>{{ t("hero.aboutText") }}</p>
+          <router-link
+            :to="localizedPath('/about', locale)"
+            class="live-about-link"
+          >
+            {{ t("hero.learnMore") }}
+          </router-link>
+        </div>
+        <div class="live-social">
+          <p>{{ locale === "ar" ? "تابع إذاعة الريان" : "Follow Rayan FM" }}</p>
+          <div>
+            <a
+              v-for="channel in socialChannels"
+              :key="channel.id"
+              :href="channel.url"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {{ channel.name }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </section>
+</template>
+
+<style scoped>
+.live-page { color: #25397c; background: #f5f7fc; }
+.live-hero { position: relative; background-size: cover; background-position: center; background-color: #25397c; color: #fff; isolation: isolate; }
+.live-hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, rgb(15 29 71 / 96%), rgb(37 57 124 / 84%) 58%, rgb(26 77 159 / 68%)); }
+[dir="rtl"] .live-hero-shade { background: linear-gradient(260deg, rgb(15 29 71 / 96%), rgb(37 57 124 / 84%) 58%, rgb(26 77 159 / 68%)); }
+.live-hero-inner { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, .65fr); align-items: center; gap: clamp(32px, 7vw, 96px); min-height: 620px; padding-block: 72px; padding-inline: 24px; }
+.live-copy { max-width: 690px; }
+.live-eyebrow, .live-section-eyebrow { margin: 0 0 18px; color: #ffb47b; font: 800 12px/1.5 "Inter", "Segoe UI", sans-serif; letter-spacing: .14em; }
+.live-copy h1 { margin: 0; font-size: clamp(40px, 6vw, 72px); font-weight: 800; line-height: 1.2; letter-spacing: -.03em; }
+[dir="rtl"] .live-copy h1 { letter-spacing: 0; }
+.live-description { max-width: 58ch; margin: 22px 0 0; color: #e1e8f7; font-size: clamp(16px, 2vw, 19px); line-height: 1.9; }
+.live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px; }
+.live-play-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 11px 22px; border: 0; border-radius: 12px; background: #f57e20; color: #172656; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 24px rgb(0 0 0 / 14%); }
+.live-play-button:hover { background: #ffa356; }
+.live-actions :deep(.smart-share-trigger) { min-height: 48px; color: #fff; border-color: rgb(255 255 255 / 32%); background: rgb(255 255 255 / 7%); }
+.live-actions :deep(.smart-share-trigger:hover) { border-color: #fff; background: rgb(255 255 255 / 13%); }
+.live-console { padding: clamp(22px, 4vw, 32px); border: 1px solid rgb(255 255 255 / 24%); border-radius: 24px; background: linear-gradient(145deg, rgb(255 255 255 / 14%), rgb(255 255 255 / 5%)); box-shadow: 0 18px 44px rgb(0 0 0 / 16%); backdrop-filter: blur(14px); }
+.live-console-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.live-status { display: inline-flex; align-items: center; gap: 8px; color: #e1e8f7; font-size: 12px; font-weight: 700; }
+.live-status-dot { width: 8px; height: 8px; border-radius: 50%; background: #f57e20; box-shadow: 0 0 0 5px rgb(245 126 32 / 16%); }
+.live-frequency { color: #ffb47b; font: 700 12px/1.5 "Inter", "Segoe UI", sans-serif; letter-spacing: .08em; }
+.live-artwork { width: min(100%, 240px); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border: 1px solid rgb(255 255 255 / 22%); border-radius: 22px; background: #fff; box-shadow: 0 14px 36px rgb(0 0 0 / 16%); }
+.live-artwork img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.live-now-playing { margin-top: 22px; text-align: center; }
+.live-now-playing p { margin: 0 0 6px; color: #dce5f7; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.live-now-playing h2 { margin: 0; color: #fff; font-size: 20px; line-height: 1.5; }
+.live-now-playing span { display: block; margin-top: 4px; color: #dce5f7; font-size: 13px; }
+.live-volume { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 22px; }
+.live-volume button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid rgb(255 255 255 / 24%); border-radius: 12px; background: rgb(255 255 255 / 7%); color: #fff; cursor: pointer; }
+.live-volume input { width: 100%; height: 44px; appearance: none; border: 0; background: transparent; cursor: pointer; }
+.live-volume input::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #ffb47b var(--volume, 80%), rgb(255 255 255 / 24%) var(--volume, 80%)); }
+.live-volume input::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #ffb47b var(--volume, 80%), rgb(255 255 255 / 24%) var(--volume, 80%)); }
+.live-volume input::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: -5px; appearance: none; border: 3px solid #fff; border-radius: 50%; background: #f57e20; }
+.live-volume input::-moz-range-thumb { width: 15px; height: 15px; border: 3px solid #fff; border-radius: 50%; background: #f57e20; }
+.direct-stream-link { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 14px; padding: 10px 14px; border: 1px solid rgb(255 255 255 / 24%); border-radius: 12px; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
+.direct-stream-link:hover { border-color: #ffb47b; background: rgb(255 255 255 / 8%); }
+.live-about { padding-block: 64px; background: #fff; border-top: 1px solid #dee5f3; }
+.live-about-inner { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, .6fr); align-items: end; gap: clamp(32px, 7vw, 96px); padding-inline: 24px; }
+.live-section-eyebrow { margin-bottom: 12px; color: #a8480d; }
+.live-about-copy h2 { margin: 0; color: #25397c; font-size: clamp(28px, 4vw, 38px); line-height: 1.35; }
+.live-about-copy p:not(.live-section-eyebrow) { max-width: 68ch; margin: 18px 0 0; color: #4a5d82; font-size: 16px; line-height: 1.9; }
+.live-about-link { display: inline-flex; min-height: 44px; align-items: center; margin-top: 22px; color: #25397c; font-size: 14px; font-weight: 800; text-decoration: none; border-block-end: 2px solid #f57e20; }
+.live-social { padding: 24px; border: 1px solid #dce4f2; border-radius: 18px; background: #f5f7fc; }
+.live-social > p { margin: 0 0 14px; color: #25397c; font-size: 14px; font-weight: 800; }
+.live-social > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.live-social a { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 12px; border: 1px solid #cfd9ec; border-radius: 9px; color: #25397c; background: #fff; font-size: 12px; font-weight: 700; text-decoration: none; }
+.live-social a:hover { border-color: #f57e20; color: #a8480d; }
+.live-page :is(button, a, input):focus-visible { outline: 2px solid #f57e20; outline-offset: 3px; }
+@media (max-width: 900px) {
+  .live-hero-inner { grid-template-columns: minmax(0, 1fr); min-height: auto; padding-block: 56px; }
+  .live-copy { max-width: 760px; }
+  .live-console { width: min(100%, 560px); margin-inline: auto; }
+  .live-about-inner { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .live-hero-inner { padding: 42px 20px 48px; }
+  .live-copy h1 { font-size: clamp(34px, 10vw, 48px); }
+  .live-description { font-size: 15px; }
+  .live-actions { align-items: stretch; flex-direction: column; }
+  .live-play-button, .live-actions :deep(.smart-share-trigger) { width: 100%; }
+  .live-console { padding: 20px; border-radius: 18px; }
+  .live-artwork { max-width: 210px; }
+  .live-about { padding-block: 48px; }
+  .live-about-inner { padding-inline: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-page * { transition: none !important; }
+}
+</style>

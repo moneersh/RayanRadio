@@ -1,4 +1,4 @@
-import { trackContentShare } from '../utils/analytics';
+import { trackContentShare, trackRadioEvent, type RadioEventName } from '../utils/analytics';
 
 /** Keep sharing events on the station's existing Google tag. */
 export function useShareAnalytics(getType: () => string, getId: () => string) {
@@ -9,5 +9,8 @@ export function useShareAnalytics(getType: () => string, getId: () => string) {
       share_method: method,
     });
   };
-  return { track };
+  const trackRadio = (eventName: RadioEventName | '') => {
+    if (getType() === 'live' && eventName) trackRadioEvent(eventName);
+  };
+  return { track, trackRadio };
 }

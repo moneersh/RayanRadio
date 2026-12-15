@@ -30,11 +30,12 @@ const programUrls: string[] = [];
 const staffUrls: string[] = [];
 let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
-const pageFiles: Record<string, string> = { '/': 'Home', '/about': 'About', '/team': 'Team', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
+const pageFiles: Record<string, string> = { '/': 'Home', '/live': 'Live', '/about': 'About', '/team': 'Team', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
 const committedUpdate = (route: string) => {
   const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
     '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/utils/programsApi.ts'],
+    '/live': ['src/pages/Live.vue', 'src/config/radio.ts'],
     '/about': ['src/pages/About.vue', 'src/components/about/AboutDisclosure.vue', 'src/components/about/ChairmanMessage.vue', 'src/components/about/EditorialIllustration.vue', 'src/components/about/GoalsIllustration.vue', 'shared/team-directory.mjs', 'src/utils/chairmanApi.ts'],
     '/team': ['shared/team-directory.mjs', 'shared/staff-profile.mjs', 'src/pages/Team.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts'],
     '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/utils/programsApi.ts'],

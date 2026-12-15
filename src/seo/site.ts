@@ -41,7 +41,7 @@ export const activePrograms = shallowReactive<Program[]>([]);
 export const activeStaff = shallowReactive<StaffMember[]>([]);
 export interface PublicOpportunitySeo { id: string; slug: string; title: string; title_ar?: string; description: string; description_ar?: string; status: string; updated_at?: string; application_deadline?: string | null }
 export const activeOpportunities = shallowReactive<PublicOpportunitySeo[]>([]);
-const mainPaths = ['/', '/about', '/team', '/programs', '/careers', '/contact', '/privacy-policy', '/terms-of-service'];
+const mainPaths = ['/', '/live', '/about', '/team', '/programs', '/careers', '/contact', '/privacy-policy', '/terms-of-service'];
 export const indexablePaths = shallowReactive([...mainPaths]);
 
 /** The CMS is the only program source for runtime routes and generated metadata. */
@@ -116,7 +116,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const privateCareers = /^\/careers\/(?:success|[^/]+\/apply)$/.test(clean);
   const careers = clean === '/careers' || Boolean(opportunity) || privateCareers;
   const program = activePrograms.find(item => clean === programPath(item));
-  const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
+  const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/live': 'live', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
   const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string; ogTitle?: string; ogDescription?: string } : null;
   const opportunityTitle = opportunity ? (locale === 'ar' ? opportunity.title_ar || opportunity.title : opportunity.title || opportunity.title_ar) : '';
   const title = team?.title || profile?.title || (careers ? `${privateCareers ? (locale === 'ar' ? 'تقديم طلب' : 'Application') : opportunityTitle || (locale === 'ar' ? 'فرص العمل والتطوع' : 'Careers & Opportunities')} | ${messages.seo.siteName} FM 90.2` : program ? `${locale === 'en' ? program.titleEn || program.title : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`);
@@ -170,7 +170,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
         serviceUrl: platform.url, providesService: { '@id': `${SITE_URL}/#broadcast` },
       })),
     ],
-    potentialAction: { '@type': 'ListenAction', target: SITE_URL + localizedPath('/', locale), object: { '@id': `${SITE_URL}/#live-audio` } },
+    potentialAction: { '@type': 'ListenAction', target: SITE_URL + localizedPath('/live', locale), object: { '@id': `${SITE_URL}/#live-audio` } },
   }, {
     '@type': 'AudioObject', '@id': `${SITE_URL}/#live-audio`,
     name: 'Rayan FM 90.2 — Live', contentUrl: LIVE_STREAM_URL,
@@ -179,7 +179,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
   }];
   if (profile) graph.push(...profile.graph.filter(item => item['@type'] !== 'ProfilePage'));
   if (team) graph.push(...team.graph.filter(item => item['@type'] !== 'CollectionPage'));
-  if (clean === '/') webpage.mainEntity = { '@id': `${SITE_URL}/#broadcast` };
+  if (clean === '/' || clean === '/live') webpage.mainEntity = { '@id': `${SITE_URL}/#broadcast` };
   if (clean === '/about' || clean === '/contact') webpage.mainEntity = { '@id': `${SITE_URL}/#station` };
   if (clean === '/contact') webpage.significantLink = [...SOCIAL_LINKS, ...LISTENING_PLATFORMS.map(platform => platform.url)];
   if (clean === '/about') {

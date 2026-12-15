@@ -32,7 +32,14 @@ export interface ContentShareParameters {
   page_title: string;
   language: string;
 }
-type AnalyticsCommand = ScrollCommand | ['event', 'rayan_channel_click', ChannelClickParameters] | ['event', 'rayan_content_share', ContentShareParameters];
+export type RadioEventName = 'radio_share' | 'radio_copy_link' | 'radio_copy_stream' | 'radio_shared_visit' | 'radio_play' | 'radio_autoplay_blocked' | 'radio_reconnect' | 'radio_recovery_success';
+interface RadioEventParameters {
+  page_location: string;
+  page_title: string;
+  language: string;
+}
+type RadioEventCommand = ['event', RadioEventName, RadioEventParameters];
+type AnalyticsCommand = ScrollCommand | ['event', 'rayan_channel_click', ChannelClickParameters] | ['event', 'rayan_content_share', ContentShareParameters] | RadioEventCommand;
 type AnalyticsWindow = Window & {
   gtag?: (...command: AnalyticsCommand) => void;
   dataLayer?: unknown[];
@@ -51,6 +58,7 @@ function sendAnalyticsEvent(...command: AnalyticsCommand) {
     browser.gtag(...command);
     return;
   }
+
   const queue = browser.dataLayer ||= [];
   function enqueue(..._command: AnalyticsCommand) {
     // Match the Arguments entries expected by the existing Google tag.
@@ -58,6 +66,15 @@ function sendAnalyticsEvent(...command: AnalyticsCommand) {
     queue.push(arguments);
   }
   enqueue(...command);
+}
+
+export function trackRadioEvent(eventName: RadioEventName): void {
+  if (typeof window === 'undefined') return;
+  sendAnalyticsEvent('event', eventName, {
+    page_location: window.location.href.split(/[?#]/, 1)[0],
+    page_title: document.title || '',
+    language: document.documentElement.lang === 'en' ? 'en' : 'ar',
+  });
 }
 
 /** Record content sharing without copying page queries, fragments, or message text. */

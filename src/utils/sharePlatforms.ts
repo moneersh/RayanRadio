@@ -1,8 +1,37 @@
 import { SHARE_PLATFORMS } from '../../shared/share-targets.mjs';
+import { shareCopyText as rawShareCopyText } from '../../shared/share-targets.mjs';
 import type { SharePlatformId } from '../../shared/share-targets.mjs';
 
-export { buildShareLinks, normalizeSharePayload, shareCopyText, shareHeadline, SHARE_PLATFORM_LABELS } from '../../shared/share-targets.mjs';
-export type { NormalizedSharePayload, ShareContentType, ShareCopyKind, SharePayloadInput, SharePlatformId } from '../../shared/share-targets.mjs';
+export { buildShareLinks, normalizeSharePayload, shareHeadline, SHARE_PLATFORM_LABELS } from '../../shared/share-targets.mjs';
+export type { ShareContentType, SharePlatformId } from '../../shared/share-targets.mjs';
+
+export type ShareCopyKind = 'link' | 'headline' | 'content' | 'stream';
+export interface NormalizedSharePayload {
+  url: string;
+  title: string;
+  description: string;
+  content: string;
+  image: string;
+  streamUrl: string;
+  type: string;
+  id: string;
+  attribution: string;
+}
+export interface SharePayloadInput {
+  url?: string;
+  title?: string;
+  description?: string;
+  content?: string;
+  image?: string;
+  streamUrl?: string;
+  type?: string;
+  id?: string;
+  attribution?: string;
+}
+
+export function shareCopyText(kind: ShareCopyKind, input: SharePayloadInput): string {
+  return rawShareCopyText(kind as never, input as never);
+}
 export { SHARE_PLATFORMS };
 
 export const SHARE_PLATFORM_ICONS: Record<SharePlatformId, { paths: string[]; fill: boolean; viewBox?: string }> = {

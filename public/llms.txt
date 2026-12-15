@@ -4,6 +4,7 @@
 
 ## Main pages
 - [Rayan FM 90.2 | Listen Live from Basalt Mountain](https://rayanfm.net/en/)
+- [Listen Live to Rayan FM 90.2](https://rayanfm.net/en/live/)
 - [About Rayan FM 90.2 | As-Suwayda Radio](https://rayanfm.net/en/about/)
 - [Meet Our Distinguished Team | Rayan FM 90.2](https://rayanfm.net/en/team/)
 - [Radio Programs & YouTube Videos | Rayan FM 90.2](https://rayanfm.net/en/programs/)

@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   content?: string;
   image?: string;
   url?: string;
+  streamUrl?: string;
   attribution?: string;
   variant?: 'button' | 'inline' | 'floating' | 'icon';
   label?: string;
@@ -26,6 +27,7 @@ const props = withDefaults(defineProps<{
   content: '',
   image: '',
   url: '',
+  streamUrl: '',
   attribution: '',
   variant: 'button',
   label: '',
@@ -43,6 +45,7 @@ const content = computed<SharePayloadInput>(() => ({
   description: props.description || '',
   content: props.content || '',
   image: props.image || '',
+  streamUrl: props.streamUrl || '',
   type: props.type,
   id: props.id || '',
   attribution: props.attribution || t('share.attribution'),

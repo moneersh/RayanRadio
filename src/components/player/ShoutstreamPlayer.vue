@@ -16,6 +16,7 @@ import { createRadioMediaSession } from "./media-session";
 import { SHOUTSTREAM_LINKS } from "../../data/shoutstream";
 import { localizedPath, SITE_URL } from "../../seo/site";
 import SmartShare from "../sharing/SmartShare.vue";
+import { trackRadioEvent } from "../../utils/analytics";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
@@ -120,6 +121,14 @@ onMounted(() => {
       playerStore.updatePlayback(state);
     },
     onVisualization: values => { bars.value = values; },
+    onDiagnostic: event => {
+      if (event.event === "playback-started") trackRadioEvent("radio_play");
+      else if (event.event === "recovery-scheduled") trackRadioEvent("radio_reconnect");
+      else if (event.event === "recovery-succeeded") trackRadioEvent("radio_recovery_success");
+      else if (event.event === "playback-failed" && event.details.reason === "NotAllowedError") {
+        trackRadioEvent("radio_autoplay_blocked");
+      }
+    },
   });
   mediaSession = createRadioMediaSession({
     play: () => controller?.play(),
@@ -167,9 +176,11 @@ onUnmounted(() => {
     :aria-label="t('player.label')"
   >
     <div class="player-inner">
-      <div
+      <router-link
         class="player-artwork"
         :class="{ 'is-station-artwork': isStationArtwork }"
+        :to="localizedPath('/live', locale)"
+        :aria-label="t('player.expand')"
       >
         <img
           v-if="artwork"
@@ -201,7 +212,7 @@ onUnmounted(() => {
             ry="3"
           />
         </svg>
-      </div>
+      </router-link>
 
       <button
         class="player-play"
@@ -244,12 +255,15 @@ onUnmounted(() => {
       </button>
 
       <div class="player-meta">
-        <div class="player-station">
+        <router-link
+          class="player-station"
+          :to="localizedPath('/live', locale)"
+        >
           <span
             class="station-dot"
             aria-hidden="true"
           /><span>{{ stationName }}</span><bdi class="station-frequency">90.2 FM</bdi>
-        </div>
+        </router-link>
         <p
           class="player-title"
           :title="trackTitle"
@@ -334,6 +348,26 @@ onUnmounted(() => {
           :aria-label="t('player.volume')"
           @input="changeVolume"
         >
+        <router-link
+          class="player-expand"
+          :to="localizedPath('/live', locale)"
+          :aria-label="t('player.expand')"
+          :title="t('player.expand')"
+        >
+          <svg
+            width="19"
+            height="19"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+          </svg>
+        </router-link>
         <SmartShare
           id="live-radio"
           class="player-share"
@@ -342,6 +376,7 @@ onUnmounted(() => {
           :description="t('share.liveDescription')"
           :image="`${SITE_URL}/assets/images/live-studio.webp`"
           :url="`${SITE_URL}${localizedPath('/', locale)}`"
+          :stream-url="`${SITE_URL}/stream`"
           variant="icon"
         />
       </div>
@@ -392,6 +427,7 @@ onUnmounted(() => {
   margin-inline: auto;
 }
 .player-artwork { display: grid; place-items: center; width: 56px; height: 56px; overflow: hidden; border: 1px solid rgb(255 255 255 / 24%); border-radius: 12px; color: #fff; background: rgb(255 255 255 / 10%); }
+.player-artwork { text-decoration: none; }
 .player-artwork img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .player-artwork.is-station-artwork { padding: 4px; background: #fff; }
 .player-artwork.is-station-artwork img { object-fit: contain; }
@@ -404,6 +440,7 @@ onUnmounted(() => {
 .player-play:focus, .player-play:focus-visible { border-radius: 50%; }
 .player-meta { display: grid; gap: 2px; min-width: 0; }
 .player-station { display: flex; align-items: center; gap: 7px; min-width: 0; color: #dce5f7; font-size: 10px; font-weight: 600; line-height: 1.5; }
+.player-station { text-decoration: none; }
 .player-station > span:not(.station-dot) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .station-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--rayan-orange, #f57e20); }
 .station-frequency { flex: none; font: 600 9px/1.5 "Inter", "Segoe UI", sans-serif; letter-spacing: .06em; color: #ffb47b; }
@@ -415,6 +452,8 @@ onUnmounted(() => {
 .player-soundbar { display: flex; align-items: center; justify-content: center; gap: 4px; width: 96px; height: 38px; overflow: hidden; }
 .player-soundbar-line { flex: 0 0 3px; width: 3px; min-height: 4px; max-height: 32px; border-radius: 3px; background: linear-gradient(#ffb47b, var(--rayan-orange, #f57e20)); transition: height 60ms linear, opacity 100ms ease; }
 .player-volume { display: flex; align-items: center; gap: 12px; }
+.player-expand { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 12px; background: rgb(255 255 255 / 5%); color: #fff; text-decoration: none; }
+.player-expand:hover { border-color: var(--rayan-orange, #f57e20); background: rgb(255 255 255 / 12%); }
 .player-volume :deep(.smart-share-trigger) { width: 44px; height: 44px; min-height: 44px; padding: 0; border-color: rgb(255 255 255 / 22%); border-radius: 12px; background: rgb(255 255 255 / 5%); color: #fff; }
 .player-volume :deep(.smart-share-trigger:hover) { border-color: var(--rayan-orange, #f57e20); background: rgb(255 255 255 / 12%); }
 .player-volume :deep(.smart-share-trigger:focus-visible) { outline: 2px solid #ffb47b; outline-offset: 4px; }

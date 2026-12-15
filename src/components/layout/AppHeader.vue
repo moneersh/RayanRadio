@@ -207,6 +207,7 @@ watch(() => route.fullPath, closeMobileMenu);
 
 const navItems = [
   { path: "/", key: "nav.home" },
+  { path: "/live", key: "nav.live" },
   { path: "/about", key: "nav.about" },
   { path: "/programs", key: "nav.programs" },
   { path: "/contact", key: "nav.contact" },

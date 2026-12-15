@@ -183,6 +183,12 @@ onMounted(async () => {
               @copy="$emit('copy', 'headline')"
             />
             <CopyLinkButton
+              v-if="payload.streamUrl"
+              :label="t('share.copyStream')"
+              icon="link"
+              @copy="$emit('copy', 'stream')"
+            />
+            <CopyLinkButton
               :label="t(contentLabel)"
               icon="content"
               @copy="$emit('copy', 'content')"

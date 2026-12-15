@@ -142,6 +142,20 @@ function allowedOrigins(env) {
   return new Set(origins);
 }
 
+function radioStreamTarget(env) {
+  const value = env.RADIO_STREAM_URL;
+  if (!value) throw new CmsError('radio_stream_not_configured', 503);
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'broadcast.shoutstream.co.uk'
+      || url.username || url.password) throw new CmsError('radio_stream_invalid', 503);
+    return url.href;
+  } catch (error) {
+    if (error instanceof CmsError) throw error;
+    throw new CmsError('radio_stream_invalid', 503);
+  }
+}
+
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
   authenticateHr = authenticate === authenticateAccess ? authenticateHrAccess : authenticate,
   hrApi = createHrApi(),
@@ -180,6 +194,11 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === '/stream') {
+          if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
+          if (url.search) throw new CmsError('invalid_query', 400);
+          return Response.redirect(radioStreamTarget(env), 302);
+        }
         if (path === '/content-updates.xml') return await handleContentFeed(request, programsStoreFactory(env), new HrStore(env.CMS_DB), { contentStore: storeFactory(env) });
         if (path === '/api/careers' || path.startsWith('/api/careers/')) return await hrApi.handlePublic(request, env);
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && /^\/(?:en\/)?careers/.test(path)) return await renderCareersPublic(request, env);

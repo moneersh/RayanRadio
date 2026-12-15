@@ -3,11 +3,8 @@ import { useI18n } from 'vue-i18n';
 import {
   buildShareLinks,
   normalizeSharePayload,
-  shareCopyText,
-  type NormalizedSharePayload,
-  type ShareCopyKind,
-  type SharePayloadInput,
 } from '../../shared/share-targets.mjs';
+import { shareCopyText, type NormalizedSharePayload, type ShareCopyKind, type SharePayloadInput } from '../utils/sharePlatforms';
 import { useShareAnalytics } from './useShareAnalytics';
 import { writeClipboardText } from '../utils/clipboard';
 
@@ -35,12 +32,12 @@ export function canShareNatively(payload: Pick<NormalizedSharePayload, 'title' |
 
 export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
   const { t } = useI18n();
-  const payload = computed(() => normalizeSharePayload(content.value));
+  const payload = computed<NormalizedSharePayload>(() => normalizeSharePayload(content.value) as NormalizedSharePayload);
   const links = computed(() => buildShareLinks(payload.value));
   const isOpen = ref(false);
   const status = ref<ShareStatus>(null);
   const nativeAvailable = ref(canShareNatively(payload.value));
-  const { track } = useShareAnalytics(() => payload.value.type, () => payload.value.id || payload.value.url);
+  const { track, trackRadio } = useShareAnalytics(() => payload.value.type, () => payload.value.id || payload.value.url);
 
   const refreshNativeSupport = () => {
     nativeAvailable.value = canShareNatively(payload.value);
@@ -59,6 +56,7 @@ export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
   const shareNative = async (): Promise<NativeShareResult> => {
     refreshNativeSupport();
     if (!nativeAvailable.value) return 'unavailable';
+    if (!isOpen.value) trackRadio('radio_share');
     try {
       await navigator.share({
         title: payload.value.title,
@@ -83,6 +81,7 @@ export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
       if (result === 'failed') status.value = { tone: 'error', message: t('share.shareFailed') };
       return;
     }
+    trackRadio('radio_share');
     open();
   };
 
@@ -94,9 +93,10 @@ export function useSmartShare(content: ComputedRef<SharePayloadInput>) {
     }
     status.value = {
       tone: 'success',
-      message: t(kind === 'link' ? 'share.linkCopied' : kind === 'headline' ? 'share.headlineCopied' : 'share.contentCopied'),
+      message: t(kind === 'link' ? 'share.linkCopied' : kind === 'stream' ? 'share.streamCopied' : kind === 'headline' ? 'share.headlineCopied' : 'share.contentCopied'),
     };
-    track(kind === 'link' ? 'copy_link' : kind === 'headline' ? 'copy_headline' : 'copy_content');
+    track(kind === 'link' ? 'copy_link' : kind === 'stream' ? 'copy_stream' : kind === 'headline' ? 'copy_headline' : 'copy_content');
+    trackRadio(kind === 'stream' ? 'radio_copy_stream' : kind === 'link' ? 'radio_copy_link' : '');
     return true;
   };
 

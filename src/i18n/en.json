@@ -7,6 +7,7 @@
   },
   "nav": {
     "home": "Home",
+    "live": "Listen Live",
     "about": "About Radio",
     "programs": "Programs",
     "careers": "Careers",
@@ -265,6 +266,13 @@
       "keywords": "Rayan FM 90.2, live Arabic radio, As-Suwayda, Basalt Mountain, Nabati poetry, folk heritage",
       "ogTitle": "Listen Live to Rayan FM 90.2",
       "ogDescription": "Arabic radio from As-Suwayda, Basalt Mountain: Nabati poetry, folk heritage, cultural programs, and community voices. Listen online."
+    },
+    "live": {
+      "metaTitle": "Listen Live to Rayan FM 90.2",
+      "metaDescription": "Open the dedicated Rayan FM 90.2 live listening page and share the station's public listening link.",
+      "keywords": "Rayan FM 90.2, listen live, live Arabic radio",
+      "ogTitle": "Rayan FM 90.2 — Listen Live",
+      "ogDescription": "Listen live to Rayan FM 90.2 from As-Suwayda and share the station with friends."
     },
     "about": {
       "metaTitle": "About Rayan FM 90.2 | As-Suwayda Radio",
@@ -694,6 +702,8 @@
     "copyLink": "Copy link",
     "copyHeadline": "Copy headline & link",
     "copyContent": "Copy content",
+    "copyStream": "Copy direct audio stream",
+    "openStream": "Open direct audio stream",
     "copyFullContent": "Copy full article",
     "qrTitle": "Scan to open",
     "qrLabel": "QR code for {title}",
@@ -701,6 +711,7 @@
     "linkCopied": "Link copied.",
     "headlineCopied": "Headline and link copied.",
     "contentCopied": "Content copied.",
+    "streamCopied": "Direct audio stream copied.",
     "copyFailed": "Could not copy. Select the link and copy it manually.",
     "shareFailed": "Could not open sharing. Try a social link below.",
     "shareOn": "Share on {platform}",

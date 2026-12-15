@@ -197,7 +197,7 @@ test('public deployment check rejects an invalid snapshot and clears any previou
     ? { body: JSON.stringify({ programs: [{ id: 'unvalidated' }], page: {} }) }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 16 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 18 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
 });
 
@@ -214,7 +214,7 @@ test('public deployment check rejects a null snapshot instead of accepting a fai
     ? { body: 'null' }
     : {}));
   assert.ok(result.failures.includes('/programs-snapshot.json: Invalid published program snapshot'));
-  assert.equal(result.expectedPages, 16 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 18 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
 });
 
@@ -233,7 +233,7 @@ test('public deployment check accepts a valid empty CMS document and empty progr
     }) };
     return {};
   }));
-  assert.equal(result.expectedPages, 16 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
+  assert.equal(result.expectedPages, 18 + careersSnapshot.opportunities.length * 2 + buildStaff.length * 2);
   assert.equal(result.expectedAliases, legacyPageAliases.length + staffAliasCount);
   assert.deepEqual(result.failures, []);
 });
@@ -333,7 +333,7 @@ test('public deployment check requires the current validated staff snapshot and 
   for (const body of ['null', '{"members":[]}']) {
     const result = await checkSeoDeployment(builtSite(pathname => pathname === '/staff-snapshot.json' ? { body } : {}));
     assert.ok(result.failures.includes('/staff-snapshot.json: Invalid published staff document'));
-    assert.equal(result.expectedPages, 16 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
+    assert.equal(result.expectedPages, 18 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
   }
   const missing = await checkSeoDeployment(builtSite(pathname => pathname === '/staff-snapshot.json' ? { status: 503 } : {}));
   assert.ok(missing.failures.includes('/staff-snapshot.json: HTTP 503'));
@@ -362,7 +362,7 @@ test('public deployment check permits an actually empty staff directory without 
     }) };
     return {};
   }));
-  assert.equal(result.expectedPages, 16 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
+  assert.equal(result.expectedPages, 18 + buildPrograms.length * 2 + careersSnapshot.opportunities.length * 2);
   assert.deepEqual(result.failures, []);
 });
 

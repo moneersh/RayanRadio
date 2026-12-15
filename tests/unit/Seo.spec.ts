@@ -59,6 +59,19 @@ describe('reactive page metadata and language navigation', () => {
     wrapper.unmount();
   });
 
+  it('links to the dedicated live listening page in both languages', async () => {
+    const { wrapper, router } = await setup();
+    const liveLink = () => wrapper.findAll('.desktop-nav a')
+      .find(link => link.text().trim() === ar.nav.live);
+    expect(liveLink()?.attributes('href')).toBe('/live/');
+    await router.push('/en/programs/sabahak-ma-rama/');
+    await flushPromises();
+    const englishLiveLink = wrapper.findAll('.desktop-nav a')
+      .find(link => link.text().trim() === en.nav.live);
+    expect(englishLiveLink?.attributes('href')).toBe('/en/live/');
+    wrapper.unmount();
+  });
+
   it('refreshes search and social summaries when the route and language change', async () => {
     const { wrapper, router, head } = await setup();
     const meta = async (attribute: 'name' | 'property', key: string) => {

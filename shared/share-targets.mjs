@@ -34,6 +34,10 @@ export function normalizeShareUrl(value) {
   } catch { return ''; }
 }
 
+/**
+ * @param {{url?: string,title?: string,description?: string,content?: string,image?: string,streamUrl?: string,type?: string,id?: string,attribution?: string}} input
+ * @returns {{url:string,title:string,description:string,content:string,image:string,streamUrl:string,type:string,id:string,attribution:string}}
+ */
 export function normalizeSharePayload(input = {}) {
   const url = normalizeShareUrl(input.url);
   return {
@@ -42,6 +46,7 @@ export function normalizeSharePayload(input = {}) {
     description: cleanShareText(input.description, 1200),
     content: cleanShareText(input.content, 100000),
     image: normalizeShareUrl(input.image),
+    streamUrl: normalizeShareUrl(input.streamUrl),
     type: cleanShareText(input.type || 'page', 24).toLowerCase() || 'page',
     id: cleanShareText(input.id, 180),
     attribution: cleanShareText(input.attribution || 'Rayan FM 90.2', 180),
@@ -54,9 +59,14 @@ export function shareHeadline(payload) {
   return value.title ? `${value.title}\n${value.url}` : value.url;
 }
 
-export function shareCopyText(kind, input) {
+/**
+ * @param {string} kind
+ * @param {{url?: string,title?: string,description?: string,content?: string,image?: string,streamUrl?: string,type?: string,id?: string,attribution?: string}} input
+ */
+export function shareCopyText(kind = 'link', input = {}) {
   const value = normalizeSharePayload(input);
   if (kind === 'link') return value.url;
+  if (kind === 'stream') return value.streamUrl;
   if (kind === 'headline') return shareHeadline(value);
   const body = value.content || value.description;
   return [value.title, body, value.attribution, value.url].filter(Boolean).join('\n\n');
