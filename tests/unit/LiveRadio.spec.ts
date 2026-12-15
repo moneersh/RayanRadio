@@ -4,7 +4,6 @@ import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import Live from '../../src/pages/Live.vue';
-import { radioConfig } from '../../src/config/radio';
 import { trackRadioEvent } from '../../src/utils/analytics';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
@@ -115,16 +114,6 @@ describe('Live Radio page', () => {
           headers: { 'Content-Type': 'application/json' },
         });
 
-        it('renders This Week schedule as an accessible table', async () => {
-          const page = await setup();
-          await page.findAll('[role="tab"]')[1].trigger('click');
-          await flushPromises();
-          console.log('partial debug', scheduleCalls, fetcher.mock.calls.map(call => String(call[0])), page.text());
-          expect(page.find('.radio-schedule-table').exists()).toBe(true);
-          expect(page.get('.radio-schedule-table thead').text()).toContain('Day');
-          expect(page.get('.radio-schedule-table thead').text()).toContain('Time');
-          expect(page.get('.radio-schedule-table thead').text()).toContain('Program');
-        });
       }
       return new Response(JSON.stringify({ countries: [{ country: 'United Kingdom', listeners: 17 }] }), {
         status: 200,
@@ -137,6 +126,16 @@ describe('Live Radio page', () => {
     expect(page.find('.radio-schedule-message').exists()).toBe(false);
     expect(page.get('.radio-schedule-table tbody td:last-child').text()).toBe('Morning schedule');
     expect(scheduleCalls).toBe(8);
+  });
+
+  it('renders This Week schedule as an accessible table', async () => {
+    const page = await setup();
+    await page.findAll('[role="tab"]')[1].trigger('click');
+    await flushPromises();
+    expect(page.find('.radio-schedule-table').exists()).toBe(true);
+    expect(page.get('.radio-schedule-table thead').text()).toContain('Day');
+    expect(page.get('.radio-schedule-table thead').text()).toContain('Time');
+    expect(page.get('.radio-schedule-table thead').text()).toContain('Program');
   });
 
   it('shows a meaningful unavailable state when a widget fails', async () => {
