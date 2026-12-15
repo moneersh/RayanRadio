@@ -69,6 +69,16 @@
           >
             {{ t('programs.host') }} <strong>{{ localizedHost }}</strong>
           </p>
+          <div class="program-detail-actions">
+            <SmartShare
+              :id="program.id"
+              type="program"
+              :title="localizedTitle"
+              :description="shareDescription"
+              :image="shareImage"
+              :url="shareUrl"
+            />
+          </div>
           <div
             v-if="localizedSchedule"
             class="schedule-panel"
@@ -169,7 +179,7 @@
 </template>
 
 <script setup lang="ts">
-import { localizedPath } from "../../seo/site";
+import { localizedPath, programPath, SITE_PREVIEW_IMAGE, SITE_URL } from "../../seo/site";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Program } from "../../types/content";
@@ -178,6 +188,8 @@ import { programImageUrl } from "../../utils/programsApi";
 import logoUrl from "../../assets/logos/logo.png";
 import ProgramEpisodes from "./ProgramEpisodes.vue";
 import MarkdownContent from "../common/MarkdownContent.vue";
+import SmartShare from "../sharing/SmartShare.vue";
+import { articleMarkdownPlainText } from "../../../shared/article-markdown.mjs";
 
 const props = defineProps<{ program: Program }>();
 const { locale, t } = useI18n();
@@ -187,6 +199,13 @@ const playError = ref(false);
 const artworkUrl = computed(() => programImageUrl(props.program.image));
 const localizedTitle = computed(() => locale.value === "en" ? props.program.titleEn || props.program.title : props.program.title);
 const localizedDescription = computed(() => locale.value === "en" ? props.program.descriptionEn || props.program.description : props.program.description);
+const shareUrl = computed(() => `${SITE_URL}${localizedPath(programPath(props.program), locale.value)}`);
+const shareImage = computed(() => {
+  const image = artworkUrl.value;
+  if (!image) return SITE_PREVIEW_IMAGE;
+  return /^https?:\/\//i.test(image) ? image : `${SITE_URL}${image.startsWith('/') ? '' : '/'}${image}`;
+});
+const shareDescription = computed(() => articleMarkdownPlainText(localizedDescription.value || '') || t('share.programFallbackDescription'));
 const localizedSchedule = computed(() => locale.value === "en" ? props.program.scheduleEn || props.program.schedule : props.program.schedule);
 const localizedHost = computed(() => locale.value === "en" ? props.program.hostEn || props.program.host : props.program.host);
 const localizedTags = computed(() => (locale.value === "en" ? props.program.tagsEn?.length ? props.program.tagsEn : props.program.tags : props.program.tags) || []);
@@ -231,6 +250,7 @@ const playLive = async () => {
 .detail-content h1 { font-size: clamp(30px, 4vw, 46px); font-weight: 800; line-height: 1.45; margin: 0 0 14px; }
 .program-host { font-size: 14px; color: #4a5d82; line-height: 1.8; margin: 0 0 24px; }
 .program-host strong { font-weight: 600; color: #25397C; }
+.program-detail-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 22px; }
 .schedule-panel { display: flex; align-items: flex-start; gap: 16px; padding: 24px; background: #fff; border: 1px solid #DEE5F3; border-radius: 16px; margin-bottom: 24px; }
 .schedule-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; background: #edf1fa; border-radius: 12px; }
 .schedule-panel h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #4a5d82; }

@@ -53,6 +53,19 @@
             class="staff-description"
           />
           <div
+            v-if="pageShareUrl"
+            class="staff-page-share"
+          >
+            <SmartShare
+              id="team"
+              type="page"
+              :title="pageShareTitle"
+              :description="pageShareDescription"
+              :image="SITE_PREVIEW_IMAGE"
+              :url="pageShareUrl"
+            />
+          </div>
+          <div
             v-if="teamMembers.length"
             class="staff-summary"
           >
@@ -208,13 +221,24 @@
                 :name="member.name"
                 :links="member.socialLinks"
               />
-              <router-link
-                :to="member.profilePath"
-                class="staff-profile-link"
-              >
-                {{ locale === 'ar' ? 'عرض الملف التعريفي' : 'View profile' }}
-                <span aria-hidden="true">↗</span>
-              </router-link>
+              <div class="staff-card-actions">
+                <router-link
+                  :to="member.profilePath"
+                  class="staff-profile-link"
+                >
+                  {{ locale === 'ar' ? 'عرض الملف التعريفي' : 'View profile' }}
+                  <span aria-hidden="true">↗</span>
+                </router-link>
+                <SmartShare
+                  :id="member.id"
+                  type="team"
+                  :title="member.name"
+                  :description="member.shareDescription"
+                  :image="member.shareImage"
+                  :url="member.shareUrl"
+                  variant="inline"
+                />
+              </div>
             </div>
           </article>
         </div>
@@ -233,7 +257,10 @@ import TeamIllustration from "./TeamIllustration.vue";
 import StaffSocialLinks from "./StaffSocialLinks.vue";
 import MarkdownContent from "../common/MarkdownContent.vue";
 import { staffProfilePath } from "../../../shared/staff-profile.mjs";
-import { TEAM_DIRECTORY_COPY } from "../../../shared/team-directory.mjs";
+import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from "../../../shared/team-directory.mjs";
+import { articleMarkdownPlainText } from "../../../shared/article-markdown.mjs";
+import { SITE_PREVIEW_IMAGE, SITE_URL } from "../../seo/site";
+import SmartShare from "../sharing/SmartShare.vue";
 
 const { locale } = useI18n();
 const props = withDefaults(defineProps<{ embedded?: boolean; pageHeader?: boolean }>(), { embedded: false, pageHeader: false });
@@ -311,16 +338,29 @@ const teamDescription = computed(() => props.pageHeader ? directoryCopy.value.de
 const teamStatus = computed(() => locale.value === "ar"
   ? staffStore.staffData ? "تعذر تحديث معلومات الفريق مؤقتاً." : "معلومات الفريق غير متاحة مؤقتاً."
   : staffStore.staffData ? "Unable to refresh team information temporarily." : "Team information is temporarily unavailable.");
-const teamMembers = computed(() => staffStore.teamMembers.map(member => ({
-  id: member.id,
-  profilePath: staffProfilePath(member, locale.value),
-  name: locale.value === "ar" ? member.nameAr : member.nameEn,
-  position: locale.value === "ar" ? member.positionAr : member.positionEn,
-  image: staffImageUrl(member.image),
-  bio: locale.value === "ar" ? member.bio.ar : member.bio.en,
-  iconPaths: roleIcon(member),
-  socialLinks: member.socialLinks,
-})));
+const absoluteAsset = (value: string) => !value ? SITE_PREVIEW_IMAGE : /^https?:\/\//i.test(value) ? value : `${SITE_URL}${value.startsWith('/') ? '' : '/'}${value}`;
+const teamMembers = computed(() => staffStore.teamMembers.map(member => {
+  const profilePath = staffProfilePath(member, locale.value);
+  const bio = locale.value === "ar" ? member.bio.ar : member.bio.en;
+  const image = staffImageUrl(member.image);
+  const plainBio = articleMarkdownPlainText(bio);
+  return {
+    id: member.id,
+    profilePath,
+    shareUrl: `${SITE_URL}${profilePath}`,
+    shareImage: absoluteAsset(image),
+    name: locale.value === "ar" ? member.nameAr : member.nameEn,
+    position: locale.value === "ar" ? member.positionAr : member.positionEn,
+    image,
+    bio,
+    shareDescription: plainBio || (locale.value === "ar" ? `تعرّف إلى ${member.nameAr} ضمن فريق إذاعة الريّان 90.2.` : `Meet ${member.nameEn} on the Rayan FM 90.2 team.`),
+    iconPaths: roleIcon(member),
+    socialLinks: member.socialLinks,
+  };
+}));
+const pageShareTitle = computed(() => teamTitle.value || directoryCopy.value.heading);
+const pageShareDescription = computed(() => props.pageHeader ? directoryCopy.value.description : articleMarkdownPlainText(teamDescription.value || '') || directoryCopy.value.description);
+const pageShareUrl = computed(() => props.pageHeader ? `${SITE_URL}${teamDirectoryPath(locale.value)}` : '');
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join("");
 const refreshTeam = () => { void staffStore.fetchStaffData(controller.signal); };
 
@@ -357,7 +397,10 @@ onBeforeUnmount(() => {
 .staff-intro :is(h1, h2) { margin: 0 0 16px; font-size: clamp(26px, 3vw, 36px); font-weight: 800; line-height: 1.4; }
 .is-page-header .staff-intro h1 { font-size: clamp(30px, 4vw, 44px); }
 .staff-description { max-width: 76ch; margin: 0; color: #4a5d82; font-size: 16px; line-height: 1.9; }
+.staff-page-share { margin-top: 18px; }
 .staff-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; padding: 10px 16px; border: 1px solid #dee5f3; border-radius: 12px; background: #fff; font-size: 14px; }
+.staff-card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 16px; }
+.staff-card-actions .staff-profile-link { margin-top: 0; }
 .staff-summary svg { color: #1a4d9f; }
 .staff-summary strong { font-size: 20px; line-height: 1; }
 .staff-intro-art { width: 100%; max-width: 260px; justify-self: center; text-align: center; }

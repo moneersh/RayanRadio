@@ -20,6 +20,12 @@ Parameters are `channel` (the registry ID), `link_url` (the registry's canonical
 
 Check `rayan_channel_click` and its parameters in Analytics Realtime or DebugView after deployment. For a per-channel custom report, an Analytics Editor can create the event-scoped custom dimension **Channel**, using event parameter `channel`; [Google's custom-dimension instructions](https://support.google.com/analytics/answer/14239696) describe the required role and reporting availability. This does not connect Analytics to a social platform's private insights API. The CMS's native YouTube, Facebook, and Instagram reports use their own connections.
 
+## Content sharing
+
+Rayan Smart Share sends `rayan_content_share` when a visitor chooses a direct social platform, copies a link, copies a headline and link, copies full content, or completes a system share. Its parameters are `content_type` (`news`, `team`, `program`, `episode`, `video`, `live`, or `page`), `content_id`, `share_method` (`facebook`, `whatsapp`, `telegram`, `x`, `linkedin`, `email`, `copy_link`, `copy_headline`, `copy_content`, or `native`), `page_location`, `page_title`, and `language`. Page query strings and fragments are removed. Copy text and share messages are not transmitted to Analytics.
+
+The Web Share API does not tell the page which application the visitor selected. Native shares are therefore recorded as `native` and must not be treated as a specific social platform. News pages use the same event name from the fixed nonced client when a Google tag or `dataLayer` is available; the Google Tag Manager container is still loaded only by the main website template. The Vue implementation is in `src/composables/useSmartShare.ts` and `src/utils/analytics.ts`; the server-rendered news integration is in `src/components/sharing/news-share.ts` and `server/cms/publishing-public.mjs`.
+
 ## Verification and privacy
 
 In Tag Assistant, `gtm.init`, `gtm.dom`, `gtm.load`, consent initialization, and `set` messages do not each require an Analytics hit. The reported "Hits delayed" means collection waited for destination configuration; inspect the resulting hits and Analytics Realtime before treating it as an error. See Google's [trigger lifecycle](https://support.google.com/tagmanager/answer/7679319) and [Google tag API reference](https://developers.google.com/tag-platform/gtagjs/reference).

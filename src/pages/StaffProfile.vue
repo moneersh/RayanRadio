@@ -72,6 +72,16 @@
             :name="name"
             :links="member.socialLinks"
           />
+          <div class="staff-profile-actions">
+            <SmartShare
+              :id="member.id"
+              type="team"
+              :title="name"
+              :description="shareDescription"
+              :image="shareImage"
+              :url="shareUrl"
+            />
+          </div>
         </div>
       </article>
     </div>
@@ -123,9 +133,12 @@ import { useStaffStore } from '../store/useStaffStore';
 import { staffImageUrl } from '../utils/staffApi';
 import { teamDirectoryPath } from '../../shared/team-directory.mjs';
 import { useSeo } from '../composables/useSeo';
-import { staffProfileBio, staffProfileMatches, staffProfileName, staffProfilePath, staffProfilePosition } from '../../shared/staff-profile.mjs';
+import { staffProfileBio, staffProfileImage, staffProfileMatches, staffProfileName, staffProfilePath, staffProfilePosition } from '../../shared/staff-profile.mjs';
+import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
+import { SITE_PREVIEW_IMAGE, SITE_URL } from '../seo/site';
 import MarkdownContent from '../components/common/MarkdownContent.vue';
 import StaffSocialLinks from '../components/about/StaffSocialLinks.vue';
+import SmartShare from '../components/sharing/SmartShare.vue';
 import NotFound from './NotFound.vue';
 
 const route = useRoute();
@@ -139,6 +152,9 @@ const name = computed(() => member.value ? staffProfileName(member.value, locale
 const position = computed(() => member.value ? staffProfilePosition(member.value, locale.value) : '');
 const biography = computed(() => member.value ? staffProfileBio(member.value, locale.value) : '');
 const picture = computed(() => member.value ? staffImageUrl(member.value.image) : '');
+const shareUrl = computed(() => member.value ? `${SITE_URL}${staffProfilePath(member.value, locale.value)}` : '');
+const shareImage = computed(() => member.value ? staffProfileImage(member.value) || SITE_PREVIEW_IMAGE : SITE_PREVIEW_IMAGE);
+const shareDescription = computed(() => articleMarkdownPlainText(biography.value) || position.value);
 const initials = computed(() => name.value.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join(''));
 const imageFailed = ref(false);
 const controller = new AbortController();
@@ -182,6 +198,7 @@ onBeforeUnmount(() => { mounted = false; controller.abort(); });
 .staff-profile-biography h2 { margin: 0 0 16px; font-size: 20px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
 .staff-profile-bio { color: #4a5d82; font-size: 16px; line-height: 2; overflow-wrap: anywhere; }
 .staff-profile-social { margin-top: 24px; }
+.staff-profile-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .staff-profile-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding-inline: 24px; text-align: center; }
 .staff-profile-state h1 { margin: 0 0 12px; font-size: 28px; font-weight: 800; }
 .staff-profile-state p { margin: 0 0 20px; color: #4a5d82; line-height: 1.8; }

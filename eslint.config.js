@@ -44,6 +44,7 @@ export default [
         FormData: 'readonly',
         BeforeUnloadEvent: 'readonly',
         DOMParser: 'readonly', Window: 'readonly', HTMLScriptElement: 'readonly', HTMLFormElement: 'readonly', File: 'readonly',
+        HTMLCanvasElement: 'readonly', KeyboardEvent: 'readonly',
       },
       parserOptions: {
         parser: tseslint.parser,

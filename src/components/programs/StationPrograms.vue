@@ -4,6 +4,11 @@ import { useI18n } from "vue-i18n";
 import { useProgramsStore } from "../../store/useProgramsStore";
 import ProgramCard from "../cards/ProgramCard.vue";
 import MarkdownContent from "../common/MarkdownContent.vue";
+import SmartShare from "../sharing/SmartShare.vue";
+import { localizedPath, programPath, SITE_PREVIEW_IMAGE, SITE_URL } from "../../seo/site";
+import { programImageUrl } from "../../utils/programsApi";
+import { articleMarkdownPlainText } from "../../../shared/article-markdown.mjs";
+import type { Program } from "../../types/content";
 
 const { locale, t } = useI18n();
 defineProps<{ pageHeader?: boolean }>();
@@ -18,6 +23,16 @@ const copy = computed(() => {
     note: page.noteEn || page.note,
   } : page;
 });
+const pageShareTitle = computed(() => copy.value?.title || t('share.programsTitle'));
+const pageShareDescription = computed(() => articleMarkdownPlainText(copy.value?.description || '') || t('share.programsDescription'));
+const programShareUrl = (program: Program) => `${SITE_URL}${localizedPath(programPath(program), locale.value)}`;
+const programShareTitle = (program: Program) => locale.value === 'en' ? program.titleEn || program.title : program.title;
+const programShareDescription = (program: Program) => articleMarkdownPlainText(locale.value === 'en' ? program.descriptionEn || program.description : program.description) || t('share.programFallbackDescription');
+const programShareImage = (program: Program) => {
+  const image = programImageUrl(program.image);
+  if (!image) return SITE_PREVIEW_IMAGE;
+  return /^https?:\/\//i.test(image) ? image : `${SITE_URL}${image.startsWith('/') ? '' : '/'}${image}`;
+};
 onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(); });
 </script>
 
@@ -57,6 +72,19 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
         :heading-level="pageHeader ? 2 : 3"
         class="station-programs-description"
       />
+      <div
+        v-if="pageHeader"
+        class="station-programs-page-share"
+      >
+        <SmartShare
+          id="programs"
+          type="page"
+          :title="pageShareTitle"
+          :description="pageShareDescription"
+          :image="SITE_PREVIEW_IMAGE"
+          :url="`${SITE_URL}${localizedPath('/programs', locale)}`"
+        />
+      </div>
       <p
         v-if="store.loading"
         role="status"
@@ -83,11 +111,22 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
         <li
           v-for="program in programs"
           :key="program.id"
+          class="station-program-item"
         >
           <ProgramCard
             :program="program"
             :heading-level="pageHeader ? 'h2' : 'h3'"
             class="station-program-link"
+          />
+          <SmartShare
+            :id="program.id"
+            class="station-program-share"
+            type="program"
+            :title="programShareTitle(program)"
+            :description="programShareDescription(program)"
+            :image="programShareImage(program)"
+            :url="programShareUrl(program)"
+            variant="floating"
           />
         </li>
       </ul>
@@ -114,6 +153,9 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
 .station-programs-description { max-width: 75ch; margin: 16px 0 32px; color: #4a5d82; font-size: 16px; line-height: 1.8; }
 .station-programs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
 .station-programs-grid > li { min-width: 0; }
+.station-program-item { position: relative; }
+.station-program-share { position: absolute; z-index: 2; inset-block-start: 12px; inset-inline-end: 12px; }
+.station-programs-page-share { margin: -12px 0 24px; }
 .station-program-link { height: 100%; }
 .station-programs-note { margin: 20px 0 0; color: #4a5d82; font-size: 13px; line-height: 1.9; }
 .station-programs-message { margin-block: 20px; color: #4a5d82; }

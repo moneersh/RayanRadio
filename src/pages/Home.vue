@@ -43,6 +43,15 @@
             >
               {{ t('hero.explorePrograms') }}
             </router-link>
+            <SmartShare
+              id="home"
+              class="home-share"
+              type="page"
+              :title="t('share.homeTitle')"
+              :description="t('share.homeDescription')"
+              :image="SITE_PREVIEW_IMAGE"
+              :url="`${SITE_URL}${localizedPath('/', locale)}`"
+            />
           </div>
         </div>
         <div
@@ -205,7 +214,7 @@
 </template>
 
 <script setup lang="ts">
-import { localizedPath } from "../seo/site";
+import { localizedPath, SITE_PREVIEW_IMAGE, SITE_URL } from "../seo/site";
 import { useRadioToggle } from "../composables/useRadioToggle";
 import { useSeo } from "../composables/useSeo";
 import { useRandomBackground } from "../composables/useRandomBackground";
@@ -213,6 +222,7 @@ import BroadcastingPlatforms from "../components/contact/BroadcastingPlatforms.v
 import StationPrograms from "../components/programs/StationPrograms.vue";
 import ListenerVoices from "../components/home/ListenerVoices.vue";
 import NewsFeature from "../components/home/NewsFeature.vue";
+import SmartShare from "../components/sharing/SmartShare.vue";
 import { useI18n } from "vue-i18n";
 
 const { t, locale } = useI18n();
@@ -268,7 +278,9 @@ const handlePlayStream = async () => {
 [dir="rtl"] .hero-copy h1 { letter-spacing: 0; }
 .hero-subtitle { color: #ffb47b; font-size: clamp(19px, 2.2vw, 27px); font-weight: 600; line-height: 1.6; margin: 12px 0 16px; }
 .hero-description { max-width: 54ch; color: #e0e8f7; font-size: 16px; line-height: 1.9; margin: 0; }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 30px; }
+.hero-actions :deep(.smart-share-trigger) { color: #fff; border-color: rgb(255 255 255 / 35%); background: rgb(255 255 255 / 5%); }
+.hero-actions :deep(.smart-share-trigger:hover) { color: #fff; border-color: #fff; background: rgb(255 255 255 / 12%); }
 .home-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 22px; border: 1px solid transparent; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
 .button-orange { color: #172656; background: #F57E20; box-shadow: 0 4px 16px rgb(0 0 0 / 10%); }
 .button-orange:hover { background: #ffa356; }

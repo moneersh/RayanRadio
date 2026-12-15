@@ -14,6 +14,8 @@ import {
 import { installRadioStatusPolling, type PublicRadioStatus } from "./radio-status";
 import { createRadioMediaSession } from "./media-session";
 import { SHOUTSTREAM_LINKS } from "../../data/shoutstream";
+import { localizedPath, SITE_URL } from "../../seo/site";
+import SmartShare from "../sharing/SmartShare.vue";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
@@ -332,6 +334,16 @@ onUnmounted(() => {
           :aria-label="t('player.volume')"
           @input="changeVolume"
         >
+        <SmartShare
+          id="live-radio"
+          class="player-share"
+          type="live"
+          :title="t('share.liveTitle')"
+          :description="t('share.liveDescription')"
+          :image="`${SITE_URL}/assets/images/live-studio.webp`"
+          :url="`${SITE_URL}${localizedPath('/', locale)}`"
+          variant="icon"
+        />
       </div>
 
       <div class="player-details">
@@ -403,6 +415,9 @@ onUnmounted(() => {
 .player-soundbar { display: flex; align-items: center; justify-content: center; gap: 4px; width: 96px; height: 38px; overflow: hidden; }
 .player-soundbar-line { flex: 0 0 3px; width: 3px; min-height: 4px; max-height: 32px; border-radius: 3px; background: linear-gradient(#ffb47b, var(--rayan-orange, #f57e20)); transition: height 60ms linear, opacity 100ms ease; }
 .player-volume { display: flex; align-items: center; gap: 12px; }
+.player-volume :deep(.smart-share-trigger) { width: 44px; height: 44px; min-height: 44px; padding: 0; border-color: rgb(255 255 255 / 22%); border-radius: 12px; background: rgb(255 255 255 / 5%); color: #fff; }
+.player-volume :deep(.smart-share-trigger:hover) { border-color: var(--rayan-orange, #f57e20); background: rgb(255 255 255 / 12%); }
+.player-volume :deep(.smart-share-trigger:focus-visible) { outline: 2px solid #ffb47b; outline-offset: 4px; }
 .player-mute { width: 44px; height: 44px; min-width: 44px; min-height: 44px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 12px; background: rgb(255 255 255 / 5%); color: #fff; }
 .player-mute:hover { border-color: var(--rayan-orange, #f57e20); background: rgb(255 255 255 / 12%); }
 .player-mute svg { width: 19px; height: 19px; }
@@ -436,7 +451,8 @@ onUnmounted(() => {
   .player-range { width: 84px; }
 }
 @media (max-width: 620px) {
-  .player-inner { grid-template-columns: 44px 44px minmax(0, 1fr) 30px 44px; gap: 10px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+  .player-inner { grid-template-columns: 44px 44px minmax(0, 1fr) 30px auto; gap: 10px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+  .player-volume { gap: 8px; }
   .player-artwork, .player-play { width: 44px; height: 44px; }
   .player-artwork { border-radius: 10px; }
   .player-title { font-size: 14px; }
@@ -445,7 +461,7 @@ onUnmounted(() => {
   .player-soundbar-line:nth-child(n+7), .player-range { display: none; }
 }
 @media (max-width: 400px) {
-  .player-inner { grid-template-columns: 44px 44px minmax(0, 1fr) 22px 44px; gap: 8px; min-height: 56px; padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); }
+  .player-inner { grid-template-columns: 44px 44px minmax(0, 1fr) 22px auto; gap: 8px; min-height: 56px; padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); }
   .player-station { gap: 5px; font-size: 9px; }
   .station-frequency { display: none; }
   .player-title { font-size: 13px; }

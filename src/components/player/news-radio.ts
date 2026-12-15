@@ -13,8 +13,9 @@ export function installNewsRadio(document: Document = window.document) {
   const locale = document.documentElement.lang === 'en' ? 'en' : 'ar';
   const t = labels[locale];
   const controls = [...document.querySelectorAll<HTMLElement>('[data-news-radio-toggle]')];
-  const title = root.querySelector<HTMLElement>('[data-news-radio-title]');
-  const status = root.querySelector<HTMLElement>('[data-news-radio-status]');
+  const titles = [...root.querySelectorAll<HTMLElement>('[data-news-radio-title]')];
+  const artists = [...root.querySelectorAll<HTMLElement>('[data-news-radio-artist]')];
+  const statuses = [...root.querySelectorAll<HTMLElement>('[data-news-radio-status]')];
   const view = document.defaultView;
   let destroyed = false;
   const updateHeight = () => {
@@ -34,9 +35,14 @@ export function installNewsRadio(document: Document = window.document) {
       const text = control.querySelector('[data-news-radio-label]');
       if (text) text.textContent = label;
     }
-    if (title) title.textContent = next.currentTrack?.title || t.live;
-    if (status) status.textContent = t[next.status as keyof typeof t] || t.ready;
-    media?.update({ title: next.currentTrack?.title || t.live, artist: next.artist || 'Rayan FM 90.2',
+    const nextTitle = next.currentTrack?.title || t.live;
+    const nextArtist = next.artist || 'Rayan FM 90.2';
+    const nextStatus = t[next.status as keyof typeof t] || t.ready;
+    for (const title of titles) { title.textContent = nextTitle; title.title = nextTitle; }
+    for (const artist of artists) artist.textContent = nextArtist;
+    for (const status of statuses) status.textContent = nextStatus;
+    root.classList.toggle('is-loading', Boolean(next.isLoading));
+    media?.update({ title: nextTitle, artist: nextArtist,
       stationName: 'Rayan FM 90.2', liveLabel: t.live, artwork: '/assets/logos/rayan-icon-512.png',
       playbackState: next.isPlaying ? 'playing' : 'paused' });
     updateHeight();
@@ -84,6 +90,7 @@ export function installNewsRadio(document: Document = window.document) {
     view?.removeEventListener('resize', updateHeight);
     resizeObserver?.disconnect();
     document.documentElement.style.removeProperty('--news-radio-space');
+    root.classList.remove('is-loading');
     controller.destroy();
     media?.destroy();
     root.hidden = true;

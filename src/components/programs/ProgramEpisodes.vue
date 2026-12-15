@@ -119,38 +119,51 @@
             <li
               v-for="video in videos"
               :key="video.id"
+              class="episode-item"
             >
-              <component
-                :is="canPreview(video) ? 'button' : 'a'"
-                :type="canPreview(video) ? 'button' : undefined"
-                :href="canPreview(video) ? undefined : youtubeWatchUrl(video.id)"
-                :target="canPreview(video) ? undefined : '_blank'"
-                :rel="canPreview(video) ? undefined : 'noopener noreferrer'"
-                :aria-pressed="canPreview(video) ? selectedVideo?.id === video.id : undefined"
-                :aria-label="t(canPreview(video) ? 'youtube.openVideo' : 'youtube.openExternalVideo', { title: video.title })"
-                :data-episode-id="video.id"
-                class="episode-option"
-                @click="canPreview(video) && openVideo(video, $event)"
-              >
-                <img
-                  v-if="video.thumbnailUrl && !brokenThumbnails.has(video.id)"
-                  :src="video.thumbnailUrl"
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  referrerpolicy="no-referrer"
-                  @error="brokenThumbnails.add(video.id)"
+              <div class="episode-row">
+                <component
+                  :is="canPreview(video) ? 'button' : 'a'"
+                  :type="canPreview(video) ? 'button' : undefined"
+                  :href="canPreview(video) ? undefined : youtubeWatchUrl(video.id)"
+                  :target="canPreview(video) ? undefined : '_blank'"
+                  :rel="canPreview(video) ? undefined : 'noopener noreferrer'"
+                  :aria-pressed="canPreview(video) ? selectedVideo?.id === video.id : undefined"
+                  :aria-label="t(canPreview(video) ? 'youtube.openVideo' : 'youtube.openExternalVideo', { title: video.title })"
+                  :data-episode-id="video.id"
+                  class="episode-option"
+                  @click="canPreview(video) && openVideo(video, $event)"
                 >
-                <span
-                  v-else
-                  class="episode-thumbnail"
-                  aria-hidden="true"
-                >▶</span>
-                <span class="episode-copy">
-                  <bdi>{{ video.title }}</bdi>
-                  <span>{{ t(canPreview(video) ? 'youtube.previewLabel' : 'youtube.externalOnly') }}</span>
-                </span>
-              </component>
+                  <img
+                    v-if="video.thumbnailUrl && !brokenThumbnails.has(video.id)"
+                    :src="video.thumbnailUrl"
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    referrerpolicy="no-referrer"
+                    @error="brokenThumbnails.add(video.id)"
+                  >
+                  <span
+                    v-else
+                    class="episode-thumbnail"
+                    aria-hidden="true"
+                  >▶</span>
+                  <span class="episode-copy">
+                    <bdi>{{ video.title }}</bdi>
+                    <span>{{ t(canPreview(video) ? 'youtube.previewLabel' : 'youtube.externalOnly') }}</span>
+                  </span>
+                </component>
+                <SmartShare
+                  :id="video.id"
+                  class="episode-share"
+                  type="episode"
+                  :title="video.title"
+                  :description="episodeShareDescription(video)"
+                  :image="video.thumbnailUrl || SITE_PREVIEW_IMAGE"
+                  :url="youtubeWatchUrl(video.id)"
+                  variant="icon"
+                />
+              </div>
             </li>
           </ul>
           <p
@@ -178,11 +191,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { localizedPath } from '../../seo/site';
+import { localizedPath, SITE_PREVIEW_IMAGE } from '../../seo/site';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import type { YouTubeVideo } from '../../types/youtube';
 import { fetchYouTubeVideos, YouTubeApiError, youtubeWatchUrl } from '../../utils/youtubeApi';
 import YouTubePlayer from './YouTubePlayer.vue';
+import SmartShare from '../sharing/SmartShare.vue';
 
 const props = defineProps<{ playlistId: string }>();
 const { locale, t } = useI18n({ useScope: 'global' });
@@ -204,6 +218,7 @@ let controller: AbortController | undefined;
 let mounted = false;
 let openingButton: HTMLElement | null = null;
 const canPreview = (video: YouTubeVideo) => video.embeddable && video.liveBroadcastContent === 'none';
+const episodeShareDescription = (video: YouTubeVideo) => video.description || t('share.episodeFallbackDescription');
 
 function cancel() {
   requestVersion++;
@@ -315,6 +330,10 @@ onBeforeUnmount(() => { mounted = false; cancel(); });
 .episode-menu { min-width: 0; padding: 18px; border: 1px solid #dee5f3; border-radius: 14px; background: #fff; }
 .episode-menu-hint { margin: 0 0 14px; color: #4a5d82; font-size: 14px; line-height: 1.8; }
 .episode-list { max-height: 480px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; display: grid; gap: 8px; padding: 4px; margin: 0; list-style: none; }
+.episode-item { min-width: 0; }
+.episode-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.episode-row .episode-option { flex: 1; width: auto; min-width: 0; }
+.episode-share { flex: none; }
 .episode-option { display: flex; align-items: center; width: 100%; min-height: 76px; gap: 14px; padding: 10px; border: 1px solid #dee5f3; border-radius: 10px; background: #f5f7fc; color: #25397c; text-align: start; text-decoration: none; cursor: pointer; }
 .episode-option:hover { border-color: #25397c; }
 .episode-option[aria-pressed="true"] { border-color: #25397c; background: #eaf0fb; box-shadow: inset 3px 0 #f57e20; }

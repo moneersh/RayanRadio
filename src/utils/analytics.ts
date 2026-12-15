@@ -24,7 +24,15 @@ interface ChannelClickParameters {
   page_title: string;
   language: string;
 }
-type AnalyticsCommand = ScrollCommand | ['event', 'rayan_channel_click', ChannelClickParameters];
+export interface ContentShareParameters {
+  content_type: string;
+  content_id: string;
+  share_method: string;
+  page_location: string;
+  page_title: string;
+  language: string;
+}
+type AnalyticsCommand = ScrollCommand | ['event', 'rayan_channel_click', ChannelClickParameters] | ['event', 'rayan_content_share', ContentShareParameters];
 type AnalyticsWindow = Window & {
   gtag?: (...command: AnalyticsCommand) => void;
   dataLayer?: unknown[];
@@ -50,6 +58,20 @@ function sendAnalyticsEvent(...command: AnalyticsCommand) {
     queue.push(arguments);
   }
   enqueue(...command);
+}
+
+/** Record content sharing without copying page queries, fragments, or message text. */
+export function trackContentShare(input: Omit<ContentShareParameters, 'page_location' | 'page_title' | 'language'> & Partial<Pick<ContentShareParameters, 'page_title' | 'language'>>): void {
+  if (typeof window === 'undefined') return;
+  const language = input.language || (document.documentElement.lang === 'en' ? 'en' : 'ar');
+  sendAnalyticsEvent('event', 'rayan_content_share', {
+    content_type: String(input.content_type || 'page').slice(0, 32),
+    content_id: String(input.content_id || '').slice(0, 180),
+    share_method: String(input.share_method || '').slice(0, 32),
+    page_location: window.location.href.split(/[?#]/, 1)[0],
+    page_title: String(input.page_title || document.title || ''),
+    language,
+  });
 }
 
 /** Identify only the station's published profiles, without transmitting URL input. */

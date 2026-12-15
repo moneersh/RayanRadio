@@ -277,12 +277,23 @@
                 >
                   {{ t('youtube.externalOnly') }}
                 </p>
-                <a
-                  :href="youtubeWatchUrl(video.id)"
-                  target="_blank"
-                  rel="noopener"
-                  class="video-watch"
-                >{{ t('youtube.watchOnYouTube') }}<span aria-hidden="true">↗</span></a>
+                <div class="video-actions">
+                  <a
+                    :href="youtubeWatchUrl(video.id)"
+                    target="_blank"
+                    rel="noopener"
+                    class="video-watch"
+                  >{{ t('youtube.watchOnYouTube') }}<span aria-hidden="true">↗</span></a>
+                  <SmartShare
+                    :id="video.id"
+                    type="video"
+                    :title="video.title"
+                    :description="videoShareDescription(video)"
+                    :image="video.thumbnailUrl || SITE_PREVIEW_IMAGE"
+                    :url="youtubeWatchUrl(video.id)"
+                    variant="inline"
+                  />
+                </div>
               </div>
             </article>
           </div>
@@ -349,11 +360,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 import YouTubePlayer from '../components/programs/YouTubePlayer.vue';
 import StationPrograms from '../components/programs/StationPrograms.vue';
+import SmartShare from '../components/sharing/SmartShare.vue';
 import { useYouTubeCatalog } from '../store/useYouTubeCatalog';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useSeo } from '../composables/useSeo';
 import { useRadioToggle } from '../composables/useRadioToggle';
-import { localizedPath } from '../seo/site';
+import { localizedPath, SITE_PREVIEW_IMAGE } from '../seo/site';
 import { YOUTUBE_CHANNEL_URL, youtubeWatchUrl } from '../utils/youtubeApi';
 import type { YouTubeVideo } from '../types/youtube';
 
@@ -371,6 +383,7 @@ const selectedTotal = computed(() => catalogStore.selectedCategory
   : catalogStore.catalog?.totalVideos ?? 0);
 const number = (value: number) => new Intl.NumberFormat(locale.value === 'ar' ? 'ar' : 'en').format(value);
 const canPreview = (video: YouTubeVideo) => video.embeddable && video.liveBroadcastContent === 'none';
+const videoShareDescription = (video: YouTubeVideo) => video.description || t('share.videoFallbackDescription');
 const formatDate = (value: string) => new Intl.DateTimeFormat(locale.value === 'ar' ? 'ar' : 'en', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(value));
 const formatDuration = (seconds: number) => {
   const whole = Math.floor(seconds);
@@ -494,6 +507,8 @@ useSeo();
 .video-date { color: #68799a; font-size: 12px; line-height: 1.7; }
 .video-description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 12px 0 0; color: #4a5d82; font-size: 13px; line-height: 1.9; overflow-wrap: anywhere; white-space: pre-line; }
 .video-availability { margin: 12px 0 0; color: #a8480c; font-size: 12px; line-height: 1.8; }
+.video-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 12px; }
+.video-actions .video-watch { margin-top: 0; }
 .video-watch { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-top: 12px; color: #25397c; font-size: 13px; font-weight: 600; text-underline-offset: 4px; }
 .load-more-row { display: flex; justify-content: center; margin-top: 32px; }
 .programs-button:disabled { opacity: 0.65; cursor: wait; }
