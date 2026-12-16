@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, loadEnv, type ProxyOptions } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { radioWidgetDev } from "./radio-widget-dev.mjs";
 
 const localNewsCspHash = "'sha256-EHtmdUYlJ2KKinL6R/Xt7DXFInOLyw1Q3nK+fc6IFrA='";
 
@@ -68,10 +69,9 @@ function localNewsProxy(target: string, siteOrigin: string): ProxyOptions {
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
-  // Public reads work in the ordinary website preview without a local Worker:
-  // every proxy defaults to the deployed public API. Set the matching
-  // *_DEV_API_TARGET variable to use a local Worker instead, as
-  // npm run dev:cloudflare does.
+  // Schedule/country reads use the current local backend helpers by default.
+  // Other APIs use deployed public endpoints unless *_DEV_API_TARGET selects
+  // a local Worker, as npm run dev:cloudflare does.
   const siteOrigin = "https://rayanfm.net";
   const staffDevApiTarget = process.env.STAFF_DEV_API_TARGET || "https://admin.rayanfm.net";
   const cmsDevApiTarget = process.env.CMS_DEV_API_TARGET || staffDevApiTarget;
@@ -104,7 +104,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     base,
-    plugins: [vue()],
+    plugins: [vue(), radioWidgetDev(!process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET)],
     resolve: {
       alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
     },

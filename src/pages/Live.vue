@@ -175,15 +175,6 @@ onMounted(() => {
               dir="ltr"
             >FM 90.2</span>
           </div>
-          <div class="live-artwork">
-            <img
-              :src="radioConfig.artwork"
-              :alt="t('player.stationArtwork')"
-              width="240"
-              height="240"
-              decoding="async"
-            >
-          </div>
           <div class="live-now-playing">
             <ShoutstreamStatus
               :fallback-title="playerStore.currentTrackTitle"
@@ -386,9 +377,7 @@ onMounted(() => {
 .live-status { display: inline-flex; align-items: center; gap: 8px; color: #e1e8f7; font-size: 12px; font-weight: 700; }
 .live-status-dot { width: 8px; height: 8px; border-radius: 50%; background: #f57e20; box-shadow: 0 0 0 5px rgb(245 126 32 / 16%); }
 .live-frequency { color: #ffb47b; font: 700 12px/1.5 "Inter", "Segoe UI", sans-serif; letter-spacing: .08em; }
-.live-artwork { width: min(100%, 240px); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border: 1px solid rgb(255 255 255 / 22%); border-radius: 22px; background: #fff; box-shadow: 0 14px 36px rgb(0 0 0 / 16%); }
-.live-artwork img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.live-now-playing { margin-top: 22px; text-align: center; }
+.live-now-playing { text-align: center; }
 .live-now-playing p { margin: 0 0 6px; color: #dce5f7; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .live-now-playing h2 { margin: 0; color: #fff; font-size: 20px; line-height: 1.5; }
 .live-now-playing span { display: block; margin-top: 4px; color: #dce5f7; font-size: 13px; }
@@ -425,7 +414,6 @@ onMounted(() => {
   .live-actions { align-items: stretch; flex-direction: column; }
   .live-play-button, .live-actions :deep(.smart-share-trigger) { width: 100%; }
   .live-console { padding: 20px; border-radius: 18px; }
-  .live-artwork { max-width: 210px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .live-page * { transition: none !important; }

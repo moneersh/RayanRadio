@@ -50,14 +50,15 @@ describe('Shoutstream native status', () => {
     expect(parseShoutstreamStatus({ ...fixture, coverart: 'javascript:alert(1)' })?.coverArt).toBe('');
   });
 
-  it('loads the public JSON endpoint and renders native status data', async () => {
+  it('renders the listener estimate while preserving raw server data', async () => {
+    const i18n = createI18n({ legacy: false, locale: 'en', messages: { ar, en } });
     wrapper = mount(ShoutstreamStatus, {
       props: {
         fallbackTitle: 'Fallback title',
         fallbackStation: 'Fallback station',
       },
       global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages: { ar, en } })],
+        plugins: [i18n],
       },
     });
     await flushPromises();
@@ -66,9 +67,14 @@ describe('Shoutstream native status', () => {
       expect.objectContaining({ credentials: 'omit', cache: 'no-store' }),
     );
     expect(wrapper.get('h2').text()).toBe(fixture.nowplaying);
-    expect(wrapper.text()).toContain('56');
+    expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('392');
+    expect(wrapper.emitted('load')?.[0]?.[0]).toEqual(expect.objectContaining({ connections: 56 }));
     expect(wrapper.text()).toContain('128 kbps');
     expect(wrapper.text()).toContain('audio/aacp');
+
+    i18n.global.locale.value = 'ar';
+    await flushPromises();
+    expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('٣٩٢');
   });
 
   it('shows a fallback error state when the endpoint fails', async () => {

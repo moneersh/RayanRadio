@@ -22,6 +22,8 @@ npm run dev
 
 Vite serves the frontend at `http://localhost:3000`. After configuring the contact backend using [Contact setup](docs/CONTACT_SETUP.md), `npm run dev:with-api` starts the frontend and Node/SQLite inquiry API together. `npm run youtube:worker:dev` starts the separate local YouTube catalog Worker on port 8788.
 
+`npm run dev` runs the live-page schedule and country-statistics handlers locally, fetching current data from Shoutstream with the checked-out server code. Set `CMS_DEV_API_TARGET` or `STAFF_DEV_API_TARGET` to send these requests to a specific Worker instead. Other CMS feeds use the deployed public API by default.
+
 For the Cloudflare backend workflow, follow [Cloudflare setup and releases](docs/CLOUDFLARE.md), apply the local D1 migrations, and run `npm run dev:cloudflare`. This builds the CMS assets and starts Vite plus the contact, YouTube, and staff Workers on ports 8787/8788/8789. Private development settings stay in each Worker's ignored `.dev.vars` file; templates are provided. `npm run cloudflare:plan` validates the checked-in contact and YouTube resources offline, `cloudflare:status` checks their production resource metadata and migrations, and `cloudflare:check` runs their public readiness checks. The staff CMS has [separate setup and deployment commands](docs/CMS.md).
 
 ```sh

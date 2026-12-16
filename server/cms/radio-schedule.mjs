@@ -40,7 +40,7 @@ function stationOffset(at) {
   return Date.parse(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}.000Z`) - at;
 }
 
-function midnight(date) {
+export function radioScheduleMidnight(date) {
   const wall = calendarDate(date);
   if (wall === null) throw invalidDate();
   let at = wall;
@@ -61,7 +61,7 @@ function requestedDay(date, now) {
   const distance = (day - today) / DAY_MS;
   if (distance < -31 || distance > 6) throw invalidDate();
   const nextDate = new Date(day + DAY_MS).toISOString().slice(0, 10);
-  return { start: midnight(date), end: midnight(nextDate) };
+  return { start: radioScheduleMidnight(date), end: radioScheduleMidnight(nextDate) };
 }
 
 function timestamp(value) {

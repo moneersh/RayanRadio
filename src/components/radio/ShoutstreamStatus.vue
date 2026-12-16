@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { radioConfig } from "../../config/radio";
+import { formatListenerEstimate } from "../../utils/radioListeners";
 import { parseShoutstreamStatus, type ShoutstreamStatusData } from "./shoutstream-status";
 
 const props = withDefaults(defineProps<{
@@ -18,7 +19,7 @@ const emit = defineEmits<{
   load: [data: ShoutstreamStatusData];
   error: [];
 }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const status = ref<ShoutstreamStatusData | null>(null);
 const loading = ref(true);
 const failed = ref(false);
@@ -85,37 +86,23 @@ onUnmounted(() => {
     aria-live="polite"
   >
     <div class="shoutstream-status-main">
-      <div
-        v-if="status?.coverArt"
-        class="shoutstream-status-artwork"
-      >
-        <img
-          :src="status.coverArt"
-          :alt="status.serverName"
-          width="72"
-          height="72"
-          decoding="async"
-        >
-      </div>
-      <div class="min-w-0">
-        <p class="shoutstream-status-label">
-          {{ t("radio.nowPlaying") }}
-        </p>
-        <h2 dir="auto">
-          {{ status?.nowPlaying || fallbackTitle || t("player.liveStream") }}
-        </h2>
-        <p dir="auto">
-          {{ status?.serverName || fallbackStation }}
-        </p>
-      </div>
+      <p class="shoutstream-status-label">
+        {{ t("radio.nowPlaying") }}
+      </p>
+      <h2 dir="auto">
+        {{ status?.nowPlaying || fallbackTitle || t("player.liveStream") }}
+      </h2>
+      <p dir="auto">
+        {{ status?.serverName || fallbackStation }}
+      </p>
     </div>
     <dl
       v-if="status"
       class="shoutstream-status-stats"
     >
       <div>
-        <dt>{{ t("radio.listeners") }}</dt>
-        <dd>{{ status.connections }}</dd>
+        <dt>{{ t("radio.estimatedListeners") }}</dt>
+        <dd>{{ formatListenerEstimate(status.connections, locale) }}</dd>
       </div>
       <div v-if="status.bitrate">
         <dt>{{ t("radio.bitrate") }}</dt>
@@ -145,9 +132,7 @@ onUnmounted(() => {
 
 <style scoped>
 .shoutstream-status { padding: 18px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 16px; background: rgb(255 255 255 / 6%); }
-.shoutstream-status-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.shoutstream-status-artwork { width: 72px; height: 72px; flex: none; overflow: hidden; border-radius: 12px; background: #fff; }
-.shoutstream-status-artwork img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shoutstream-status-main { min-width: 0; }
 .shoutstream-status-label { margin: 0 0 4px; color: #ffb47b; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .shoutstream-status h2 { margin: 0; color: #fff; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
 .shoutstream-status-main p:not(.shoutstream-status-label) { margin: 3px 0 0; color: #dce5f7; font-size: 12px; }

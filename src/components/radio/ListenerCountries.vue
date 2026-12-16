@@ -1,28 +1,52 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import FlagIcon, { isValidCountryCode, type CountryCode } from "vue3-flag-icons";
+import "flag-icons/css/flag-icons.min.css";
 import { radioConfig } from "../../config/radio";
+import { useRadioRefresh } from "../../composables/useRadioRefresh";
+import { formatListenerEstimate } from "../../utils/radioListeners";
+import { getAssetPath } from "../../utils/assets";
 
 interface ListenerCountry {
   country: string;
   listeners: number;
+  countryCode?: string;
 }
 
 const emit = defineEmits<{ load: []; error: [] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const countries = ref<ListenerCountry[]>([]);
 const loading = ref(true);
 const failed = ref(false);
+const failedFlags = ref(new Set<string>());
 let controller: AbortController | null = null;
 let active = true;
+const countryLabel = (country: string) => country.trim().toLowerCase() === "syria" ? "Suwayda" : country;
+const displayCountries = computed(() => countries.value.map(country => {
+  const label = countryLabel(country.country);
+  const suwayda = label.trim().toLowerCase() === "suwayda";
+  const code = typeof country.countryCode === "string" ? country.countryCode.toLowerCase() : "";
+  return {
+    ...country,
+    label,
+    flag: suwayda ? getAssetPath("assets/flags/suwayda.svg") : null,
+    flagCode: !suwayda && /^[a-z]{2}$/.test(code) && isValidCountryCode(code) ? code as CountryCode : null,
+  };
+}));
+const onFlagError = (flag: string | null) => {
+  if (flag) failedFlags.value.add(flag);
+};
 
-const load = async () => {
+const load = async (background = false) => {
   controller?.abort();
   controller = new AbortController();
   const requestController = controller;
   const timeout = setTimeout(() => requestController.abort(), 10000);
-  loading.value = true;
-  failed.value = false;
+  if (!background) {
+    loading.value = true;
+    failed.value = false;
+  }
   const read = async () => {
     const response = await fetch(radioConfig.countriesUrl, {
       method: "GET",
@@ -49,7 +73,9 @@ const load = async () => {
     }
     if (!active || requestController !== controller) return;
     countries.value = parsed;
+    failedFlags.value.clear();
     loading.value = false;
+    failed.value = false;
     emit("load");
   } catch {
     if (!active || requestController !== controller) return;
@@ -63,6 +89,7 @@ const load = async () => {
 };
 
 void load();
+useRadioRefresh(() => load(true));
 
 onUnmounted(() => {
   active = false;
@@ -98,15 +125,47 @@ onUnmounted(() => {
       class="listener-countries-list"
     >
       <li
-        v-for="(country, index) in countries"
+        v-for="country in displayCountries"
         :key="country.country"
       >
         <span
-          class="listener-countries-rank"
-          dir="ltr"
-        >{{ index + 1 }}</span>
-        <span dir="auto">{{ country.country }}</span>
-        <bdi dir="ltr">{{ country.listeners }}</bdi>
+          class="listener-country-flag"
+          aria-hidden="true"
+        >
+          <img
+            v-if="country.flag && !failedFlags.has(country.flag)"
+            :src="country.flag"
+            alt=""
+            width="42"
+            height="28"
+            loading="lazy"
+            decoding="async"
+            referrerpolicy="no-referrer"
+            @error="onFlagError(country.flag)"
+          >
+          <FlagIcon
+            v-else-if="country.flagCode"
+            :code="country.flagCode"
+            :size="28"
+            :title="country.label"
+          />
+          <svg
+            v-else
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="9"
+            />
+            <path d="M3 12h18M12 3a17 17 0 0 1 0 18 17 17 0 0 1 0-18Z" />
+          </svg>
+        </span>
+        <span dir="auto">{{ country.label }}</span>
+        <bdi dir="ltr">{{ formatListenerEstimate(country.listeners, locale) }}</bdi>
       </li>
     </ol>
   </section>
@@ -117,7 +176,9 @@ onUnmounted(() => {
 .listener-countries-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .listener-countries-list li { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 58px; padding: 10px 18px; border-top: 1px solid #edf1f8; color: #25397c; font-size: 14px; font-weight: 700; }
 .listener-countries-list li:first-child { border-top: 0; }
-.listener-countries-rank { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; color: #fff; background: #25397c; font-size: 12px; }
+.listener-country-flag { display: grid; place-items: center; width: 42px; height: 32px; overflow: hidden; border: 1px solid #dce4f2; border-radius: 4px; color: #526485; background: #f5f7fc; }
+.listener-country-flag img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.listener-country-flag svg { width: 22px; height: 22px; }
 .listener-countries-list bdi { color: #a8480d; font-size: 13px; }
 .listener-countries-message { display: grid; min-height: 220px; place-items: center; margin: 0; padding: 24px; color: #526485; font-size: 15px; font-weight: 700; text-align: center; }
 </style>

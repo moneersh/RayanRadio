@@ -59,7 +59,8 @@ test('unsupported schedule methods, query overrides, cross-site requests and pub
   for (const headers of [{ Origin: 'https://evil.example' }, { 'Sec-Fetch-Site': 'cross-site' }]) {
     assert.equal((await request(undefined, { headers })).status, 403);
   }
-  for (const route of ['/api/radio/schedule?date=2026-12-05', '/api/public/radio/schedule?date=2026-12-05', `${path}/extra?date=2026-12-05`]) {
+  assert.equal((await request('/api/radio/schedule?date=2026-12-05')).status, 400);
+  for (const route of ['/api/public/radio/schedule?date=2026-12-05', `${path}/extra?date=2026-12-05`]) {
     assert.equal((await request(route)).status, 404);
   }
   assert.equal(calls.some(value => typeof value === 'object'), false);

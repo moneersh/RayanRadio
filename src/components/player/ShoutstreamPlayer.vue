@@ -17,6 +17,7 @@ import { SHOUTSTREAM_LINKS } from "../../data/shoutstream";
 import { localizedPath, SITE_URL } from "../../seo/site";
 import SmartShare from "../sharing/SmartShare.vue";
 import { trackRadioEvent } from "../../utils/analytics";
+import { formatListenerEstimate } from "../../utils/radioListeners";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
@@ -25,7 +26,6 @@ const { t, locale } = useI18n();
 const playback = shallowRef<ShoutstreamPlaybackState | null>(null);
 const radioStatus = shallowRef<PublicRadioStatus | null>(null);
 const liveArtworkFailed = ref(false);
-const PUBLIC_LISTENER_FACTOR = 7;
 const bars = shallowRef(IDLE_VISUALIZER_BARS);
 const stationName = computed(() => locale.value === "ar"
   ? siteStore.settings.siteName || "راديو الريان"
@@ -55,13 +55,10 @@ const connectionLabel = computed(() => !radioStatus.value ? radioLabels.value.un
   : radioStatus.value.stale ? radioLabels.value.stale
     : radioStatus.value.online ? radioLabels.value.online : radioLabels.value.offline);
 const listenerCountVisible = computed(() => typeof radioStatus.value?.currentListeners === "number");
-const listenerCount = computed(() => {
-  const count = radioStatus.value?.stale ? null : radioStatus.value?.currentListeners;
-  if (count === null || count === undefined) return "—";
-  const estimate = count * PUBLIC_LISTENER_FACTOR;
-  return Number.isSafeInteger(estimate)
-    ? new Intl.NumberFormat(locale.value === "ar" ? "ar-u-nu-arab" : "en").format(estimate) : "—";
-});
+const listenerCount = computed(() => formatListenerEstimate(
+  radioStatus.value?.stale ? null : radioStatus.value?.currentListeners,
+  locale.value,
+));
 const radioStatusText = computed(() => listenerCountVisible.value
   ? `${connectionLabel.value} · ${listenerCount.value} ${radioLabels.value.listeners}`
   : connectionLabel.value);
