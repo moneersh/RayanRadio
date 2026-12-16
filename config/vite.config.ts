@@ -22,9 +22,30 @@ function localNewsCsp(policy: string) {
   return next;
 }
 
-function cleanLocalNewsHtml(html: string) {
-  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, block =>
+function localNewsHref(href: string, siteOrigin: string) {
+  if (!/^(?:https?:)?\/\//i.test(href)) return href;
+  try {
+    const target = new URL(href, siteOrigin);
+    const station = new URL(siteOrigin);
+    const stationHost = station.hostname.replace(/^www\./, "");
+    if (target.protocol !== station.protocol || target.port !== station.port || target.username || target.password
+      || ![stationHost, `www.${stationHost}`].includes(target.hostname)) return href;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch { return href; }
+}
+
+function cleanLocalNewsHtml(html: string, siteOrigin: string) {
+  const cleaned = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, block =>
     /__CF\$cv\$params|cdn-cgi\/(?:challenge-platform|rum)|cloudflareinsights\.com/i.test(block) ? "" : block);
+  return cleaned.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<a\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, block => {
+    if (!/^<a\b/i.test(block)) return block;
+    return block.replace(/(\s+)([^\s=/>]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/g, (attribute, space: string, name: string, equals: string, value: string) => {
+      if (name.toLowerCase() !== "href") return attribute;
+      const quote = /^["']/.test(value) ? value[0] : "";
+      const href = quote ? value.slice(1, -1) : value;
+      return `${space}${name}${equals}${quote}${localNewsHref(href, siteOrigin)}${quote}`;
+    });
+  });
 }
 
 function localNewsProxy(target: string, siteOrigin: string): ProxyOptions {
@@ -36,13 +57,24 @@ function localNewsProxy(target: string, siteOrigin: string): ProxyOptions {
     configure(proxy) {
       proxy.on("proxyReq", proxyReq => {
         proxyReq.setHeader("Accept-Encoding", "identity");
+        proxyReq.removeHeader("If-None-Match");
+        proxyReq.removeHeader("If-Modified-Since");
       });
       proxy.on("proxyRes", (proxyRes: IncomingMessage, req: IncomingMessage, res: ServerResponse) => {
         const headers = { ...proxyRes.headers };
+        if (typeof headers.location === "string") {
+          headers.location = localNewsHref(headers.location, siteOrigin);
+        }
         if (typeof headers["content-security-policy"] === "string") {
           headers["content-security-policy"] = localNewsCsp(headers["content-security-policy"]);
         }
-        const contentType = String(headers["content-type"] || "");
+        const contentType = String(headers["content-type"] || "").toLowerCase();
+        if (contentType.includes("text/html")) {
+          headers["cache-control"] = "no-store";
+          delete headers.etag;
+          delete headers["last-modified"];
+          delete headers["content-length"];
+        }
         if (!contentType.includes("text/html") || req.method === "HEAD") {
           res.writeHead(proxyRes.statusCode || 502, headers);
           proxyRes.pipe(res);
@@ -51,7 +83,7 @@ function localNewsProxy(target: string, siteOrigin: string): ProxyOptions {
         const chunks: Buffer[] = [];
         proxyRes.on("data", (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
         proxyRes.on("end", () => {
-          const body = cleanLocalNewsHtml(Buffer.concat(chunks).toString("utf8"));
+          const body = cleanLocalNewsHtml(Buffer.concat(chunks).toString("utf8"), siteOrigin);
           delete headers["content-encoding"];
           delete headers["transfer-encoding"];
           headers["content-length"] = String(Buffer.byteLength(body));
