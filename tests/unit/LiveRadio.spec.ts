@@ -177,6 +177,7 @@ describe('Live Radio page', () => {
         { country: 'Finland', listeners: 2 },
         { country: 'Spain', listeners: 1 },
         { country: 'Syria', listeners: 2 },
+        { country: 'The Netherlands', listeners: 1 },
       ],
     };
     const originalRequest = fetcher.getMockImplementation()!;
@@ -191,9 +192,9 @@ describe('Live Radio page', () => {
 
     const page = await setup();
     const rows = page.findAll('.listener-countries-list li');
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     for (const [index, code, estimate] of [
-      [0, 'us', '56'], [1, 'de', '21'], [2, 'tr', '14'], [3, 'fi', '14'], [4, 'es', '7'],
+      [0, 'us', '56'], [1, 'de', '21'], [2, 'tr', '14'], [3, 'fi', '14'], [4, 'es', '7'], [6, 'nl', '7'],
     ] as const) {
       expect(rows[index].get(`.listener-country-flag .fi-${code}`).attributes('role')).toBe('img');
       expect(rows[index].get('bdi').text()).toBe(estimate);
@@ -203,10 +204,11 @@ describe('Live Radio page', () => {
     expect(rows[5].get('.listener-country-flag img').attributes('src')).toBe('/assets/flags/suwayda.svg');
     expect(rows[5].find('.fi-sy').exists()).toBe(false);
     expect(rows[5].get('bdi').text()).toBe('14');
+    expect(rows[6].text()).toContain('The Netherlands');
     expect(legacyCountries.countries.map(country => Object.keys(country))).toEqual(
-      Array.from({ length: 6 }, () => ['country', 'listeners']),
+      Array.from({ length: 7 }, () => ['country', 'listeners']),
     );
-    expect(legacyCountries.countries.map(country => country.listeners)).toEqual([8, 3, 2, 2, 1, 2]);
+    expect(legacyCountries.countries.map(country => country.listeners)).toEqual([8, 3, 2, 2, 1, 2, 1]);
   });
 
   it('switches schedule tabs and records schedule, country and direct-stream interactions', async () => {

@@ -30,6 +30,7 @@ const flagCodesByName = new Map(getAllCountryCodes()
   .map(code => [countryNameKey(getCountryName(code)), code as CountryCode]));
 flagCodesByName.set("turkey", "tr");
 flagCodesByName.set("turkiye", "tr");
+flagCodesByName.set("thenetherlands", "nl");
 const displayCountries = computed(() => countries.value.map(country => {
   const label = countryLabel(country.country);
   const suwayda = label.trim().toLowerCase() === "suwayda";
