@@ -4,7 +4,7 @@ import {
   normalizeSharePayload,
   SHARE_PLATFORMS,
 } from '../../shared/share-targets.mjs';
-import { shareCopyText } from '../../src/utils/sharePlatforms';
+import { shareCopyText } from '../../src/features/sharing/utils/sharePlatforms';
 
 const article = {
   type: 'news',

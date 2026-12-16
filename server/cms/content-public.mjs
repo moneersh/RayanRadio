@@ -1,4 +1,4 @@
-import { directoryHtml, directoryStyles, publicMarkdownStyles } from './programs-public.mjs';
+import { publicMarkdownStyles } from './programs-public.mjs';
 import { renderArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from '../../shared/team-directory.mjs';
 
@@ -76,33 +76,25 @@ function validateChairman(message) {
   return message;
 }
 
-function validatePrograms(data) {
-  if (!data || !data.page || typeof data.page !== 'object' || !Array.isArray(data.programs)
-    || !data.programs.every(program => program && program.isActive === true && typeof program.slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(program.slug))) throw new Error('invalid_public_programs');
-  return data;
-}
-
-function refreshProgramSchema(html, data, pathname, locale) {
+// Remove the legacy homepage program directory schema during a rolling deployment.
+function removeHomeProgramSchema(html, pathname) {
   let scripts = 0;
-  const canonical = SITE + pathname;
+  const directoryId = SITE + pathname + '#station-programs';
   const result = html.replace(/<script\b(?=[^>]*\bdata-seo-schema\b)(?=[^>]*\btype\s*=\s*["']application\/ld\+json["'])[^>]*>([\s\S]*?)<\/script\s*>/gi, (script, text) => {
     scripts++;
     const schema = JSON.parse(text);
-    if (!schema || !Array.isArray(schema['@graph'])) throw new Error('invalid_program_schema');
-    const directories = schema['@graph'].filter(node => node?.['@type'] === 'ItemList' && node['@id'] === `${canonical}#station-programs`);
-    if (directories.length !== 1) throw new Error('invalid_program_schema');
-    const directory = directories[0];
-    directory.name = locale === 'en' ? data.page.titleEn || data.page.title : data.page.title;
-    directory.numberOfItems = data.programs.length;
-    directory.itemListElement = data.programs.map((program, index) => ({ '@type': 'ListItem', position: index + 1,
-      name: locale === 'en' ? program.titleEn || program.title : program.title,
-      url: `${SITE}${locale === 'en' ? '/en' : ''}/programs/${encodeURIComponent(program.slug)}/`,
-      ...(image(program.image) ? { image: image(program.image) } : {}),
-    }));
+    if (!schema || !Array.isArray(schema['@graph'])) throw new Error('invalid_home_schema');
+    schema['@graph'] = schema['@graph'].filter(node => node?.['@id'] !== directoryId);
+    for (const node of schema['@graph']) {
+      if (Array.isArray(node?.hasPart)) {
+        node.hasPart = node.hasPart.filter(part => part?.['@id'] !== directoryId);
+        if (!node.hasPart.length) delete node.hasPart;
+      } else if (node?.hasPart?.['@id'] === directoryId) delete node.hasPart;
+    }
     const safe = JSON.stringify(schema).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
     return script.slice(0, script.indexOf('>') + 1) + safe + '</script>';
   });
-  if (scripts !== 1) throw new Error('invalid_program_schema');
+  if (scripts !== 1) throw new Error('invalid_home_schema');
   return result;
 }
 
@@ -161,7 +153,7 @@ export async function readContentShell(request, pathname, fetcher) {
 }
 
 /** Refresh CMS portions of core pages for every reader while retaining the site shell. */
-export async function renderContentPublic(request, _env, store, { programsStore, fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
+export async function renderContentPublic(request, _env, store, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
   const url = new URL(request.url);
   if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) || !PATHS.has(url.pathname)) return failure(request, 404);
   if (!['GET', 'HEAD'].includes(request.method)) return failure(request, 405);
@@ -169,28 +161,26 @@ export async function renderContentPublic(request, _env, store, { programsStore,
   const locale = url.pathname.startsWith('/en/') ? 'en' : 'ar', about = url.pathname.endsWith('/about/');
   try {
     if (!HTMLRewriterClass) throw new Error('html_rewriter_unavailable');
-    const data = about ? validateChairman(await store.publicChairman(CMS))
-      : validatePrograms(await programsStore.data({ publicOnly: true, origin: CMS }));
+    const chairman = about ? validateChairman(await store.publicChairman(CMS)) : null;
     const origin = await readContentShell(request, url.pathname, fetcher);
-    let mains = 0, heads = 0, modules = 0, directories = 0, teams = 0, chairmen = 0, slots = 0, navigation = 0;
+    let mains = 0, heads = 0, modules = 0, teams = 0, chairmen = 0, slots = 0, navigation = 0;
     const rewriter = new HTMLRewriterClass()
       .on('html', { element(element) { element.setAttribute('lang', locale); element.setAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr'); } })
       .on('head meta[name="robots"], head meta[name="googlebot"]', { element(element) { element.remove(); } })
-      .on('head', { element(element) { heads++; element.append(`<meta data-seo-prerender name="robots" content="${ROBOTS}"><style data-seo-prerender>${about ? STYLES : directoryStyles}</style>`, { html: true }); } })
+      .on('head', { element(element) { heads++; element.append(`<meta data-seo-prerender name="robots" content="${ROBOTS}">${about ? `<style data-seo-prerender>${STYLES}</style>` : ''}`, { html: true }); } })
       .on('main', { element() { mains++; } })
       .on('script[type="module"][src]', { element() { modules++; } });
     if (about) {
-      const chairman = data;
       rewriter.on('#team', { element(element) { teams++; element.setAttribute('class', 'cms-public-team'); element.setAttribute('aria-labelledby', 'staff-team-title'); element.setInnerContent(teamCardHtml(locale), { html: true }); } })
         .on('.section-nav a[href="#team"]', { element(element) { element.setAttribute('href', teamDirectoryPath(locale)); } })
         .on('#chairman-message-panel', { element(element) { chairmen++; element.setInnerContent(chairmanHtml(chairman, locale), { html: true }); } })
         .on('[data-about-section="chairman-message"]', { element(element) { slots++; if (chairman) element.removeAttribute('style'); else element.setAttribute('style', 'display:none'); } })
         .on('.section-nav a[href="#chairman-message"]', { element(element) { element.remove(); } })
         .on('.section-nav', { element(element) { navigation++; if (chairman) element.append(`<a href="#chairman-message">${COPY[locale].chairman}</a>`, { html: true }); } });
-    } else rewriter.on('#station-programs', { element(element) { directories++; element.setInnerContent(directoryHtml(data, locale), { html: true }); } });
-    const html = about ? origin.html : refreshProgramSchema(origin.html, data, url.pathname, locale);
+    } else rewriter.on('#station-programs', { element(element) { element.remove(); } });
+    const html = about ? origin.html : removeHomeProgramSchema(origin.html, url.pathname);
     const transformed = await rewriter.transform(new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })).text();
-    if (mains !== 1 || heads !== 1 || modules < 1 || (about ? teams !== 1 || chairmen !== 1 || slots !== 1 || navigation !== 1 : directories !== 1)) throw new Error('invalid_content_shell');
+    if (mains !== 1 || heads !== 1 || modules < 1 || (about && (teams !== 1 || chairmen !== 1 || slots !== 1 || navigation !== 1))) throw new Error('invalid_content_shell');
     const responseHeaders = headers();
     for (const name of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Permissions-Policy']) if (origin.headers.has(name)) responseHeaders.set(name, origin.headers.get(name));
     return new Response(request.method === 'HEAD' ? null : transformed, { headers: responseHeaders });

@@ -4,7 +4,7 @@ import {
   STREAM_RECOVERY,
   type ShoutstreamPlaybackState,
   type ShoutstreamPlayerController,
-} from '../../src/components/player/shoutstream-player';
+} from '../../src/features/radio/services/shoutstream-player';
 
 class PhoneAudioSession extends EventTarget {
   type = 'auto';

@@ -37,21 +37,29 @@ The build writes `dist/`, generates localized pages, and refreshes `public/sitem
 
 ```text
 src/
+├── app/                # Application shell and shared route definitions
 ├── assets/             # Imported images, global styles, shared policy styles
-├── components/         # Components grouped by page or feature
-│   ├── layout/         # Header and footer
-│   ├── player/         # Vue player and typed audio engine
-│   └── programs/       # Program details and YouTube player
+├── components/         # Shared Markdown, layout, and home-page composition
 ├── composables/        # Shared Vue behavior, locale direction, metadata
-├── data/               # Listening platforms and shared station configuration
+├── config/             # Station identity and institutional information
+├── features/           # Components, services, state, and types owned by a feature
+│   ├── about/          # About disclosures, illustrations, chairman message
+│   ├── careers/        # Opportunities, applications, recruitment privacy
+│   ├── contact/        # Inquiry API client
+│   ├── news/           # Published news, sharing copy, API, and state
+│   ├── programs/       # CMS programs, YouTube catalog, episodes
+│   ├── radio/          # Native player, schedule, listeners, radio analytics
+│   ├── sharing/        # Share dialog, platforms, clipboard integration
+│   └── staff/          # Published team directory and staff profiles
 ├── i18n/               # Arabic and English translations
-├── pages/              # Route-level page components
-├── router/             # Shared routes and browser navigation
+├── pages/              # Section folders with main.vue entries and related pages
 ├── seo/                # Canonical URLs, metadata, structured data
-├── store/              # Pinia state
+├── services/analytics/ # Shared event delivery and content analytics
+├── stores/             # Global locale, direction, and theme state
 ├── types/              # Shared TypeScript interfaces
-├── utils/              # API helpers, assets, scrolling, analytics
+├── utils/              # Generic asset, scrolling, and clipboard helpers
 ├── entry-prerender.ts  # Vue rendering entry used by the static build
+├── news-radio-entry.ts # Standalone client for server-rendered News fallback
 └── main.ts             # Browser entry
 admin/                  # Separate content CMS application
 public/                 # Static assets, hosting files, manifest, 404 page
@@ -74,7 +82,7 @@ docs/                   # Setup, release, SEO, and analytics documentation
 contact-server.mjs      # Node contact API and optional static-site entry
 ```
 
-Application imports are explicit. Keep component code with its feature, operational commands under `scripts/`, and tests under `tests/`. The optional bot-rendering Express implementation remains under `server/`; static hosting uses the build-time renderer.
+Application imports are explicit. Keep feature components, API clients, state, and types together; operational commands stay under `scripts/` and tests under `tests/`. See [the architecture guide](docs/ARCHITECTURE.md) for ownership, entry points, and cleanup decisions. The optional bot-rendering Express implementation remains under `server/`; static hosting uses the build-time renderer.
 
 ## Checks
 
@@ -105,7 +113,7 @@ For focused work, use `npm run test:unit -- --run`, `npm run test:contact`, `npm
 
 Individual programs use `/programs/:slug/` and `/en/programs/:slug/`; existing internal-ID links still open their saved program. The language switch preserves the current page.
 
-Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/data/BroadcastingPlatforms.json` for listening platforms and `src/store/useSiteStore.ts` for shared station settings. Manage programs, staff and the Chairman's message in the [CMS](docs/CMS.md) at `https://admin.rayanfm.net`. The English **Programs** section (`#/programs`) edits program names, descriptions, presenters, schedules, categories, tags, artwork, visibility, order and the program directory's introduction. It also links each program to a YouTube playlist through the station playlist dropdown or a pasted playlist URL. English fields are optional; missing translations display the Arabic source. Public program content comes only from `/api/station-programs`, with no bundled frontend fallback. Historical content in `deployment/cms/seed/` is for database initialization and tests. Program metadata follows the published CMS feed; static search-engine pages refresh on the next frontend build. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
+Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. Edit `src/features/radio/config/BroadcastingPlatforms.json` for listening platforms, `src/config/site.ts` for institutional information, and `src/config/siteIdentity.ts` for station URLs and official channels. `src/stores/useSiteStore.ts` manages runtime locale, direction, and theme. Manage programs, staff and the Chairman's message in the [CMS](docs/CMS.md) at `https://admin.rayanfm.net`. The English **Programs** section (`#/programs`) edits program names, descriptions, presenters, schedules, categories, tags, artwork, visibility, order and the program directory's introduction. It also links each program to a YouTube playlist through the station playlist dropdown or a pasted playlist URL. English fields are optional; missing translations display the Arabic source. Public program content comes only from `/api/station-programs`, with no bundled frontend fallback. Historical content in `deployment/cms/seed/` is for database initialization and tests. Program metadata follows the published CMS feed; static search-engine pages refresh on the next frontend build. The theme uses blue `#25397C`, royal blue `#1A4D9F`, and orange `#F57E20`; theme configuration is in `tailwind.config.js` and shared styles in `src/assets/styles/`.
 
 ## APIs and deployment
 

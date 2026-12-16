@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { reactive } from 'vue';
-import ProgramEpisodes from '../../src/components/programs/ProgramEpisodes.vue';
+import ProgramEpisodes from '../../src/features/programs/components/ProgramEpisodes.vue';
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
 
-vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => radio }));
+vi.mock('../../src/features/radio/stores/usePlayerStore', () => ({ usePlayerStore: () => radio }));
 
 let radio: { isPlaying: boolean; stop: ReturnType<typeof vi.fn> };
 const wrappers: VueWrapper[] = [];

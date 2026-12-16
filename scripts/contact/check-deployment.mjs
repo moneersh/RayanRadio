@@ -2,7 +2,7 @@
 import { isIP } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { resolveContactApi } from '../../src/utils/contactApi.ts';
+import { resolveContactApi } from '../../src/features/contact/services/contactApi.ts';
 
 const frontendOrigins = ['https://rayanfm.net', 'https://www.rayanfm.net'];
 const settingHelp = 'Set VITE_CONTACT_API_BASE_URL to the deployed backend’s public HTTPS origin, or use the Pages workflow contact_api_base_url input, then rerun this check.';

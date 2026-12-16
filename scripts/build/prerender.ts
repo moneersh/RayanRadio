@@ -30,22 +30,22 @@ const programUrls: string[] = [];
 const staffUrls: string[] = [];
 let legacyAliases = 0;
 const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
-const pageFiles: Record<string, string> = { '/': 'Home', '/live': 'Live', '/about': 'About', '/about/chairman-message': 'ChairmanMessagePage', '/team': 'Team', '/programs': 'Programs', '/careers': 'careers/CareersView', '/contact': 'Contact', '/privacy-policy': 'PrivacyPolicy', '/terms-of-service': 'TermsOfService' };
+const pageFiles: Record<string, string> = { '/': 'home/main', '/live': 'live/main', '/about': 'about/main', '/about/chairman-message': 'about/ChairmanMessagePage', '/team': 'team/main', '/programs': 'programs/main', '/careers': 'careers/main', '/contact': 'contact/main', '/privacy-policy': 'privacy-policy/main', '/terms-of-service': 'terms-of-service/main' };
 const committedUpdate = (route: string) => {
-  const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/data/BroadcastingPlatforms.json'];
+  const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/config/site.ts', 'src/config/siteIdentity.ts', 'src/app/App.vue', 'src/app/router', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/features/radio/config/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
-    '/': ['src/pages/Home.vue', 'src/components/home', 'src/components/programs/StationPrograms.vue', 'src/utils/programsApi.ts'],
-    '/live': ['src/pages/Live.vue', 'src/config/radio.ts'],
-    '/about': ['src/pages/About.vue', 'src/components/about/AboutDisclosure.vue', 'src/components/about/ChairmanMessage.vue', 'src/components/about/EditorialIllustration.vue', 'src/components/about/GoalsIllustration.vue', 'shared/team-directory.mjs', 'src/utils/chairmanApi.ts'],
-    '/about/chairman-message': ['src/pages/ChairmanMessagePage.vue', 'src/components/about/ChairmanMessage.vue', 'src/utils/chairmanApi.ts'],
-    '/team': ['shared/team-directory.mjs', 'shared/staff-profile.mjs', 'src/pages/Team.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts'],
-    '/programs': ['src/pages/Programs.vue', 'src/components/programs', 'src/utils/programsApi.ts'],
-    '/careers': ['src/pages/careers', 'src/components/careers', 'src/utils/careersApi.ts'],
-    '/contact': ['src/pages/Contact.vue', 'src/components/contact'],
-    '/privacy-policy': ['src/pages/PrivacyPolicy.vue'],
-    '/terms-of-service': ['src/pages/TermsOfService.vue'],
+    '/': ['src/pages/home/main.vue', 'src/components/home', 'src/features/news/components/NewsFeature.vue'],
+    '/live': ['src/pages/live/main.vue', 'src/features/radio/config/radio.ts'],
+    '/about': ['src/pages/about/main.vue', 'src/features/about/components/AboutDisclosure.vue', 'src/features/about/components/ChairmanMessage.vue', 'src/features/about/components/EditorialIllustration.vue', 'src/features/about/components/GoalsIllustration.vue', 'shared/team-directory.mjs', 'src/features/about/services/chairmanApi.ts'],
+    '/about/chairman-message': ['src/pages/about/ChairmanMessagePage.vue', 'src/features/about/components/ChairmanMessage.vue', 'src/features/about/services/chairmanApi.ts'],
+    '/team': ['shared/team-directory.mjs', 'shared/staff-profile.mjs', 'src/pages/team/main.vue', 'src/features/staff'],
+    '/programs': ['src/pages/programs/main.vue', 'src/features/programs'],
+    '/careers': ['src/pages/careers', 'src/features/careers'],
+    '/contact': ['src/pages/contact/main.vue', 'src/features/contact'],
+    '/privacy-policy': ['src/pages/privacy-policy/main.vue'],
+    '/terms-of-service': ['src/pages/terms-of-service/main.vue'],
   };
-  const sources = [...shared, ...(specific[route] || (route.startsWith('/team/') ? ['shared/staff-profile.mjs', 'src/pages/StaffProfile.vue', 'src/components/about', 'src/store/useStaffStore.ts', 'src/utils/staffApi.ts'] : route.startsWith('/careers/') ? specific['/careers'] : ['src/pages/ProgramDetailsPage.vue', 'src/components/programs/ProgramDetails.vue', 'src/utils/programsApi.ts']))];
+  const sources = [...shared, ...(specific[route] || (route.startsWith('/team/') ? ['shared/staff-profile.mjs', 'src/pages/team/StaffProfile.vue', 'src/features/staff'] : route.startsWith('/careers/') ? specific['/careers'] : ['src/pages/programs/ProgramDetailsPage.vue', 'src/features/programs']))];
   try {
     // A shallow checkout cannot establish the last real source change reliably.
     if (execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true') return undefined;
@@ -87,7 +87,7 @@ try {
       sourceUpdate,
       ...(route === '/about' || route === '/about/chairman-message' ? [content?.chairman?.updated_at] : []),
       ...(route === '/team' ? [staff.metadata.lastUpdated, ...staff.members.map(member => member.updatedAt)] : []),
-      ...(['/', '/programs'].includes(route) ? [programs.updatedAt, programs.page.updatedAt] : []),
+      ...(route === '/programs' ? [programs.updatedAt, programs.page.updatedAt] : []),
       program?.updatedAt,
       member?.updatedAt,
       opportunity?.updated_at,
@@ -96,7 +96,7 @@ try {
     for (const locale of ['ar', 'en'] as const) {
       const routePath = localizedPath(route, locale);
       const seo = pageSeo(route, locale);
-      const pageFile = pageFiles[route] || (member ? 'StaffProfile' : opportunity ? 'careers/OpportunityDetails' : 'ProgramDetailsPage');
+      const pageFile = pageFiles[route] || (member ? 'team/StaffProfile' : opportunity ? 'careers/OpportunityDetails' : 'programs/ProgramDetailsPage');
       const routeCss = allCss(`src/pages/${pageFile}.vue`).filter(file => !template.includes(file));
       const head = [
         ...routeCss.map(file => `<link rel="stylesheet" href="/${file}">`),

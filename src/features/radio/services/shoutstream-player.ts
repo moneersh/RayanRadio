@@ -1,0 +1,1128 @@
+import { useEventListener } from "@vueuse/core";
+import { SHOUTSTREAM_LINKS } from '../config/shoutstream';
+import {
+  createPlayerDiagnostics,
+  type PlayerDiagnosticEvent,
+} from "../analytics/player-diagnostics";
+
+export interface ShoutstreamPlayerConfig {
+  name?: string;
+  src?: string;
+  meta?: string;
+  logo?: string;
+}
+
+export interface VisualizerBar {
+  height: number;
+  opacity: number;
+}
+
+export interface ShoutstreamPlaybackState {
+  isPlaying: boolean;
+  isLive: boolean;
+  isLoading: boolean;
+  isMuted: boolean;
+  hasPlayIntent: boolean;
+  isOnline: boolean;
+  isBuffering: boolean;
+  reconnectAttempts: number;
+  volume: number;
+  status: string;
+  mode: "idle" | "loading" | "playing" | "error";
+  artist: string;
+  stationName: string;
+  artwork: string;
+  currentTrack: { title: string; image?: string } | null;
+}
+
+export interface ShoutstreamPlayerController {
+  play(): Promise<void>;
+  pause(): void;
+  togglePlay(): Promise<void>;
+  setVolume(volume: number): void;
+  setMuted(muted: boolean): void;
+  setLabels(labels: Record<string, string>): void;
+  onArtworkError(): void;
+  getDiagnostics(): readonly PlayerDiagnosticEvent[];
+  destroy(): void;
+}
+
+export interface ShoutstreamPlayerOptions {
+  labels?: Record<string, string>;
+  volume?: number;
+  muted?: boolean;
+  onState?: (state: ShoutstreamPlaybackState) => void;
+  onVisualization?: (bars: readonly VisualizerBar[]) => void;
+  onDiagnostic?: (event: PlayerDiagnosticEvent) => void;
+  logDiagnostics?: boolean;
+}
+
+interface StreamMetadata {
+  title?: string;
+  artist?: string;
+  art?: string;
+  station?: string;
+  online?: boolean | null;
+}
+
+type MetadataPath = readonly string[];
+type PlaybackMode = ShoutstreamPlaybackState["mode"];
+type BrowserAudioSession = {
+  type: string;
+  state?: "inactive" | "active" | "interrupted";
+  addEventListener?: EventTarget["addEventListener"];
+  removeEventListener?: EventTarget["removeEventListener"];
+};
+
+// Audio and stream metadata only. Vue owns all markup, styling and UI state.
+export const DEFAULT_SHOUTSTREAM_CONFIG: Readonly<
+  Required<ShoutstreamPlayerConfig>
+> = Object.freeze({
+  name: "Rayan FM 90.2",
+  src: SHOUTSTREAM_LINKS.stream,
+  meta: SHOUTSTREAM_LINKS.metadata,
+  logo: "/assets/logos/RayanGoogleProfile.png",
+});
+
+export const STREAM_RECOVERY = Object.freeze({
+  watchdogIntervalMs: 5000,
+  stallTimeoutMs: 20000,
+  playAttemptTimeoutMs: 20000,
+  retryDelayMs: 1000,
+  maxRetryDelayMs: 15000,
+  maxReconnectAttempts: 5,
+  stablePlaybackMs: 30000,
+});
+
+export const IDLE_VISUALIZER_BARS: readonly VisualizerBar[] = Object.freeze(
+  [9, 14, 19, 11, 23, 16, 27, 13, 21, 17, 25, 12, 20, 15].map((height) =>
+    Object.freeze({ height, opacity: 0.45 }),
+  ),
+);
+
+const LIVE_BROADCAST_TITLE_MARKERS = [
+  "راديو الريان90.2 FM",
+  "مباشر الآن | LIVE NOW",
+];
+const normalizeBroadcastTitle = (value: string) =>
+  value
+    .normalize("NFKC")
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")
+    .replace(/\p{M}/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/\s/gu, "");
+
+export function isLiveBroadcastTitle(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const title = normalizeBroadcastTitle(value);
+  return LIVE_BROADCAST_TITLE_MARKERS.some((marker) =>
+    title.includes(normalizeBroadcastTitle(marker)),
+  );
+}
+
+export function createShoutstreamPlayer(
+  config: ShoutstreamPlayerConfig = DEFAULT_SHOUTSTREAM_CONFIG,
+  options: ShoutstreamPlayerOptions = {},
+): ShoutstreamPlayerController {
+  const settings = { ...DEFAULT_SHOUTSTREAM_CONFIG, ...config };
+  const cleanUrl = (value: unknown) =>
+    /^https?:\/\/[^\s]+$/i.test(String(value || "")) ? String(value) : "";
+  const name = String(settings.name || DEFAULT_SHOUTSTREAM_CONFIG.name).slice(
+    0,
+    80,
+  );
+  const src = cleanUrl(settings.src),
+    metaUrl = cleanUrl(settings.meta);
+  const logo = /^\/(?!\/)/.test(settings.logo || "")
+    ? settings.logo
+    : cleanUrl(settings.logo);
+  let labels = { liveRadio: "Live radio", ...options.labels };
+  const diagnostics = createPlayerDiagnostics({
+    onRecord: options.onDiagnostic,
+    log: options.logDiagnostics,
+  });
+  let destroyed = false,
+    playing = false,
+    loading = false,
+    muted = Boolean(options.muted);
+  const initialVolume = options.volume;
+  let volume =
+    typeof initialVolume === "number" && Number.isFinite(initialVolume)
+      ? Math.max(0, Math.min(1, initialVolume))
+      : 0.8;
+  let audio: HTMLAudioElement | null = null;
+  let audioCleanup: (() => void) | null = null;
+  let animationFrame = 0;
+  let wantedPlaying = false,
+    generation = 0;
+  let playPromise: Promise<void> | null = null;
+  let playAttemptStartedAt: number | null = null;
+  let watchdogInterval: ReturnType<typeof setInterval> | undefined;
+  let recoveryTimeout: ReturnType<typeof setTimeout> | undefined;
+  let cancelPlayAttempt: (() => void) | null = null;
+  let retryDelay: number = STREAM_RECOVERY.retryDelayMs;
+  let recoveryReason: string | null = null;
+  let recoveryStartedAt: number | null = null;
+  let recoveryAttempts = 0;
+  // The budget survives a briefly resolved play promise. Only sustained media
+  // progress or a new listener action permits another full recovery sequence.
+  let reconnectAttempts = 0;
+  let startupRequestedAt: number | null = null;
+  let lastMediaTime: number | null = null;
+  let lastProgressAt = 0;
+  let stableSince: number | null = null;
+  let buffering = false;
+  let hasConfirmedPlayback = false;
+  let reloadingAudio = false;
+  let interruptionPending = false;
+  let blockNativeInterruptionResume = false;
+  let needsFreshConnection = false;
+  let browserAudioSession: BrowserAudioSession | null = null;
+  try { browserAudioSession = (navigator as Navigator & { audioSession?: BrowserAudioSession }).audioSession || null; } catch { /* Optional API. */ }
+  let networkOffline = false;
+  try { networkOffline = navigator.onLine === false; } catch { /* Optional connectivity hint. */ }
+  let metadataInterval: ReturnType<typeof setInterval> | undefined;
+  let metadataRequest: AbortController | null = null;
+  let metadataTimeout: ReturnType<typeof setTimeout> | undefined;
+  let artworkCandidate = "",
+    stateKey = "ready";
+  let mode: PlaybackMode = "idle";
+  let metadata: StreamMetadata = {};
+  let ownedAudioSession: { session: BrowserAudioSession; previousType: string } | null = null;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const emit = () => {
+    if (!destroyed)
+      options.onState?.({
+        isPlaying: playing,
+        isLoading: loading,
+        isMuted: muted,
+        volume,
+        isLive: true,
+        hasPlayIntent: wantedPlaying,
+        isOnline: !networkOffline,
+        isBuffering: buffering,
+        reconnectAttempts,
+        status: stateKey,
+        mode,
+        artist: metadata.artist || "",
+        stationName: metadata.station || name,
+        artwork: artworkCandidate,
+        currentTrack: {
+          title: (metadata.title || labels.liveRadio).slice(0, 120),
+          image: artworkCandidate || undefined,
+        },
+      });
+  };
+  const setMode = (key: string, nextMode: PlaybackMode = "idle") => {
+    if (destroyed) return;
+    stateKey = key;
+    mode = nextMode;
+    loading = mode === "loading";
+    emit();
+  };
+  const syncVolume = () => {
+    if (audio) {
+      audio.volume = volume;
+      audio.muted = muted;
+    }
+  };
+  const restoreAudioSession = () => {
+    const owned = ownedAudioSession;
+    ownedAudioSession = null;
+    if (!owned) return;
+    try {
+      const current = (navigator as Navigator & { audioSession?: BrowserAudioSession }).audioSession;
+      if (current === owned.session && current.type === "playback") current.type = owned.previousType;
+    } catch { /* Audio-session support must never affect native playback. */ }
+  };
+  const claimAudioSession = () => {
+    try {
+      const session = (navigator as Navigator & { audioSession?: BrowserAudioSession }).audioSession;
+      if (!session || session.type === "playback") return;
+      ownedAudioSession = null;
+      const previousType = session.type;
+      if (typeof previousType !== "string") return;
+      session.type = "playback";
+      if (session.type === "playback") ownedAudioSession = { session, previousType };
+    } catch { /* Browsers without writable audio sessions use native defaults. */ }
+  };
+  const setArtwork = (url: unknown) => {
+    if (!destroyed) artworkCandidate = cleanUrl(url) || logo;
+  };
+  const onArtworkError = () => {
+    if (destroyed) return;
+    artworkCandidate = logo && artworkCandidate !== logo ? logo : "";
+    emit();
+  };
+  const cleanTrack = (value: unknown) =>
+    String(value ?? "")
+      .replace(/^now\s*playing\s*:\s*/i, "")
+      .trim();
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object";
+  const getPath = (object: unknown, path: MetadataPath): unknown =>
+    path.reduce<unknown>(
+      (value, key) => (isRecord(value) ? value[key] : undefined),
+      object,
+    );
+  const first = (object: unknown, paths: readonly MetadataPath[]) => {
+    for (const path of paths) {
+      const value = getPath(object, path);
+      if (typeof value === "string" && value.trim()) return value.trim();
+      if (typeof value === "number" && Number.isFinite(value))
+        return String(value);
+    }
+    return "";
+  };
+  const firstBool = (object: unknown, paths: readonly MetadataPath[]) => {
+    for (const path of paths) {
+      const value = getPath(object, path);
+      if (typeof value === "boolean") return value;
+      if (typeof value === "number") return value > 0;
+      if (typeof value === "string") {
+        if (
+          ["true", "yes", "online", "on", "1", "playing"].includes(
+            value.toLowerCase().trim(),
+          )
+        )
+          return true;
+        if (
+          ["false", "no", "offline", "off", "0", "stopped"].includes(
+            value.toLowerCase().trim(),
+          )
+        )
+          return false;
+      }
+    }
+    return null;
+  };
+  const genericFind = (
+    object: unknown,
+    keys: readonly string[],
+    depth = 0,
+  ): string => {
+    if (depth > 5 || !isRecord(object)) return "";
+    const entries = Object.entries(object).filter(
+      ([key]) => !/history|recent|played|playlist|upcoming/i.test(key),
+    );
+    for (const [key, value] of entries)
+      if (
+        keys.includes(key.toLowerCase()) &&
+        typeof value === "string" &&
+        value.trim()
+      )
+        return value.trim();
+    for (const [, value] of entries)
+      if (isRecord(value)) {
+        const found = genericFind(value, keys, depth + 1);
+        if (found) return found;
+      }
+    return "";
+  };
+  const splitTrack = (value: unknown) => {
+    const text = cleanTrack(value);
+    for (const separator of [" - ", " – ", " — ", " | "]) {
+      const index = text.indexOf(separator);
+      if (index > 0 && index < text.length - separator.length)
+        return {
+          artist: text.slice(0, index).trim(),
+          title: text.slice(index + separator.length).trim(),
+        };
+    }
+    return { artist: "", title: text };
+  };
+  const parseMetadata = (data: unknown): StreamMetadata => {
+    if (!isRecord(data)) return {};
+    const d = Array.isArray(data) ? data[0] || {} : data;
+    let source = getPath(d, ["icestats", "source"]);
+    if (Array.isArray(source))
+      source =
+        source.find(
+          (item) =>
+            isRecord(item) && (item.title || item.artist || item.server_name),
+        ) || source[0];
+    let artist = first(d, [
+      ["now_playing", "song", "artist"],
+      ["nowplaying", "song", "artist"],
+      ["current_song", "artist"],
+      ["currenttrack", "artist"],
+      ["current_track", "artist"],
+      ["song", "artist"],
+      ["artist"],
+    ]);
+    let title = first(d, [
+      ["now_playing", "song", "title"],
+      ["nowplaying", "song", "title"],
+      ["current_song", "title"],
+      ["currenttrack", "title"],
+      ["current_track", "title"],
+      ["song", "title"],
+      ["songtitle"],
+      ["tracktitle"],
+    ]);
+    let text = first(d, [
+      ["now_playing", "song", "text"],
+      ["nowplaying", "song", "text"],
+      ["nowplaying"],
+      ["now_playing"],
+      ["current_song"],
+      ["currenttrack"],
+      ["songtitle"],
+      ["song"],
+    ]);
+    if (isRecord(source)) {
+      artist ||= typeof source.artist === "string" ? source.artist.trim() : "";
+      title ||= typeof source.title === "string" ? source.title.trim() : "";
+      text ||= typeof source.title === "string" ? source.title.trim() : "";
+    }
+    if ((!artist || !title) && text) {
+      const split = splitTrack(text);
+      artist ||= split.artist;
+      title ||= split.title;
+    }
+    title ||= genericFind(d, [
+      "songtitle",
+      "tracktitle",
+      "title",
+      "track",
+      "nowplaying",
+    ]);
+    artist ||= genericFind(d, ["artist", "author"]);
+    let art = first(d, [
+      ["now_playing", "song", "art"],
+      ["now_playing", "song", "artwork"],
+      ["now_playing", "song", "cover"],
+      ["nowplaying", "song", "art"],
+      ["nowplaying", "song", "artwork"],
+      ["coverart"],
+      ["cover_art"],
+      ["albumart"],
+      ["album_art"],
+      ["artwork"],
+      ["art"],
+    ]);
+    art ||= genericFind(d, [
+      "coverart",
+      "cover_art",
+      "albumart",
+      "album_art",
+      "artwork",
+      "image",
+      "cover",
+      "art",
+    ]);
+    try {
+      art = art ? cleanUrl(new URL(art, metaUrl).href) : "";
+    } catch {
+      art = "";
+    }
+    let station = first(d, [
+      ["station", "name"],
+      ["station", "display_name"],
+      ["servername"],
+      ["server_name"],
+      ["servertitle"],
+      ["name"],
+    ]);
+    if (isRecord(source) && !station)
+      station = String(
+        source.server_name || source.server_description || "",
+      ).trim();
+    return {
+      artist: cleanTrack(artist),
+      title: cleanTrack(title),
+      art,
+      station,
+      online: firstBool(d, [
+        ["is_online"],
+        ["status"],
+        ["online"],
+        ["streamstatus"],
+        ["stream_status"],
+      ]),
+    };
+  };
+  const refreshArtwork = () => {
+    setArtwork(metadata.art);
+  };
+  const fetchMetadata = async () => {
+    if (destroyed || !metaUrl) return;
+    metadataRequest?.abort();
+    clearTimeout(metadataTimeout);
+    const request = new AbortController();
+    metadataRequest = request;
+    metadataTimeout = setTimeout(() => request.abort(), 7000);
+    try {
+      const response = await fetch(metaUrl, {
+        cache: "no-store",
+        credentials: "omit",
+        signal: request.signal,
+        headers: { Accept: "application/json,text/plain,*/*" },
+      });
+      if (!response.ok) throw new Error("Metadata unavailable");
+      const text = await response.text();
+      let data: unknown;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        const wrapped = text.match(/^[^(]*\((.*)\)\s*;?$/s);
+        if (!wrapped) throw new Error("Invalid metadata");
+        data = JSON.parse(wrapped[1]);
+      }
+      if (destroyed || request.signal.aborted || request !== metadataRequest)
+        return;
+      metadata = parseMetadata(data);
+      refreshArtwork();
+      if (!playing && !wantedPlaying && !loading) {
+        if (metadata.online === false) setMode("offline", "error");
+        else if (stateKey === "loadingInfo" || stateKey === "offline")
+          setMode("ready");
+      }
+      emit();
+    } catch {
+      if (
+        !destroyed &&
+        request === metadataRequest &&
+        stateKey === "loadingInfo"
+      )
+        setMode("ready");
+    } finally {
+      if (request === metadataRequest) {
+        clearTimeout(metadataTimeout);
+        metadataTimeout = undefined;
+        metadataRequest = null;
+      }
+    }
+  };
+  const publishBars = (bars: readonly VisualizerBar[]) => {
+    if (!destroyed) options.onVisualization?.(bars);
+  };
+  const idleBars = () => publishBars(IDLE_VISUALIZER_BARS);
+  const stopViz = () => {
+    if (animationFrame) cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+    idleBars();
+  };
+  const fallbackViz = () => {
+    if (destroyed || !playing || reducedMotion?.matches || document.visibilityState === "hidden") return;
+    const now = performance.now() / 120;
+    publishBars(
+      IDLE_VISUALIZER_BARS.map((_, index) => {
+        const bass = (Math.sin(now * 0.68 + index * 0.52) + 1) / 2;
+        const mid = (Math.sin(now * 0.96 + index * 0.87) + 1) / 2;
+        const hit = (Math.sin(now * 0.31 + index * 1.71) + 1) / 2;
+        return {
+          height: 5 + (bass * 0.5 + mid * 0.35 + hit * 0.15) * 27,
+          opacity: 0.55 + bass * 0.4,
+        };
+      }),
+    );
+    animationFrame = requestAnimationFrame(fallbackViz);
+  };
+  const startViz = () => {
+    stopViz();
+    if (playing && !reducedMotion?.matches && document.visibilityState !== "hidden")
+      animationFrame = requestAnimationFrame(fallbackViz);
+  };
+  const clearRecoveryTimeout = () => {
+    clearTimeout(recoveryTimeout);
+    recoveryTimeout = undefined;
+  };
+  const cancelAttempt = () => {
+    const cancel = cancelPlayAttempt;
+    cancelPlayAttempt = null;
+    cancel?.();
+    playPromise = null;
+    playAttemptStartedAt = null;
+  };
+  const mediaTime = () => typeof audio?.currentTime === "number" && Number.isFinite(audio.currentTime)
+    ? audio.currentTime : null;
+  const resetProgress = () => {
+    lastMediaTime = mediaTime();
+    lastProgressAt = Date.now();
+    stableSince = null;
+  };
+  const noteRecovery = (reason: string) => {
+    if (recoveryReason !== null) return;
+    recoveryReason = reason;
+    recoveryStartedAt = Date.now();
+    recoveryAttempts = 0;
+  };
+  const clearRecovery = () => {
+    recoveryReason = null;
+    recoveryStartedAt = null;
+    recoveryAttempts = 0;
+  };
+  const sessionInterrupted = () => {
+    try { return browserAudioSession?.state === "interrupted"; } catch { return false; }
+  };
+  const suspendForInterruption = () => {
+    if (destroyed || !wantedPlaying || interruptionPending) return;
+    noteRecovery("interruption");
+    diagnostics.record("interruption", "warn", {
+      source: "audio-session",
+      state: "interrupted",
+      confirmedPlayback: hasConfirmedPlayback,
+    });
+    interruptionPending = true;
+    needsFreshConnection = true;
+    playing = false;
+    buffering = false;
+    stableSince = null;
+    generation++;
+    clearRecoveryTimeout();
+    clearInterval(watchdogInterval);
+    watchdogInterval = undefined;
+    cancelAttempt();
+    stopViz();
+    // Keep listening intent and the playback category so the browser can
+    // return audio focus after a call. Do not retry while the call owns it.
+    setMode("paused");
+  };
+  const markPlaying = () => {
+    if (sessionInterrupted()) { suspendForInterruption(); return; }
+    const wasPlaying = playing;
+    const recoveredFrom = recoveryReason;
+    const recoveryAttemptCount = recoveredFrom ? recoveryAttempts : 0;
+    const recoveryDurationMs = recoveredFrom && recoveryStartedAt !== null
+      ? Math.max(0, Date.now() - recoveryStartedAt) : null;
+    const firstConfirmedPlayback = !hasConfirmedPlayback;
+    const startupMs = startupRequestedAt === null ? null : Math.max(0, Date.now() - startupRequestedAt);
+    startupRequestedAt = null;
+    // Actual media events/progress also establish success if a browser leaves
+    // its play() promise pending after audio has already started.
+    cancelPlayAttempt?.();
+    hasConfirmedPlayback = true;
+    interruptionPending = false;
+    needsFreshConnection = false;
+    buffering = false;
+    clearRecoveryTimeout();
+    clearRecovery();
+    playing = true;
+    watchPlayback();
+    setMode("onAir", "playing");
+    if (!wasPlaying) {
+      if (recoveredFrom) {
+        diagnostics.record("recovery-succeeded", "info", {
+          reason: recoveredFrom,
+          attempts: recoveryAttemptCount,
+          downtimeMs: recoveryDurationMs,
+        });
+      }
+      if (!recoveredFrom || firstConfirmedPlayback) {
+        diagnostics.record("playback-started", "info", {
+          confirmedPlayback: true,
+          ...(startupMs === null ? {} : { startupMs }),
+        });
+      }
+    }
+    startViz();
+  };
+  const observeProgress = () => {
+    const current = mediaTime();
+    if (current === null) return false;
+    const advanced = lastMediaTime !== null && current > lastMediaTime + 0.01;
+    lastMediaTime = current;
+    if (!advanced) return false;
+    const now = Date.now();
+    lastProgressAt = now;
+    stableSince ??= now;
+    if (now - stableSince >= STREAM_RECOVERY.stablePlaybackMs) {
+      retryDelay = STREAM_RECOVERY.retryDelayMs;
+      if (reconnectAttempts > 0) { reconnectAttempts = 0; emit(); }
+    }
+    // A browser may resume buffered playback without a new `playing` event.
+    if (wantedPlaying && audio && !audio.paused && !audio.error && !audio.ended
+      && (!playing || buffering || recoveryTimeout !== undefined)) markPlaying();
+    return true;
+  };
+  const stopListening = (key: string, nextMode: PlaybackMode = "idle") => {
+    // The browser may already have queued a native resume for after the call.
+    // An explicit controller Play can clear this cancellation; that queued
+    // event must not override the listener's intervening Pause.
+    const wasWantedPlaying = wantedPlaying;
+    const wasRecovering = recoveryReason !== null;
+    blockNativeInterruptionResume ||= interruptionPending || sessionInterrupted();
+    wantedPlaying = false;
+    interruptionPending = false;
+    needsFreshConnection = Boolean(audio);
+    playing = false;
+    buffering = false;
+    generation++;
+    clearRecoveryTimeout();
+    clearInterval(watchdogInterval);
+    watchdogInterval = undefined;
+    cancelAttempt();
+    stopViz();
+    restoreAudioSession();
+    clearRecovery();
+    startupRequestedAt = null;
+    if (key === "paused" && wasWantedPlaying) {
+      diagnostics.record("playback-paused", "info", {
+        recovering: wasRecovering,
+        confirmedPlayback: hasConfirmedPlayback,
+      });
+    } else if (nextMode === "error") {
+      diagnostics.record("playback-failed", "error", {
+        reason: key,
+        recovering: wasRecovering,
+        confirmedPlayback: hasConfirmedPlayback,
+        online: !networkOffline,
+      });
+    }
+    setMode(key, nextMode);
+  };
+  // Chrome can use MEDIA_ERR_SRC_NOT_SUPPORTED/NotSupportedError for an
+  // offline or failed HTTP request too. A previously working stream retains
+  // retry intent; only an initial online format failure is terminal.
+  const unsupportedFormat = () => !networkOffline && !hasConfirmedPlayback;
+  const exhaustRecovery = () => {
+    const reason = recoveryReason || "playback";
+    const downtimeMs = recoveryStartedAt === null ? null : Math.max(0, Date.now() - recoveryStartedAt);
+    stopListening("pressPlay", "error");
+    audio?.pause();
+    diagnostics.record("recovery-exhausted", "error", {
+      reason,
+      attempts: reconnectAttempts,
+      downtimeMs,
+      online: !networkOffline,
+    });
+  };
+  const scheduleReconnect = (delay: number = retryDelay, reason = "playback") => {
+    if (destroyed || !wantedPlaying || recoveryTimeout !== undefined) return;
+    if (sessionInterrupted()) { suspendForInterruption(); return; }
+    if (interruptionPending) return;
+    if (reconnectAttempts >= STREAM_RECOVERY.maxReconnectAttempts) { exhaustRecovery(); return; }
+    const wasRecovering = recoveryReason !== null;
+    if (!wasRecovering) {
+      recoveryReason = reason;
+      recoveryStartedAt = Date.now();
+      recoveryAttempts = 0;
+    }
+    generation++;
+    cancelAttempt();
+    playing = false;
+    buffering = true;
+    stableSince = null;
+    stopViz();
+    setMode(networkOffline ? "offline" : "reconnecting", "loading");
+    // Offline is a retry hint, not a permanent disable: devices can misreport it.
+    const wait = networkOffline ? Math.max(delay, STREAM_RECOVERY.maxRetryDelayMs) : delay;
+    diagnostics.record("recovery-scheduled", "warn", {
+      reason: recoveryReason || reason,
+      attempt: recoveryAttempts + 1,
+      delayMs: wait,
+      online: !networkOffline,
+    });
+    recoveryTimeout = setTimeout(() => {
+      recoveryTimeout = undefined;
+      if (destroyed || !wantedPlaying) return;
+      if (observeProgress() && playing) return;
+      void startPlayback(true);
+    }, wait);
+  };
+  const checkPlayback = () => {
+    if (destroyed || !wantedPlaying || !audio) return;
+    if (sessionInterrupted()) { suspendForInterruption(); return; }
+    // A frozen page can miss the focus-return event even though the native
+    // Audio Session now reports active. Reconcile that confirmed state before
+    // leaving recovery suspended; inactive still does not grant audio focus.
+    if (interruptionPending) { onAudioSessionChange(); return; }
+    // Sample native playback first: background JavaScript timers can be suspended
+    // for minutes even though the phone has continued to play healthy audio.
+    if (observeProgress()) return;
+    if ((buffering || mediaTime() !== null) && Date.now() - lastProgressAt >= STREAM_RECOVERY.stallTimeoutMs)
+      scheduleReconnect(undefined, "stalled");
+  };
+  const watchPlayback = () => {
+    if (watchdogInterval === undefined)
+      watchdogInterval = setInterval(checkPlayback, STREAM_RECOVERY.watchdogIntervalMs);
+  };
+  const releaseAudio = () => {
+    const previous = audio;
+    audio = null;
+    audioCleanup?.();
+    audioCleanup = null;
+    if (previous) {
+      previous.pause();
+      previous.removeAttribute("src");
+      previous.load();
+    }
+  };
+  const recordMediaFailure = (code: number | undefined) => {
+    diagnostics.record("playback-failed", "warn", {
+      reason: `media-error-${code ?? "unknown"}`,
+      confirmedPlayback: hasConfirmedPlayback,
+      recovering: recoveryReason !== null,
+      online: !networkOffline,
+    });
+  };
+  const makeAudio = () => {
+    // Keep native media output independent of JavaScript animation and Web Audio
+    // contexts, which browsers can suspend when the page enters the background.
+    const element = new Audio();
+    element.preload = "none";
+    element.src = src;
+    element.volume = volume;
+    element.muted = muted;
+    const cleanups: (() => void)[] = [];
+    const bind = (
+      event: keyof HTMLMediaElementEventMap,
+      handler: () => void,
+    ) => {
+      const guarded = () => {
+        if (!destroyed && audio === element) handler();
+      };
+      element.addEventListener(event, guarded);
+      cleanups.push(() => element.removeEventListener(event, guarded));
+    };
+    bind("loadstart", () => {
+      if (wantedPlaying) setMode(networkOffline ? "offline" : recoveryReason ? "reconnecting" : "connecting", "loading");
+    });
+    bind("play", () => {
+      // Native lock-screen controls can resume the element directly in browsers
+      // without custom Media Session actions. Ignore an obsolete queued event.
+      if (element.paused) return;
+      if (blockNativeInterruptionResume) { element.pause(); return; }
+      if (sessionInterrupted()) { suspendForInterruption(); return; }
+      claimAudioSession();
+      if (!wantedPlaying) {
+        reconnectAttempts = 0;
+        retryDelay = STREAM_RECOVERY.retryDelayMs;
+        startupRequestedAt = Date.now();
+        resetProgress();
+      }
+      wantedPlaying = true;
+      watchPlayback();
+      if (!playing) setMode(networkOffline ? "offline" : recoveryReason ? "reconnecting" : "connecting", "loading");
+    });
+    bind("waiting", () => {
+      if (!wantedPlaying) return;
+      observeProgress();
+      const wasBuffering = buffering;
+      buffering = true;
+      playing = false;
+      stableSince = null;
+      stopViz();
+      if (!wasBuffering) diagnostics.record("buffering", "warn", {
+        reason: "waiting",
+        readyState: element.readyState,
+        online: !networkOffline,
+      });
+      setMode(networkOffline ? "offline" : "buffering", "loading");
+    });
+    bind("stalled", () => {
+      // Fetching may stall while buffered audio is still playing normally.
+      if (!wantedPlaying) return;
+      observeProgress();
+      if (element.readyState < 3 || !playing) {
+        const wasBuffering = buffering;
+        buffering = true;
+        playing = false;
+        stableSince = null;
+        stopViz();
+        if (!wasBuffering) diagnostics.record("buffering", "warn", {
+          reason: "stalled",
+          readyState: element.readyState,
+          online: !networkOffline,
+        });
+        setMode(networkOffline ? "offline" : "buffering", "loading");
+      }
+    });
+    bind("playing", () => {
+      if (sessionInterrupted()) { suspendForInterruption(); return; }
+      if (blockNativeInterruptionResume || !wantedPlaying || element.paused) {
+        element.pause();
+        return;
+      }
+      if (element.error || element.ended) return;
+      observeProgress();
+      markPlaying();
+    });
+    bind("timeupdate", () => { if (wantedPlaying) observeProgress(); });
+    bind("pause", () => {
+      // A queued pause from an earlier attempt must not cancel a later resume.
+      if (!element.paused || reloadingAudio) return;
+      if (!wantedPlaying && mode === "error") return;
+      if (wantedPlaying && sessionInterrupted()) { suspendForInterruption(); return; }
+      if (wantedPlaying && interruptionPending) return;
+      // A failed connection can queue pause before error. Retain recovery
+      // intent rather than misclassifying it as the listener pressing Pause.
+      if (wantedPlaying && element.error && recoveryTimeout === undefined) {
+        if (element.error.code === 4 && unsupportedFormat()) {
+          recordMediaFailure(element.error.code);
+          stopListening("streamError", "error");
+        }
+        else scheduleReconnect(undefined, element.error.code === 4 ? "media-error-4" : "media-error");
+        return;
+      }
+      // Native EOF queues pause before ended. A later headset/OS pause while
+      // a retry is already pending still cancels the listener's intent.
+      if (wantedPlaying && element.ended && recoveryTimeout === undefined) {
+        scheduleReconnect(undefined, "ended");
+        return;
+      }
+      stopListening("paused");
+    });
+    bind("error", () => {
+      if (!wantedPlaying) return;
+      const code = element.error?.code;
+      recordMediaFailure(code);
+      if (code === 4 && unsupportedFormat()) stopListening("streamError", "error");
+      else {
+        scheduleReconnect(undefined, code === 4 ? "media-error-4" : "media-error");
+      }
+    });
+    bind("ended", () => {
+      if (wantedPlaying) scheduleReconnect(undefined, "ended");
+    });
+    audioCleanup = () => cleanups.forEach((cleanup) => cleanup());
+    return element;
+  };
+  const startPlayback = (reload = false, explicit = false): Promise<void> => {
+    if (destroyed) return Promise.resolve();
+    if (!src) {
+      diagnostics.record("playback-failed", "error", { reason: "missing-stream-url" });
+      setMode("addStreamUrl", "error");
+      return Promise.resolve();
+    }
+    if (!explicit && recoveryReason !== null && reconnectAttempts >= STREAM_RECOVERY.maxReconnectAttempts) {
+      exhaustRecovery();
+      return Promise.resolve();
+    }
+    clearRecoveryTimeout();
+    cancelAttempt();
+    wantedPlaying = true;
+    if (!explicit && sessionInterrupted()) { suspendForInterruption(); return Promise.resolve(); }
+    interruptionPending = false;
+    claimAudioSession();
+    if (!audio) audio = makeAudio();
+    const element = audio,
+      attempt = ++generation;
+    if (!explicit && recoveryReason !== null) {
+      recoveryAttempts += 1;
+      reconnectAttempts += 1;
+      retryDelay = Math.min(STREAM_RECOVERY.retryDelayMs * 2 ** reconnectAttempts, STREAM_RECOVERY.maxRetryDelayMs);
+    }
+    diagnostics.record("playback-attempt", "info", {
+      reload,
+      explicit,
+      recovering: recoveryReason !== null,
+      attempt: recoveryAttempts,
+      retryDelayMs: retryDelay,
+      online: !networkOffline,
+    });
+    playAttemptStartedAt = Date.now();
+    playing = false;
+    buffering = false;
+    if (reload || needsFreshConnection || element.error || element.ended) {
+      reloadingAudio = true;
+      try { element.load(); } finally { reloadingAudio = false; }
+    }
+    resetProgress();
+    watchPlayback();
+    setMode(networkOffline ? "offline" : reload ? "reconnecting" : "connecting", "loading");
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let cancel!: () => void;
+    const deadline = new Promise<void>((resolve, reject) => {
+      cancel = () => { clearTimeout(timeout); resolve(); };
+      timeout = setTimeout(() => reject(new Error("Playback timed out")), STREAM_RECOVERY.playAttemptTimeoutMs);
+    });
+    cancelPlayAttempt = cancel;
+    let nativePlay: Promise<void>;
+    try { nativePlay = element.play(); }
+    catch (error) { nativePlay = Promise.reject(error); }
+    // Canceling/reloading native media can leave an obsolete play promise pending.
+    // A deadline and generation guard keep it from blocking every future retry.
+    const pending = Promise.race([nativePlay, deadline])
+      .then(() => {
+        if (destroyed || !wantedPlaying || generation !== attempt || audio !== element) return;
+        markPlaying();
+      })
+      .catch((error) => {
+        if (destroyed || !wantedPlaying || generation !== attempt) return;
+        const errorName = typeof error?.name === "string" ? error.name : "PlaybackError";
+        diagnostics.record("playback-failed", "warn", {
+          reason: errorName,
+          confirmedPlayback: hasConfirmedPlayback,
+          recovering: recoveryReason !== null,
+          online: !networkOffline,
+        });
+        if (sessionInterrupted()) suspendForInterruption();
+        else if (error?.name === "NotAllowedError") stopListening("pressPlay", "error");
+        else if (error?.name === "AbortError" && !hasConfirmedPlayback) stopListening("paused");
+        else if ((error?.name === "NotSupportedError" || element.error?.code === 4) && unsupportedFormat()) stopListening("streamError", "error");
+        else scheduleReconnect(undefined, errorName === "NetworkError" ? "network-error" : "play-rejected");
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        if (cancelPlayAttempt === cancel) cancelPlayAttempt = null;
+        if (playPromise === pending) {
+          playPromise = null;
+          playAttemptStartedAt = null;
+        }
+      });
+    playPromise = pending;
+    return pending;
+  };
+  const play = (): Promise<void> => {
+    if (destroyed) return Promise.resolve();
+    blockNativeInterruptionResume = false;
+    if (sessionInterrupted()) {
+      // A notification Play is a new listener action. Let native playback
+      // request focus once even if an interruption state has not cleared.
+      // The OS still controls focus; automatic attempts remain suspended.
+      reconnectAttempts = 0;
+      retryDelay = STREAM_RECOVERY.retryDelayMs;
+      startupRequestedAt = Date.now();
+      return startPlayback(true, true);
+    }
+    // Notification actions can run while ordinary background timers remain
+    // suspended. Sample native progress and expire old attempts here so Play
+    // never depends on a watchdog/deadline getting its next timer callback.
+    const advanced = observeProgress();
+    const nativeHealthy = audio && !audio.paused && !audio.error && !audio.ended;
+    const staleAttempt = playAttemptStartedAt !== null
+      && Date.now() - playAttemptStartedAt >= STREAM_RECOVERY.playAttemptTimeoutMs;
+    const stalled = !advanced && mediaTime() !== null
+      && Date.now() - lastProgressAt >= STREAM_RECOVERY.stallTimeoutMs;
+    if (playPromise && nativeHealthy && (advanced || !staleAttempt && !stalled)) return playPromise;
+    if (!playPromise && playing && !buffering && nativeHealthy && !stalled) return Promise.resolve();
+    const reload = staleAttempt || stalled || recoveryTimeout !== undefined || buffering
+      || Boolean(hasConfirmedPlayback && audio?.paused);
+    reconnectAttempts = 0;
+    retryDelay = STREAM_RECOVERY.retryDelayMs;
+    startupRequestedAt = Date.now();
+    return startPlayback(reload, true);
+  };
+  const pause = () => {
+    if (destroyed) return;
+    stopListening("paused");
+    audio?.pause();
+  };
+  const setVolume = (value: number) => {
+    if (destroyed) return;
+    volume = Math.max(0, Math.min(1, Number(value) || 0));
+    if (volume > 0) muted = false;
+    syncVolume();
+    emit();
+  };
+  const setMuted = (value: boolean) => {
+    if (!destroyed) {
+      muted = Boolean(value);
+      syncVolume();
+      emit();
+    }
+  };
+  const setLabels = (next: Record<string, string>) => {
+    if (destroyed) return;
+    labels = { ...labels, ...next };
+    emit();
+  };
+  const onMotionChange = () => (playing ? startViz() : stopViz());
+  const onAudioSessionChange = () => {
+    if (destroyed || !wantedPlaying) return;
+    if (sessionInterrupted()) { suspendForInterruption(); return; }
+    // Inactive does not grant audio focus. Only a confirmed end of the
+    // interruption may resume automatically; explicit Pause always wins.
+    if (!interruptionPending || browserAudioSession?.state !== "active") return;
+    interruptionPending = false;
+    resetProgress();
+    watchPlayback();
+    if (audio && !audio.paused && !audio.error && !audio.ended) {
+      // Native resumption may already be underway. Preserve that connection.
+      if (audio.readyState >= 3) markPlaying();
+      return;
+    }
+    void startPlayback(true);
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") stopViz();
+    else {
+      void fetchMetadata();
+      checkPlayback();
+      if (playing) startViz();
+    }
+  };
+  const onOnline = () => {
+    networkOffline = false;
+    emit();
+    void fetchMetadata();
+    if (!wantedPlaying) return;
+    if (observeProgress()) return;
+    if (recoveryTimeout !== undefined) {
+      clearRecoveryTimeout();
+      scheduleReconnect(0, "online");
+    } else {
+      if (stateKey === "offline" && !playing) setMode(buffering ? "buffering" : "connecting", "loading");
+      checkPlayback();
+    }
+  };
+  const onOffline = () => {
+    networkOffline = true;
+    if (recoveryTimeout !== undefined) {
+      clearRecoveryTimeout();
+      scheduleReconnect(undefined, "offline");
+    } else if (wantedPlaying && !playing) setMode("offline", "loading");
+    else emit();
+  };
+  const onFocus = () => {
+    if (document.visibilityState === "hidden") return;
+    checkPlayback();
+    if (playing) startViz();
+  };
+  const stopWindowEvents: (() => void)[] = [];
+  const controller: ShoutstreamPlayerController = {
+    play,
+    pause,
+    togglePlay: () =>
+      playing || wantedPlaying ? (pause(), Promise.resolve()) : play(),
+    setVolume,
+    setMuted,
+    setLabels,
+    onArtworkError,
+    getDiagnostics: () => diagnostics.getEntries(),
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      wantedPlaying = false;
+      playing = false;
+      generation++;
+      clearRecoveryTimeout();
+      clearInterval(watchdogInterval);
+      cancelAttempt();
+      clearInterval(metadataInterval);
+      clearTimeout(metadataTimeout);
+      metadataRequest?.abort();
+      stopViz();
+      clearRecovery();
+      reducedMotion?.removeEventListener?.("change", onMotionChange);
+      stopWindowEvents.forEach((stop) => stop());
+      try { browserAudioSession?.removeEventListener?.("statechange", onAudioSessionChange); } catch { /* Optional API. */ }
+      restoreAudioSession();
+      releaseAudio();
+    },
+  };
+  reducedMotion?.addEventListener?.("change", onMotionChange);
+  stopWindowEvents.push(
+    useEventListener(document, "visibilitychange", onVisibilityChange),
+    // Chromium can thaw a background page without making it visible first.
+    useEventListener(document, "resume", checkPlayback),
+    useEventListener(window, "online", onOnline),
+    useEventListener(window, "offline", onOffline),
+    useEventListener(window, "pageshow", onVisibilityChange),
+    useEventListener(window, "focus", onFocus),
+  );
+  try { browserAudioSession?.addEventListener?.("statechange", onAudioSessionChange); } catch { /* Optional API. */ }
+  idleBars();
+  refreshArtwork();
+  if (metaUrl) {
+    setMode("loadingInfo");
+    void fetchMetadata();
+    metadataInterval = setInterval(fetchMetadata, 15000);
+  }
+  emit();
+  return controller;
+}

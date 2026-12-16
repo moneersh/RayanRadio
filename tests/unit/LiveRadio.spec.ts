@@ -3,17 +3,18 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import Live from '../../src/pages/Live.vue';
-import SmartShare from '../../src/components/sharing/SmartShare.vue';
-import { trackRadioEvent } from '../../src/utils/analytics';
+import Live from '../../src/pages/live/main.vue';
+import SmartShare from '../../src/features/sharing/components/SmartShare.vue';
+import { trackRadioEvent } from '../../src/services/analytics/analytics';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
+import { usePlayerStore } from '../../src/features/radio/stores/usePlayerStore';
 
 vi.mock('../../src/composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../src/composables/useRandomBackground', () => ({
   useRandomBackground: () => ({ currentBackground: '' }),
 }));
-vi.mock('../../src/utils/analytics', () => ({
+vi.mock('../../src/services/analytics/analytics', () => ({
   trackRadioEvent: vi.fn(), trackContentShare: vi.fn(), trackChairmanEvent: vi.fn(),
 }));
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => {}) } }));
@@ -60,8 +61,7 @@ async function setup(locale = 'en', path = '/live') {
     history: createMemoryHistory(),
     routes: [
       { path: '/live', component: Live },
-      { path: '/programs', component: { template: '<div>Programs</div>' } },
-      { path: '/en/programs', component: { template: '<div>Programs</div>' } },
+      { path: '/news/', component: { template: '<div>News</div>' } },
     ],
   });
   await router.push(path);
@@ -82,6 +82,13 @@ function sectionShare(page: VueWrapper, id: string) {
 }
 
 describe('Live Radio page', () => {
+  it.each(['buffering', 'reconnecting', 'offline', 'paused', 'pressPlay'])('shows the shared %s playback status', async status => {
+    const page = await setup();
+    const store = usePlayerStore();
+    store.updatePlayback({ status });
+    await flushPromises();
+    expect(page.get('.live-status').text()).toContain(en.player[status as keyof typeof en.player]);
+  });
   it('uses native schedule and country components without duplicated program cards', async () => {
     const page = await setup();
     expect(page.find('.station-programs').exists()).toBe(false);
@@ -222,13 +229,15 @@ describe('Live Radio page', () => {
     expect(scheduleCalls).toHaveLength(8);
 
     await page.get('.direct-stream-link').trigger('click');
-    await page.get('.live-program-link').trigger('click');
+    expect(page.get('.page-navigation h2').text()).toBe(en.radio.newsLink);
+    expect(page.get('.page-navigation-link').attributes('href')).toBe('/news/?lang=en');
+    await page.get('.page-navigation-link').trigger('click');
     await flushPromises();
     expect(tracked).toHaveBeenCalledWith('radio_schedule_view');
     expect(tracked).toHaveBeenCalledWith('radio_country_stats_view');
     expect(tracked).toHaveBeenCalledWith('radio_schedule_tab_change');
     expect(tracked).toHaveBeenCalledWith('radio_direct_stream_open');
-    expect(tracked).toHaveBeenCalledWith('radio_programs_click');
+    expect(tracked).toHaveBeenCalledWith('radio_news_click');
   });
 
   it('keeps This Week available when a later single-day request fails', async () => {

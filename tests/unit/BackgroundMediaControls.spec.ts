@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { createRadioMediaSession } from '../../src/components/player/media-session';
+import { createRadioMediaSession } from '../../src/features/radio/services/media-session';
 import {
   createShoutstreamPlayer,
   type ShoutstreamPlaybackState,
   type ShoutstreamPlayerController,
-} from '../../src/components/player/shoutstream-player';
+} from '../../src/features/radio/services/shoutstream-player';
 
 class BackgroundAudio extends EventTarget {
   static instances: BackgroundAudio[] = [];

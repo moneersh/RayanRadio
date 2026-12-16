@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { installNewsRadio } from '../../src/components/player/news-radio';
+import { installNewsRadio } from '../../src/features/radio/services/news-radio';
 
 class NewsAudio extends EventTarget {
   static instances: NewsAudio[] = [];
@@ -33,6 +33,7 @@ describe('News radio controls', () => {
     cleanup = installNewsRadio();
   }
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers(); NewsAudio.instances = []; NewsAudio.result = () => Promise.resolve();
     handlers = new Map();
     session = { metadata: null, playbackState: 'none', setActionHandler: vi.fn((action, handler) => handlers.set(action, handler)), setPositionState: vi.fn() };

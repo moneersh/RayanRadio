@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import CareersView from '../../src/pages/careers/CareersView.vue';
+import CareersView from '../../src/pages/careers/main.vue';
 import ApplicationForm from '../../src/pages/careers/ApplicationForm.vue';
 import ApplicationSuccess from '../../src/pages/careers/ApplicationSuccess.vue';
-import { MAX_RESUME_BYTES, rememberApplicationReceipt, takeApplicationReceipt } from '../../src/utils/careersApi';
+import { MAX_RESUME_BYTES, rememberApplicationReceipt, takeApplicationReceipt } from '../../src/features/careers/services/careersApi';
 import { setPublishedOpportunities } from '../../src/seo/site';
 
 vi.mock('../../src/composables/useSeo', () => ({ useSeo() {} }));

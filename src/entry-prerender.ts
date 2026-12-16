@@ -4,15 +4,15 @@ import { createRouter, createMemoryHistory, RouterView } from 'vue-router';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createHead } from '@unhead/vue';
-import { routes } from './router/routes';
+import { routes } from './app/router/routes';
 import AppHeader from './components/layout/AppHeader.vue';
 import AppFooter from './components/layout/AppFooter.vue';
-import { useProgramsStore } from './store/useProgramsStore';
-import { useSiteStore } from './store/useSiteStore';
+import { useProgramsStore } from './features/programs/stores/useProgramsStore';
+import { useSiteStore } from './stores/useSiteStore';
 import { setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff } from './seo/site';
 import ar from './i18n/ar.json';
 import en from './i18n/en.json';
-import { useStaffStore } from './store/useStaffStore';
+import { useStaffStore } from './features/staff/stores/useStaffStore';
 import type { PrerenderContent } from './seo/prerender-content';
 
 /** Render the same page components for all visitors, without running the audio player. */

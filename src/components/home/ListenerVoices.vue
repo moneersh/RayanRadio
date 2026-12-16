@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { resolveStaffApiOrigin } from '../../utils/staffApi';
+import { resolveStaffApiOrigin } from '../../features/staff/services/staffApi';
 
 interface Voice { id: string; text: string; postUrl: string; }
 const { t } = useI18n({ useScope: 'global' });

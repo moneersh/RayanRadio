@@ -95,6 +95,9 @@ describe('shared search and social output', () => {
     const directory = catalog.find(item => item['@type'] === 'ItemList');
     expect(directory?.itemListElement).toHaveLength(activePrograms.length);
     expect(catalog.some(item => item['@type'] === 'VideoObject')).toBe(false);
+    for (const locale of ['ar', 'en'] as const) {
+      expect(pageSeo('/', locale).graph.some(item => item['@type'] === 'ItemList')).toBe(false);
+    }
   });
 });
 

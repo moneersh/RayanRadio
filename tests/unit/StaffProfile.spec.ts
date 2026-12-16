@@ -4,11 +4,11 @@ import { createPinia } from 'pinia';
 import { createHead } from '@unhead/vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import StaffProfile from '../../src/pages/StaffProfile.vue';
-import { useStaffStore } from '../../src/store/useStaffStore';
-import { parseStaffData } from '../../src/utils/staffApi';
+import StaffProfile from '../../src/pages/team/StaffProfile.vue';
+import { useStaffStore } from '../../src/features/staff/stores/useStaffStore';
+import { parseStaffData } from '../../src/features/staff/services/staffApi';
 import { setPublishedStaff } from '../../src/seo/site';
-import type { StaffData } from '../../src/types/staff';
+import type { StaffData } from '../../src/features/staff/types/staff';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 

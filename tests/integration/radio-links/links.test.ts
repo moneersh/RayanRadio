@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkShoutstreamLinks } from '../../../scripts/radio/check-links';
-import { SHOUTSTREAM_LINKS } from '../../../src/data/shoutstream';
+import { SHOUTSTREAM_LINKS } from '../../../src/features/radio/config/shoutstream';
 
 const html = '<html><head><title>ShoutStream</title></head><body><h1>Rayan FM 90.2</h1><iframe src="/AudioPlayer/8078"></iframe></body></html>';
 

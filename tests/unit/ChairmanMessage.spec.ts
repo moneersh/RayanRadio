@@ -4,9 +4,9 @@ import { renderToString } from '@vue/server-renderer';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createPinia } from 'pinia';
-import ChairmanMessage from '../../src/components/about/ChairmanMessage.vue';
-import About from '../../src/pages/About.vue';
-import { fetchPublicChairmanMessage, parseChairmanMessage } from '../../src/utils/chairmanApi';
+import ChairmanMessage from '../../src/features/about/components/ChairmanMessage.vue';
+import About from '../../src/pages/about/main.vue';
+import { fetchPublicChairmanMessage, parseChairmanMessage } from '../../src/features/about/services/chairmanApi';
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
 
@@ -91,11 +91,15 @@ describe('public chairman statement', () => {
     expect(wrapper.get('time').text()).toBe(new Intl.DateTimeFormat('ar', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(published().published_at)));
   });
 
-  it('offers centralized sharing on the dedicated chairman page', async () => {
+  it('offers localized About navigation beside centralized sharing on the dedicated chairman page', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(published())));
+    const i18n = languages();
     const wrapper = mount(ChairmanMessage, {
       props: { dedicated: true },
-      global: { plugins: [languages()] },
+      global: {
+        plugins: [i18n],
+        stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
+      },
     });
     wrappers.push(wrapper);
     await flushPromises();
@@ -103,6 +107,12 @@ describe('public chairman statement', () => {
     expect(wrapper.find('.chairman-share .smart-share-label').exists()).toBe(false);
     expect(wrapper.get('.chairman-share .smart-share-trigger').attributes('aria-label'))
       .toBe('Share Message from the Chairman of the Board');
+    expect(wrapper.get('.chairman-back').attributes('href')).toBe('/en/about/');
+    expect(wrapper.get('.chairman-back').text()).toBe('Back to About');
+    i18n.global.locale.value = 'ar';
+    await nextTick();
+    expect(wrapper.get('.chairman-back').attributes('href')).toBe('/about/');
+    expect(wrapper.get('.chairman-back').text()).toBe('العودة إلى صفحة حول الإذاعة');
   });
 
   it.each(['unpublished', 'network', 'draft', 'incomplete'])('keeps the section absent for %s content', async state => {

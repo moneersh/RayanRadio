@@ -1,11 +1,11 @@
-import type { StaffData } from '../types/staff';
-import type { PublishedChairmanMessage } from '../types/chairman';
-import { parseStaffData, resolveStaffApiOrigin } from '../utils/staffApi';
-import { parseChairmanMessage } from '../utils/chairmanApi';
-import type { ProgramsDocument } from '../types/content';
-import { parseProgramsDocument } from '../utils/programsApi';
-import type { CareersDocument } from '../types/hr';
-import { parseCareersDocument } from '../utils/careersApi';
+import type { StaffData } from '../features/staff/types/staff';
+import type { PublishedChairmanMessage } from '../features/about/types/chairman';
+import { parseStaffData, resolveStaffApiOrigin } from '../features/staff/services/staffApi';
+import { parseChairmanMessage } from '../features/about/services/chairmanApi';
+import type { ProgramsDocument } from '../features/programs/types/programs';
+import { parseProgramsDocument } from '../features/programs/services/programsApi';
+import type { CareersDocument } from '../features/careers/types/hr';
+import { parseCareersDocument } from '../features/careers/services/careersApi';
 
 export interface PrerenderContent {
   staff?: StaffData;

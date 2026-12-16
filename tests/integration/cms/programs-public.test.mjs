@@ -54,7 +54,8 @@ async function fixture(t) {
         if (mode === 'origin-redirect') return new Response(null, { status: 301, headers: { Location: 'https://other.example/' } });
         if (mode === 'too-large') return new Response('x', { headers: { 'Content-Type': 'text/html', 'Content-Length': String(3*1024*1024) } });
         if (mode === 'body-stall') return new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(initialShell)); } }), { headers: { 'Content-Type': 'text/html' } });
-        return new Response(mode === 'invalid-shell' ? '<html><head></head><body>Broken shell</body></html>' : initialShell, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex' } });
+        const html = mode === 'hero-shell' ? initialShell.replace('<main>', '<main><section id="programs-hero"><h1>Our Programs</h1></section>') : initialShell;
+        return new Response(mode === 'invalid-shell' ? '<html><head></head><body>Broken shell</body></html>' : html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex' } });
       } });
     } };` }, ...files] }] }));
   t.after(() => mf.dispose());
@@ -94,6 +95,16 @@ test('program Markdown renders full safe details while cards and search descript
     assert.ok(directory.querySelector('.cms-program-intro strong'));
     assert.ok(directory.querySelector('.cms-program-note a'));
   }
+});
+
+test('the rendered directory respects the page hero heading and retains the current CMS title and cards', async t => {
+  const f = await fixture(t);
+  await f.change({ create: sample, mode: 'hero-shell' });
+  const directory = await documentOf(await f.read('/en/programs/'));
+  assert.equal(directory.querySelectorAll('main h1').length, 1);
+  assert.equal(directory.querySelector('#programs-hero h1').textContent, 'Our Programs');
+  assert.equal(directory.querySelector('#station-programs h2').textContent, page.titleEn);
+  assert.equal(directory.querySelector('.cms-program-card h3').textContent, sample.titleEn);
 });
 
 test('edge search metadata stays aligned with the Vue route metadata in both languages', async t => {
@@ -153,7 +164,7 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
   const f = await fixture(t);
   const { result: first } = await f.change({ create: sample });
   const directory = await documentOf(await f.read('/en/programs/'));
-  assert.ok(directory.querySelector('#youtube-catalog button'), 'The original YouTube UI is preserved');
+  assert.equal(directory.querySelector('#youtube-catalog'), null, 'The station directory does not display the channel-wide YouTube catalog');
   assert.equal(directory.querySelector('#station-programs h1').textContent, page.titleEn);
   assert.equal(directory.querySelector('.cms-program-card h2').textContent, sample.titleEn);
   assert.equal(directory.querySelector('.cms-program-card img').src, `${origin}/media/current-photo.webp`);
@@ -174,7 +185,11 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
   await checkSitemap('/programs-sitemap.xml', 2);
   await checkSitemap('/sitemap.xml', 22);
   const mainMap = new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
-  for (const [path, modified] of [['/', first.updatedAt], ['/en/', first.updatedAt], ['/about/', '2026-01-20T12:00:00.000Z'], ['/en/about/', '2026-01-20T12:00:00.000Z'],
+  for (const path of ['/', '/en/']) {
+    const entry = [...mainMap.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
+    assert.equal(entry.querySelector('lastmod'), null);
+  }
+  for (const [path, modified] of [['/programs/', first.updatedAt], ['/en/programs/', first.updatedAt], ['/about/', '2026-01-20T12:00:00.000Z'], ['/en/about/', '2026-01-20T12:00:00.000Z'],
     ['/about/chairman-message/', '2026-01-20T12:00:00.000Z'], ['/en/about/chairman-message/', '2026-01-20T12:00:00.000Z']]) {
     const entry = [...mainMap.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
     assert.equal(entry.querySelector('lastmod').textContent, modified);

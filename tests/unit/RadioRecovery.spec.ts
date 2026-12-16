@@ -4,8 +4,8 @@ import {
   STREAM_RECOVERY,
   type ShoutstreamPlaybackState,
   type ShoutstreamPlayerController,
-} from '../../src/components/player/shoutstream-player';
-import { SHOUTSTREAM_LINKS } from '../../src/data/shoutstream';
+} from '../../src/features/radio/services/shoutstream-player';
+import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
 
 class RecoveryAudio extends EventTarget {
   static instances: RecoveryAudio[] = [];
@@ -206,21 +206,80 @@ describe('long-running live radio recovery', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('backs off repeated network failures and caps the retry rate', async () => {
+  it('stops after five failed automatic requests and gives explicit Play a fresh recovery budget', async () => {
+    const { player, audio } = await start();
+    RecoveryAudio.playResult = () => Promise.reject(new DOMException('Temporary network failure', 'NetworkError'));
+    const failedAt = Date.now();
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    expect(latest.reconnectAttempts).toBe(0);
+    await vi.advanceTimersByTimeAsync(3 * 60000);
+    const retries = RecoveryAudio.playTimes.slice(1);
+    const previous = [failedAt, ...retries];
+    expect(retries).toHaveLength(STREAM_RECOVERY.maxReconnectAttempts);
+    expect(retries.map((at, index) => at - previous[index])).toEqual([1000, 2000, 4000, 8000, 15000]);
+    expect(RecoveryAudio.instances).toEqual([audio]);
+    expect(latest).toMatchObject({ reconnectAttempts: 5, status: 'pressPlay', hasPlayIntent: false, isLoading: false, isBuffering: false });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(player.getDiagnostics().find(event => event.event === 'recovery-exhausted')?.details)
+      .toMatchObject({ attempts: 5, online: true });
+
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledTimes(6);
+
+    RecoveryAudio.playResult = () => Promise.resolve();
+    await player.play();
+    expect(audio.play).toHaveBeenCalledTimes(7);
+    expect(latest).toMatchObject({ reconnectAttempts: 0, hasPlayIntent: true, isPlaying: true });
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(8);
+    expect(latest.reconnectAttempts).toBe(1);
+  });
+
+  it('does not spend the automatic request budget when connectivity only reschedules a pending retry', async () => {
     const { audio } = await start();
     RecoveryAudio.playResult = () => Promise.reject(new DOMException('Temporary network failure', 'NetworkError'));
     audio.error = { code: 2 } as MediaError;
     audio.dispatchEvent(new Event('error'));
-    await vi.advanceTimersByTimeAsync(3 * 60000);
-    const retries = RecoveryAudio.playTimes.slice(1);
-    const gaps = retries.slice(1).map((at, index) => at - retries[index]);
-    expect(retries.length).toBeGreaterThanOrEqual(6);
-    expect(retries.length).toBeLessThanOrEqual(12);
-    expect(gaps.slice(0, 4)).toEqual([2, 4, 8, 16].map(multiplier => multiplier * STREAM_RECOVERY.retryDelayMs));
-    expect(gaps.every(gap => gap >= STREAM_RECOVERY.retryDelayMs && gap <= STREAM_RECOVERY.maxRetryDelayMs)).toBe(true);
-    expect(gaps.at(-1)).toBe(STREAM_RECOVERY.maxRetryDelayMs);
-    expect(RecoveryAudio.instances).toEqual([audio]);
-    expect(latest.hasPlayIntent).toBe(true);
+    const flapConnection = () => {
+      for (let index = 0; index < 8; index++) {
+        online = false;
+        window.dispatchEvent(new Event('offline'));
+        online = true;
+        window.dispatchEvent(new Event('online'));
+      }
+    };
+    flapConnection();
+    expect(latest.reconnectAttempts).toBe(0);
+    expect(audio.play).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest.reconnectAttempts).toBe(1);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    flapConnection();
+    expect(latest.reconnectAttempts).toBe(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest.reconnectAttempts).toBe(2);
+    expect(audio.play).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not replenish the retry budget when play promises resolve without sustained media progress', async () => {
+    const { audio } = await start();
+    for (const [index, delay] of [1000, 2000, 4000, 8000, 15000].entries()) {
+      audio.error = { code: 2 } as MediaError;
+      audio.dispatchEvent(new Event('error'));
+      await vi.advanceTimersByTimeAsync(delay);
+      expect(latest).toMatchObject({ reconnectAttempts: index + 1, isPlaying: true });
+    }
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledTimes(6);
+    expect(latest).toMatchObject({ reconnectAttempts: 5, status: 'pressPlay', hasPlayIntent: false });
   });
 
   it('resets retry backoff only after sustained playback progress', async () => {
@@ -234,14 +293,17 @@ describe('long-running live radio recovery', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(audio.play).toHaveBeenCalledTimes(calls + 1);
     }
+    expect(latest.reconnectAttempts).toBe(3);
     const progress = advanceAudio(audio);
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.stablePlaybackMs + STREAM_RECOVERY.watchdogIntervalMs);
     clearInterval(progress);
+    expect(latest.reconnectAttempts).toBe(0);
     audio.error = { code: 2 } as MediaError;
     audio.dispatchEvent(new Event('error'));
     const calls = audio.play.mock.calls.length;
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
     expect(audio.play).toHaveBeenCalledTimes(calls + 1);
+    expect(latest.reconnectAttempts).toBe(1);
   });
 
   it('times out a hung native play promise and permits a fresh attempt on the same element', async () => {
@@ -383,6 +445,7 @@ describe('long-running live radio recovery', () => {
     window.dispatchEvent(new Event('offline'));
     audio.error = { code: 2 } as MediaError;
     audio.dispatchEvent(new Event('error'));
+    expect(latest).toMatchObject({ isOnline: false, isBuffering: true, status: 'offline', reconnectAttempts: 0 });
     await vi.advanceTimersByTimeAsync(10000);
     expect(audio.play).toHaveBeenCalledOnce();
     expect(audio.load).not.toHaveBeenCalled();
@@ -393,6 +456,19 @@ describe('long-running live radio recovery', () => {
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.load).toHaveBeenCalledOnce();
     expect(latest.isPlaying).toBe(true);
+    expect(latest).toMatchObject({ isOnline: true, isBuffering: false, reconnectAttempts: 1 });
+  });
+
+  it('reports offline connectivity without interrupting healthy advancing buffered playback', async () => {
+    const { audio } = await start();
+    const progress = advanceAudio(audio);
+    online = false;
+    window.dispatchEvent(new Event('offline'));
+    await vi.advanceTimersByTimeAsync(2 * STREAM_RECOVERY.stallTimeoutMs);
+    clearInterval(progress);
+    expect(latest).toMatchObject({ isOnline: false, isPlaying: true, isBuffering: false, status: 'onAir', reconnectAttempts: 0 });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
   });
 
   it('eventually probes the stream when a browser continues reporting offline', async () => {

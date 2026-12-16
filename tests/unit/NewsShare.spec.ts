@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import QRCode from 'qrcode';
-import { installNewsShare } from '../../src/components/sharing/news-share';
+import { installNewsShare } from '../../src/features/sharing/services/news-share';
 import { NEWS_SHARE_COPY } from '../../shared/news-share-copy.mjs';
 
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => {}) } }));
@@ -25,6 +25,9 @@ function createDom(locale: 'ar' | 'en' = 'en') {
       data-share-title="أخبار الريان &amp; المجتمع" data-share-description="ملخص الخبر"
       data-share-url="https://rayanfm.net/news/station-news/" data-share-image="https://admin.rayanfm.net/media/news.jpg"
       data-share-content="النص الكامل للخبر.&#10;&#10;الفقرة الثانية." data-share-full="true">${t.label}</button>
+    <button id="radio-share" type="button" data-news-share data-share-type="live" data-share-id="live-radio"
+      data-share-title="Rayan FM 90.2 — Live radio" data-share-url="https://rayanfm.net/en/"
+      data-share-stream-url="https://rayanfm.net/stream">${t.label}</button>
     <div id="news-share-dialog" class="news-share-overlay" data-news-share-dialog hidden>
       <section class="news-share-dialog" role="dialog" aria-modal="true" tabindex="-1">
         <button type="button" data-news-share-close aria-label="${t.close}">Close</button>
@@ -37,6 +40,7 @@ function createDom(locale: 'ar' | 'en' = 'en') {
         <button type="button" data-news-share-copy="link"><span>${t.copyLink}</span></button>
         <button type="button" data-news-share-copy="headline"><span>${t.copyHeadline}</span></button>
         <button type="button" data-news-share-copy="content"><span data-news-share-copy-label="content">${t.copyContent}</span></button>
+        <button type="button" data-news-share-copy="stream" hidden><span>${t.copyStream}</span></button>
         <canvas data-news-share-qr width="126" height="126"></canvas>
         <span data-news-share-qr-title>${t.qrTitle}</span>
         <p data-news-share-qr-fallback hidden>${t.qrFallback}</p>
@@ -76,6 +80,25 @@ afterEach(() => {
 });
 
 describe('server-rendered news sharing', () => {
+  it.each(['ar', 'en'] as const)('shares the live player and copies its direct stream in %s without leaking it into article shares', async locale => {
+    createDom(locale);
+    const streamButton = document.querySelector<HTMLButtonElement>('[data-news-share-copy="stream"]')!;
+    await click('#radio-share');
+    expect(document.querySelector('[data-news-share-kind]')?.textContent).toBe(NEWS_SHARE_COPY[locale].types.live);
+    expect(streamButton.hidden).toBe(false);
+    const facebook = new URL(document.querySelector<HTMLAnchorElement>('[data-news-share-platform="facebook"]')!.href);
+    expect(facebook.searchParams.get('u')).toBe('https://rayanfm.net/en/');
+    await click('[data-news-share-copy="stream"]');
+    expect(writeText).toHaveBeenLastCalledWith('https://rayanfm.net/stream');
+    expect(gtag).toHaveBeenLastCalledWith('event', 'rayan_content_share', expect.objectContaining({ content_type: 'live', share_method: 'copy_stream' }));
+    await click('[data-news-share-close]');
+    await click('#article-share');
+    expect(streamButton.hidden).toBe(true);
+    const count = writeText.mock.calls.length;
+    streamButton.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledTimes(count);
+  });
   it('enhances archive cards and page triggers with one shared accessible dialog', async () => {
     createDom('en');
     const trigger = document.querySelector<HTMLButtonElement>('#page-share')!;

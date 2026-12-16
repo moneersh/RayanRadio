@@ -11,12 +11,14 @@ export interface NewsShareCopy {
   copyHeadline: string;
   copyContent: string;
   copyFullContent: string;
+  copyStream: string;
   qrTitle: string;
   qrLabel: string;
   qrFallback: string;
   linkCopied: string;
   headlineCopied: string;
   contentCopied: string;
+  streamCopied: string;
   copyFailed: string;
   shareFailed: string;
   shareOn: string;

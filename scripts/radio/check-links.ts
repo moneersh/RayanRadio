@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { SHOUTSTREAM_LINKS } from '../../src/data/shoutstream';
+import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
 
 const allowedHosts = new Set(['broadcast.shoutstream.co.uk', 'shoutstream.co.uk', 'www.shoutstream.co.uk', 'clients.shoutstream.co.uk']);
 const siteOrigin = 'https://rayanfm.net';

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import { useProgramsStore } from '../../src/store/useProgramsStore';
+import { useProgramsStore } from '../../src/features/programs/stores/useProgramsStore';
 import { activePrograms, pageSeo, setPublishedPrograms } from '../../src/seo/site';
-import { parseProgramsDocument, programImageUrl } from '../../src/utils/programsApi';
-import StationPrograms from '../../src/components/programs/StationPrograms.vue';
+import { parseProgramsDocument, programImageUrl } from '../../src/features/programs/services/programsApi';
+import StationPrograms from '../../src/features/programs/components/StationPrograms.vue';
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
 
@@ -35,12 +35,14 @@ describe('CMS station programs', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(document([
       program({ descriptionEn: '## Stories\n\n**Heritage** and [the station](https://rayanfm.net/).' }),
     ], { ...copy, descriptionEn: '**Explore our programs**', noteEn: '[Station news](https://rayanfm.net/news/)' }))));
-    const wrapper = mount(StationPrograms, { props: { pageHeader: true }, global: {
+    const wrapper = mount(StationPrograms, { props: { pageHeader: true, hasPageHero: true }, global: {
       plugins: [createPinia(), createI18n({ legacy: false, locale: 'en', messages: { ar, en } })],
       stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
     } });
     wrappers.push(wrapper); await flushPromises();
     expect(wrapper.get('.station-programs-description strong').text()).toBe('Explore our programs');
+    expect(wrapper.get('#station-programs-title').element.tagName).toBe('H2');
+    expect(wrapper.find('h1').exists()).toBe(false);
     expect(wrapper.get('.station-programs-note a').attributes('href')).toBe('https://rayanfm.net/news/');
     const card = wrapper.get('.station-program-link');
     expect(card.get('.program-description').text()).toContain('Heritage and the station');

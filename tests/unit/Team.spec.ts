@@ -4,10 +4,10 @@ import { createPinia } from 'pinia';
 import { createHead } from '@unhead/vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import Team from '../../src/pages/Team.vue';
-import { useStaffStore } from '../../src/store/useStaffStore';
+import Team from '../../src/pages/team/main.vue';
+import { useStaffStore } from '../../src/features/staff/stores/useStaffStore';
 import { setPublishedStaff } from '../../src/seo/site';
-import type { StaffData } from '../../src/types/staff';
+import type { StaffData } from '../../src/features/staff/types/staff';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 

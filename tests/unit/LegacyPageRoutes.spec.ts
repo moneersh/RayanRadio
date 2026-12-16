@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/pages/Contact.vue', () => ({ default: { template: '<div>Contact</div>' } }));
-vi.mock('../../src/pages/Home.vue', () => ({ default: { template: '<div>Home</div>' } }));
-vi.mock('../../src/pages/PrivacyPolicy.vue', () => ({ default: { template: '<div>Privacy policy</div>' } }));
+vi.mock('../../src/pages/contact/main.vue', () => ({ default: { template: '<div>Contact</div>' } }));
+vi.mock('../../src/pages/home/main.vue', () => ({ default: { template: '<div>Home</div>' } }));
+vi.mock('../../src/pages/privacy-policy/main.vue', () => ({ default: { template: '<div>Privacy policy</div>' } }));
 
-import router from '../../src/router';
+import router from '../../src/app/router';
 
 const legacyPages = [
   { path: '/اتصل-بنا/', target: '/contact/', name: 'contact', hash: '#contact-form' },

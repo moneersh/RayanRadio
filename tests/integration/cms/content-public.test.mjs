@@ -56,7 +56,8 @@ async function fixture(t) {
         if (mode === 'body-stall') return new Response(new ReadableStream({ start() {} }), { headers: { 'Content-Type': 'text/html' } });
         const pathname = new URL(incoming.url).pathname;
         const graph = [{ '@type': 'RadioStation', '@id': '${origin}/#station', name: 'Rayan FM' }, { '@type': 'WebPage', '@id': '${origin}' + pathname + '#webpage' }, { '@type': 'ItemList', '@id': '${origin}' + pathname + '#station-programs', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Deleted program', url: '${origin}/programs/deleted-program/' }] }];
-        const initial = ${JSON.stringify(shell)}.replace('PATH', pathname).replace('SCHEMA', mode === 'invalid-schema' ? 'invalid JSON' : JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })).replace('CONTENT', pathname.endsWith('/about/') ? ${JSON.stringify(about)} : ${JSON.stringify(home)});
+        if (mode === 'fresh-home') graph.pop();
+        const initial = ${JSON.stringify(shell)}.replace('PATH', pathname).replace('SCHEMA', mode === 'invalid-schema' ? 'invalid JSON' : JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })).replace('CONTENT', pathname.endsWith('/about/') ? ${JSON.stringify(about)} : mode === 'fresh-home' ? ${JSON.stringify(home.replace('<section id="station-programs"><p>Old program snapshot</p></section>', ''))} : ${JSON.stringify(home)});
         return new Response(mode === 'invalid-shell' ? '<html><head></head><body>Missing application</body></html>' : initial, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex', 'Permissions-Policy': 'camera=()' } });
       } });
     } };` }, ...files] }] }));
@@ -97,7 +98,7 @@ test('published chairman statements retain safe Markdown and contextual headings
   }
 });
 
-test('home HTML reflects new programs and removals immediately while preserving the complete site shell', async t => {
+test('home HTML omits programs while preserving the complete site shell', async t => {
   const f = await fixture(t);
   const { result: created } = await f.change({ createProgram: program });
   const response = await f.read('/en/?campaign=radio', { headers: { Cookie: 'private=secret', Authorization: 'Bearer private', 'User-Agent': 'Googlebot' } });
@@ -105,12 +106,8 @@ test('home HTML reflects new programs and removals immediately while preserving 
   assert.doesNotMatch(response.headers.get('X-Robots-Tag'), /noindex/);
   assert.equal(response.headers.get('Permissions-Policy'), 'camera=()');
   const document = await documentOf(response);
-  assert.equal(document.querySelector('#station-programs h2').textContent, page.titleEn);
-  assert.match(document.querySelector('#station-programs').textContent, /New radio program/);
-  assert.match(document.querySelector('#station-programs').textContent, /Current presenter/);
-  assert.match(document.querySelector('#station-programs').textContent, /Every Wednesday/);
-  assert.equal(document.querySelector('.cms-program-card img').src, `${origin}/media/program.webp`);
-  assert.equal(document.querySelector('.cms-program-card a').href, '/en/programs/new-radio-program/');
+  assert.equal(document.querySelector('#station-programs'), null);
+  assert.doesNotMatch(document.querySelector('main').textContent, /New radio program|Current presenter|Every Wednesday/);
   assert.ok(document.querySelector('script[src="/assets/main-hashed.js"]'));
   assert.ok(document.querySelector('link[href="/assets/main-hashed.css"]'));
   assert.ok(document.querySelector('#site-header')); assert.ok(document.querySelector('#site-footer'));
@@ -122,10 +119,7 @@ test('home HTML reflects new programs and removals immediately while preserving 
   const graph = JSON.parse(document.querySelector('[data-seo-schema]').textContent)['@graph'];
   assert.equal(graph.find(node => node['@type'] === 'RadioStation').name, 'Rayan FM');
   assert.equal(graph.find(node => node['@type'] === 'WebPage')['@id'], `${origin}/en/#webpage`);
-  const directory = graph.find(node => node['@type'] === 'ItemList');
-  assert.equal(directory.numberOfItems, 1);
-  assert.equal(directory.itemListElement[0].name, program.titleEn);
-  assert.equal(directory.itemListElement[0].url, `${origin}/en/programs/new-radio-program/`);
+  assert.equal(graph.some(node => node['@type'] === 'ItemList'), false);
   assert.doesNotMatch(document.querySelector('[data-seo-schema]').textContent, /Deleted program|deleted-program/);
   const { observed } = await f.change({});
   assert.deepEqual(observed, [{ url: `${origin}/en/`, method: 'GET', redirect: 'manual', headers: [['accept', 'text/html']] }]);
@@ -133,7 +127,13 @@ test('home HTML reflects new programs and removals immediately while preserving 
   const empty = await documentOf(await f.read('/'));
   assert.equal(empty.querySelectorAll('.cms-program-card').length, 0);
   assert.doesNotMatch(empty.querySelector('main').textContent, /Old program snapshot|New radio program/);
-  assert.deepEqual(JSON.parse(empty.querySelector('[data-seo-schema]').textContent)['@graph'].find(node => node['@type'] === 'ItemList').itemListElement, []);
+  assert.equal(JSON.parse(empty.querySelector('[data-seo-schema]').textContent)['@graph'].some(node => node['@type'] === 'ItemList'), false);
+  for (const mode of ['storage-error', 'invalid-programs', 'fresh-home']) {
+    await f.change({ mode });
+    const response = await f.read('/');
+    assert.equal(response.status, 200, mode);
+    assert.equal((await documentOf(response)).querySelector('#station-programs'), null);
+  }
 });
 
 test('About keeps a visible bilingual Team link and legacy anchor without duplicating the public staff directory', async t => {
@@ -203,7 +203,7 @@ test('HTML escaping protects the published chairman statement and attributes', a
 
 test('origin and CMS failures return a temporary noindex response instead of stale or fabricated content', async t => {
   const f = await fixture(t);
-  for (const mode of ['origin-error', 'origin-redirect', 'too-large', 'stream-too-large', 'invalid-shell', 'invalid-schema', 'storage-error', 'invalid-programs']) {
+  for (const mode of ['origin-error', 'origin-redirect', 'too-large', 'stream-too-large', 'invalid-shell', 'invalid-schema']) {
     await f.change({ mode });
     const response = await f.read('/');
     assert.equal(response.status, 503, mode);

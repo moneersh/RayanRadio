@@ -22,6 +22,8 @@ import { chairmanInput, chairmanCommand, translatedChairmanInput } from './chair
 import { createPublishingCenter } from './publishing.mjs';
 import { createPublishingProvider } from './publishing-provider.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
+import { renderPublishingVue } from './publishing-vue.mjs';
+import { handlePublishingApi } from './publishing-api.mjs';
 import { createPublishingDiscovery } from './publishing-discovery.mjs';
 import { createContentDiscovery } from './content-discovery.mjs';
 import { handleContentFeed, readContentFeedSnapshot } from './content-feeds.mjs';
@@ -174,6 +176,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   messengerAdmin = createMessengerAdminProxy(),
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
   publishingCenter = createPublishingCenter({ provider: createPublishingProvider() }),
+  publishingPage = renderPublishingVue,
   publishingDiscovery = createPublishingDiscovery({ logger,
     // Same-zone fetch would bypass /news Worker routes. Render the exact public
     // feed locally using its existing visibility filters instead.
@@ -220,9 +223,10 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           return await renderProgramsPublic(request, env, programsStoreFactory(env), { contentStore: storeFactory(env), hrStore: new HrStore(env.CMS_DB) });
         }
         if (['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) && ['/', '/en/', '/about/', '/en/about/'].includes(path)) {
-          return await renderContentPublic(request, env, storeFactory(env), { programsStore: programsStoreFactory(env) });
+          return await renderContentPublic(request, env, storeFactory(env));
         }
-        if (path === '/news' || path.startsWith('/news/')) return await renderPublishingPublic(request, env, publishingCenter);
+        if (path === '/news' || path.startsWith('/news/')) return await publishingPage(request, env, publishingCenter);
+        if (path === '/api/news' || path.startsWith('/api/news/')) return await handlePublishingApi(request, env, publishingCenter, { origins: allowedOrigins(env) });
         if (path === '/api/internal/broadcast-sync/report') {
           if (request.method !== 'POST') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installChannelClickTracking, installContentScrollTracking } from '../../src/utils/analytics';
+import { installChannelClickTracking, installContentScrollTracking } from '../../src/services/analytics/analytics';
 
 describe('content scroll analytics', () => {
   let element: HTMLElement;

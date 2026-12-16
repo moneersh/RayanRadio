@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { isPrivateRecruitmentPath, requiresPrivateDocumentNavigation } from '../../src/utils/recruitmentPrivacy';
+import { isPrivateRecruitmentPath, requiresPrivateDocumentNavigation } from '../../src/features/careers/utils/recruitmentPrivacy';
 
 const bootstrap = readFileSync('index.html', 'utf8').match(/<script data-analytics-bootstrap>([\s\S]*?)<\/script>/)?.[1] || '';
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -44,5 +44,15 @@ describe('recruitment privacy boundary', () => {
     expect(dom.window.document.querySelector('script[src]')?.getAttribute('src')).toBe('https://www.googletagmanager.com/gtm.js?id=GTM-K5H322X8');
     expect((dom.window as unknown as { dataLayer: unknown[] }).dataLayer.length).toBe(1);
     dom.window.close();
+  });
+
+  it('keeps the production Google container off local development and preview origins', () => {
+    for (const origin of ['http://localhost:3000', 'http://127.0.0.1:4173', 'http://127.4.5.6:3000', 'http://[::1]:3000']) {
+      const dom = new JSDOM('<html><head></head><body></body></html>', { url: origin + '/en/programs/', runScripts: 'outside-only' });
+      dom.window.eval(bootstrap);
+      expect(dom.window.document.querySelector('script[src]')).toBeNull();
+      expect((dom.window as unknown as { dataLayer: unknown[] }).dataLayer).toEqual([]);
+      dom.window.close();
+    }
   });
 });

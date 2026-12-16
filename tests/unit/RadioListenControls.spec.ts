@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import Home from '../../src/pages/Home.vue';
-import { usePlayerStore, type PlayerController } from '../../src/store/usePlayerStore';
-import platformData from '../../src/data/BroadcastingPlatforms.json';
+import Home from '../../src/pages/home/main.vue';
+import { usePlayerStore, type PlayerController } from '../../src/features/radio/stores/usePlayerStore';
+import platformData from '../../src/features/radio/config/BroadcastingPlatforms.json';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 
@@ -46,6 +46,7 @@ async function setup(locale: 'ar' | 'en', pending = false) {
 describe('shared radio controls on Home', () => {
   it.each(['ar', 'en'] as const)('can start from either control and pause from the other (%s)', async locale => {
     const { controller, hero, local } = await setup(locale);
+    expect(wrapper?.find('station-programs-stub').exists()).toBe(false);
     const messages = locale === 'ar' ? ar : en;
     await hero.trigger('click');
     await flushPromises();

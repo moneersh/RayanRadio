@@ -1,109 +1,14 @@
 import { fileURLToPath, URL } from "node:url";
-import type { IncomingMessage, ServerResponse } from "node:http";
-import { defineConfig, loadEnv, type ProxyOptions } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { radioWidgetDev } from "./radio-widget-dev.mjs";
-
-const localNewsCspHash = "'sha256-EHtmdUYlJ2KKinL6R/Xt7DXFInOLyw1Q3nK+fc6IFrA='";
-
-function addSelfToCspDirective(policy: string, directive: string) {
-  return policy.replace(new RegExp(`(\\b${directive}\\s+)([^;]*)`, "i"), (match, head: string, sources: string) => {
-    if (sources.split(/\s+/).includes("'self'")) return match;
-    return `${head}'self' ${sources}`;
-  });
-}
-
-function localNewsCsp(policy: string) {
-  let next = addSelfToCspDirective(policy, "img-src");
-  next = addSelfToCspDirective(next, "connect-src");
-  if (/\bscript-src\s/i.test(next) && !next.includes(localNewsCspHash)) {
-    next = next.replace(/(\bscript-src\s+)([^;]*)/i, (_, head: string, sources: string) => `${head}${sources} ${localNewsCspHash}`);
-  }
-  return next;
-}
-
-function localNewsHref(href: string, siteOrigin: string) {
-  if (!/^(?:https?:)?\/\//i.test(href)) return href;
-  try {
-    const target = new URL(href, siteOrigin);
-    const station = new URL(siteOrigin);
-    const stationHost = station.hostname.replace(/^www\./, "");
-    if (target.protocol !== station.protocol || target.port !== station.port || target.username || target.password
-      || ![stationHost, `www.${stationHost}`].includes(target.hostname)) return href;
-    return `${target.pathname}${target.search}${target.hash}`;
-  } catch { return href; }
-}
-
-function cleanLocalNewsHtml(html: string, siteOrigin: string) {
-  const cleaned = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, block =>
-    /__CF\$cv\$params|cdn-cgi\/(?:challenge-platform|rum)|cloudflareinsights\.com/i.test(block) ? "" : block);
-  return cleaned.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<a\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, block => {
-    if (!/^<a\b/i.test(block)) return block;
-    return block.replace(/(\s+)([^\s=/>]+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s>]+)/g, (attribute, space: string, name: string, equals: string, value: string) => {
-      if (name.toLowerCase() !== "href") return attribute;
-      const quote = /^["']/.test(value) ? value[0] : "";
-      const href = quote ? value.slice(1, -1) : value;
-      return `${space}${name}${equals}${quote}${localNewsHref(href, siteOrigin)}${quote}`;
-    });
-  });
-}
-
-function localNewsProxy(target: string, siteOrigin: string): ProxyOptions {
-  return {
-    target,
-    changeOrigin: true,
-    selfHandleResponse: true,
-    headers: { Origin: siteOrigin },
-    configure(proxy) {
-      proxy.on("proxyReq", proxyReq => {
-        proxyReq.setHeader("Accept-Encoding", "identity");
-        proxyReq.removeHeader("If-None-Match");
-        proxyReq.removeHeader("If-Modified-Since");
-      });
-      proxy.on("proxyRes", (proxyRes: IncomingMessage, req: IncomingMessage, res: ServerResponse) => {
-        const headers = { ...proxyRes.headers };
-        if (typeof headers.location === "string") {
-          headers.location = localNewsHref(headers.location, siteOrigin);
-        }
-        if (typeof headers["content-security-policy"] === "string") {
-          headers["content-security-policy"] = localNewsCsp(headers["content-security-policy"]);
-        }
-        const contentType = String(headers["content-type"] || "").toLowerCase();
-        if (contentType.includes("text/html")) {
-          headers["cache-control"] = "no-store";
-          delete headers.etag;
-          delete headers["last-modified"];
-          delete headers["content-length"];
-        }
-        if (!contentType.includes("text/html") || req.method === "HEAD") {
-          res.writeHead(proxyRes.statusCode || 502, headers);
-          proxyRes.pipe(res);
-          return;
-        }
-        const chunks: Buffer[] = [];
-        proxyRes.on("data", (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-        proxyRes.on("end", () => {
-          const body = cleanLocalNewsHtml(Buffer.concat(chunks).toString("utf8"), siteOrigin);
-          delete headers["content-encoding"];
-          delete headers["transfer-encoding"];
-          headers["content-length"] = String(Buffer.byteLength(body));
-          res.writeHead(proxyRes.statusCode || 502, headers);
-          res.end(body);
-        });
-        proxyRes.on("error", () => {
-          if (!res.headersSent) res.writeHead(502);
-          res.end();
-        });
-      });
-    },
-  };
-}
+import { newsApiDev } from "./news-api-dev.mjs";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
-  // Schedule/country reads use the current local backend helpers by default.
-  // Other APIs use deployed public endpoints unless *_DEV_API_TARGET selects
-  // a local Worker, as npm run dev:cloudflare does.
+  // Radio widgets and News reads use current local backend helpers by default.
+  // Explicit CMS/STAFF targets use their own News API; other APIs keep their
+  // deployed public endpoints unless *_DEV_API_TARGET selects a local Worker.
   const siteOrigin = "https://rayanfm.net";
   const staffDevApiTarget = process.env.STAFF_DEV_API_TARGET || "https://admin.rayanfm.net";
   const cmsDevApiTarget = process.env.CMS_DEV_API_TARGET || staffDevApiTarget;
@@ -136,7 +41,15 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     base,
-    plugins: [vue(), radioWidgetDev(!process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET)],
+    plugins: [
+      vue(),
+      radioWidgetDev(!process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET),
+      newsApiDev({
+        enabled: !process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET,
+        apiOrigin: cmsDevApiTarget,
+        siteOrigin: newsDevApiTarget,
+      }),
+    ],
     resolve: {
       alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
     },
@@ -144,7 +57,9 @@ export default defineConfig(({ command, mode }) => {
       host: true,
       port: 3000,
       proxy: {
-        "/news": localNewsProxy(newsDevApiTarget, siteOrigin),
+        // News HTML uses Vue Router; only the public XML endpoints bypass Vite.
+        "^/news/(?:rss\\.xml|sitemap(?:-[1-9]\\d*)?\\.xml)(?:\\?|$)": siteCorsProxy(newsDevApiTarget),
+        "/api/news": siteCorsProxy(cmsDevApiTarget),
         "/api/radio": siteCorsProxy(cmsDevApiTarget),
         "/api/careers": siteCorsProxy(cmsDevApiTarget),
         "/api/public/facebook-comments": siteCorsProxy(cmsDevApiTarget),

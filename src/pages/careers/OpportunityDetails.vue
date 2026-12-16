@@ -4,11 +4,11 @@ import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useSeo } from '../../composables/useSeo';
 import { activeOpportunities, localizedPath, setPublishedOpportunities } from '../../seo/site';
-import type { CareersDocument, OpportunityDocument } from '../../types/hr';
-import { CareersError, fetchOpportunity, isOpportunityOpen, opportunityText } from '../../utils/careersApi';
-import CareersLayout from '../../components/careers/CareersLayout.vue';
-import OpportunityText from '../../components/careers/OpportunityText.vue';
-import { careersCopy, careersDate } from '../../components/careers/copy';
+import type { CareersDocument, OpportunityDocument } from '../../features/careers/types/hr';
+import { CareersError, fetchOpportunity, isOpportunityOpen, opportunityText } from '../../features/careers/services/careersApi';
+import CareersLayout from '../../features/careers/components/CareersLayout.vue';
+import OpportunityText from '../../features/careers/components/OpportunityText.vue';
+import { careersCopy, careersDate } from '../../features/careers/config/copy';
 
 useSeo();
 const route = useRoute();

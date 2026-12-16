@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { NEWS_RADIO_CLIENT } from '../../../server/cms/news-radio-client.mjs';
+import { NEWS_RADIO_CLIENT, NEWS_RADIO_STYLES } from '../../../server/cms/news-radio-client.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
 import { renderPublishingPublic } from '../../../server/cms/publishing-public.mjs';
 import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
@@ -129,7 +129,7 @@ test('hostile draft-like fields cannot inject HTML, JSON-LD or unsafe media into
   assert.equal(document.querySelectorAll('article img').length, 0);
   assert.deepEqual([...document.querySelectorAll('img')].map(image => image.src), [
     'https://rayanfm.net/assets/logos/rayan-logo.png', 'https://rayanfm.net/assets/logos/rayan-logo.png',
-    'https://rayanfm.net/assets/logos/rayan-icon-64.png',
+    'https://rayanfm.net/assets/affiliates/shoutstream-logo.svg', 'https://rayanfm.net/assets/logos/rayan-logo.png',
   ]);
   assert.equal(document.querySelector('h1').textContent, '</script><script>alert(1)</script>');
   assert.equal(JSON.parse(document.querySelector('script').textContent).headline, '</script><script>alert(1)</script>');
@@ -483,15 +483,57 @@ test('Arabic and English News controls have a fixed nonced client and a working 
     const playButton = player.querySelector('button.news-radio-play');
     assert.equal(playButton, player.querySelector('button'));
     assert.equal(playButton.getAttribute('aria-pressed'), 'false');
-    assert.equal(player.querySelector('.news-radio-artwork img').getAttribute('src'), 'https://rayanfm.net/assets/logos/rayan-icon-64.png');
+    assert.equal(player.querySelector('.news-radio-artwork img').getAttribute('src'), 'https://rayanfm.net/assets/logos/rayan-logo.png');
     assert.equal(document.querySelectorAll('audio').length, 0, 'No audio resource is created before a listener action');
     const policy = response.headers.get('Content-Security-Policy');
     assert.ok(policy.includes('media-src https://broadcast.shoutstream.co.uk;'));
-    assert.ok(policy.includes('img-src \'self\' https://rayanfm.net https://www.rayanfm.net https://admin.rayanfm.net;'));
-    assert.ok(policy.includes('connect-src \'self\' https://broadcast.shoutstream.co.uk;'));
+    assert.ok(policy.includes('img-src \'self\' https://rayanfm.net https://www.rayanfm.net https://admin.rayanfm.net https://broadcast.shoutstream.co.uk https://broadcast.shoutstream.co.uk:2020;'));
+    assert.ok(policy.includes('connect-src \'self\' https://broadcast.shoutstream.co.uk https://admin.rayanfm.net;'));
     assert.ok(!policy.includes('unsafe-inline'));
     assert.ok(!NEWS_RADIO_CLIENT.toLowerCase().includes('</script'));
     assert.ok(NEWS_RADIO_CLIENT.includes('data-news-share-dialog'));
+  }
+});
+
+test('News uses the shared player layout, localized controls and live sharing on archive and article pages', async () => {
+  for (const locale of ['ar', 'en']) {
+    const playerCopy = JSON.parse(readFileSync(new URL(`../../../src/i18n/${locale}.json`, import.meta.url), 'utf8'));
+    for (const path of ['/news/', '/news/station-news/']) {
+      const document = new JSDOM(await (await fixture().read(path + (locale === 'en' ? '?lang=en' : ''))).text()).window.document;
+      const player = document.querySelector('#news-radio-player.radio-player');
+      assert.ok(player);
+      assert.equal(player.lang, locale);
+      assert.equal(player.dir, locale === 'ar' ? 'rtl' : 'ltr');
+      assert.equal(player.getAttribute('aria-label'), playerCopy.player.label);
+      assert.ok(document.querySelector('style').textContent.includes(NEWS_RADIO_STYLES), 'News receives the same responsive player CSS as the Vue shell');
+      assert.equal(player.querySelector('.player-play').getAttribute('aria-label'), playerCopy.player.play);
+      assert.equal(player.querySelector('[data-news-radio-play-icon]').hasAttribute('hidden'), false);
+      assert.equal(player.querySelector('[data-news-radio-pause-icon]').hasAttribute('hidden'), true);
+      assert.equal(player.querySelector('[data-news-radio-spinner]').hasAttribute('hidden'), true);
+      assert.equal(player.querySelector('[data-news-radio-mute]').getAttribute('aria-label'), playerCopy.player.mute);
+      const volume = player.querySelector('input[data-news-radio-volume]');
+      assert.equal(volume.type, 'range');
+      assert.equal(volume.min, '0');
+      assert.equal(volume.max, '1');
+      assert.equal(volume.step, '0.01');
+      assert.equal(volume.getAttribute('aria-label'), playerCopy.player.volume);
+      const livePath = `https://rayanfm.net/${locale === 'en' ? 'en/' : ''}live/`;
+      for (const selector of ['.player-artwork', '.player-station', '.player-expand']) {
+        assert.equal(player.querySelector(selector).href, livePath);
+      }
+      assert.equal(player.querySelectorAll('[data-news-radio-bar]').length, 14);
+      assert.ok(player.querySelector('.player-live-stats [data-news-radio-connection]'));
+      assert.equal(player.querySelector('[data-news-radio-listener-copy]').hidden, true, 'Unknown listener counts are initially hidden');
+      const share = player.querySelector('.player-volume [data-news-share]');
+      assert.equal(share.getAttribute('data-share-type'), 'live');
+      assert.equal(share.getAttribute('data-share-id'), 'live-radio');
+      assert.equal(share.getAttribute('data-share-title'), playerCopy.share.liveTitle);
+      assert.equal(share.getAttribute('data-share-url'), `https://rayanfm.net/${locale === 'en' ? 'en/' : ''}`);
+      assert.equal(share.getAttribute('data-share-stream-url'), 'https://rayanfm.net/stream');
+      assert.equal(share.querySelector('svg').getAttribute('width'), '18');
+      assert.equal(share.querySelector('svg').getAttribute('height'), '18');
+      assert.equal(player.querySelector('[role="status"]').getAttribute('aria-live'), 'polite');
+    }
   }
 });
 
@@ -516,7 +558,8 @@ test('archive and articles expose Smart Share triggers, canonical share URLs and
   assert.ok(dialog);
   assert.equal(dialog.hidden, true);
   assert.equal(dialog.querySelectorAll('[data-news-share-platform]').length, 6);
-  assert.equal(dialog.querySelectorAll('[data-news-share-copy]').length, 3);
+  assert.equal(dialog.querySelectorAll('[data-news-share-copy]').length, 4);
+  assert.equal(dialog.querySelector('[data-news-share-copy="stream"]').hidden, true);
   assert.ok(dialog.querySelector('[data-news-share-qr]'));
   assert.equal(archive.querySelectorAll('[data-news-share-dialog]').length, 1);
   assert.equal(archive.querySelectorAll('.social-link').length, 7);
@@ -534,8 +577,8 @@ test('archive and articles expose Smart Share triggers, canonical share URLs and
   assert.equal(articleTrigger.getAttribute('data-share-full'), 'true');
   const { articleMarkdownPlainText } = await import('../../../shared/article-markdown.mjs');
   assert.equal(articleTrigger.getAttribute('data-share-content'), articleMarkdownPlainText(sample.body));
-  assert.equal(article.querySelectorAll('.news-share-trigger').length, 1);
-  assert.equal(article.querySelectorAll('img').length, 4, 'Header, footer, radio and article images remain the only page images');
+  assert.equal(article.querySelectorAll('.news-share-trigger').length, 2, 'Article and player share controls use one dialog');
+  assert.equal(article.querySelectorAll('img').length, 5, 'Header, footer, radio, referral and article images remain the only page images');
   const english = new JSDOM(await (await f.read('/news/station-news/?lang=en')).text()).window.document;
   const englishTrigger = english.querySelector('.news-share-trigger-article');
   assert.equal(englishTrigger.getAttribute('data-share-url'), 'https://rayanfm.net/news/station-news/');

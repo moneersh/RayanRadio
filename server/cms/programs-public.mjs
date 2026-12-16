@@ -10,8 +10,8 @@ const CORE = ['/', '/about/', '/about/chairman-message/', '/programs/', '/career
 const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://x.com/RayanFMRadio', 'https://www.tiktok.com/@rayanfmradio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
 // These are the public route titles from src/i18n/{ar,en}.json, also used by Vue.
 const SEO = {
-  ar: { siteName: 'إذاعة الریّان', title: 'برامج إذاعة الريّان وفيديوهات YouTube | FM 90.2', description: 'اكتشف برامج إذاعة الريّان FM 90.2 في الشعر النبطي والتراث والثقافة وشؤون المجتمع. شاهد الفيديوهات وقوائم التشغيل من قناة الإذاعة على YouTube.', ogTitle: 'اكتشف برامج إذاعة الريّان FM 90.2', ogDescription: 'شعر نبطي وتراث شعبي وثقافة وأصوات من المجتمع. تعرّف إلى برامج إذاعة الريّان وشاهد الفيديوهات وقوائم التشغيل العامة من قناة الإذاعة على YouTube.' },
-  en: { siteName: 'Rayan Radio', title: 'Radio Programs & YouTube Videos | Rayan FM 90.2', description: 'Explore Rayan FM 90.2 programs, from Nabati poetry and local heritage to culture and community. Watch videos and playlists from the station’s YouTube channel.', ogTitle: 'Explore Rayan FM 90.2 Programs', ogDescription: 'Nabati poetry, folk heritage, culture, and community voices. Discover Rayan FM programs and watch the station’s public YouTube videos and playlists.' },
+  ar: { siteName: 'إذاعة الریّان', title: 'برامج إذاعة الريّان | FM 90.2', description: 'اكتشف برامج إذاعة الريّان FM 90.2 ومقدّميها ومواعيد بثها وموضوعاتها، من الشعر النبطي والتراث إلى الثقافة وقضايا المجتمع.', ogTitle: 'اكتشف برامج إذاعة الريّان FM 90.2', ogDescription: 'تعرّف إلى برامج إذاعة الريّان ومقدّميها ومواعيد بثها وموضوعاتها، من التراث الشعبي إلى الحوارات المجتمعية.' },
+  en: { siteName: 'Rayan Radio', title: 'Radio Programs | Rayan FM 90.2', description: 'Explore Rayan FM 90.2 radio programs, presenters, broadcast schedules and topics, from poetry and heritage to culture and community conversations.', ogTitle: 'Explore Rayan FM 90.2 Programs', ogDescription: 'Discover Rayan FM radio programs, their presenters, broadcast schedules and topics, from folk heritage to community conversations.' },
 };
 const MAX_SHELL_BYTES = 2 * 1024 * 1024;
 const CATEGORIES = { general: ['عام', 'General'], morning: ['صباحي', 'Morning'], interactive: ['تفاعلي', 'Interactive'], heritage: ['تراث', 'Heritage'], legal: ['قانوني', 'Legal'], lifestyle: ['منوعات', 'Lifestyle'] };
@@ -203,7 +203,7 @@ function sitemap(data, programsOnly) {
   if (!programsOnly) {
     for (const path of CORE) {
       const alternate = `/en${path}`;
-      const modified = path === '/programs/' || path === '/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : ['/about/', '/about/chairman-message/'].includes(path) ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : null;
+      const modified = path === '/programs/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : ['/about/', '/about/chairman-message/'].includes(path) ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : null;
       entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
     }
     entries.push({ path: teamDirectoryPath('ar'), alternate: teamDirectoryPath('en'), locale: 'ar', modified: data.staffUpdatedAt },
@@ -314,7 +314,7 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
     if (url.hostname !== 'rayanfm.net' || url.pathname !== canonicalPath) return redirect(request, canonicalPath);
     if (!HTMLRewriterClass) throw new Error('html_rewriter_unavailable');
     const origin = await shell(request, locale, fetcher);
-    let mains = 0, directories = 0, heads = 0, modules = 0;
+    let mains = 0, directories = 0, heads = 0, modules = 0, hasPageHero = false;
     const remove = { element(element) { element.remove(); } };
     const rewriter = new HTMLRewriterClass()
       .on('html', { element(element) { element.setAttribute('lang', locale); element.setAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr'); } })
@@ -322,7 +322,9 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
       .on('head', { element(element) { heads++; element.append(metadata(data, program, locale), { html: true }); } })
       .on('script[type="module"][src]', { element() { modules++; } })
       .on('main', { element(element) { mains++; if (program) element.setInnerContent(detailHtml(program, locale), { html: true }); } })
-      .on('#station-programs', { element(element) { directories++; if (!program) element.setInnerContent(directoryHtml(data, locale, true), { html: true }); } });
+      .on('section#programs[aria-labelledby="programs-title"], #youtube-catalog', remove)
+      .on('#programs-hero', { element() { hasPageHero = true; } })
+      .on('#station-programs', { element(element) { directories++; if (!program) element.setInnerContent(directoryHtml(data, locale, !hasPageHero), { html: true }); } });
     const transformed = await rewriter.transform(new Response(origin.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })).text();
     if (mains !== 1 || heads !== 1 || modules < 1 || (!program && directories !== 1)) throw new Error('invalid_program_shell');
     const headers = publicHeaders();

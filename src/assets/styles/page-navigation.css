@@ -1,0 +1,12 @@
+.page-navigation{background:#fff;border-top:1px solid #dee5f3;padding-block:40px}
+.page-navigation .page-navigation-inner{width:min(1280px,100%);margin-inline:auto;padding-inline:24px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:20px;box-sizing:border-box}
+.page-navigation .page-navigation-copy{min-width:0}
+.page-navigation .page-navigation-copy h2{margin:0;color:#25397c;font-size:24px;font-weight:800;line-height:1.4}
+.page-navigation .page-navigation-copy p{margin:8px 0 0;color:rgb(37 57 124 / 65%);font-size:14px;line-height:1.75rem}
+.page-navigation .page-navigation-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;flex-shrink:0;max-width:100%}
+.page-navigation a.page-navigation-link{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:10px 18px;border:1px solid #cfd9ec;border-radius:12px;color:#25397c;background:#f5f7fc;font-size:14px;font-weight:800;line-height:1.5;text-decoration:none}
+.page-navigation a.page-navigation-link:hover{border-color:#f57e20;background:#fff0e4}
+.page-navigation a.page-navigation-link:focus-visible{outline:2px solid #f57e20;outline-offset:4px}
+.page-navigation .page-navigation-link svg{flex-shrink:0}
+.page-navigation[dir="rtl"] .page-navigation-link svg{transform:rotate(180deg)}
+@media(max-width:639px){.page-navigation .page-navigation-inner{flex-direction:column;align-items:flex-start;padding-inline:20px}.page-navigation .page-navigation-actions{flex-shrink:1}}

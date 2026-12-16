@@ -2,10 +2,10 @@ import "./assets/styles/main.css";
 import { createApp } from "vue";
 import { createHead } from "@unhead/vue";
 import { createPinia } from "pinia";
-import App from "./App.vue";
-import router from "./router";
+import App from "./app/App.vue";
+import router from "./app/router";
 import i18n from "./i18n";
-import { isPrivateRecruitmentPath } from "./utils/recruitmentPrivacy";
+import { isPrivateRecruitmentPath } from "./features/careers/utils/recruitmentPrivacy";
 
 const app = createApp(App);
 

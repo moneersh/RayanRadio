@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
+import { renderPublishingPublic } from '../../../server/cms/publishing-public.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
 
 const origin = 'https://rayanfm.net';
@@ -28,7 +29,7 @@ function fixture(posts = [sample]) {
     },
   };
   const worker = createCmsWorker({
-    publishingCenter: center, logger: { error() {} },
+    publishingCenter: center, publishingPage: renderPublishingPublic, logger: { error() {} },
     authenticate: async () => { authenticationReads++; throw new CmsError('sign_in_required', 401); },
     storeFactory: () => ({ async media(key) {
       mediaReads++;

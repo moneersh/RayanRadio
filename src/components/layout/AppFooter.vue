@@ -59,7 +59,12 @@
           </h2>
           <ul class="footer-links">
             <li>
-              <a :href="locale === 'ar' ? '/news/' : '/news/?lang=en'">{{ locale === 'ar' ? 'الأخبار' : 'News' }}</a>
+              <router-link
+                key="/news"
+                :to="locale === 'ar' ? '/news/' : '/news/?lang=en'"
+              >
+                {{ t('nav.news') }}
+              </router-link>
             </li>
             <li
               v-for="link in quickLinks"
@@ -258,10 +263,10 @@
 import { localizedPath } from "../../seo/site";
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useSiteStore } from "../../store/useSiteStore";
+import { useSiteStore } from "../../stores/useSiteStore";
 import logoUrl from "../../assets/logos/logo.png";
 import { getAssetPath } from "../../utils/assets";
-import { SHOUTSTREAM_LINKS } from "../../data/shoutstream";
+import { SHOUTSTREAM_LINKS } from "../../features/radio/config/shoutstream";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();

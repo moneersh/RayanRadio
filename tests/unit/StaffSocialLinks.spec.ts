@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { nextTick } from 'vue';
-import StaffSocialLinks from '../../src/components/about/StaffSocialLinks.vue';
-import type { StaffSocialLinks as Links } from '../../src/types/staff';
+import StaffSocialLinks from '../../src/features/staff/components/StaffSocialLinks.vue';
+import type { StaffSocialLinks as Links } from '../../src/features/staff/types/staff';
 
 const wrappers: VueWrapper[] = [];
 const profiles: Links = {

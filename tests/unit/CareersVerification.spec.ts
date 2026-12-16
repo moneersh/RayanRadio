@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import RecruitmentVerification from '../../src/components/careers/RecruitmentVerification.vue';
+import RecruitmentVerification from '../../src/features/careers/components/RecruitmentVerification.vue';
 
 const wrappers: VueWrapper[] = [];
 afterEach(() => {

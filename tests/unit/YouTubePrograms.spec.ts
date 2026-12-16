@@ -3,14 +3,15 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { reactive } from 'vue';
-import Programs from '../../src/pages/Programs.vue';
+import YouTubeCatalog from '../../src/features/programs/components/YouTubeCatalog.vue';
+import Programs from '../../src/pages/programs/main.vue';
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
-import { resolveYouTubeApiOrigin } from '../../src/utils/youtubeApi';
+import { resolveYouTubeApiOrigin } from '../../src/features/programs/services/youtubeApi';
 
 vi.mock('../../src/composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../src/composables/useRandomBackground', () => ({ useRandomBackground: () => ({ currentBackground: '' }) }));
-vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => radio }));
+vi.mock('../../src/features/radio/stores/usePlayerStore', () => ({ usePlayerStore: () => radio }));
 
 let radio: { isPlaying: boolean; isLoading: boolean; hasPlayIntent: boolean; stop: ReturnType<typeof vi.fn>; togglePlay: ReturnType<typeof vi.fn> };
 let playerOptions: { events: { onError: () => void } }[];
@@ -56,7 +57,7 @@ afterEach(() => {
 async function setup(handler: Handler = url => reply(url.endsWith('/api/programs') ? catalog() : page()), locale = 'en') {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => Promise.resolve(handler(url, init)));
   vi.stubGlobal('fetch', fetchMock);
-  const wrapper = mount(Programs, {
+  const wrapper = mount(YouTubeCatalog, {
     attachTo: document.body,
     global: {
       plugins: [createPinia(), createI18n({ legacy: false, locale, messages: { en, ar } })],
@@ -68,7 +69,32 @@ async function setup(handler: Handler = url => reply(url.endsWith('/api/programs
   return { wrapper, fetchMock };
 }
 const select = (wrapper: VueWrapper, id: string) => wrapper.get(`[data-category="${id}"]`).trigger('click');
-const chooseVideo = (wrapper: VueWrapper, index: number) => wrapper.get(`[data-video-id="${video(index).id}"]`).trigger('click');
+const chooseVideo = async (wrapper: VueWrapper, index: number) => {
+  await wrapper.get(`[data-video-id="${video(index).id}"]`).trigger('click');
+  await flushPromises();
+  const iframe = wrapper.find('iframe');
+  if (iframe.exists()) await iframe.trigger('load');
+};
+
+describe('Public Programs page', () => {
+  it.each(['ar', 'en'])('shows the station directory and About link without loading the full YouTube catalog (%s)', async locale => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const wrapper = mount(Programs, { global: {
+      plugins: [createPinia(), createI18n({ legacy: false, locale, messages: { en, ar } })],
+      stubs: { StationPrograms: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
+    } });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.find('station-programs-stub').exists()).toBe(true);
+    expect(wrapper.get('#programs-hero h1').text()).toBe((locale === 'ar' ? ar : en).programs.title);
+    expect(wrapper.get('#programs-hero p').text()).toBe((locale === 'ar' ? ar : en).programs.subtitle);
+    expect(wrapper.find('#youtube-catalog').exists()).toBe(false);
+    expect(wrapper.find('.youtube-disclosure').exists()).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(wrapper.get('.page-navigation a').attributes('href')).toBe(locale === 'ar' ? '/about/' : '/en/about/');
+  });
+});
 
 describe('YouTube program catalog', () => {
   it.each(['en', 'ar'])('automatically loads the catalog and thumbnails with localized disclosure while deferring the player until selection (%s)', async locale => {
@@ -104,27 +130,27 @@ describe('YouTube program catalog', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['ar', 'en'])('both radio buttons toggle the shared playback state and permit cancellation (%s)', async locale => {
+  it.each(['ar', 'en'])('keeps the extracted catalog radio control working (%s)', async locale => {
     const { wrapper } = await setup(undefined, locale);
     const top = wrapper.get('.catalog-actions .programs-button');
-    const bottom = wrapper.get('.listen-actions .programs-button');
     const messages = locale === 'ar' ? ar : en;
+    expect(wrapper.find('.listen-panel').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(messages.youtube.appComingSoon);
     expect(top.text()).toBe(messages.hero.listenLive);
     await top.trigger('click');
     await flushPromises();
     expect(top.text()).toBe(messages.player.pause);
-    expect(bottom.text()).toBe(messages.player.pause);
-    expect(bottom.attributes('aria-pressed')).toBe('true');
-    await bottom.trigger('click');
+    expect(top.attributes('aria-pressed')).toBe('true');
+    await top.trigger('click');
     await flushPromises();
     expect(top.text()).toBe(messages.hero.listenLive);
-    expect(bottom.attributes('aria-pressed')).toBe('false');
+    expect(top.attributes('aria-pressed')).toBe('false');
     radio.hasPlayIntent = true;
     radio.isLoading = true;
     await flushPromises();
     expect(top.text()).toBe(messages.player.cancelPlayback);
-    expect(bottom.attributes('disabled')).toBeUndefined();
-    await bottom.trigger('click');
+    expect(top.attributes('disabled')).toBeUndefined();
+    await top.trigger('click');
     expect(radio.togglePlay).toHaveBeenCalledTimes(3);
   });
 
@@ -352,6 +378,8 @@ describe('YouTube program catalog', () => {
     browser.YT = { Player: playerConstructor };
     browser.onYouTubeIframeAPIReady?.();
     await flushPromises();
+    expect(playerConstructor).not.toHaveBeenCalled();
+    await wrapper.get('iframe').trigger('load');
     expect(playerConstructor).toHaveBeenCalledOnce();
     playerOptions[0].events.onError();
     await flushPromises();

@@ -6,6 +6,7 @@ import { JSDOM } from 'jsdom';
 import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
 import { createPublishingProvider } from '../../../server/cms/publishing-provider.mjs';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
+import { renderPublishingPublic } from '../../../server/cms/publishing-public.mjs';
 import { csrfToken } from '../../../server/cms/auth.mjs';
 
 const origin = 'https://admin.rayanfm.net';
@@ -43,7 +44,7 @@ async function fixture(t) {
         body: language === 'ar' ? 'Translated station announcement.' : 'خبر المحطة المترجم.', author: source.author ? language === 'ar' ? 'Editorial team' : 'فريق التحرير' : '' };
     },
     provider: createPublishingProvider({ fetchImpl() { throw new Error('No external publishing is allowed in this fixture'); } }) });
-  const worker = createCmsWorker({ publishingCenter: center, authenticate: async () => identity,
+  const worker = createCmsWorker({ publishingCenter: center, publishingPage: renderPublishingPublic, authenticate: async () => identity,
     storeFactory: () => ({ async consumeWriteRate() {} }), logger: { error() {} },
   });
   const headers = { Origin: origin, 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfToken(identity, env) };

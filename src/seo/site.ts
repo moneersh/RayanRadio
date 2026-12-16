@@ -1,34 +1,19 @@
 import ar from '../i18n/ar.json';
 import en from '../i18n/en.json';
 import { shallowReactive, shallowRef } from 'vue';
-import type { Program } from '../types/content';
-import type { StaffMember } from '../types/staff';
-import type { PublishedChairmanMessage } from '../types/chairman';
+import type { Program } from '../features/programs/types/programs';
+import type { StaffMember } from '../features/staff/types/staff';
+import type { PublishedChairmanMessage } from '../features/about/types/chairman';
 import { staffProfilePath, staffProfileMeta, staffProfileMatches, assignStaffProfileSlugs } from '../../shared/staff-profile.mjs';
 export { staffProfilePath, staffProfileAliasPaths } from '../../shared/staff-profile.mjs';
 import { teamDirectoryMeta, TEAM_DIRECTORY_COPY } from '../../shared/team-directory.mjs';
-import { programImageUrl } from '../utils/programsApi';
-import broadcastingPlatforms from '../data/BroadcastingPlatforms.json';
-import { SHOUTSTREAM_LINKS } from '../data/shoutstream';
+import { programImageUrl } from '../features/programs/services/programsApi';
+import broadcastingPlatforms from '../features/radio/config/BroadcastingPlatforms.json';
+import { SHOUTSTREAM_LINKS } from '../features/radio/config/shoutstream';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 
-export const SITE_URL = 'https://rayanfm.net';
-export const SITE_LOGO = `${SITE_URL}/assets/logos/rayan-logo.png`;
-export const SITE_PREVIEW_IMAGE = `${SITE_URL}/assets/logos/rayan-preview.png`;
-export const SITE_FAVICON = '/assets/logos/rayan-icon-64.png';
-export const STATION_EMAIL = 'inquiries@rayanfm.net';
-export const WHATSAPP_CHANNEL = 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l';
-export const GOOGLE_PROFILE_URL = 'https://profile.google/@rayanfm.90.2';
-export const SOCIAL_CHANNELS = [
-  { id: 'facebook', name: 'Facebook', url: 'https://www.facebook.com/RayanFMRadio' },
-  { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/@RayanFMRadio' },
-  { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/rayanfm.90.2/' },
-  { id: 'google', name: 'Google Profile', url: GOOGLE_PROFILE_URL },
-  { id: 'x', name: 'X', url: 'https://x.com/RayanFMRadio' },
-  { id: 'tiktok', name: 'TikTok', url: 'https://www.tiktok.com/@rayanfmradio' },
-  { id: 'whatsapp', name: 'WhatsApp Channel', url: WHATSAPP_CHANNEL },
-];
-export const SOCIAL_LINKS = SOCIAL_CHANNELS.map(channel => channel.url);
+import { SITE_URL, SITE_LOGO, SITE_PREVIEW_IMAGE, STATION_EMAIL, SOCIAL_LINKS } from '../config/siteIdentity';
+export { SITE_URL, SITE_LOGO, SITE_PREVIEW_IMAGE, SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL, GOOGLE_PROFILE_URL, SOCIAL_CHANNELS, SOCIAL_LINKS } from '../config/siteIdentity';
 export const LISTENING_PLATFORMS = broadcastingPlatforms.platforms.filter(platform => platform.status === 'active' && platform.external);
 export const LIVE_STREAM_URL = SHOUTSTREAM_LINKS.stream;
 export type SiteLocale = 'ar' | 'en';
@@ -224,7 +209,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
   }
   // These are the visible radio-program directory links, not a video catalog.
   // The privacy-gated YouTube catalog must not invent VideoObjects at build time.
-  if (clean === '/' || clean === '/programs') {
+  if (clean === '/programs') {
     const directoryId = `${url}#station-programs`;
     graph.push({ '@type': 'ItemList', '@id': directoryId, name: messages.nav.programs,
       itemListElement: activePrograms.map((item, index) => ({ '@type': 'ListItem', position: index + 1,
@@ -232,8 +217,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
         url: SITE_URL + localizedPath(programPath(item), locale),
       })),
     });
-    if (clean === '/programs') webpage.mainEntity = { '@id': directoryId };
-    else webpage.hasPart = [{ '@id': directoryId }];
+    webpage.mainEntity = { '@id': directoryId };
   }
   if (clean === '/careers') {
     const directoryId = `${url}#opportunities`;

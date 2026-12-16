@@ -4,14 +4,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { SITE_URL, pageSeo, indexablePaths, activePrograms, activeOpportunities, localizedPath, programPath, legacyPageAliases, setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
-import { parseProgramsDocument, programImageUrl } from '../../src/utils/programsApi';
-import { parseCareersDocument } from '../../src/utils/careersApi';
-import { parseStaffData } from '../../src/utils/staffApi';
+import { parseProgramsDocument, programImageUrl } from '../../src/features/programs/services/programsApi';
+import { parseCareersDocument } from '../../src/features/careers/services/careersApi';
+import { parseStaffData } from '../../src/features/staff/services/staffApi';
 import { staffProfileMeta, staffProfileName } from '../../shared/staff-profile.mjs';
 import { teamDirectoryMeta, teamDirectoryPath, TEAM_DIRECTORY_COPY } from '../../shared/team-directory.mjs';
 import { latestContentDate } from '../../src/seo/prerender-content';
-import { parseChairmanMessage } from '../../src/utils/chairmanApi';
-import type { Program } from '../../src/types/content';
+import { parseChairmanMessage } from '../../src/features/about/services/chairmanApi';
+import type { Program } from '../../src/features/programs/types/programs';
 
 // Metadata expectations must use the same published CMS document as the build.
 // Failed feeds block deployment; historical initialization data is never used.

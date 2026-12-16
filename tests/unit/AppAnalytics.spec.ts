@@ -3,8 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import App from '../../src/App.vue';
-import * as analytics from '../../src/utils/analytics';
+import App from '../../src/app/App.vue';
+import * as analytics from '../../src/services/analytics/analytics';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 

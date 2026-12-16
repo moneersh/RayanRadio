@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import programs from '../../deployment/cms/seed/programs.json';
 
-vi.mock('../../src/pages/ProgramDetailsPage.vue', () => ({ default: { template: '<div>Program</div>' } }));
+vi.mock('../../src/pages/programs/ProgramDetailsPage.vue', () => ({ default: { template: '<div>Program</div>' } }));
 
-import router from '../../src/router';
+import router from '../../src/app/router';
 import { setPublishedPrograms } from '../../src/seo/site';
 setPublishedPrograms(programs);
 

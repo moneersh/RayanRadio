@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { createRadioMediaSession, type RadioMediaSessionState } from '../../src/components/player/media-session';
+import { createRadioMediaSession, type RadioMediaSessionState } from '../../src/features/radio/services/media-session';
 
 class FakeMetadata implements MediaMetadata {
   title: string;

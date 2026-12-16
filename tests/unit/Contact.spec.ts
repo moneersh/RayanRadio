@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import Contact from '../../src/pages/Contact.vue';
+import Contact from '../../src/pages/contact/main.vue';
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
-import { resolveContactApi } from '../../src/utils/contactApi';
+import { resolveContactApi } from '../../src/features/contact/services/contactApi';
 
 vi.mock('../../src/composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../src/composables/useRandomBackground', () => ({ useRandomBackground: () => ({ currentBackground: '' }) }));
-vi.mock('../../src/store/useSiteStore', () => ({ useSiteStore: () => ({ settings: { contact: { email: 'info@rayanfm.net', phone: '+971 55 598 6871' } } }) }));
+vi.mock('../../src/stores/useSiteStore', () => ({ useSiteStore: () => ({ settings: { contact: { email: 'info@rayanfm.net', phone: '+971 55 598 6871' } } }) }));
 
 const wrappers: VueWrapper[] = [];
 const reply = (status: number, data: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => data });

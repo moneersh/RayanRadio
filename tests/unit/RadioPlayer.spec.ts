@@ -4,14 +4,14 @@ import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createHead } from '@unhead/vue';
-import App from '../../src/App.vue';
-import { routes as siteRoutes } from '../../src/router/routes';
-import ShoutstreamPlayer from '../../src/components/player/ShoutstreamPlayer.vue';
-import { isLiveBroadcastTitle } from '../../src/components/player/shoutstream-player';
-import { usePlayerStore } from '../../src/store/usePlayerStore';
-import { useSiteStore } from '../../src/store/useSiteStore';
-import { SHOUTSTREAM_LINKS } from '../../src/data/shoutstream';
-import platformData from '../../src/data/BroadcastingPlatforms.json';
+import App from '../../src/app/App.vue';
+import { routes as siteRoutes } from '../../src/app/router/routes';
+import ShoutstreamPlayer from '../../src/features/radio/components/ShoutstreamPlayer.vue';
+import { isLiveBroadcastTitle } from '../../src/features/radio/services/shoutstream-player';
+import { usePlayerStore } from '../../src/features/radio/stores/usePlayerStore';
+import { useSiteStore } from '../../src/stores/useSiteStore';
+import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
+import platformData from '../../src/features/radio/config/BroadcastingPlatforms.json';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 
@@ -61,6 +61,7 @@ function installAudioSession(session: { type: string }) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
   RadioAudio.instances = [];
   RadioAudio.playResult = () => Promise.resolve();
@@ -421,6 +422,27 @@ describe('native radio player', () => {
     await player.get('.player-range').setValue('0.25');
     expect(store.volume).toBe(0.25);
     expect(RadioAudio.instances[0].volume).toBe(0.25);
+  });
+
+  it('restores saved volume and mute on reload without restoring playback intent', async () => {
+    const first = setup(true);
+    await first.store.playLiveStream();
+    first.store.setVolume(0.24);
+    first.store.setMuted(true);
+    await flushPromises();
+    first.player.unmount();
+    wrapper = undefined;
+    RadioAudio.instances = [];
+
+    const { store } = setup();
+    await flushPromises();
+    expect(store.volume).toBe(0.24);
+    expect(store.isMuted).toBe(true);
+    expect(store.hasPlayIntent).toBe(false);
+    expect(RadioAudio.instances).toHaveLength(0);
+    await store.playLiveStream();
+    expect(RadioAudio.instances[0].volume).toBe(0.24);
+    expect(RadioAudio.instances[0].muted).toBe(true);
   });
 
   it('releases audio, aborts metadata and stops scheduled work on unmount', async () => {

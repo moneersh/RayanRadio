@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../../src/pages/StaffProfile.vue', () => ({ default: { template: '<div>Staff profile</div>' } }));
-import router from '../../src/router';
+vi.mock('../../src/pages/team/StaffProfile.vue', () => ({ default: { template: '<div>Staff profile</div>' } }));
+import router from '../../src/app/router';
 import { setPublishedStaff } from '../../src/seo/site';
 
 beforeEach(() => setPublishedStaff([{

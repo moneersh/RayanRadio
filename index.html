@@ -9,7 +9,8 @@
       window.__RAYAN_HR_PRIVATE__ = /^\/(?:en\/)?careers\/(?:success\/?|[^/]+\/apply\/?)$/i.test(analyticsPath.split(/[?#]/, 1)[0]);
       window.dataLayer = window.dataLayer || [];
       function gtag() { dataLayer.push(arguments); }
-      if (!window.__RAYAN_HR_PRIVATE__) {
+      const analyticsLoopback = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(location.hostname);
+      if (!window.__RAYAN_HR_PRIVATE__ && !analyticsLoopback) {
         gtag('js', new Date());
         const tag = document.createElement('script');
         tag.async = true;
@@ -19,6 +20,7 @@
     </script>
     <!-- End Google Tag Manager -->
     <meta charset="UTF-8" />
+    <meta name="rayan-news-renderer" content="vue" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=rayan-logo" sizes="16x16 32x32 48x48 64x64" />
     <link rel="icon" type="image/png" href="/assets/logos/rayan-icon-64.png" sizes="64x64" />
     <link rel="apple-touch-icon" href="/assets/logos/rayan-icon-180.png" sizes="180x180" />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyStaffSocialLinks, normalizeStaffSocialLink, type StaffSocialPlatform } from '../../src/utils/staffSocialLinks';
-import { parseStaffData } from '../../src/utils/staffApi';
+import { emptyStaffSocialLinks, normalizeStaffSocialLink, type StaffSocialPlatform } from '../../src/features/staff/utils/staffSocialLinks';
+import { parseStaffData } from '../../src/features/staff/services/staffApi';
 import seed from '../../deployment/cms/seed/staff.json';
 
 describe('shared staff social-link validation', () => {

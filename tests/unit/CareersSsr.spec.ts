@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { transformVNodeArgs } from 'vue';
 import { render } from '../../src/entry-prerender';
 import { activeOpportunities, activePrograms, pageSeo, setPublishedOpportunities, setPublishedPrograms } from '../../src/seo/site';
-import { parseCareersDocument } from '../../src/utils/careersApi';
+import { parseCareersDocument } from '../../src/features/careers/services/careersApi';
 import settingsDocument from '../fixtures/careers.json';
 import programsPage from '../../deployment/cms/seed/programs-page.json';
 

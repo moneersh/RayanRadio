@@ -4,7 +4,7 @@ import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 import { activeStaff, indexablePaths, localizedPath, pageSeo, setPublishedStaff } from '../../src/seo/site';
 import { seoMetaTags, serializeSchema } from '../../src/seo/head';
 import { requirePublishedStaff, fetchPrerenderContent } from '../../src/seo/prerender-content';
-import type { StaffMember } from '../../src/types/staff';
+import type { StaffMember } from '../../src/features/staff/types/staff';
 import staffSeed from '../../deployment/cms/seed/staff.json';
 
 const member: StaffMember = {

@@ -13,6 +13,7 @@ async function fixture(t) {
     modules.push({ type: 'ESModule', path: '/virtual/shared/hr-delivery.mjs', contents: readFileSync(new URL('../../../shared/hr-delivery.mjs', import.meta.url), 'utf8') });
     modules.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
     modules.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
+    modules.push({ type: 'ESModule', path: '/virtual/shared/page-navigation.mjs', contents: readFileSync(new URL('../../../shared/page-navigation.mjs', import.meta.url), 'utf8') });
     const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
 import {renderCareersPublic} from './server/cms/hr/public.mjs';
 let items=[],mode='',observed=[],publicModified=null,settings={privacy_policy_version:'2026-v1',privacy_notice_ar:'خصوصية الطلبات',privacy_notice_en:'Private recruitment notice.',retention_months:12,accepting_applications:true};
@@ -47,6 +48,12 @@ test('newly published opportunities immediately have localized crawlable HTML an
         assert.ok(d.querySelector('script[src="/assets/index-current.js"]'));
         assert.ok(d.querySelector('link[href="/assets/programs-current.css"]'));
         assert.ok(JSON.parse(d.querySelector('script[type="application/ld+json"]').textContent)['@graph']);
+    }
+    for (const prefix of ['', '/en']) {
+        const directory = await dom(await f.read(prefix + '/careers/'));
+        assert.deepEqual([...directory.querySelectorAll('.page-navigation a')].map(a => a.getAttribute('href')), [
+            prefix + '/privacy-policy/', prefix + '/terms-of-service/',
+        ]);
     }
     const xml = await (await f.read('/careers-sitemap.xml')).text();
     const sitemap = new JSDOM(xml, { contentType: 'application/xml' }).window.document;

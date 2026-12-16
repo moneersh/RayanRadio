@@ -5,7 +5,7 @@ import { URL } from 'node:url';
 
 describe('program card RTL styles', () => {
   it('rotates only the details arrow, never the page or its RTL containers', () => {
-    const source = readFileSync(new URL('../../src/components/cards/ProgramCard.vue', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../../src/features/programs/components/ProgramCard.vue', import.meta.url), 'utf8');
     const { descriptor } = parse(source);
     const result = compileStyle({
       source: descriptor.styles[0].content,

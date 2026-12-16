@@ -52,12 +52,14 @@
         >
           {{ t(item.key) }}
         </router-link>
-        <a
-          :href="isArabic ? '/news/' : '/news/?lang=en'"
+        <router-link
+          key="/news"
+          :to="isArabic ? '/news/' : '/news/?lang=en'"
           class="nav-link"
+          :class="{ 'is-active': isNewsPath(route.path) }"
         >
-          {{ isArabic ? 'الأخبار' : 'News' }}
-        </a>
+          {{ t('nav.news') }}
+        </router-link>
       </nav>
 
       <div class="header-actions">
@@ -152,13 +154,15 @@
             <path d="m9 5 7 7-7 7" />
           </svg>
         </router-link>
-        <a
-          :href="isArabic ? '/news/' : '/news/?lang=en'"
+        <router-link
+          key="/news"
+          :to="isArabic ? '/news/' : '/news/?lang=en'"
           class="mobile-link"
+          :class="{ 'is-active': isNewsPath(route.path) }"
           @click="closeMobileMenu"
         >
-          {{ isArabic ? 'الأخبار' : 'News' }}
-        </a>
+          {{ t('nav.news') }}
+        </router-link>
       </nav>
     </transition>
   </header>
@@ -173,8 +177,9 @@ import { localizedPath } from "../../seo/site";
 import { ref, watch, computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { useSiteStore } from "../../store/useSiteStore";
+import { useSiteStore } from "../../stores/useSiteStore";
 import logoUrl from "../../assets/logos/logo.png";
+import { isNewsPath, newsCanonicalPath } from "../../features/news/utils/newsRoutes";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
@@ -193,7 +198,12 @@ const toggleLanguage = () => {
   locale.value = newLocale;
   siteStore.setLocale(newLocale);
   // Localized URLs share route records; still navigate when changing language.
-  router.replace({ path: localizedPath(route.path, newLocale), query: route.query, hash: route.hash, force: true });
+  const query = { ...route.query };
+  if (isNewsPath(route.path)) {
+    if (newLocale === 'en') query.lang = 'en';
+    else delete query.lang;
+  }
+  router.replace({ path: isNewsPath(route.path) ? newsCanonicalPath(route.path) : localizedPath(route.path, newLocale), query, hash: route.hash, force: true });
   closeMobileMenu();
 };
 

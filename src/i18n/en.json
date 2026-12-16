@@ -8,6 +8,7 @@
   "nav": {
     "home": "Home",
     "live": "Listen Live",
+    "news": "News",
     "about": "About Radio",
     "programs": "Programs",
     "careers": "Careers",
@@ -39,7 +40,7 @@
   },
   "programs": {
     "title": "Our Programs",
-    "subtitle": "Watch programs and videos from Rayan FM’s YouTube channel, organized by the station’s playlists.",
+    "subtitle": "Discover Rayan FM radio programs, presenters and broadcast schedules.",
     "viewAll": "View All Programs",
     "host": "Hosted by",
     "schedule": "Schedule",
@@ -184,7 +185,8 @@
       "title": "Message from the Chairman of the Board",
       "position": "Chairman of the Board",
       "published": "Published:",
-      "updated": "Last published update:"
+      "updated": "Last published update:",
+      "backToAbout": "Back to About"
     },
     "title": "About Us",
     "heroTitle": "About Rayan Radio",
@@ -283,11 +285,11 @@
       "ogDescription": "Rayan FM 90.2 has shared heritage, culture, and community programs from As-Suwayda since 2009. Learn about our mission and team."
     },
     "programs": {
-      "metaTitle": "Radio Programs & YouTube Videos | Rayan FM 90.2",
-      "metaDescription": "Explore Rayan FM 90.2 programs, from Nabati poetry and local heritage to culture and community. Watch videos and playlists from the station’s YouTube channel.",
+      "metaTitle": "Radio Programs | Rayan FM 90.2",
+      "metaDescription": "Explore Rayan FM 90.2 radio programs, presenters, broadcast schedules and topics, from poetry and heritage to culture and community conversations.",
       "keywords": "Rayan FM programs, Nabati poetry, heritage programs, cultural radio, Rayan FM YouTube",
       "ogTitle": "Explore Rayan FM 90.2 Programs",
-      "ogDescription": "Nabati poetry, folk heritage, culture, and community voices. Discover Rayan FM programs and watch the station’s public YouTube videos and playlists."
+      "ogDescription": "Discover Rayan FM radio programs, their presenters, broadcast schedules and topics, from folk heritage to community conversations."
     },
     "programDetails": {
       "metaTitleTemplate": "{programName} - Rayan Radio",
@@ -512,9 +514,9 @@
     },
     "youtube": {
       "title": "YouTube program videos",
-      "content1": "The Programs page uses YouTube API Services to display public videos and playlists from {'@'}RayanFMRadio. We cache video and playlist identifiers, titles, descriptions, thumbnail URLs, publication dates, durations, and playback availability. Video and audio files remain hosted by YouTube; we do not download or store them.",
+      "content1": "Individual program pages with linked playlists use YouTube API Services to display public videos and playlists from {'@'}RayanFMRadio. We cache video and playlist identifiers, titles, descriptions, thumbnail URLs, publication dates, durations, and playback availability. Video and audio files remain hosted by YouTube; we do not download or store them.",
       "content2": "The catalog checks for new uploads and playlist changes hourly and performs a complete reconciliation daily. Stored YouTube metadata is refreshed or deleted within 30 days. Temporary failures may leave the last successfully synchronized catalog available until that data expires.",
-      "content3": "The Programs page automatically loads the video catalog and YouTube thumbnail images. A YouTube player loads only when you select a video preview. YouTube may receive your IP address, device and request information, use cookies or similar technologies, and serve advertisements under its own policies.",
+      "content3": "Individual program pages with linked playlists automatically load their episode catalog and YouTube thumbnail images. A YouTube player loads only when you select a video preview. YouTube may receive your IP address, device and request information, use cookies or similar technologies, and serve advertisements under its own policies.",
       "content4": "You can choose Hide YouTube videos to close the player, hide the catalog, and stop further catalog requests until you choose Show YouTube videos again. This choice applies to the current page and does not erase data already received by YouTube. The catalog uses a server-held API key and does not request access to your Google or YouTube account. Contact the station with privacy questions or requests about metadata displayed here; removing data from our catalog does not delete the original content on YouTube.",
       "termsLink": "YouTube Terms of Service",
       "privacyLink": "Google Privacy Policy"
@@ -635,7 +637,7 @@
     "footer": "Questions about using the website? Our team can help.",
     "youtube": {
       "title": "YouTube video features",
-      "content1": "Our Programs page uses YouTube API Services for public videos and playlists from {'@'}RayanFMRadio. The catalog and thumbnails load automatically. By using these YouTube features, you agree to be bound by the YouTube Terms of Service. Links to those terms and the relevant privacy policies appear alongside the catalog.",
+      "content1": "Individual program pages with linked playlists use YouTube API Services for public videos and playlists from {'@'}RayanFMRadio. The catalog and thumbnails load automatically. By using these YouTube features, you agree to be bound by the YouTube Terms of Service. Links to those terms and the relevant privacy policies appear alongside the catalog.",
       "content2": "Recorded videos offer a preview of the first minute through YouTube’s embedded player, followed by a link to continue on YouTube. Live, upcoming, and non-embeddable videos link to YouTube. Videos remain subject to the uploader’s settings, availability, geographic or age restrictions, and YouTube’s terms. Access to our catalog does not grant permission to download or reuse protected content. No Google account authorization is requested for this public catalog.",
       "termsLink": "YouTube Terms of Service",
       "privacyLink": "Google Privacy Policy"
@@ -716,8 +718,8 @@
     "countriesEmpty": "No listener country statistics are available.",
     "scheduleUnavailable": "The broadcast schedule is temporarily unavailable.",
     "widgetUnavailable": "Listener statistics are temporarily unavailable.",
-    "programsLink": "Explore All Programs",
-    "programsDescription": "Discover Rayan FM programs, presenters and broadcast schedules."
+    "newsLink": "See Our News",
+    "newsDescription": "Station news, announcements and stories from our community."
   },
   "share": {
     "label": "Share",

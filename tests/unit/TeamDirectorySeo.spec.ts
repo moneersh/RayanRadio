@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { TEAM_DIRECTORY_COPY, teamDirectoryMeta, teamDirectoryPath } from '../../shared/team-directory.mjs';
 import { staffProfilePath } from '../../shared/staff-profile.mjs';
 import { pageSeo, setPublishedStaff, indexablePaths } from '../../src/seo/site';
-import type { StaffMember } from '../../src/types/staff';
+import type { StaffMember } from '../../src/features/staff/types/staff';
 
 const member: StaffMember = { id: 'presenter-1', nameAr: 'المذيعة الأولى', nameEn: 'First Presenter', positionAr: 'مذيعة', positionEn: 'Presenter', image: '', bio: { ar: '', en: '' }, active: true, profileSlug: 'first_presenter', profileAliases: [] };
 afterEach(() => setPublishedStaff([]));

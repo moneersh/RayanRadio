@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import ShoutstreamStatus from '../../src/components/radio/ShoutstreamStatus.vue';
-import { parseShoutstreamStatus } from '../../src/components/radio/shoutstream-status';
+import ShoutstreamStatus from '../../src/features/radio/components/ShoutstreamStatus.vue';
+import { parseShoutstreamStatus } from '../../src/features/radio/services/shoutstream-status';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 

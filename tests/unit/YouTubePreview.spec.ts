@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import YouTubePlayer from '../../src/components/programs/YouTubePlayer.vue';
-import type { YouTubeVideo } from '../../src/types/youtube';
+import YouTubePlayer from '../../src/features/programs/components/YouTubePlayer.vue';
+import type { YouTubeVideo } from '../../src/features/programs/types/youtube';
 import en from '../../src/i18n/en.json';
 import ar from '../../src/i18n/ar.json';
 
@@ -46,7 +46,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function setup(overrides: Partial<YouTubeVideo> = {}, locale = 'en') {
+async function setup(overrides: Partial<YouTubeVideo> = {}, locale = 'en', loadFrame = true) {
   const wrapper = mount(YouTubePlayer, {
     attachTo: document.body,
     props: { video: { ...video, ...overrides } },
@@ -54,6 +54,7 @@ async function setup(overrides: Partial<YouTubeVideo> = {}, locale = 'en') {
   });
   wrappers.push(wrapper);
   await flushPromises();
+  if (loadFrame && wrapper.find('iframe').exists()) await wrapper.get('iframe').trigger('load');
   return wrapper;
 }
 function ready() { events.onReady({ target: instance }); }
@@ -70,12 +71,96 @@ describe('one-minute YouTube excerpts', () => {
     expect(source.searchParams.get('controls')).toBe('1');
     expect(source.searchParams.get('autoplay')).toBe('0');
     expect(source.searchParams.get('enablejsapi')).toBe('1');
+    expect(source.searchParams.get('origin')).toBe(window.location.origin);
     expect(wrapper.get('.player-viewport').element.children).toHaveLength(1);
     expect(wrapper.get('.player-viewport').element.firstElementChild?.tagName).toBe('IFRAME');
     ready();
     await flushPromises();
     expect(wrapper.find('.player-loading').exists()).toBe(false);
     expect(wrapper.get('.watch-link').text()).toBe(messages.youtube.watchOnYouTube);
+  });
+
+  it('attaches the API only after the privacy-enhanced iframe loads and ignores duplicate loads', async () => {
+    const wrapper = await setup({}, 'en', false);
+    const frame = wrapper.get('iframe');
+    expect(constructor).not.toHaveBeenCalled();
+    expect(wrapper.find('.player-loading').exists()).toBe(true);
+
+    await frame.trigger('load');
+    expect(constructor).toHaveBeenCalledOnce();
+    expect(constructor).toHaveBeenCalledWith(frame.element, expect.objectContaining({
+      host: 'https://www.youtube-nocookie.com',
+      playerVars: expect.objectContaining({ origin: window.location.origin, enablejsapi: 1 }),
+    }));
+    await frame.trigger('load');
+    expect(constructor).toHaveBeenCalledOnce();
+    ready();
+    await flushPromises();
+    expect(wrapper.find('.player-loading').exists()).toBe(false);
+  });
+
+  it('waits past an initial blank load before attaching to the cross-origin iframe', async () => {
+    const wrapper = await setup({}, 'en', false);
+    const frame = wrapper.get('iframe');
+    const contentWindow = vi.spyOn(frame.element, 'contentWindow', 'get').mockReturnValue(window);
+    await frame.trigger('load');
+    expect(constructor).not.toHaveBeenCalled();
+    expect(wrapper.find('.player-loading').exists()).toBe(true);
+
+    contentWindow.mockReturnValue({
+      get location(): Location { throw new DOMException('Blocked cross-origin frame access.', 'SecurityError'); },
+    } as Window);
+    await frame.trigger('load');
+    expect(constructor).toHaveBeenCalledOnce();
+    ready();
+    await flushPromises();
+    expect(wrapper.find('.player-loading').exists()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    contentWindow.mockRestore();
+  });
+
+  it('fails closed if iframe navigation never finishes', async () => {
+    const wrapper = await setup({}, 'en', false);
+    const frame = wrapper.get('iframe').element;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect(wrapper.get('.player-error').text()).toBe(en.youtube.embedUnavailable);
+    expect(wrapper.get('.watch-link').attributes('href')).toBe(video.watchUrl);
+    expect(constructor).not.toHaveBeenCalled();
+    expect(instance.destroy).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+
+    frame.dispatchEvent(new Event('load'));
+    await flushPromises();
+    expect(constructor).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late iframe load after navigation fails', async () => {
+    const wrapper = await setup({}, 'en', false);
+    const frame = wrapper.get('iframe');
+    await frame.trigger('error');
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect(wrapper.get('.player-error').text()).toBe(en.youtube.embedUnavailable);
+
+    frame.element.dispatchEvent(new Event('load'));
+    await flushPromises();
+    expect(constructor).not.toHaveBeenCalled();
+    expect(instance.destroy).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores a late iframe load when the visitor closes before navigation finishes', async () => {
+    const wrapper = await setup({}, 'en', false);
+    const frame = wrapper.get('iframe').element;
+    wrapper.unmount();
+    wrappers.pop();
+
+    frame.dispatchEvent(new Event('load'));
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(constructor).not.toHaveBeenCalled();
+    expect(instance.destroy).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('ends on the content clock, removes the iframe and offers continuation without redirecting', async () => {
@@ -248,5 +333,23 @@ describe('one-minute YouTube excerpts', () => {
     const retry = await setup();
     expect(retry.find('iframe').exists()).toBe(true);
     expect(constructor).toHaveBeenCalledOnce();
+  });
+
+  it('does not create a player if the API finishes loading after the visitor closes', async () => {
+    delete browser.YT;
+    const wrapper = await setup();
+    expect(wrapper.find('iframe').exists()).toBe(false);
+    expect(document.querySelector('[data-rayan-youtube]')).not.toBeNull();
+    const apiReady = browser.onYouTubeIframeAPIReady;
+    expect(apiReady).toBeTypeOf('function');
+    wrapper.unmount();
+    wrappers.pop();
+
+    browser.YT = { Player: constructor };
+    apiReady?.();
+    await flushPromises();
+    expect(document.querySelector('.youtube-player iframe')).toBeNull();
+    expect(constructor).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

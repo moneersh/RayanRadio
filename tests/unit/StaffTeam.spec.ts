@@ -4,11 +4,11 @@ import { renderToString } from '@vue/server-renderer';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import StaffTeam from '../../src/components/about/StaffTeam.vue';
-import { useStaffStore } from '../../src/store/useStaffStore';
-import { parseStaffData, resolveStaffApiOrigin, staffImageUrl, STAFF_CMS_ORIGIN } from '../../src/utils/staffApi';
+import StaffTeam from '../../src/features/staff/components/StaffTeam.vue';
+import { useStaffStore } from '../../src/features/staff/stores/useStaffStore';
+import { parseStaffData, resolveStaffApiOrigin, staffImageUrl, STAFF_CMS_ORIGIN } from '../../src/features/staff/services/staffApi';
 import seed from '../../deployment/cms/seed/staff.json';
-import type { StaffData } from '../../src/types/staff';
+import type { StaffData } from '../../src/features/staff/types/staff';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 

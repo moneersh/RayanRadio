@@ -5,7 +5,7 @@ import { reactive } from 'vue';
 import { createHead } from '@unhead/vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from 'vue-i18n';
-import ProgramDetailsPage from '../../src/pages/ProgramDetailsPage.vue';
+import ProgramDetailsPage from '../../src/pages/programs/ProgramDetailsPage.vue';
 import programs from '../../deployment/cms/seed/programs.json';
 import page from '../../deployment/cms/seed/programs-page.json';
 const document = { programs, page: { ...page, revision: 1 } };
@@ -15,7 +15,7 @@ import { pageSeo } from '../../src/seo/site';
 
 const { togglePlay } = vi.hoisted(() => ({ togglePlay: vi.fn().mockResolvedValue(undefined) }));
 const radio = reactive({ isPlaying: false, isLoading: false, hasPlayIntent: false, togglePlay });
-vi.mock('../../src/store/usePlayerStore', () => ({ usePlayerStore: () => radio }));
+vi.mock('../../src/features/radio/stores/usePlayerStore', () => ({ usePlayerStore: () => radio }));
 beforeEach(() => { radio.isPlaying = false; radio.isLoading = false; radio.hasPlayIntent = false; togglePlay.mockReset().mockResolvedValue(undefined); });
 
 async function setup(id: string, locale = 'en') {

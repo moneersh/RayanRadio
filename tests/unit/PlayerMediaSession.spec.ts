@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import ShoutstreamPlayer from '../../src/components/player/ShoutstreamPlayer.vue';
-import { usePlayerStore } from '../../src/store/usePlayerStore';
+import ShoutstreamPlayer from '../../src/features/radio/components/ShoutstreamPlayer.vue';
+import { usePlayerStore } from '../../src/features/radio/stores/usePlayerStore';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
-import { STREAM_RECOVERY } from '../../src/components/player/shoutstream-player';
+import { STREAM_RECOVERY } from '../../src/features/radio/services/shoutstream-player';
 
 class PhoneAudio extends EventTarget {
   static instances: PhoneAudio[] = [];
@@ -50,6 +50,7 @@ describe('radio lock-screen integration', () => {
   let activeSource: 'autodj' | 'live-dj' | null;
 
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers();
     hidden = false;
     song = { title: 'Live programme', artist: 'Presenter name' };

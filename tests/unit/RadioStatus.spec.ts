@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchRadioStatus, installRadioStatusPolling, parseRadioStatus, RADIO_STATUS_ORIGIN, resolveRadioStatusOrigin, type PublicRadioStatus } from '../../src/components/player/radio-status';
+import { fetchRadioStatus, installRadioStatusPolling, parseRadioStatus, RADIO_STATUS_ORIGIN, resolveRadioStatusOrigin, type PublicRadioStatus } from '../../src/features/radio/services/radio-status';
 
 const data = (change: Partial<PublicRadioStatus> = {}): PublicRadioStatus => ({
   station: 'Rayan FM', online: true, currentListeners: 12, currentSong: 'A radio program', activeSource: null, updatedAt: new Date().toISOString(), stale: false, ...change,
@@ -68,6 +68,16 @@ describe('public radio status', () => {
     await rejected;
     expect(signal?.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('uses the local public API proxy for a News development page without changing the production origin', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(data()), { status: 200 }));
+    vi.stubGlobal('fetch', fetcher);
+    await fetchRadioStatus(undefined, { baseUrl: 'http://localhost:3000', development: true });
+    expect(fetcher).toHaveBeenCalledWith('http://localhost:3000/api/radio/status', expect.objectContaining({ credentials: 'omit', cache: 'no-store' }));
+    await expect(fetchRadioStatus(undefined, { baseUrl: 'http://untrusted.example', development: true })).rejects.toThrow('invalid_radio_configuration');
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(resolveRadioStatusOrigin(undefined)).toBe(RADIO_STATUS_ORIGIN);
   });
 
   it('rejects a late noncooperative response and clears its deadline when the caller aborts', async () => {

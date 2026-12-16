@@ -3,7 +3,7 @@ import { nextTick } from 'vue';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import About from '../../src/pages/About.vue';
+import About from '../../src/pages/about/main.vue';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 
@@ -65,6 +65,13 @@ afterEach(() => {
 });
 
 describe('About section disclosures', () => {
+  it.each(['ar', 'en'])('links to the localized live page at the bottom (%s)', async locale => {
+    const { page } = await open(locale);
+    const link = page.get('.page-navigation a');
+    expect(link.text()).toBe((locale === 'ar' ? ar : en).nav.live);
+    expect(link.attributes('href')).toBe(locale === 'ar' ? '/live/' : '/en/live/');
+  });
+
   it.each(['ar', 'en'])('offers the team as a read-more card that still reaches the directory (%s)', async locale => {
     const { page } = await open(locale);
     const trigger = control(page, 'team');

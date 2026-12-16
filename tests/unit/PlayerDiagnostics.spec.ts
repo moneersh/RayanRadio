@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPlayerDiagnostics } from '../../src/components/player/player-diagnostics';
+import { createPlayerDiagnostics } from '../../src/features/radio/analytics/player-diagnostics';
 import {
   createShoutstreamPlayer,
   STREAM_RECOVERY,
   type ShoutstreamPlaybackState,
   type ShoutstreamPlayerController,
-} from '../../src/components/player/shoutstream-player';
+} from '../../src/features/radio/services/shoutstream-player';
 
 class DiagnosticAudio extends EventTarget {
   static instances: DiagnosticAudio[] = [];
@@ -136,6 +136,30 @@ describe('structured player diagnostics', () => {
     expect(diagnostics.getEntries()).toHaveLength(1);
   });
 
+  it.each([false, true])('measures startup from the listener request to first confirmed playback (initial failure: %s)', async failFirst => {
+    let requests = 0;
+    class DelayedAudio extends DiagnosticAudio {
+      play = vi.fn(() => {
+        this.paused = false;
+        if (failFirst && ++requests === 1) return Promise.reject(new DOMException('Temporary network failure', 'NetworkError'));
+        return new Promise<void>(resolve => {
+          setTimeout(() => {
+            this.dispatchEvent(new Event('playing'));
+            resolve();
+          }, 725);
+        });
+      });
+    }
+    vi.stubGlobal('Audio', DelayedAudio);
+    controller = createShoutstreamPlayer({ meta: '' }, { logDiagnostics: false });
+    const pending = controller.play();
+    await vi.advanceTimersByTimeAsync((failFirst ? STREAM_RECOVERY.retryDelayMs : 0) + 725);
+    await pending;
+    const starts = controller.getDiagnostics().filter(event => event.event === 'playback-started');
+    expect(starts).toHaveLength(1);
+    expect(starts[0].details).toMatchObject({ startupMs: failFirst ? 1725 : 725, confirmedPlayback: true });
+  });
+
   it('records buffering, failures, recovery attempts and manual pauses without track data', async () => {
     const events: string[] = [];
     controller = createShoutstreamPlayer({ meta: '' }, {
@@ -173,6 +197,42 @@ describe('structured player diagnostics', () => {
       details: { recovering: false, confirmedPlayback: true },
     });
     expect(diagnostics.every(entry => /^\d{4}-\d{2}-\d{2}T/.test(entry.timestamp))).toBe(true);
+  });
+
+  it.each(['error-first', 'pause-first'])('records an initial unsupported native source once for %s event ordering', async order => {
+    class UnsupportedAudio extends DiagnosticAudio {
+      play = vi.fn(() => {
+        this.paused = false;
+        return new Promise<void>(() => {});
+      });
+    }
+    vi.stubGlobal('Audio', UnsupportedAudio);
+    controller = createShoutstreamPlayer({ meta: '' }, {
+      logDiagnostics: false,
+      onState: state => { latest = state; },
+    });
+    const pending = controller.play();
+    const audio = DiagnosticAudio.instances[0];
+    audio.error = { code: 4 } as MediaError;
+    if (order === 'pause-first') audio.pause();
+    audio.dispatchEvent(new Event('error'));
+    if (order === 'error-first') audio.pause();
+    await pending;
+    const failures = controller.getDiagnostics().filter(event => event.event === 'playback-failed' && event.details.reason === 'media-error-4');
+    expect(failures).toHaveLength(1);
+    expect(failures[0].details).toMatchObject({ confirmedPlayback: false, online: true });
+    expect(latest).toMatchObject({ hasPlayIntent: false, status: 'streamError', reconnectAttempts: 0 });
+  });
+
+  it('records zero recovery requests when native audio resumes a healthy interrupted connection', async () => {
+    const { audio } = await start();
+    session.change('interrupted');
+    session.change('active');
+    expect(controller?.getDiagnostics().find(event => event.event === 'recovery-succeeded')?.details)
+      .toMatchObject({ reason: 'interruption', attempts: 0 });
+    expect(latest).toMatchObject({ isPlaying: true, reconnectAttempts: 0 });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
   });
 
   it('recovers an interrupted session when the window regains focus without a statechange event', async () => {

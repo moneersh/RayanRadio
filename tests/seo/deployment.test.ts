@@ -5,10 +5,10 @@ import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { checkSeoDeployment } from '../../scripts/seo/check-deployment';
 import { SITE_URL, legacyPageAliases, setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
-import { parseProgramsDocument } from '../../src/utils/programsApi';
-import { parseCareersDocument } from '../../src/utils/careersApi';
-import { parseStaffData } from '../../src/utils/staffApi';
-import { parseChairmanMessage } from '../../src/utils/chairmanApi';
+import { parseProgramsDocument } from '../../src/features/programs/services/programsApi';
+import { parseCareersDocument } from '../../src/features/careers/services/careersApi';
+import { parseStaffData } from '../../src/features/staff/services/staffApi';
+import { parseChairmanMessage } from '../../src/features/about/services/chairmanApi';
 
 const snapshot: unknown = JSON.parse(await readFile('dist/programs-snapshot.json', 'utf8'));
 const buildPrograms = snapshot === null ? [] : parseProgramsDocument(snapshot).programs;

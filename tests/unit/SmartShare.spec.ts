@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import QRCode from 'qrcode';
-import SmartShare from '../../src/components/sharing/SmartShare.vue';
-import { trackContentShare } from '../../src/utils/analytics';
+import SmartShare from '../../src/features/sharing/components/SmartShare.vue';
+import { trackContentShare } from '../../src/services/analytics/analytics';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 

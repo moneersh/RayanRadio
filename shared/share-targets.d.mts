@@ -1,5 +1,5 @@
 export type SharePlatformId = 'facebook' | 'whatsapp' | 'telegram' | 'x' | 'linkedin' | 'email';
-export type ShareCopyKind = 'link' | 'headline' | 'content';
+export type ShareCopyKind = 'link' | 'headline' | 'content' | 'stream';
 export type ShareContentType = 'news' | 'team' | 'program' | 'episode' | 'video' | 'live' | 'page';
 
 export interface SharePayloadInput {
@@ -8,6 +8,7 @@ export interface SharePayloadInput {
   description?: string;
   content?: string;
   image?: string;
+  streamUrl?: string;
   type?: ShareContentType | string;
   id?: string;
   attribution?: string;
@@ -19,6 +20,7 @@ export interface NormalizedSharePayload {
   description: string;
   content: string;
   image: string;
+  streamUrl: string;
   type: string;
   id: string;
   attribution: string;

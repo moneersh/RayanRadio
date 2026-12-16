@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStaffData } from '../../src/utils/staffApi';
+import { parseStaffData } from '../../src/features/staff/services/staffApi';
 import seed from '../../deployment/cms/seed/staff.json';
 
 const fixture = () => JSON.parse(JSON.stringify(seed));
