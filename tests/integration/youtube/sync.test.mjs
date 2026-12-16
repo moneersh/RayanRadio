@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { YouTubeStore, DAY, RETENTION } from '../../../server/youtube/store.mjs';
 import { createYouTubeSync } from '../../../server/youtube/sync.mjs';
 import { YouTubeError } from '../../../server/youtube/google.mjs';
+import { createYouTubeSyncAdmin } from '../../../server/youtube/sync-admin.mjs';
 
 const channelId = `UC${'a'.repeat(22)}`;
 const foreignChannel = `UC${'b'.repeat(22)}`;
@@ -40,6 +41,7 @@ function adapter(sqlite) {
 function fixture(t, { dailyQuota = 10000 } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../../../deployment/youtube/migrations/0001_youtube.sql',import.meta.url),'utf8'));
+  sqlite.exec(readFileSync(new URL('../../../deployment/youtube/migrations/0002_sync_monitor.sql',import.meta.url),'utf8'));
   t.after(() => sqlite.close());
   const clock = { value: Date.parse('2026-11-17T12:00:00Z') };
   const now = () => clock.value;
@@ -77,6 +79,58 @@ function fixture(t, { dailyQuota = 10000 } = {}) {
     } };
   return f;
 }
+
+test('admin monitor reports live jobs, catalog counts, quota and bounded error history; manual requests are deduplicated', async t => {
+  const f = fixture(t);
+  await f.drain();
+  const initial = await f.store.monitor();
+  assert.equal(initial.phase,'idle');
+  assert.equal(initial.videoCount,3);
+  assert.equal(initial.playlistCount,2);
+  assert.ok(initial.quota.used > 0);
+  assert.equal(initial.nextSyncAt, f.clock.value + 3600000);
+  const wakes = [];
+  const admin = createYouTubeSyncAdmin({ YOUTUBE_API_KEY: 'test-only-key', YOUTUBE_SYNC_QUEUE: { send: async value => wakes.push(value) } }, f.store);
+  const calls = f.calls.length;
+  await assert.rejects(createYouTubeSyncAdmin({},f.store).syncNow(), { code: 'youtube_not_configured' });
+  const requests = await Promise.all([admin.syncNow(), admin.syncNow()]);
+  assert.equal(requests.filter(result => result.outcome === 'accepted').length,1);
+  assert.equal(wakes.length,1);
+  assert.equal(f.calls.length,calls, 'Manual scheduling does not directly call Google');
+  assert.equal((await admin.status()).phase,'queued');
+  await f.service().processPending();
+  const running = await admin.status();
+  assert.equal(running.phase,'running');
+  assert.ok(running.run.jobs.done > 0);
+  assert.equal((await admin.syncNow()).outcome,'already_scheduled');
+  f.data.fail = 'playlists';
+  await f.drain();
+  const failed = await admin.status();
+  assert.equal(failed.lastError,'youtube_http_503');
+  assert.equal(failed.errors[0].code,'youtube_http_503');
+  assert.ok(!JSON.stringify(failed).includes('private API-key'));
+  f.data.fail = null;
+  f.advance(60000);
+  await f.drain();
+  assert.equal((await admin.status()).phase,'idle');
+  assert.equal((await admin.status()).errors[0].code,'youtube_http_503');
+  assert.equal((await admin.syncNow()).outcome,'cooldown');
+  f.advance(300000);
+  assert.equal((await admin.syncNow()).outcome,'accepted');
+  f.advance(RETENTION + 1);
+  await f.service().processPending();
+  assert.equal((await admin.status()).errors.length,0);
+});
+
+test('manual sync cannot bypass the daily quota', async t => {
+  const f = fixture(t);
+  await f.drain();
+  const { quota } = await f.store.monitor();
+  f.sqlite.prepare('UPDATE youtube_quota SET units=? WHERE day=?').run(quota.limit,quota.day);
+  const result = await f.store.requestSync();
+  assert.equal(result.outcome,'quota_exhausted');
+  assert.equal(result.status.phase,'idle');
+});
 
 test('bootstrap publishes only own public videos, supports overlapping categories and uncategorized videos', async t => {
   const f = fixture(t);

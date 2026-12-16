@@ -64,6 +64,15 @@ test('public health has no cache and does not perform Google calls', async () =>
   assert.equal(JSON.stringify(f.health).includes(env.YOUTUBE_API_KEY), false);
 });
 
+test('manual synchronization is not exposed through the public HTTP Worker', async () => {
+  const f = fixture();
+  for (const path of ['/api/admin/youtube-sync','/api/admin/youtube-sync/refresh','/api/sync']) {
+    assert.equal((await f.get(path)).status,404);
+    assert.equal((await f.worker.fetch(request(path,{method:'POST'}),env)).status,404);
+  }
+  assert.deepEqual(f.calls,[]);
+});
+
 test('malicious or unknown query parameters are rejected before cache queries or synchronization', async () => {
   const f = fixture();
   for (const path of [

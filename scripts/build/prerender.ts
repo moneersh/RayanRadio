@@ -98,7 +98,9 @@ try {
       const seo = pageSeo(route, locale);
       const pageFile = pageFiles[route] || (member ? 'team/StaffProfile' : opportunity ? 'careers/OpportunityDetails' : 'programs/ProgramDetailsPage');
       const routeCss = allCss(`src/pages/${pageFile}.vue`).filter(file => !template.includes(file));
+      const heroRoutes = ['/', '/live', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', '/careers'];
       const head = [
+        ...((heroRoutes.includes(route) || Boolean(opportunity)) ? ['<link data-seo-prerender rel="preload" as="image" href="/images/background/backgroundMic.webp" fetchpriority="high">'] : []),
         ...routeCss.map(file => `<link rel="stylesheet" href="/${file}">`),
         `<title>${escape(seo.title)}</title>`,
         ...seoMetaTags(seo, locale).map(tag => `<meta ${tag.property ? 'property' : 'name'}="${tag.property || tag.name}" content="${escape(tag.content)}">`),

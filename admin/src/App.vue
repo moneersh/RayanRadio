@@ -13,12 +13,14 @@ import PublishingCenter from './PublishingCenter.vue';
 import WebsiteAnalytics from './analytics/WebsiteAnalytics.vue';
 import LiveRadioAnalytics from './analytics/LiveRadioAnalytics.vue';
 import YouTubeAnalytics from './analytics/YouTubeAnalytics.vue';
+import YouTubeSynchronization from './YouTubeSynchronization.vue';
 import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 import stationLogo from '../../src/assets/logos/logo.png';
 
-type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'website' | 'radio' | 'youtube' | 'facebook' | 'instagram';
+type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'website' | 'radio' | 'youtube' | 'youtube-sync' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
+  : window.location.hash === '#/youtube-sync' ? 'youtube-sync'
   : window.location.hash === '#/programs' ? 'programs'
   : /^#\/opportunities(?:\/|$)/.test(window.location.hash) ? 'opportunities'
   : window.location.hash === '#/facebook-comments' ? 'comments'
@@ -34,7 +36,7 @@ const workspaceSession = ref<AdminSession | null>(null);
 const cmsAccess = computed(() => workspaceSession.value?.email.toLowerCase() === 'rayanfm90.2@gmail.com' && workspaceSession.value.cmsAccess !== false);
 const hrAccess = computed(() => permission(workspaceSession.value, 'hr.access'));
 const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions]));
-const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
+const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, 'youtube-sync': YouTubeSynchronization, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
 const currentView = computed(() => views[cmsAccess.value ? section.value : 'opportunities']);
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
@@ -129,7 +131,7 @@ function readOAuthOutcome() {
   url.searchParams.delete('reason');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
-const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, opportunities: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, website: 0, radio: 0, youtube: 0, facebook: 0, instagram: 0 };
+const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, opportunities: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, website: 0, radio: 0, youtube: 0, 'youtube-sync': 0, facebook: 0, instagram: 0 };
 const shell = ref<HTMLElement | null>(null);
 const navigation = ref<HTMLElement | null>(null);
 let navigationObserver: InstanceType<typeof window.ResizeObserver> | undefined;
@@ -169,7 +171,7 @@ const syncSection = () => activateSection(readSection());
 function navigate(next: Section, event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
-  const hash = next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'opportunities' ? '#/opportunities' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
+  const hash = next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'youtube-sync' ? '#/youtube-sync' : next === 'opportunities' ? '#/opportunities' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
   if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   activateSection(next);
 }
@@ -322,6 +324,12 @@ onBeforeUnmount(() => {
           @click="navigate('programs', $event)"
         >Programs</a>
         <a
+          v-if="cmsAccess"
+          href="#/youtube-sync"
+          :aria-current="section === 'youtube-sync' ? 'page' : undefined"
+          @click="navigate('youtube-sync', $event)"
+        >YouTube Sync</a>
+        <a
           v-if="hrAccess"
           href="#/opportunities"
           :aria-current="section === 'opportunities' ? 'page' : undefined"
@@ -411,7 +419,7 @@ onBeforeUnmount(() => {
       <KeepAlive :key="workspaceKey">
         <component
           :is="currentView"
-          v-bind="section === 'opportunities' ? { session: workspaceSession } : {}"
+          v-bind="['opportunities', 'youtube-sync'].includes(section) ? { session: workspaceSession } : {}"
         />
       </KeepAlive>
     </div>

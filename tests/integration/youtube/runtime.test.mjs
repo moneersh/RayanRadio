@@ -14,6 +14,35 @@ const video = index => ({ id: `v${String(index).padStart(10,'0')}`,snippet: { ch
   publishedAt: `2026-11-17T00:00:0${index}Z`,liveBroadcastContent: 'none',thumbnails: { high: { url: `https://i.ytimg.com/vi/v${String(index).padStart(10,'0')}/hqdefault.jpg` } } },
   contentDetails: { duration: 'PT2M' },status: { privacyStatus: 'public',embeddable: index !== 2 } });
 
+test('named private sync service schedules a durable request without exposing a public mutation', async t => {
+  const bundle = await build({ entryPoints: ['server/youtube/entrypoint.mjs'],bundle: true,write: false,platform: 'neutral',external: ['cloudflare:workers','node:*'],format: 'esm',target: 'es2022',logLevel: 'silent' });
+  const runtime = new Miniflare(convertV4MiniflareOptions({ cf: false,host: '127.0.0.1',port: 0,workers: [
+    { name: 'caller',modules: true,compatibilityDate: '2026-11-17',
+      serviceBindings: { ADMIN: { name: 'youtube',entrypoint: 'YouTubeSyncService' }, PUBLIC: 'youtube' },
+      script: `export default { async fetch(request,env) {
+        const path = new URL(request.url).pathname;
+        if(path === '/monitor') return Response.json(await env.ADMIN.status());
+        if(path === '/sync') return Response.json(await env.ADMIN.syncNow());
+        return env.PUBLIC.fetch(new Request('https://youtube.example'+path,request));
+      } };` },
+    { name: 'youtube',modules: true,script: bundle.outputFiles[0].text,compatibilityDate: '2026-11-17',compatibilityFlags: ['nodejs_compat'],
+      d1Databases: { YOUTUBE_DB: 'private-youtube-monitor-test' },bindings: { YOUTUBE_API_KEY: 'isolated-test-key' },
+      outboundService: async () => { assert.fail('Monitoring and scheduling must not contact Google directly'); } },
+  ] }));
+  t.after(() => runtime.dispose());
+  const db = await runtime.getD1Database('YOUTUBE_DB','youtube');
+  for (const file of ['0001_youtube.sql','0002_sync_monitor.sql']) {
+    await db.batch(unstable_splitSqlQuery(readFileSync(new URL('../../../deployment/youtube/migrations/' + file,import.meta.url),'utf8')).map(sql => db.prepare(sql)));
+  }
+  await db.prepare('UPDATE youtube_state SET next_sync_at=? WHERE id=1').bind(Date.now() + 3600000).run();
+  const call = (path,method = 'GET') => runtime.dispatchFetch('https://caller.example'+path,{method});
+  assert.equal((await (await call('/monitor')).json()).phase,'idle');
+  assert.equal((await call('/api/admin/youtube-sync/refresh','POST')).status,404);
+  assert.equal((await (await call('/sync','POST')).json()).outcome,'accepted');
+  assert.equal((await (await call('/sync','POST')).json()).outcome,'already_scheduled');
+  assert.equal((await (await call('/monitor')).json()).phase,'queued');
+});
+
 test('actual workerd D1 and Queue bootstrap the cached public API without client credentials or repeated idle Google requests', { timeout: 30000 }, async t => {
   const directory = mkdtempSync(path.join(tmpdir(),'rayan-youtube-runtime-'));
   const bundle = await build({ entryPoints: ['server/youtube/worker.mjs'],bundle: true,write: false,platform: 'neutral',external: ['node:*'],format: 'esm',target: 'es2022',logLevel: 'silent' });
@@ -38,6 +67,7 @@ test('actual workerd D1 and Queue bootstrap the cached public API without client
   const db = await runtime.getD1Database('YOUTUBE_DB');
   const migration = readFileSync(new URL('../../../deployment/youtube/migrations/0001_youtube.sql',import.meta.url),'utf8');
   await db.batch(unstable_splitSqlQuery(migration).map(sql => db.prepare(sql)));
+  await db.batch(unstable_splitSqlQuery(readFileSync(new URL('../../../deployment/youtube/migrations/0002_sync_monitor.sql',import.meta.url),'utf8')).map(sql => db.prepare(sql)));
   const initial = await runtime.dispatchFetch('https://api.example/api/programs',{ headers: { Origin: 'https://rayanfm.net' } });
   assert.equal(initial.status,200);assert.equal((await initial.json()).status,'syncing');assert.equal(requests.length,0);
   const worker = await runtime.getWorker();await worker.scheduled({ cron: '* * * * *' });

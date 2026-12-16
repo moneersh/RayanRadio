@@ -4,6 +4,7 @@ export const DAY = 86400000;
 export const RETENTION = 30 * DAY;
 export const CHANNEL_HANDLE = 'RayanFMRadio';
 const HOUR = 3600000;
+const MANUAL_COOLDOWN = 300000;
 const LEASE = 90000;
 const liveLease = 'EXISTS(SELECT 1 FROM youtube_lock WHERE id=1 AND owner=? AND expires_at>?)';
 const pacificDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -46,6 +47,7 @@ export class YouTubeStore {
       this.stmt(`DELETE FROM youtube_playlists WHERE fetched_at<=? AND ${liveLease}`, cutoff, owner, this.now()),
       this.stmt(`DELETE FROM youtube_playlist_pages WHERE fetched_at<=? AND ${liveLease}`, cutoff, owner, this.now()),
       this.stmt(`DELETE FROM youtube_quota WHERE day<? AND ${liveLease}`, pacificDay.format(new Date(this.now() - 2 * DAY)), owner, this.now()),
+      this.stmt(`DELETE FROM youtube_sync_errors WHERE occurred_at<=? AND ${liveLease}`, cutoff, owner, this.now()),
     ]));
   }
   rows(table, columns, rows, conflictColumns, updateColumns, owner) {
@@ -137,6 +139,8 @@ export class YouTubeStore {
   }
   fail(job, owner, code, delay) {
     return this.safe(() => this.db.batch([
+      this.stmt(`INSERT INTO youtube_sync_errors(occurred_at,kind,code,attempt)
+        SELECT ?,kind,?,attempts FROM youtube_jobs WHERE id=? AND owner=? AND ${liveLease}`, this.now(),code,job.id,owner,owner,this.now()),
       this.stmt(`UPDATE youtube_jobs SET status='failed',owner=NULL,last_error=?,available_at=? WHERE id=? AND owner=? AND ${liveLease}`, code, this.now() + delay, job.id, owner, owner, this.now()),
       this.stmt(`UPDATE youtube_state SET last_error=? WHERE id=1 AND ${liveLease}`, code, owner, this.now()),
     ]));
@@ -149,6 +153,8 @@ export class YouTubeStore {
         this.stmt(`UPDATE youtube_state SET active_run_id=NULL,next_sync_at=?,last_error=?
           WHERE id=1 AND active_run_id=? AND ${liveLease} AND ${ownsJob}`,
         now + 300000,code,job.run_id,owner,now,job.id,job.run_id,owner),
+        this.stmt(`INSERT INTO youtube_sync_errors(occurred_at,kind,code,attempt)
+          SELECT ?,kind,?,attempts FROM youtube_jobs WHERE id=? AND owner=? AND ${liveLease}`,now,code,job.id,owner,owner,now),
         // Only temporary work is discarded. Published videos, categories,
         // memberships and successful-sync timestamps remain unchanged.
         this.stmt(`DELETE FROM youtube_runs WHERE id=? AND ${liveLease} AND ${ownsJob}`,
@@ -257,4 +263,46 @@ export class YouTubeStore {
       lastFullAt: state.last_full_at === null ? null : new Date(state.last_full_at).toISOString(),
       activeSync: Boolean(state.active_run_id),lastErrorCode: state.last_error };
   }); }
+  /** Admin-only, consistent snapshot; never calls Google. */
+  async monitor() {
+    return this.safe(async () => {
+      const now = this.now(), day = pacificDay.format(new Date(now)), cutoff = now - RETENTION;
+      const results = await this.db.batch([
+        this.stmt('SELECT * FROM youtube_state WHERE id=1'),
+        this.stmt('SELECT COUNT(*) AS total FROM youtube_videos WHERE fetched_at>?', cutoff),
+        this.stmt('SELECT COUNT(*) AS total FROM youtube_playlists WHERE fetched_at>?', cutoff),
+        this.stmt('SELECT units FROM youtube_quota WHERE day=?', day),
+        this.stmt(`SELECT j.status,COUNT(*) AS total FROM youtube_jobs j JOIN youtube_state s ON s.active_run_id=j.run_id GROUP BY j.status`),
+        this.stmt('SELECT r.mode,r.created_at FROM youtube_runs r JOIN youtube_state s ON s.active_run_id=r.id'),
+        this.stmt('SELECT occurred_at,kind,code,attempt FROM youtube_sync_errors WHERE occurred_at>? ORDER BY id DESC LIMIT 30',cutoff),
+      ]);
+      const state = results[0].results[0], run = results[5].results[0], units = results[3].results[0]?.units || 0;
+      const jobs = { pending: 0, processing: 0, done: 0, failed: 0 };
+      for (const row of results[4].results) jobs[row.status] = row.total;
+      return {
+        checkedAt: now, syncedAt: state.synced_at, lastFullAt: state.last_full_at, nextSyncAt: state.next_sync_at,
+        lastError: state.last_error, videoCount: results[1].results[0].total, playlistCount: results[2].results[0].total,
+        phase: run ? 'running' : state.next_sync_at <= now ? 'queued' : state.last_error ? 'retrying' : 'idle',
+        run: run ? { mode: run.mode, startedAt: run.created_at, jobs } : null,
+        manualAvailableAt: state.last_manual_at === null ? 0 : state.last_manual_at + MANUAL_COOLDOWN,
+        quota: { day, used: units, limit: this.dailyQuota },
+        errors: results[6].results.map(row => ({ at: row.occurred_at, kind: row.kind, code: row.code, attempt: row.attempt })),
+      };
+    });
+  }
+  /** Atomically schedule one incremental/due full pass, without bypassing quota or active work. */
+  async requestSync() {
+    return this.safe(async () => {
+      const now = this.now(), day = pacificDay.format(new Date(now));
+      const updated = await this.stmt(`UPDATE youtube_state SET next_sync_at=?, last_manual_at=?
+        WHERE id=1 AND active_run_id IS NULL AND next_sync_at>?
+        AND (last_manual_at IS NULL OR last_manual_at<=?)
+        AND COALESCE((SELECT units FROM youtube_quota WHERE day=?),0)<?`,
+      now,now,now,now-MANUAL_COOLDOWN,day,this.dailyQuota).run();
+      const status = await this.monitor();
+      const outcome = updated.meta.changes === 1 ? 'accepted' : status.phase === 'running' || status.phase === 'queued' ? 'already_scheduled'
+        : status.quota.used >= status.quota.limit ? 'quota_exhausted' : 'cooldown';
+      return { outcome, status };
+    });
+  }
 }

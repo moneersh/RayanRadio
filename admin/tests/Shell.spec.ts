@@ -73,7 +73,7 @@ describe('CMS section navigation', () => {
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
   });
 
-  it.each(['#/employees', '#/chairman-message', '#/facebook-comments', '#/messenger', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram'])('does not mount CMS navigation or content before the session check completes (%s)', async hash => {
+  it.each(['#/employees', '#/chairman-message', '#/facebook-comments', '#/messenger', '#/youtube-sync', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram'])('does not mount CMS navigation or content before the session check completes (%s)', async hash => {
     let finish!: (response: Response) => void;
     sessionReply = () => new Promise(resolve => { finish = resolve; });
     window.history.replaceState(null, '', `/${hash}`);

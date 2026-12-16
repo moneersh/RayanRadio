@@ -4,7 +4,7 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "rayan-fm-youtube-api",
   "account_id": "935ae780b38a3e9c6483c67a47bd08da",
-  "main": "../../server/youtube/worker.mjs",
+  "main": "../../server/youtube/entrypoint.mjs",
   "compatibility_date": "2026-11-17",
   "compatibility_flags": [
     "nodejs_compat"

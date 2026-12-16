@@ -381,6 +381,22 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             if (['/api/admin/hr/members', '/api/admin/hr/reviewers'].includes(path)) return await handleHrMemberships(request, env, access);
             return await hrApi.handleAdmin(request, env, access);
           }
+          if (path === '/api/admin/youtube-sync' || path === '/api/admin/youtube-sync/refresh') {
+            headers.set('Cache-Control', 'private, no-store');
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (url.search) throw new CmsError('invalid_query', 400);
+            const refreshing = path.endsWith('/refresh');
+            if (request.method !== (refreshing ? 'POST' : 'GET')) throw new CmsError('method_not_allowed', 405);
+            if (refreshing) await assertMutation(request, identity, env);
+            const service = env.YOUTUBE_SYNC_ADMIN;
+            if (!service) throw new CmsError('youtube_sync_not_configured');
+            try {
+              return respond(refreshing ? await service.syncNow() : await service.status());
+            } catch {
+              throw new CmsError('youtube_sync_unavailable');
+            }
+          }
           if (path === '/api/admin/programs' || path.startsWith('/api/admin/programs/') || path === '/api/admin/programs-page' || path === '/api/admin/program-playlists') {
             headers.set('Cache-Control', 'private, no-store');
             const origin = request.headers.get('Origin');

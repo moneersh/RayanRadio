@@ -107,6 +107,22 @@ npm run test:seo:unit
 
 The readiness check makes five cached GET requests, validates publication, station identity, timestamps, pagination, metadata, and both CORS origins. It never initiates synchronization or calls Google. Mocked tests cover complete pagination beyond 50 items, multiple categories, uncategorized videos, private/foreign/non-embeddable videos, interrupted runs, same-count playlist changes, deletion, retention, quota, cursor changes, automatic catalog loading, visibility controls, filtering races, preview limits, and player fallback. A passing automated test is distinct from real browser/mobile playback verification.
 
+### CMS synchronization dashboard
+
+After deployment, open [YouTube Sync](https://admin.rayanfm.net/#/youtube-sync) as the authorized CMS administrator. The dashboard reads the current D1 state every five seconds while visible: last successful and full sync, next scheduled sync, published catalog counts, discovered job progress, recent sanitized error codes, and the catalog's daily quota consumption (Pacific quota day). The denominator of progress may grow as upstream pages are discovered. The quota is this catalog's internal usage, not the entire Google Cloud project's usage across applications.
+
+**Sync Now** requests the standard incremental sync (or full scan when due). A private named Worker service binding connects the CMS to the YouTube Worker; the public catalog endpoints remain read-only. The CMS requires the existing administrator identity, same-origin requests and CSRF protection. The database atomically rejects duplicate requests, active runs, daily quota exhaustion and requests within five minutes of the previous manual sync. A queued request survives Queue delivery failures because the minute cron observes the durable due time. Recent error codes are retained for 30 days (latest 30 displayed); errors from before the migration are not reconstructed.
+
+Deploy in this order so the new private entrypoint and database schema exist before the CMS uses them:
+
+```sh
+npm run youtube:d1:migrate:remote
+npm run youtube:worker:deploy
+npm run cms:deploy
+```
+
+Then sign in to the dashboard, confirm that status and quota load, request one sync, observe the progress and verify that `syncedAt` advances and the newly published playlist appears in the public catalog. Do not repeat the manual request while a run is in progress.
+
 For local Worker development, apply migrations with `--local` and store development-only values in ignored `deployment/youtube/.dev.vars`. Use only a development copy of the API key; do not copy a secret into the public site. Run `npm run youtube:worker:dev` beside `npm run dev`.
 
 ## Monitor usage and failures

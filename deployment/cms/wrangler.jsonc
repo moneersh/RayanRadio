@@ -88,7 +88,8 @@
     { "binding": "HR_EMAIL", "service": "rayan-fm-contact-api", "entrypoint": "HrEmailService" },
     { "binding": "HR_CONTACTS", "service": "rayan-fm-contact-api", "entrypoint": "HrContactsService" },
     { "binding": "MESSENGER_SERVICE", "service": "rayan-fm-messenger-api" },
-    { "binding": "YOUTUBE_CATALOG", "service": "rayan-fm-youtube-api" }
+    { "binding": "YOUTUBE_CATALOG", "service": "rayan-fm-youtube-api" },
+    { "binding": "YOUTUBE_SYNC_ADMIN", "service": "rayan-fm-youtube-api", "entrypoint": "YouTubeSyncService" }
   ],
   "ai": { "binding": "AI" },
   "dev": { "ip": "127.0.0.1", "port": 8789 },

@@ -5,6 +5,9 @@ import { createPinia } from "pinia";
 import App from "./app/App.vue";
 import router from "./app/router";
 import i18n from "./i18n";
+import { parseProgramsDocument } from "./features/programs/services/programsApi";
+import { useProgramsStore } from "./features/programs/stores/useProgramsStore";
+import { setPublishedPrograms } from "./seo/site";
 import { isPrivateRecruitmentPath } from "./features/careers/utils/recruitmentPrivacy";
 
 const app = createApp(App);
@@ -41,7 +44,23 @@ window.addEventListener("unhandledrejection", (event) => {
 
 app.use(router);
 app.use(createHead());
-app.use(createPinia());
+const pinia = createPinia();
+app.use(pinia);
+// Reuse the published data already fetched by the Worker for this document.
+// This prevents replacing the prerendered program with a loading state.
+const initialPrograms = document.getElementById("rayan-initial-programs");
+if (initialPrograms?.textContent) {
+  try {
+    const data = parseProgramsDocument(JSON.parse(initialPrograms.textContent));
+    const store = useProgramsStore(pinia);
+    store.programs = data.programs;
+    store.page = data.page;
+    store.loaded = true;
+    setPublishedPrograms(data.programs);
+  } catch {
+    // Invalid data falls back to the normal validated API read.
+  }
+}
 app.use(i18n);
 
 // Keep readable prerendered HTML until the initial language route is ready.

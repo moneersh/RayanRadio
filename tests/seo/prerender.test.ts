@@ -68,6 +68,11 @@ for (const locale of ['ar', 'en'] as const) {
       assert.ok(existsSync(filename));
       const html = readFileSync(filename, 'utf8');
       const document = new JSDOM(html).window.document;
+      if (['/', '/live', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', '/careers'].includes(route)) {
+        const hero = document.querySelector('link[rel="preload"][as="image"][href="/images/background/backgroundMic.webp"]');
+        assert.equal(hero?.getAttribute('fetchpriority'), 'high');
+        assert.doesNotMatch(document.querySelector('main')?.innerHTML || '', /background-image:url\(['"]?['"]?\)/);
+      }
       assert.equal(document.documentElement.lang, locale);
       assert.equal(document.querySelectorAll('title').length, 1);
       assert.equal(document.title, expected.title);

@@ -31,6 +31,9 @@
               v-if="!hasImageError && artworkUrl"
               :src="artworkUrl"
               :alt="localizedTitle"
+              width="800"
+              height="800"
+              fetchpriority="high"
               decoding="async"
               @error="hasImageError = true"
             >
@@ -41,6 +44,7 @@
               class="fallback-logo"
               width="557"
               height="776"
+              fetchpriority="high"
               decoding="async"
             >
           </div>

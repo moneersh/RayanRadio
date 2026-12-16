@@ -139,6 +139,12 @@ test('a newly saved CMS program has readable complete HTML and SEO immediately w
   assert.match(document.querySelector('main').textContent, /تفاصيل من لوحة الإدارة/);
   assert.equal(document.querySelector('main img').src, `${origin}/media/current-photo.webp`);
   assert.equal(document.querySelector('main img').alt, sample.title);
+  assert.equal(document.querySelector('main img').getAttribute('fetchpriority'), 'high');
+  assert.equal(document.querySelector('link[rel="preload"][as="image"]').href, document.querySelector('main img').src);
+  const initial = JSON.parse(document.querySelector('#rayan-initial-programs').textContent);
+  assert.equal(initial.programs[0].slug, 'new-program');
+  assert.equal(initial.programs[0].title, sample.title);
+  assert.equal(initial.page.titleEn, page.titleEn);
   assert.equal(document.querySelector('main a[href*="youtube.com/playlist"]').href, `https://www.youtube.com/playlist?list=${sample.playlistId}`);
   assert.equal(document.querySelector('link[rel="canonical"]').href, `${origin}/programs/new-program/`);
   assert.equal(document.querySelectorAll('title').length, 1);

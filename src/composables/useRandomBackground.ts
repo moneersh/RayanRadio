@@ -1,4 +1,4 @@
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { getAssetPath } from '../utils/assets'
 
 // List of background images available
@@ -11,7 +11,8 @@ const backgroundImages = [
 ]
 
 export function useRandomBackground() {
-  const currentBackground = ref('')
+  // Keep the prerender and first client paint identical.
+  const currentBackground = ref(getAssetPath('images/background/backgroundMic.webp'))
   
   const getRandomBackground = () => {
     const randomIndex = Math.floor(Math.random() * backgroundImages.length)
@@ -21,11 +22,6 @@ export function useRandomBackground() {
   const setRandomBackground = () => {
     currentBackground.value = getRandomBackground()
   }
-  
-  // Set initial random background on mount
-  onMounted(() => {
-    setRandomBackground()
-  })
   
   return {
     currentBackground,
