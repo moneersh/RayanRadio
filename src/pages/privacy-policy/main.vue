@@ -421,7 +421,6 @@
             </p>
           </template>
         </section>
-
       </div>
     </div>
     <PageNavigation
