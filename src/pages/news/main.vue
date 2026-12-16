@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import StationHero from "../../components/common/StationHero.vue";
 import PageNavigation from "../../components/common/PageNavigation.vue";
 import { computed, onBeforeMount, onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 import SmartShare from '../../features/sharing/components/SmartShare.vue';
+import NewsRssSubscribe from "../../features/news/components/NewsRssSubscribe.vue";
+import NewsWaveBackdrop from "../../features/news/components/NewsWaveBackdrop.vue";
 import NewsWaveform from '../../features/news/components/NewsWaveform.vue';
 import { useRadioToggle } from '../../features/radio/composables/useRadioToggle';
 import { useNewsStore } from '../../features/news/stores/useNewsStore';
@@ -55,60 +58,33 @@ useNewsSeo(computed(() => ({
     :lang="language"
     :dir="language === 'ar' ? 'rtl' : 'ltr'"
   >
-    <section
-      class="news-hero relative isolate overflow-hidden bg-rayan-blue text-white"
-      aria-labelledby="news-title"
+    <StationHero
+      class="news-hero"
+      title-id="news-title"
+      :title="copy.title"
+      :description="copy.intro"
+      :eyebrow="copy.eyebrow"
+      background="/assets/images/live-studio.webp"
     >
-      <img
-        src="/assets/images/live-studio.webp"
-        alt=""
-        class="absolute inset-0 -z-20 h-full w-full object-cover object-center"
-        decoding="async"
-        aria-hidden="true"
-      >
-      <div
-        class="absolute inset-0 -z-10 bg-gradient-to-r from-rayan-blue/95 to-rayan-royal/90"
-        aria-hidden="true"
+      <a
+        href="#news-latest-title"
+        class="station-hero-action"
+      >{{ copy.latest }}</a>
+      <SmartShare
+        id="news"
+        type="page"
+        :title="copy.title + ' | Rayan FM 90.2'"
+        :description="copy.intro"
+        :url="canonicalUrl"
+        :image="preview"
       />
-      <div class="news-container news-hero-inner mx-auto grid w-full max-w-[1280px] items-center gap-10 px-5 py-12 sm:px-6 sm:py-16 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-16">
-        <div class="news-hero-copy min-w-0 max-w-3xl">
-          <p class="news-eyebrow mb-4 flex items-center gap-3 text-xs font-semibold leading-relaxed text-orange-200 before:h-[3px] before:w-7 before:shrink-0 before:rounded-full before:bg-rayan-orange before:content-['']">
-            {{ copy.eyebrow }}
-          </p>
-          <h1
-            id="news-title"
-            class="m-0 max-w-[20ch] text-[36px] font-extrabold sm:text-[48px] lg:text-[56px]"
-            :class="language === 'ar' ? 'leading-relaxed tracking-normal' : 'leading-tight tracking-tight'"
-          >
-            {{ copy.title }}
-          </h1>
-          <p class="news-intro mb-7 mt-5 max-w-[65ch] text-base leading-8 text-blue-100 sm:text-[18px]">
-            {{ copy.intro }}
-          </p>
-          <SmartShare
-            id="news"
-            type="page"
-            :title="`${copy.title} | Rayan FM 90.2`"
-            :description="copy.intro"
-            :url="canonicalUrl"
-            :image="preview"
-            class="[&_.smart-share-trigger]:!border-white/25 [&_.smart-share-trigger]:!bg-white/10 [&_.smart-share-trigger]:!text-white [&_.smart-share-trigger:hover]:!border-orange-200 [&_.smart-share-trigger:hover]:!bg-white/20"
-          />
-        </div>
-        <div
-          class="news-hero-signature hidden justify-items-center gap-3 rounded-2xl border border-white/20 bg-white/5 p-7 lg:grid"
-          dir="ltr"
-          aria-hidden="true"
-        >
-          <NewsWaveform /><strong class="text-2xl font-bold tracking-wider">RAYAN FM</strong><span class="text-xs tracking-[.15em] text-blue-100">90.2 FM</span>
-        </div>
-      </div>
-    </section>
+    </StationHero>
     <section
       class="news-container news-content mx-auto w-full max-w-[1280px] px-5 py-10 sm:px-6 sm:py-16"
       aria-labelledby="news-latest-title"
       :aria-busy="loading"
     >
+      <NewsWaveBackdrop />
       <div class="news-section-heading mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-rayan-gray pb-6">
         <h2
           id="news-latest-title"
@@ -116,13 +92,7 @@ useNewsSeo(computed(() => ({
         >
           {{ copy.latest }}
         </h2>
-        <a
-          class="news-rss inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold text-rayan-blue/75 no-underline transition-colors hover:text-rayan-royal motion-reduce:transition-none"
-          :href="`/news/rss.xml${language === 'en' ? '?lang=en' : ''}`"
-        >{{ copy.rss }} <span
-          class="text-rayan-orange"
-          aria-hidden="true"
-        >↗</span></a>
+        <NewsRssSubscribe :language="language" />
       </div>
       <div
         v-if="loading"

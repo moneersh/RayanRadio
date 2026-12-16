@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AdBanner from '../../features/monetization/AdBanner.vue';
 import SmartShare from '../../features/sharing/components/SmartShare.vue';
 import NewsWaveform from '../../features/news/components/NewsWaveform.vue';
+import NewsWaveBackdrop from '../../features/news/components/NewsWaveBackdrop.vue';
 import MarkdownContent from '../../components/common/MarkdownContent.vue';
 import { useRadioToggle } from '../../features/radio/composables/useRadioToggle';
 import { useNewsStore } from '../../features/news/stores/useNewsStore';
@@ -82,6 +83,7 @@ useNewsSeo(computed(() => ({
     :dir="language === 'ar' ? 'rtl' : 'ltr'"
   >
     <div class="news-container news-article-wrap mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-6 sm:py-12">
+      <NewsWaveBackdrop />
       <nav
         class="news-breadcrumb mb-6 flex flex-wrap items-center gap-3 text-sm leading-6 text-rayan-blue/75 sm:mb-8"
         :aria-label="language === 'ar' ? 'مسار الصفحة' : 'Breadcrumb'"

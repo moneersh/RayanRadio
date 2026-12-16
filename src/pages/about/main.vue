@@ -11,6 +11,7 @@
         class="hero-shade"
         aria-hidden="true"
       />
+      <RadioWaveform class="about-background-wave" />
       <div class="about-container container mx-auto">
         <span
           class="hero-eyebrow"
@@ -46,6 +47,16 @@
             @click="openSection('team')"
           >{{ t('about.meetOurTeam') }}</a>
         </nav>
+        <div class="about-hero-share">
+          <SmartShare
+            id="about"
+            type="page"
+            :title="t('about.heroTitle') + ' | Rayan FM 90.2'"
+            :description="t('about.heroDescription1')"
+            :image="SITE_PREVIEW_IMAGE"
+            :url="SITE_URL + localizedPath('/about', locale)"
+          />
+        </div>
       </div>
     </section>
 
@@ -318,6 +329,7 @@
 </template>
 
 <script setup lang="ts">
+import RadioWaveform from "../../features/radio/components/RadioWaveform.vue";
 import PageNavigation from "../../components/common/PageNavigation.vue";
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AboutDisclosure from "../../features/about/components/AboutDisclosure.vue";
@@ -330,7 +342,8 @@ import { useStaffStore } from "../../features/staff/stores/useStaffStore";
 import { useSeo } from "../../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useRandomBackground } from "../../composables/useRandomBackground";
-import { localizedPath } from "../../seo/site";
+import { localizedPath, SITE_URL, SITE_PREVIEW_IMAGE } from "../../seo/site";
+import SmartShare from "../../features/sharing/components/SmartShare.vue";
 import { trackChairmanEvent } from "../../services/analytics/analytics";
 import type { PublishedChairmanMessage } from "../../features/about/types/chairman";
 
@@ -626,13 +639,17 @@ useSeo();
 .detail-icon svg { width: 27px; height: 27px; }
 .goal-card .detail-icon { margin-bottom: 0; }
 .section-detail-intro { margin: 0; max-width: 55ch; color: #4a5d82; font-size: 16px; line-height: 1.9; }
-.about-hero { position: relative; isolation: isolate; background-color: #25397C; background-size: cover; background-position: center; color: #fff; padding-block: 64px 56px; }
+.about-hero { position: relative; isolation: isolate; overflow: hidden; background-color: #25397C; background-size: cover; background-position: center; color: #fff; padding-block: 64px 56px; }
 .hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 88%), rgb(26 77 159 / 75%)); }
+.about-background-wave { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; color: #f57e20; opacity: .16; pointer-events: none; }
 .hero-eyebrow { display: inline-flex; color: #ffb47b; font: 600 12px/1.5 "Inter", "Segoe UI", sans-serif; letter-spacing: 0.16em; margin-bottom: 16px; }
 .about-hero h1 { margin: 0 0 20px; font-size: clamp(34px, 4.5vw, 56px); font-weight: 800; line-height: 1.4; }
 .about-hero p { max-width: 82ch; margin: 0; font-size: 17px; line-height: 1.95; color: #e0e8f7; }
 .section-nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .section-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 1px solid rgb(255 255 255 / 25%); border-radius: 10px; color: #fff; font-size: 13px; text-decoration: none; background: rgb(255 255 255 / 5%); transition: background 180ms ease, border-color 180ms ease; }
+.about-hero-share { display:flex; margin-top:20px; }
+.about-hero-share :deep(.smart-share-trigger) { color:#fff; border-color:rgb(255 255 255 / 35%); background:rgb(255 255 255 / 5%); }
+.about-hero-share :deep(.smart-share-trigger:hover) { border-color:#fff; background:rgb(255 255 255 / 12%); }
 .section-nav a:hover { background: rgb(255 255 255 / 12%); border-color: #F57E20; }
 .section-heading { max-width: 76ch; margin-bottom: 28px; }
 .section-heading p { margin: 12px 0 0; color: #4a5d82; font-size: 16px; line-height: 1.9; }

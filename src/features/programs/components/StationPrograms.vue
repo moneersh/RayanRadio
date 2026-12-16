@@ -11,7 +11,7 @@ import { articleMarkdownPlainText } from "../../../../shared/article-markdown.mj
 import type { Program } from "../types/programs";
 
 const { locale, t } = useI18n();
-const props = defineProps<{ pageHeader?: boolean; hasPageHero?: boolean }>();
+const props = defineProps<{ pageHeader?: boolean; hasPageHero?: boolean; hidePageShare?: boolean }>();
 const primaryHeading = computed(() => props.pageHeader && !props.hasPageHero);
 const store = useProgramsStore();
 const programs = computed(() => store.featuredPrograms);
@@ -74,7 +74,7 @@ onMounted(() => { if (!store.loaded && !store.loading) void store.fetchPrograms(
         class="station-programs-description"
       />
       <div
-        v-if="pageHeader"
+        v-if="pageHeader && !hidePageShare"
         class="station-programs-page-share"
       >
         <SmartShare

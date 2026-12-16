@@ -2,10 +2,10 @@
 const COPY = {
   en: {
     programs: ['Explore Our Programs', 'Discover our presenters, radio programs and broadcast schedules.', ['/programs/', 'View All Programs']],
-    about: ['About Radio', 'Learn about Rayan FM, our mission, editorial principles and team.', ['/about/', 'About Radio']],
-    live: ['Listen Live', 'Listen to the current Rayan FM 90.2 broadcast from anywhere.', ['/live/', 'Listen Live']],
+    about: ['Radio', 'Learn about Rayan FM, our mission, editorial principles and team.', ['/about/', 'Radio']],
+    live: ['Live', 'Listen to the current Rayan FM 90.2 broadcast from anywhere.', ['/live/', 'Live']],
     news: ['See Our News', 'Station news, announcements and stories from our community.', ['/news/', 'See Our News']],
-    contact: ['Contact Us', 'Get in touch with our team to share your questions, suggestions or inquiries.', ['/contact/', 'Contact Us']],
+    contact: ['Contact', 'Get in touch with our team to share your questions, suggestions or inquiries.', ['/contact/', 'Contact']],
     careers: ['Careers & Opportunities', 'Explore employment, volunteering, training and freelance opportunities at Rayan FM.', ['/careers/', 'Explore Careers']],
     policies: ['Privacy & Terms', 'Learn how Rayan FM handles your information and the terms of using our website.', ['/privacy-policy/', 'Privacy Policy'], ['/terms-of-service/', 'Terms and Conditions']],
     home: ['Return to Home', 'Explore our latest news, radio programs and live broadcasts.', ['/', 'Return to Home']],

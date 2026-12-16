@@ -1,9 +1,10 @@
-import { createShoutstreamPlayer, isLiveBroadcastTitle, type ShoutstreamPlaybackState } from './shoutstream-player';
+import { createShoutstreamPlayer, IDLE_VISUALIZER_BARS, isLiveBroadcastTitle, type ShoutstreamPlaybackState } from './shoutstream-player';
 import { createRadioMediaSession } from './media-session';
 import { usePlayerPreferences } from '../composables/usePlayerPreferences';
 import { trackRadioPlaybackDiagnostic } from '../analytics/player-analytics';
 import { fetchRadioStatus, installRadioStatusPolling, type PublicRadioStatus } from './radio-status';
 import { formatListenerEstimate } from '../utils/radioListeners';
+import { stationWaveformPath } from '../utils/stationWaveform';
 
 const labels = {
   en: { listen: 'Listen Live', play: 'Play', pause: 'Pause', cancel: 'Cancel playback', live: 'Live Stream', ready: 'Ready', connecting: 'Connecting', buffering: 'Buffering', reconnecting: 'Reconnecting', offline: 'Offline', paused: 'Paused', onAir: 'On air', pressPlay: 'Press play', streamError: 'Stream error', addStreamUrl: 'Stream unavailable', loadingInfo: 'Loading info', mute: 'Mute', unmute: 'Unmute', volume: 'Volume', online: 'On air', stale: 'Delayed', unavailable: 'Unavailable', listeners: 'estimated listeners' },
@@ -25,6 +26,7 @@ export function installNewsRadio(document: Document = window.document) {
   const mute = root.querySelector<HTMLButtonElement>('[data-news-radio-mute]');
   const volume = root.querySelector<HTMLInputElement>('[data-news-radio-volume]');
   const bars = [...root.querySelectorAll<HTMLElement>('[data-news-radio-bar]')];
+  const backdropPaths = [...document.querySelectorAll<SVGPathElement>('.news-content-wave-backdrop path, main .waveform path')];
   const playIcon = root.querySelector<SVGElement>('[data-news-radio-play-icon]');
   const pauseIcon = root.querySelector<SVGElement>('[data-news-radio-pause-icon]');
   const spinner = root.querySelector<SVGElement>('[data-news-radio-spinner]');
@@ -132,12 +134,18 @@ export function installNewsRadio(document: Document = window.document) {
     labels: { liveRadio: t.live },
     onState: render,
     onDiagnostic: trackRadioPlaybackDiagnostic,
-    onVisualization: values => values.forEach((bar, index) => {
-      if (bars[index]) {
-        bars[index].style.height = `${bar.height}px`;
-        bars[index].style.opacity = String(bar.opacity);
+    onVisualization: values => {
+      values.forEach((bar, index) => {
+        if (bars[index]) {
+          bars[index].style.height = `${bar.height}px`;
+          bars[index].style.opacity = String(bar.opacity);
+        }
+      });
+      if (backdropPaths.length) {
+        const path = stationWaveformPath(values);
+        backdropPaths.forEach(wave => wave.setAttribute("d", path));
       }
-    }),
+    },
   });
   media = createRadioMediaSession({ play: controller.play, pause: controller.pause, stop: controller.pause });
   if (state) render(state);
@@ -212,6 +220,7 @@ export function installNewsRadio(document: Document = window.document) {
     document.documentElement.style.removeProperty('--radio-player-height');
     root.classList.remove('is-loading', 'is-playing', 'has-error');
     controller.destroy();
+    backdropPaths.forEach(wave => wave.setAttribute("d", stationWaveformPath(IDLE_VISUALIZER_BARS)));
     media?.destroy();
     root.hidden = true;
     document.body.classList.remove('has-news-radio');

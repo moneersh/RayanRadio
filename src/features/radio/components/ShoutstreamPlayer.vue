@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { usePlayerStore } from "../stores/usePlayerStore";
+import { radioVisualization as bars } from "../stores/radioVisualization";
 import { useSiteStore } from "../../../stores/useSiteStore";
 import {
   createShoutstreamPlayer,
@@ -28,7 +29,6 @@ const { t, locale } = useI18n();
 const playback = shallowRef<ShoutstreamPlaybackState | null>(null);
 const radioStatus = shallowRef<PublicRadioStatus | null>(null);
 const liveArtworkFailed = ref(false);
-const bars = shallowRef(IDLE_VISUALIZER_BARS);
 const stationName = computed(() => locale.value === "ar"
   ? siteStore.settings.siteName || "راديو الريان"
   : siteStore.settings.siteNameEn || "Rayan FM");
@@ -152,6 +152,7 @@ onUnmounted(() => {
   resizeObserver?.disconnect();
   if (controller) playerStore.unregisterController(controller);
   controller?.destroy();
+  bars.value = IDLE_VISUALIZER_BARS;
   mediaSession?.destroy();
   mediaSession = null;
   controller = null;

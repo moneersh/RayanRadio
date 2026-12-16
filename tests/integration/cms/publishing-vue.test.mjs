@@ -66,6 +66,8 @@ test('News direct loads retain current content and metadata inside the shared Vu
   assert.equal(document.querySelector('link[rel="canonical"]').href,'https://rayanfm.net'+path);
   if (path.startsWith('/news/?') || path === '/news/') {
    assert.equal(document.querySelector('.page-navigation a').getAttribute('href'),english?'/en/contact/':'/contact/');
+   assert.equal(document.querySelector('.station-hero .station-dial-frequency').textContent,'90.2FM');
+   assert.equal(document.querySelector('.station-hero-action').getAttribute('href'),'#news-latest-title');
   }
   assert.ok(!document.body.textContent.includes('Old programs snapshot'));
   assert.equal(document.querySelector('#main-content script'),null);

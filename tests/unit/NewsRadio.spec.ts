@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { installNewsRadio } from '../../src/features/radio/services/news-radio';
+import { renderNewsWaveBackdrop, STATION_DIAL_WAVE } from '../../shared/station-hero.mjs';
 
 class NewsAudio extends EventTarget {
   static instances: NewsAudio[] = [];
@@ -28,7 +29,7 @@ describe('News radio controls', () => {
   const button = () => document.querySelector<HTMLButtonElement>('#radio-toggle')!;
   function open(locale = 'en') {
     document.documentElement.lang = locale;
-    document.body.innerHTML = '<main><p id="article">Published article stays intact</p><a id="listen" href="https://rayanfm.net/en/#home-listen-title" data-news-radio-toggle><span data-news-radio-label>Listen Live</span><svg></svg></a></main>'
+    document.body.innerHTML = '<main>' + renderNewsWaveBackdrop() + `<svg class="waveform"><path d="${STATION_DIAL_WAVE}"/></svg>` + '<p id="article">Published article stays intact</p><a id="listen" href="https://rayanfm.net/en/#home-listen-title" data-news-radio-toggle><span data-news-radio-label>Listen Live</span><svg></svg></a></main>'
       + '<section id="news-radio-player" hidden><span data-news-radio-title></span><span data-news-radio-status></span><button id="radio-toggle" type="button" data-news-radio-toggle><span data-news-radio-label>Listen Live</span></button></section>';
     cleanup = installNewsRadio();
   }
@@ -54,6 +55,22 @@ describe('News radio controls', () => {
     expect(button().textContent).toBe(locale === 'ar' ? 'استمع مباشرة' : 'Listen Live');
     expect(document.getElementById('news-radio-player')?.hidden).toBe(false);
     expect(session.metadata).toBeNull();
+  });
+
+  it('animates and resets the server-rendered news content background using the native player', async () => {
+    open();
+    const wave = () => document.querySelector('.news-content-wave-backdrop path')?.getAttribute('d');
+    expect(wave()).toBe(STATION_DIAL_WAVE);
+    button().click();
+    await flushPromises();
+    const frames = vi.mocked(requestAnimationFrame).mock.calls;
+    expect(frames.length).toBeGreaterThan(0);
+    frames[frames.length - 1][0](0);
+    expect(wave()).not.toBe(STATION_DIAL_WAVE);
+    expect(document.querySelector('main .waveform path')?.getAttribute('d')).toBe(wave());
+    button().click();
+    expect(wave()).toBe(STATION_DIAL_WAVE);
+    expect(NewsAudio.instances).toHaveLength(1);
   });
 
   it('shares one audio element across all toggles and cancels a pending request on the second click', async () => {

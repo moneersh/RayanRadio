@@ -5,6 +5,9 @@ import { createHead } from '@unhead/vue';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import News from '../../src/pages/news/main.vue';
+import { radioVisualization } from '../../src/features/radio/stores/radioVisualization';
+import { IDLE_VISUALIZER_BARS } from '../../src/features/radio/services/shoutstream-player';
+import { STATION_DIAL_WAVE } from '../../shared/station-hero.mjs';
 import NewsArticle from '../../src/pages/news/NewsArticle.vue';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
@@ -39,13 +42,34 @@ async function setup(path = '/news/?lang=en') {
 }
 
 beforeEach(() => { vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ posts: [article()], page: 1, total: 1, nextPage: null }))); });
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; radioVisualization.value = IDLE_VISUALIZER_BARS; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Vue News pages', () => {
+  it('animates the archive content backdrop outside the hero', async () => {
+    const { page } = await setup();
+    const backdrop = page.get('.news-content > .news-content-wave-backdrop');
+    expect(backdrop.attributes('aria-hidden')).toBe('true');
+    expect(page.find('.news-hero .news-content-wave-backdrop').exists()).toBe(false);
+    expect(backdrop.findAll('svg')).toHaveLength(3);
+    expect(backdrop.get('path').attributes('d')).toBe(STATION_DIAL_WAVE);
+    radioVisualization.value = [{ height: 26, opacity: 0.8 }];
+    await flushPromises();
+    expect(backdrop.findAll('path').every(path => path.attributes('d') !== STATION_DIAL_WAVE)).toBe(true);
+    radioVisualization.value = IDLE_VISUALIZER_BARS;
+    await flushPromises();
+    expect(backdrop.get('path').attributes('d')).toBe(STATION_DIAL_WAVE);
+  });
   it('renders a localized archive with Vue article/pagination links and no extra shell or player', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ posts: [article()], page: 1, total: 101, nextPage: 2 })));
     const { page, head } = await setup();
     expect(page.get('h1').text()).toBe('News & Updates');
+    const rss = page.get('.news-rss-button');
+    expect(page.get('.news-rss-open').attributes('href')).toBe('/news/rss.xml?lang=en');
+    expect(page.get('.news-rss-open').attributes('target')).toBe('_blank');
+    expect(rss.text()).toBe('News RSS feed');
+    expect(rss.get('.news-rss-icon').attributes('aria-hidden')).toBe('true');
+    expect(page.get('.news-hero .station-hero-action').attributes('href')).toBe('#news-latest-title');
+    expect(page.find('.news-hero .smart-share-trigger').exists()).toBe(true);
     expect(page.get('h3 a').attributes('href')).toBe('/news/station-story/?lang=en');
     expect(page.get('.news-pagination a').attributes('href')).toBe('/news/?page=2&lang=en');
     expect(page.find('header').exists()).toBe(false); expect(page.find('.radio-player').exists()).toBe(false);
@@ -54,6 +78,19 @@ describe('Vue News pages', () => {
     const schemaTag = tags.find(tag => tag.tag === 'script');
     const schema = JSON.parse(String(schemaTag?.innerHTML || schemaTag?.textContent));
     expect(schema['@graph'][0].mainEntity.itemListElement[0].url).toBe(article().canonicalUrl);
+  });
+
+  it('shares the player visualization with the article background, sidebar and article end', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ post: article() })));
+    const { page } = await setup('/news/station-story/?lang=en');
+    const selectors = ['.news-article-wrap > .news-content-wave-backdrop path', '.news-radio-sidebar .news-waveform path', '.news-article-end .news-waveform path'];
+    for (const selector of selectors) expect(page.get(selector).attributes('d')).toBe(STATION_DIAL_WAVE);
+    radioVisualization.value = [{ height: 31, opacity: 0.9 }];
+    await flushPromises();
+    for (const selector of selectors) expect(page.get(selector).attributes('d')).not.toBe(STATION_DIAL_WAVE);
+    radioVisualization.value = IDLE_VISUALIZER_BARS;
+    await flushPromises();
+    for (const selector of selectors) expect(page.get(selector).attributes('d')).toBe(STATION_DIAL_WAVE);
   });
 
   it('renders safe Markdown, translation notes and article metadata inside the Vue route', async () => {

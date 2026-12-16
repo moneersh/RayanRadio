@@ -7,12 +7,12 @@
   },
   "nav": {
     "home": "Home",
-    "live": "Listen Live",
+    "live": "Live",
     "news": "News",
-    "about": "About Radio",
+    "about": "Radio",
     "programs": "Programs",
     "careers": "Careers",
-    "contact": "Contact Us",
+    "contact": "Contact",
     "editorialStandards": "Editorial Standards",
     "podcast": "Podcast"
   },
@@ -57,7 +57,7 @@
     "legal": "Legal"
   },
   "contact": {
-    "title": "Contact Us",
+    "title": "Contact",
     "subtitle": "We're here to answer your questions",
     "connectToday": "Let's Connect Today!",
     "connectMessage": "Don't hesitate to contact us for any inquiry or suggestion, we are here to serve you with all attention and professionalism.",
@@ -336,7 +336,7 @@
     "description": "",
     "quickLinks": "Quick Links",
     "followUs": "Follow Us",
-    "contact": "Contact Us",
+    "contact": "Contact",
     "contactInfo": "Contact Information",
     "phone": "Phone",
     "email": "Email",

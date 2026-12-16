@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import ShoutstreamStatus from '../../src/features/radio/components/ShoutstreamStatus.vue';
+import { radioVisualization } from '../../src/features/radio/stores/radioVisualization';
+import { IDLE_VISUALIZER_BARS } from '../../src/features/radio/services/shoutstream-player';
+import { STATION_DIAL_WAVE } from '../../shared/station-hero.mjs';
 import { parseShoutstreamStatus } from '../../src/features/radio/services/shoutstream-status';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
@@ -30,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  radioVisualization.value = IDLE_VISUALIZER_BARS;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -70,11 +74,27 @@ describe('Shoutstream native status', () => {
     expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('392');
     expect(wrapper.emitted('load')?.[0]?.[0]).toEqual(expect.objectContaining({ connections: 56 }));
     expect(wrapper.text()).toContain('128 kbps');
-    expect(wrapper.text()).toContain('audio/aacp');
+    expect(wrapper.get('.shoutstream-status-stats dd[dir="ltr"]').text()).toBe('audio/aacp');
 
     i18n.global.locale.value = 'ar';
     await flushPromises();
     expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('٣٩٢');
+  });
+
+  it('shows the shared waveform inside the now-playing card', async () => {
+    wrapper = mount(ShoutstreamStatus, {
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { ar, en } })] },
+    });
+    await flushPromises();
+    const wave = wrapper.get('.shoutstream-status-wave');
+    expect(wave.attributes('aria-hidden')).toBe('true');
+    expect(wave.get('path').attributes('d')).toBe(STATION_DIAL_WAVE);
+    radioVisualization.value = [{ height: 31, opacity: 1 }];
+    await flushPromises();
+    expect(wave.get('path').attributes('d')).not.toBe(STATION_DIAL_WAVE);
+    radioVisualization.value = IDLE_VISUALIZER_BARS;
+    await flushPromises();
+    expect(wave.get('path').attributes('d')).toBe(STATION_DIAL_WAVE);
   });
 
   it('shows a fallback error state when the endpoint fails', async () => {

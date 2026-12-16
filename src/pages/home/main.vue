@@ -61,16 +61,7 @@
         >
           <span class="dial-label">RAYAN FM</span>
           <span class="dial-frequency">90.2<span>FM</span></span>
-          <svg
-            class="dial-wave"
-            viewBox="0 0 320 80"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="4"
-            stroke-linecap="round"
-          >
-            <path d="M4 36v8m12-14v20m12-25v30m12-19v8m12-30v52m12-39v26m12-47v68m12-46v24m12-18v12m12-29v46m12-36v26m12-51v76m12-49v22m12-35v48m12-34v20m12-14v8m12-25v42m12-54v66m12-45v24m12-32v40m12-29v18m12-12v6m12-24v42m12-29v18m12-23v28m12-18v8" />
-          </svg>
+          <RadioWaveform class="dial-wave" />
           <div class="dial-scale">
             <span>88</span><span>90</span><span class="dial-marker">90.2</span><span>94</span><span>98</span><span>108</span>
           </div>
@@ -196,6 +187,7 @@
 </template>
 
 <script setup lang="ts">
+import RadioWaveform from "../../features/radio/components/RadioWaveform.vue";
 import PageNavigation from "../../components/common/PageNavigation.vue";
 import { localizedPath, SITE_PREVIEW_IMAGE, SITE_URL } from "../../seo/site";
 import { useRadioToggle } from "../../features/radio/composables/useRadioToggle";

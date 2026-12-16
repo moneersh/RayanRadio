@@ -3,6 +3,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import Home from '../../src/pages/home/main.vue';
+import { radioVisualization } from '../../src/features/radio/stores/radioVisualization';
+import { IDLE_VISUALIZER_BARS } from '../../src/features/radio/services/shoutstream-player';
+import { STATION_DIAL_WAVE } from '../../shared/station-hero.mjs';
 import { usePlayerStore, type PlayerController } from '../../src/features/radio/stores/usePlayerStore';
 import platformData from '../../src/features/radio/config/BroadcastingPlatforms.json';
 import ar from '../../src/i18n/ar.json';
@@ -12,7 +15,7 @@ vi.mock('../../src/composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../src/composables/useRandomBackground', () => ({ useRandomBackground: () => ({ currentBackground: '' }) }));
 
 let wrapper: VueWrapper | undefined;
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.unstubAllGlobals(); });
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; radioVisualization.value = IDLE_VISUALIZER_BARS; vi.unstubAllGlobals(); });
 
 async function setup(locale: 'ar' | 'en', pending = false) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => platformData }));
@@ -44,6 +47,22 @@ async function setup(locale: 'ar' | 'en', pending = false) {
 }
 
 describe('shared radio controls on Home', () => {
+  it('updates the dial from the player visualization and restores the idle artwork', async () => {
+    await setup('en');
+    const path = () => wrapper!.get('.dial-wave path').attributes('d');
+    expect(path()).toBe(STATION_DIAL_WAVE);
+    radioVisualization.value = [{ height: 5, opacity: 0.5 }, { height: 30, opacity: 0.9 }];
+    await flushPromises();
+    expect(path()).not.toBe(STATION_DIAL_WAVE);
+    expect(path()).toContain('M4 34.13v11.75');
+    const previous = path();
+    radioVisualization.value = [{ height: 30, opacity: 0.9 }, { height: 5, opacity: 0.5 }];
+    await flushPromises();
+    expect(path()).not.toBe(previous);
+    radioVisualization.value = IDLE_VISUALIZER_BARS;
+    await flushPromises();
+    expect(path()).toBe(STATION_DIAL_WAVE);
+  });
   it.each(['ar', 'en'] as const)('can start from either control and pause from the other (%s)', async locale => {
     const { controller, hero, local } = await setup(locale);
     expect(wrapper?.find('station-programs-stub').exists()).toBe(false);

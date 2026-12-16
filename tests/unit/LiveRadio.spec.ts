@@ -218,7 +218,7 @@ describe('Live Radio page', () => {
     expect(legacyCountries.countries.map(country => country.listeners)).toEqual([8, 3, 2, 2, 1, 2, 1]);
   });
 
-  it('switches schedule tabs and records schedule, country and direct-stream interactions', async () => {
+  it('switches schedule tabs and records schedule, country and news interactions', async () => {
     const page = await setup();
     const tabs = page.findAll('[role="tab"]');
     expect(tabs[0].attributes('aria-selected')).toBe('true');
@@ -228,7 +228,7 @@ describe('Live Radio page', () => {
     const scheduleCalls = fetcher.mock.calls.filter(call => String(call[0]).includes('/api/radio/schedule'));
     expect(scheduleCalls).toHaveLength(8);
 
-    await page.get('.direct-stream-link').trigger('click');
+    expect(page.find('.direct-stream-link').exists()).toBe(false);
     expect(page.get('.page-navigation h2').text()).toBe(en.radio.newsLink);
     expect(page.get('.page-navigation-link').attributes('href')).toBe('/news/?lang=en');
     await page.get('.page-navigation-link').trigger('click');
@@ -236,7 +236,6 @@ describe('Live Radio page', () => {
     expect(tracked).toHaveBeenCalledWith('radio_schedule_view');
     expect(tracked).toHaveBeenCalledWith('radio_country_stats_view');
     expect(tracked).toHaveBeenCalledWith('radio_schedule_tab_change');
-    expect(tracked).toHaveBeenCalledWith('radio_direct_stream_open');
     expect(tracked).toHaveBeenCalledWith('radio_news_click');
   });
 

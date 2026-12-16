@@ -1,3 +1,4 @@
+import { STATION_HERO_STYLES } from '../../shared/station-hero.mjs';
 import { PAGE_NAVIGATION_STYLES } from '../../shared/page-navigation.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
 import { readContentShell } from './content-public.mjs';
@@ -7,7 +8,7 @@ const INDEXABLE = 'index, follow, max-image-preview:large, max-snippet:-1, max-v
 const FALLBACK_STYLES = `${PAGE_NAVIGATION_STYLES}
 .news-vue-fallback{color:#25397c;background:#f5f7fc;min-height:55vh;padding-bottom:48px}
 .news-vue-fallback .container{width:min(1280px,100%);margin-inline:auto;padding-inline:24px}
-.news-vue-fallback .news-hero{padding:48px 0;color:#fff;background:linear-gradient(110deg,#172956,#25397c,#1a4d9f)}
+
 .news-vue-fallback h1{font-size:clamp(28px,4vw,48px);font-weight:800;line-height:1.5;margin:0 0 20px;overflow-wrap:anywhere}
 .news-vue-fallback h2,.news-vue-fallback h3{font-weight:700;line-height:1.5;margin:16px 0}
 .news-vue-fallback p{line-height:1.8;margin:0 0 16px}.news-vue-fallback a{text-decoration:underline;text-underline-offset:4px}
@@ -24,6 +25,7 @@ const FALLBACK_STYLES = `${PAGE_NAVIGATION_STYLES}
 .news-vue-fallback .news-share-trigger{display:none}.news-vue-fallback .article-body ul,.news-vue-fallback .article-body ol{padding-inline-start:24px;list-style:revert}
 .news-vue-fallback .article-body :is(h2,h3,h4,h5,h6){margin-top:28px}.news-vue-fallback .article-body pre{overflow:auto;white-space:pre;padding:16px;background:#edf2fb}
 @media(max-width:639px){.news-vue-fallback .container{padding-inline:20px}.news-vue-fallback .news-grid{grid-template-columns:minmax(0,1fr)}}
+${STATION_HERO_STYLES}
 `;
 
 function unavailable(request, status = 503) {

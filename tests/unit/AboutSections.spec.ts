@@ -4,6 +4,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import About from '../../src/pages/about/main.vue';
+import { radioVisualization } from '../../src/features/radio/stores/radioVisualization';
+import { IDLE_VISUALIZER_BARS } from '../../src/features/radio/services/shoutstream-player';
+import { STATION_DIAL_WAVE } from '../../shared/station-hero.mjs';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
 
@@ -58,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = undefined;
+  radioVisualization.value = IDLE_VISUALIZER_BARS;
   host.remove();
   window.history.replaceState({}, '', originalUrl);
   vi.unstubAllGlobals();
@@ -65,8 +69,19 @@ afterEach(() => {
 });
 
 describe('About section disclosures', () => {
+  it('renders the synchronized waveform only in the hero background', async () => {
+    const { page } = await open();
+    const wave = page.get('.about-hero > .about-background-wave');
+    expect(wave.attributes('aria-hidden')).toBe('true');
+    expect(page.find('.about-overview .about-background-wave').exists()).toBe(false);
+    expect(wave.get('path').attributes('d')).toBe(STATION_DIAL_WAVE);
+    radioVisualization.value = [{ height: 25, opacity: 0.9 }];
+    await nextTick();
+    expect(wave.get('path').attributes('d')).not.toBe(STATION_DIAL_WAVE);
+  });
   it.each(['ar', 'en'])('links to the localized live page at the bottom (%s)', async locale => {
     const { page } = await open(locale);
+    expect(page.find('.about-hero .smart-share-trigger').exists()).toBe(true);
     const link = page.get('.page-navigation a');
     expect(link.text()).toBe((locale === 'ar' ? ar : en).nav.live);
     expect(link.attributes('href')).toBe(locale === 'ar' ? '/live/' : '/en/live/');

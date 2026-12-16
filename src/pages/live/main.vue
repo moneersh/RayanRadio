@@ -100,7 +100,6 @@ const onCountriesError = () => {
   widgetErrorTracked = true;
   trackRadioEvent("radio_widget_error");
 };
-const onDirectStreamOpen = () => trackRadioEvent("radio_direct_stream_open");
 const onNewsClick = () => trackRadioEvent("radio_news_click");
 const onStatusLoad = () => {
   if (statusViewed) return;
@@ -174,17 +173,6 @@ onMounted(() => {
               :image="radioConfig.artwork"
               variant="button"
             />
-            <SmartShare
-              id="rayan-fm-direct-stream"
-              type="live"
-              :title="radioConfig.name"
-              :description="radioConfig.description"
-              :url="radioConfig.directUrl"
-              :stream-url="radioConfig.directUrl"
-              :image="radioConfig.artwork"
-              :label="t('share.shareStream')"
-              variant="button"
-            />
           </div>
         </div>
 
@@ -254,15 +242,6 @@ onMounted(() => {
               @input="changeVolume"
             >
           </div>
-          <a
-            class="direct-stream-link"
-            :href="radioConfig.directUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            @click="onDirectStreamOpen"
-          >
-            {{ t("share.openStream") }}
-          </a>
         </div>
       </div>
     </div>
@@ -419,8 +398,6 @@ onMounted(() => {
 .live-volume input::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #ffb47b var(--volume, 80%), rgb(255 255 255 / 24%) var(--volume, 80%)); }
 .live-volume input::-webkit-slider-thumb { width: 15px; height: 15px; margin-top: -5px; appearance: none; border: 3px solid #fff; border-radius: 50%; background: #f57e20; }
 .live-volume input::-moz-range-thumb { width: 15px; height: 15px; border: 3px solid #fff; border-radius: 50%; background: #f57e20; }
-.direct-stream-link { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 14px; padding: 10px 14px; border: 1px solid rgb(255 255 255 / 24%); border-radius: 12px; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
-.direct-stream-link:hover { border-color: #ffb47b; background: rgb(255 255 255 / 8%); }
 .live-schedule { background: #fff; border-top: 1px solid #dee5f3; }
 .live-countries { scroll-margin-top: 112px; background: #f5f7fc; border-top: 1px solid #dee5f3; }
 .live-section-eyebrow { margin-bottom: 12px; color: #a8480d; }

@@ -128,7 +128,7 @@ test('hostile draft-like fields cannot inject HTML, JSON-LD or unsafe media into
   trustedRadioClient(document);
   assert.equal(document.querySelectorAll('article img').length, 0);
   assert.deepEqual([...document.querySelectorAll('img')].map(image => image.src), [
-    'https://rayanfm.net/assets/logos/rayan-logo.png', 'https://rayanfm.net/assets/logos/rayan-logo.png',
+    'https://rayanfm.net/assets/logos/rayan-logo.png', 'https://rayanfm.net/assets/flags/us.svg', 'https://rayanfm.net/assets/logos/rayan-logo.png',
     'https://rayanfm.net/assets/affiliates/shoutstream-logo.svg', 'https://rayanfm.net/assets/logos/rayan-logo.png',
   ]);
   assert.equal(document.querySelector('h1').textContent, '</script><script>alert(1)</script>');
@@ -370,11 +370,13 @@ test('English interface preserves pagination and falls back to the original when
   assert.equal(english.querySelector('.main-nav a').href, 'https://rayanfm.net/en/');
   assert.equal([...english.querySelectorAll('.main-nav a')][1].href, 'https://rayanfm.net/en/live/');
   assert.equal(english.querySelector('.language-button').href, 'https://rayanfm.net/news/?page=2');
+  assert.equal(english.querySelector('.language-button img').getAttribute('src'), 'https://rayanfm.net/assets/flags/suwayda.svg');
   assert.equal(english.querySelector('.news-pagination a').href, 'https://rayanfm.net/news/?lang=en');
   assert.equal(english.querySelector('.card h3 a').href, 'https://rayanfm.net/news/news-100/?lang=en');
   assert.equal(english.querySelector('link[rel="canonical"]').href, 'https://rayanfm.net/news/?page=2&lang=en');
   const arabic = new JSDOM(await (await f.read('/news/?page=2')).text()).window.document;
   assert.equal(arabic.querySelector('.language-button').href, 'https://rayanfm.net/news/?page=2&lang=en');
+  assert.equal(arabic.querySelector('.language-button img').getAttribute('src'), 'https://rayanfm.net/assets/flags/us.svg');
   const article = new JSDOM(await (await f.read('/news/news-0/?lang=en')).text()).window.document;
   assert.equal(article.documentElement.lang, 'en');
   assert.equal(article.querySelector('article').lang, 'ar');
@@ -578,7 +580,7 @@ test('archive and articles expose Smart Share triggers, canonical share URLs and
   const { articleMarkdownPlainText } = await import('../../../shared/article-markdown.mjs');
   assert.equal(articleTrigger.getAttribute('data-share-content'), articleMarkdownPlainText(sample.body));
   assert.equal(article.querySelectorAll('.news-share-trigger').length, 2, 'Article and player share controls use one dialog');
-  assert.equal(article.querySelectorAll('img').length, 5, 'Header, footer, radio, referral and article images remain the only page images');
+  assert.equal(article.querySelectorAll('img').length, 6, 'Header (including language flag), footer, radio, referral and article images remain the only page images');
   const english = new JSDOM(await (await f.read('/news/station-news/?lang=en')).text()).window.document;
   const englishTrigger = english.querySelector('.news-share-trigger-article');
   assert.equal(englishTrigger.getAttribute('data-share-url'), 'https://rayanfm.net/news/station-news/');

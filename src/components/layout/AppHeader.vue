@@ -69,29 +69,14 @@
           :aria-label="isArabic ? 'Switch to English' : 'التبديل إلى العربية'"
           @click="toggleLanguage"
         >
-          <svg
-            width="18"
+          <img
+            class="language-flag"
+            :src="getAssetPath(isArabic ? 'assets/flags/us.svg' : 'assets/flags/suwayda.svg')"
+            alt=""
+            width="24"
             height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
           >
-            <circle
-              cx="12"
-              cy="12"
-              r="9"
-            />
-            <ellipse
-              cx="12"
-              cy="12"
-              rx="4"
-              ry="9"
-            />
-            <path d="M3 12h18" />
-          </svg>
-          <span :lang="isArabic ? 'en' : 'ar'">{{ isArabic ? "EN" : "العربية" }}</span>
+          <span :lang="isArabic ? 'en' : 'ar'">{{ isArabic ? "English" : "العربية" }}</span>
         </button>
         <button
           type="button"
@@ -174,6 +159,7 @@
 
 <script setup lang="ts">
 import { localizedPath } from "../../seo/site";
+import { getAssetPath } from "../../utils/assets";
 import { ref, watch, computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -342,6 +328,7 @@ const navItems = [
   cursor: pointer;
   transition: background 180ms ease, border-color 180ms ease;
 }
+.language-flag { display: block; width: 24px; height: 18px; border-radius: 3px; object-fit: cover; flex-shrink: 0; }
 .language-button:hover, .menu-button:hover, .menu-button.is-open {
   background: rgb(255 255 255 / 12%);
   border-color: #F57E20;
@@ -406,7 +393,6 @@ const navItems = [
   .brand-name { font-size: 17px; }
   .brand-frequency { font-size: 10px; }
   .language-button { padding: 0 10px; }
-  .language-button svg { display: none; }
   .mobile-nav { padding-inline: 12px; max-height: calc(100dvh - 76px - var(--radio-player-height, calc(108px + env(safe-area-inset-bottom)))); }
 }
 

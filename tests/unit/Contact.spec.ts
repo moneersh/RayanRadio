@@ -56,6 +56,8 @@ describe('saved contact inquiries', () => {
   it.each(['en', 'ar'])('preserves contact channels and the inquiry form without the chairman accordion in %s', async locale => {
     const { wrapper } = await setup(undefined, locale);
     expect(wrapper.find('details').exists()).toBe(false);
+    expect(wrapper.get('.contact-hero .station-hero-action').attributes('href')).toBe('#contact-form');
+    expect(wrapper.find('.contact-hero .smart-share-trigger').exists()).toBe(true);
     expect(wrapper.find('.chairman-section').exists()).toBe(false);
     expect(wrapper.find('form').exists()).toBe(true);
     expect(wrapper.find('a[href="mailto:inquiries@rayanfm.net"]').exists()).toBe(true);

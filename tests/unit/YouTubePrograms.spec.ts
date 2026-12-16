@@ -89,6 +89,8 @@ describe('Public Programs page', () => {
     expect(wrapper.find('station-programs-stub').exists()).toBe(true);
     expect(wrapper.get('#programs-hero h1').text()).toBe((locale === 'ar' ? ar : en).programs.title);
     expect(wrapper.get('#programs-hero p').text()).toBe((locale === 'ar' ? ar : en).programs.subtitle);
+    expect(wrapper.get('#programs-hero .station-hero-action').attributes('href')).toBe('#station-programs');
+    expect(wrapper.find('#programs-hero .smart-share-trigger').exists()).toBe(true);
     expect(wrapper.find('#youtube-catalog').exists()).toBe(false);
     expect(wrapper.find('.youtube-disclosure').exists()).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();

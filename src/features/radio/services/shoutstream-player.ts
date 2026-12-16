@@ -1,4 +1,5 @@
 import { useEventListener } from "@vueuse/core";
+import { createStreamVisualizer } from "./stream-visualizer";
 import { SHOUTSTREAM_LINKS } from '../config/shoutstream';
 import {
   createPlayerDiagnostics,
@@ -155,6 +156,7 @@ export function createShoutstreamPlayer(
   let audio: HTMLAudioElement | null = null;
   let audioCleanup: (() => void) | null = null;
   let animationFrame = 0;
+  let streamVisualizer: ReturnType<typeof createStreamVisualizer> = null;
   let wantedPlaying = false,
     generation = 0;
   let playPromise: Promise<void> | null = null;
@@ -503,13 +505,16 @@ export function createShoutstreamPlayer(
   const stopViz = () => {
     if (animationFrame) cancelAnimationFrame(animationFrame);
     animationFrame = 0;
+    streamVisualizer?.dispose();
+    streamVisualizer = null;
     idleBars();
   };
   const fallbackViz = () => {
     if (destroyed || !playing || reducedMotion?.matches || document.visibilityState === "hidden") return;
     const now = performance.now() / 120;
+    const measured = streamVisualizer?.read(IDLE_VISUALIZER_BARS.length);
     publishBars(
-      IDLE_VISUALIZER_BARS.map((_, index) => {
+      measured ?? IDLE_VISUALIZER_BARS.map((_, index) => {
         const bass = (Math.sin(now * 0.68 + index * 0.52) + 1) / 2;
         const mid = (Math.sin(now * 0.96 + index * 0.87) + 1) / 2;
         const hit = (Math.sin(now * 0.31 + index * 1.71) + 1) / 2;
@@ -523,8 +528,10 @@ export function createShoutstreamPlayer(
   };
   const startViz = () => {
     stopViz();
-    if (playing && !reducedMotion?.matches && document.visibilityState !== "hidden")
+    if (playing && !reducedMotion?.matches && document.visibilityState !== "hidden") {
+      streamVisualizer = audio ? createStreamVisualizer(audio) : null;
       animationFrame = requestAnimationFrame(fallbackViz);
+    }
   };
   const clearRecoveryTimeout = () => {
     clearTimeout(recoveryTimeout);

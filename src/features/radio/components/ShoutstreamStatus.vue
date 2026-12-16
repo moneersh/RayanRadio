@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import RadioWaveform from "./RadioWaveform.vue";
 import { radioConfig } from "../config/radio";
 import { formatListenerEstimate } from "../utils/radioListeners";
 import { parseShoutstreamStatus, type ShoutstreamStatusData } from "../services/shoutstream-status";
@@ -96,6 +97,7 @@ onUnmounted(() => {
         {{ status?.serverName || fallbackStation }}
       </p>
     </div>
+    <RadioWaveform class="shoutstream-status-wave" />
     <dl
       v-if="status"
       class="shoutstream-status-stats"
@@ -110,7 +112,9 @@ onUnmounted(() => {
       </div>
       <div v-if="status.format">
         <dt>{{ t("radio.format") }}</dt>
-        <dd>{{ status.format }}</dd>
+        <dd dir="ltr">
+          {{ status.format }}
+        </dd>
       </div>
     </dl>
     <p
@@ -136,12 +140,10 @@ onUnmounted(() => {
 .shoutstream-status-label { margin: 0 0 4px; color: #ffb47b; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .shoutstream-status h2 { margin: 0; color: #fff; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
 .shoutstream-status-main p:not(.shoutstream-status-label) { margin: 3px 0 0; color: #dce5f7; font-size: 12px; }
-.shoutstream-status-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; }
-.shoutstream-status-stats > div { padding: 9px 10px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 10px; background: rgb(255 255 255 / 5%); }
-.shoutstream-status-stats dt { color: #dce5f7; font-size: 10px; line-height: 1.5; }
-.shoutstream-status-stats dd { margin: 2px 0 0; color: #fff; font-size: 12px; font-weight: 800; line-height: 1.5; }
+.shoutstream-status-wave { display: block; width: 100%; height: 52px; margin: 12px auto 0; color: #f57e20; opacity: .9; }
+.shoutstream-status-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr)); gap: 8px; margin: 16px 0 0; }
+.shoutstream-status-stats > div { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 10px; background: rgb(255 255 255 / 5%); }
+.shoutstream-status-stats dt { max-width: 100%; color: #dce5f7; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.shoutstream-status-stats dd { max-width: 100%; margin: 2px 0 0; color: #fff; font-size: 12px; font-weight: 800; line-height: 1.5; overflow-wrap: anywhere; }
 .shoutstream-status-message { margin: 12px 0 0; color: #dce5f7; font-size: 11px; line-height: 1.6; }
-@media (max-width: 420px) {
-  .shoutstream-status-stats { grid-template-columns: minmax(0, 1fr); }
-}
 </style>

@@ -3,38 +3,26 @@
     class="contact-page"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
   >
-    <section
+    <StationHero
       class="contact-hero"
-      :style="{ backgroundImage: `url('${currentBackground}')` }"
+      title-id="contact-hero-title"
+      :title="t('contact.title')"
+      :description="t('contact.subtitle')"
+      :background="currentBackground"
     >
-      <div
-        class="hero-shade"
-        aria-hidden="true"
+      <a
+        href="#contact-form"
+        class="station-hero-action hero-contact-link"
+      >{{ t('contact.form.title') }}</a>
+      <SmartShare
+        id="contact"
+        type="page"
+        :title="t('contact.title') + ' | Rayan FM 90.2'"
+        :description="t('contact.subtitle')"
+        :image="SITE_PREVIEW_IMAGE"
+        :url="SITE_URL + localizedPath('/contact', locale)"
       />
-      <div class="contact-container container mx-auto">
-        <span
-          class="hero-eyebrow"
-          dir="ltr"
-        >RAYAN FM · 90.2</span>
-        <h1>{{ t('contact.title') }}</h1>
-        <p>{{ t('contact.subtitle') }}</p>
-        <a
-          href="#contact-form"
-          class="hero-contact-link"
-        >
-          {{ t('contact.form.title') }}
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.7"
-            aria-hidden="true"
-          ><path d="M12 4v16m-6-6 6 6 6-6" /></svg>
-        </a>
-      </div>
-    </section>
+    </StationHero>
 
     <section class="contact-section">
       <div class="contact-container container mx-auto contact-layout">
@@ -406,13 +394,15 @@
 </template>
 
 <script setup lang="ts">
+import StationHero from "../../components/common/StationHero.vue";
+import SmartShare from "../../features/sharing/components/SmartShare.vue";
+import { SITE_URL, SITE_PREVIEW_IMAGE, localizedPath } from "../../seo/site";
 import PageNavigation from "../../components/common/PageNavigation.vue";
 import { computed, ref, reactive, onMounted, onBeforeUnmount } from "vue";
 import { useRandomBackground } from "../../composables/useRandomBackground";
 import { useSeo } from "../../composables/useSeo";
 import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../../stores/useSiteStore";
-import { localizedPath } from "../../seo/site";
 import { resolveContactApi } from "../../features/contact/services/contactApi";
 
 const { t, locale } = useI18n();
@@ -586,13 +576,6 @@ useSeo();
 <style scoped>
 .contact-page { color: #25397C; background: #F5F7FC; }
 .contact-container { padding-inline: 24px; }
-.contact-hero { position: relative; isolation: isolate; background-size: cover; background-position: center; background-color: #25397C; color: #fff; padding-block: 64px; }
-.hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgb(15 29 71 / 95%), rgb(37 57 124 / 87%), rgb(26 77 159 / 72%)); }
-.hero-eyebrow { display: inline-flex; color: #ffb47b; font: 600 12px/1.5 "Inter", sans-serif; letter-spacing: 0.16em; margin-bottom: 16px; }
-.contact-hero h1 { font-size: clamp(36px, 4.5vw, 56px); font-weight: 800; line-height: 1.4; margin: 0 0 14px; }
-.contact-hero p { color: #e0e8f7; font-size: 18px; line-height: 1.9; margin: 0; }
-.hero-contact-link { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; margin-top: 26px; padding: 12px 22px; border-radius: 12px; background: #F57E20; color: #172656; font-size: 14px; font-weight: 700; text-decoration: none; transition: background 180ms ease; }
-.hero-contact-link:hover { background: #ffa356; }
 .contact-section { padding-block: 64px 40px; }
 .contact-layout { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr); align-items: start; gap: 48px; }
 .contact-info { padding-top: 8px; }
@@ -642,8 +625,6 @@ useSeo();
 @media (max-width: 1023px) { .contact-layout { gap: 28px; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr); } .form-panel { padding: 28px; } .form-row { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) {
   .contact-container { padding-inline: 20px; }
-  .contact-hero { padding-block: 44px; }
-  .contact-hero p { font-size: 16px; }
   .contact-section { padding-block: 40px 28px; }
   .contact-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .form-panel { padding: 24px; border-radius: 16px; }
