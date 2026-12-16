@@ -4,6 +4,7 @@ import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import Live from '../../src/pages/Live.vue';
+import SmartShare from '../../src/components/sharing/SmartShare.vue';
 import { trackRadioEvent } from '../../src/utils/analytics';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
@@ -12,7 +13,10 @@ vi.mock('../../src/composables/useSeo', () => ({ useSeo: vi.fn() }));
 vi.mock('../../src/composables/useRandomBackground', () => ({
   useRandomBackground: () => ({ currentBackground: '' }),
 }));
-vi.mock('../../src/utils/analytics', () => ({ trackRadioEvent: vi.fn() }));
+vi.mock('../../src/utils/analytics', () => ({
+  trackRadioEvent: vi.fn(), trackContentShare: vi.fn(), trackChairmanEvent: vi.fn(),
+}));
+vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(async () => {}) } }));
 
 const tracked = vi.mocked(trackRadioEvent);
 let wrapper: VueWrapper | undefined;
@@ -50,8 +54,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup() {
-  const i18n = createI18n({ legacy: false, locale: 'en', messages: { ar, en } });
+async function setup(locale = 'en', path = '/live') {
+  const i18n = createI18n({ legacy: false, locale, messages: { ar, en } });
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -60,7 +64,7 @@ async function setup() {
       { path: '/en/programs', component: { template: '<div>Programs</div>' } },
     ],
   });
-  await router.push('/live');
+  await router.push(path);
   await router.isReady();
   wrapper = mount(Live, {
     global: {
@@ -69,6 +73,12 @@ async function setup() {
   });
   await flushPromises();
   return wrapper;
+}
+
+function sectionShare(page: VueWrapper, id: string) {
+  const share = page.findAllComponents(SmartShare).find(component => component.props('id') === id);
+  expect(share).toBeDefined();
+  return share!;
 }
 
 describe('Live Radio page', () => {
@@ -88,6 +98,74 @@ describe('Live Radio page', () => {
     expect(countryData.countries[0].listeners).toBe(17);
     expect(page.findComponent({ name: 'ShoutstreamStatus' }).exists()).toBe(true);
     expect(page.get('.live-status').text()).not.toContain('Ready');
+  });
+
+  it('shares distinct public links for the schedule and listener sections without autoplay parameters', async () => {
+    const page = await setup();
+    for (const [id, section, title, description] of [
+      ['rayan-fm-schedule', 'radio-schedule', en.radio.schedule, en.radio.timezone],
+      ['rayan-fm-countries', 'radio-countries', en.radio.countries, en.radio.countriesDescription],
+    ]) {
+      const share = sectionShare(page, id);
+      const url = new URL(share.props('url')!);
+      expect(share.props('type')).toBe('page');
+      expect(share.props('title')).toBe(`${title} | Rayan FM`);
+      expect(share.props('description')).toBe(description);
+      expect(share.get('button').attributes('aria-label')).toBe(`Share ${title} | Rayan FM`);
+      expect(url.href).toBe(`https://rayanfm.net/en/live/#${section}`);
+      expect(url.searchParams.has('play')).toBe(false);
+      expect(page.get(`#${section}`).attributes('aria-labelledby')).toBe(`${section}-title`);
+    }
+    expect(page.find('[role="tablist"] .smart-share-trigger').exists()).toBe(false);
+  });
+
+  it('shares the selected week and restores the tab when an incoming schedule query changes', async () => {
+    const page = await setup('en', '/live?schedule=week#radio-schedule');
+    const share = sectionShare(page, 'rayan-fm-schedule');
+    const weekUrl = 'https://rayanfm.net/en/live/?schedule=week#radio-schedule';
+    expect(page.findAll('[role="tab"]')[1].attributes('aria-selected')).toBe('true');
+    expect(page.find('.radio-schedule-table').exists()).toBe(true);
+    expect(share.props('url')).toBe(weekUrl);
+
+    await page.vm.$router.push('/live#radio-schedule');
+    await flushPromises();
+    expect(page.findAll('[role="tab"]')[0].attributes('aria-selected')).toBe('true');
+    expect(share.props('url')).toBe('https://rayanfm.net/en/live/#radio-schedule');
+
+    await page.findAll('[role="tab"]')[1].trigger('click');
+    await flushPromises();
+    expect(share.props('url')).toBe(weekUrl);
+  });
+
+  it('localizes both section shares for Arabic while preserving their section anchors', async () => {
+    const page = await setup('ar');
+    for (const [id, section, title] of [
+      ['rayan-fm-schedule', 'radio-schedule', ar.radio.schedule],
+      ['rayan-fm-countries', 'radio-countries', ar.radio.countries],
+    ]) {
+      const share = sectionShare(page, id);
+      expect(share.props('title')).toBe(`${title} | راديو الريان`);
+      expect(share.props('url')).toBe(`https://rayanfm.net/live/#${section}`);
+      expect(share.get('button').attributes('aria-label')).toBe(`مشاركة ${title} | راديو الريان`);
+    }
+  });
+
+  it('preserves the schedule query and section anchor in social sharing and copied links', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const page = await setup('en', '/live?schedule=week#radio-schedule');
+    const share = sectionShare(page, 'rayan-fm-schedule');
+    const url = 'https://rayanfm.net/en/live/?schedule=week#radio-schedule';
+    await share.get('button').trigger('click');
+    await flushPromises();
+    const dialog = document.querySelector<HTMLElement>('.smart-share-dialog')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.querySelector('.is-facebook')?.getAttribute('href'))
+      .toBe(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`);
+    dialog.querySelector<HTMLButtonElement>('.share-copy-button')!.click();
+    await flushPromises();
+    expect(writeText).toHaveBeenLastCalledWith(url);
+    expect(dialog.querySelector('.share-status')?.textContent).toBe(en.share.linkCopied);
   });
 
   it('renders SVG flags from production country names when the API omits country codes', async () => {

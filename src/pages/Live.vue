@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { useEventListener } from "@vueuse/core";
 import SmartShare from "../components/sharing/SmartShare.vue";
 import RadioSchedule from "../components/radio/RadioSchedule.vue";
 import ListenerCountries from "../components/radio/ListenerCountries.vue";
@@ -23,16 +24,30 @@ const playerStore = usePlayerStore();
 const siteStore = useSiteStore();
 const { currentBackground } = useRandomBackground();
 const { radioActive, radioActionLabel, radioIcon, toggleRadioPlayback } = useRadioToggle(() => t("share.liveTitle"));
-const scheduleTab = ref<ScheduleTab>("today");
+const scheduleTab = ref<ScheduleTab>(route.query.schedule === "week" ? "week" : "today");
 let statusViewed = false;
 let statusErrored = false;
 let scheduleViewed = false;
 let countriesViewed = false;
 let widgetErrorTracked = false;
+let sharedAnchorUntouched = true;
+
+useEventListener(["wheel", "pointerdown", "keydown"], () => {
+  sharedAnchorUntouched = false;
+}, { passive: true, once: true });
 
 const stationName = computed(() => locale.value === "ar"
   ? siteStore.settings.siteName || "راديو الريان"
   : siteStore.settings.siteNameEn || "Rayan FM");
+const scheduleShareUrl = computed(() => {
+  const url = new URL(localizedPath("/live", locale.value), radioConfig.website);
+  if (scheduleTab.value === "week") url.searchParams.set("schedule", "week");
+  url.hash = "radio-schedule";
+  return url.href;
+});
+const countriesShareUrl = computed(() => new URL(
+  localizedPath("/live#radio-countries", locale.value), radioConfig.website,
+).href);
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
 const liveStatus = computed(() => {
   if (playerStore.isPlaying) return t("player.onAir");
@@ -56,6 +71,14 @@ const setScheduleTab = (tab: ScheduleTab) => {
 const onScheduleLoad = () => {
   if (scheduleViewed) return;
   scheduleViewed = true;
+  // The schedule's first render changes the height above the shared listener section.
+  if (route.hash === "#radio-countries" && sharedAnchorUntouched) {
+    void nextTick(() => {
+      if (sharedAnchorUntouched) {
+        document.getElementById("radio-countries")?.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+    });
+  }
   trackRadioEvent("radio_schedule_view");
 };
 const onScheduleError = () => {
@@ -85,6 +108,10 @@ const onStatusError = () => {
   statusErrored = true;
   trackRadioEvent("radio_status_error");
 };
+
+watch(() => route.query.schedule, value => {
+  scheduleTab.value = value === "week" ? "week" : "today";
+});
 
 onMounted(() => {
   trackRadioEvent("radio_shared_visit");
@@ -237,6 +264,7 @@ onMounted(() => {
     </div>
 
     <section
+      id="radio-schedule"
       class="live-schedule py-14 sm:py-16"
       aria-labelledby="radio-schedule-title"
     >
@@ -256,33 +284,44 @@ onMounted(() => {
               {{ t("radio.timezone") }}
             </p>
           </div>
-          <div
-            class="inline-flex w-full rounded-xl border border-rayan-blue/10 bg-white p-1 shadow-sm sm:w-auto"
-            role="tablist"
-            :aria-label="t('radio.schedule')"
-          >
-            <button
-              type="button"
-              role="tab"
-              class="schedule-tab"
-              :class="{ 'is-active': scheduleTab === 'today' }"
-              :aria-selected="scheduleTab === 'today'"
-              aria-controls="radio-schedule-panel"
-              @click="setScheduleTab('today')"
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div
+              class="inline-flex w-full rounded-xl border border-rayan-blue/10 bg-white p-1 shadow-sm sm:w-auto"
+              role="tablist"
+              :aria-label="t('radio.schedule')"
             >
-              {{ t("radio.today") }}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="schedule-tab"
-              :class="{ 'is-active': scheduleTab === 'week' }"
-              :aria-selected="scheduleTab === 'week'"
-              aria-controls="radio-schedule-panel"
-              @click="setScheduleTab('week')"
-            >
-              {{ t("radio.week") }}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                class="schedule-tab"
+                :class="{ 'is-active': scheduleTab === 'today' }"
+                :aria-selected="scheduleTab === 'today'"
+                aria-controls="radio-schedule-panel"
+                @click="setScheduleTab('today')"
+              >
+                {{ t("radio.today") }}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="schedule-tab"
+                :class="{ 'is-active': scheduleTab === 'week' }"
+                :aria-selected="scheduleTab === 'week'"
+                aria-controls="radio-schedule-panel"
+                @click="setScheduleTab('week')"
+              >
+                {{ t("radio.week") }}
+              </button>
+            </div>
+            <SmartShare
+              id="rayan-fm-schedule"
+              type="page"
+              :title="`${t('radio.schedule')} | ${stationName}`"
+              :description="t('radio.timezone')"
+              :url="scheduleShareUrl"
+              :image="radioConfig.artwork"
+              variant="button"
+            />
           </div>
         </div>
 
@@ -300,23 +339,35 @@ onMounted(() => {
     </section>
 
     <section
+      id="radio-countries"
       class="live-countries py-14 sm:py-16"
       aria-labelledby="radio-countries-title"
     >
       <div class="container mx-auto px-5 sm:px-6">
-        <div class="mb-8 max-w-3xl">
-          <p class="live-section-eyebrow">
-            RAYAN FM · 90.2
-          </p>
-          <h2
-            id="radio-countries-title"
-            class="text-3xl font-extrabold text-rayan-blue sm:text-4xl"
-          >
-            {{ t("radio.countries") }}
-          </h2>
-          <p class="mt-3 text-base leading-8 text-rayan-blue/65">
-            {{ t("radio.countriesDescription") }}
-          </p>
+        <div class="mb-8 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div class="max-w-3xl">
+            <p class="live-section-eyebrow">
+              RAYAN FM · 90.2
+            </p>
+            <h2
+              id="radio-countries-title"
+              class="text-3xl font-extrabold text-rayan-blue sm:text-4xl"
+            >
+              {{ t("radio.countries") }}
+            </h2>
+            <p class="mt-3 text-base leading-8 text-rayan-blue/65">
+              {{ t("radio.countriesDescription") }}
+            </p>
+          </div>
+          <SmartShare
+            id="rayan-fm-countries"
+            type="page"
+            :title="`${t('radio.countries')} | ${stationName}`"
+            :description="t('radio.countriesDescription')"
+            :url="countriesShareUrl"
+            :image="radioConfig.artwork"
+            variant="button"
+          />
         </div>
         <ListenerCountries
           @load="onCountriesLoad"
@@ -391,7 +442,7 @@ onMounted(() => {
 .direct-stream-link { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 14px; padding: 10px 14px; border: 1px solid rgb(255 255 255 / 24%); border-radius: 12px; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
 .direct-stream-link:hover { border-color: #ffb47b; background: rgb(255 255 255 / 8%); }
 .live-schedule { background: #fff; border-top: 1px solid #dee5f3; }
-.live-countries { background: #f5f7fc; border-top: 1px solid #dee5f3; }
+.live-countries { scroll-margin-top: 112px; background: #f5f7fc; border-top: 1px solid #dee5f3; }
 .live-section-eyebrow { margin-bottom: 12px; color: #a8480d; }
 .schedule-tab { flex: 1; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 9px; color: #526485; background: transparent; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .schedule-tab.is-active { color: #fff; background: #25397c; }
