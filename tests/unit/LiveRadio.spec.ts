@@ -90,6 +90,47 @@ describe('Live Radio page', () => {
     expect(page.get('.live-status').text()).not.toContain('Ready');
   });
 
+  it('renders SVG flags from production country names when the API omits country codes', async () => {
+    const legacyCountries = {
+      countries: [
+        { country: 'United States', listeners: 8 },
+        { country: 'Germany', listeners: 3 },
+        { country: 'Türkiye', listeners: 2 },
+        { country: 'Finland', listeners: 2 },
+        { country: 'Spain', listeners: 1 },
+        { country: 'Syria', listeners: 2 },
+      ],
+    };
+    const originalRequest = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation((input: RequestInfo | URL) => {
+      const url = input instanceof globalThis.Request ? input.url : String(input);
+      return url.includes('/api/radio/countries')
+        ? Promise.resolve(new Response(JSON.stringify(legacyCountries), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        }))
+        : originalRequest(input);
+    });
+
+    const page = await setup();
+    const rows = page.findAll('.listener-countries-list li');
+    expect(rows).toHaveLength(6);
+    for (const [index, code, estimate] of [
+      [0, 'us', '56'], [1, 'de', '21'], [2, 'tr', '14'], [3, 'fi', '14'], [4, 'es', '7'],
+    ] as const) {
+      expect(rows[index].get(`.listener-country-flag .fi-${code}`).attributes('role')).toBe('img');
+      expect(rows[index].get('bdi').text()).toBe(estimate);
+    }
+    expect(rows[5].text()).toContain('Suwayda');
+    expect(rows[5].text()).not.toContain('Syria');
+    expect(rows[5].get('.listener-country-flag img').attributes('src')).toBe('/assets/flags/suwayda.svg');
+    expect(rows[5].find('.fi-sy').exists()).toBe(false);
+    expect(rows[5].get('bdi').text()).toBe('14');
+    expect(legacyCountries.countries.map(country => Object.keys(country))).toEqual(
+      Array.from({ length: 6 }, () => ['country', 'listeners']),
+    );
+    expect(legacyCountries.countries.map(country => country.listeners)).toEqual([8, 3, 2, 2, 1, 2]);
+  });
+
   it('switches schedule tabs and records schedule, country and direct-stream interactions', async () => {
     const page = await setup();
     const tabs = page.findAll('[role="tab"]');

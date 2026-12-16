@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import FlagIcon, { isValidCountryCode, type CountryCode } from "vue3-flag-icons";
+import FlagIcon, { getAllCountryCodes, getCountryName, isValidCountryCode, type CountryCode } from "vue3-flag-icons";
 import "flag-icons/css/flag-icons.min.css";
 import { radioConfig } from "../../config/radio";
 import { useRadioRefresh } from "../../composables/useRadioRefresh";
@@ -23,15 +23,24 @@ const failedFlags = ref(new Set<string>());
 let controller: AbortController | null = null;
 let active = true;
 const countryLabel = (country: string) => country.trim().toLowerCase() === "syria" ? "Suwayda" : country;
+const countryNameKey = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+// Older deployed country feeds contain names and counts without ISO codes.
+const flagCodesByName = new Map(getAllCountryCodes()
+  .filter(code => /^[a-z]{2}$/.test(code) && code !== "xx")
+  .map(code => [countryNameKey(getCountryName(code)), code as CountryCode]));
+flagCodesByName.set("turkey", "tr");
+flagCodesByName.set("turkiye", "tr");
 const displayCountries = computed(() => countries.value.map(country => {
   const label = countryLabel(country.country);
   const suwayda = label.trim().toLowerCase() === "suwayda";
-  const code = typeof country.countryCode === "string" ? country.countryCode.toLowerCase() : "";
+  const code = typeof country.countryCode === "string" ? country.countryCode.trim().toLowerCase() : "";
+  const flagCode = /^[a-z]{2}$/.test(code) && isValidCountryCode(code)
+    ? code as CountryCode : flagCodesByName.get(countryNameKey(country.country)) || null;
   return {
     ...country,
     label,
     flag: suwayda ? getAssetPath("assets/flags/suwayda.svg") : null,
-    flagCode: !suwayda && /^[a-z]{2}$/.test(code) && isValidCountryCode(code) ? code as CountryCode : null,
+    flagCode: suwayda ? null : flagCode,
   };
 }));
 const onFlagError = (flag: string | null) => {
