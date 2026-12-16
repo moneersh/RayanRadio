@@ -2,11 +2,10 @@
 import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
 import { articleMarkdownPlainText, renderArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { staffProfilePath, staffProfileImage } from '../../shared/staff-profile.mjs';
-import { teamDirectoryPath } from '../../shared/team-directory.mjs';
+import { CORE_INDEXABLE_PATHS } from '../../shared/indexable-pages.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
-const CORE = ['/', '/about/', '/about/chairman-message/', '/programs/', '/careers/', '/contact/', '/privacy-policy/', '/terms-of-service/'];
 const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://x.com/RayanFMRadio', 'https://www.tiktok.com/@rayanfmradio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
 // These are the public route titles from src/i18n/{ar,en}.json, also used by Vue.
 const SEO = {
@@ -201,13 +200,12 @@ function metadata(data, program, locale) {
 function sitemap(data, programsOnly) {
   const entries = [];
   if (!programsOnly) {
-    for (const path of CORE) {
+    for (const route of CORE_INDEXABLE_PATHS) {
+      const path = route === '/' ? '/' : route + '/';
       const alternate = `/en${path}`;
-      const modified = path === '/programs/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : ['/about/', '/about/chairman-message/'].includes(path) ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : null;
+      const modified = path === '/programs/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : ['/about/', '/about/chairman-message/'].includes(path) ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : path === '/team/' ? data.staffUpdatedAt : null;
       entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
     }
-    entries.push({ path: teamDirectoryPath('ar'), alternate: teamDirectoryPath('en'), locale: 'ar', modified: data.staffUpdatedAt },
-      { path: teamDirectoryPath('en'), alternate: teamDirectoryPath('ar'), locale: 'en', modified: data.staffUpdatedAt });
     entries.push({ path: '/news/', alternate: '/news/?lang=en', locale: 'ar' }, { path: '/news/?lang=en', alternate: '/news/', locale: 'en' });
   }
   for (const program of data.programs) {

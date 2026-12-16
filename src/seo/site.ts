@@ -11,6 +11,7 @@ import { programImageUrl } from '../features/programs/services/programsApi';
 import broadcastingPlatforms from '../features/radio/config/BroadcastingPlatforms.json';
 import { SHOUTSTREAM_LINKS } from '../features/radio/config/shoutstream';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
+import { CORE_INDEXABLE_PATHS } from '../../shared/indexable-pages.mjs';
 
 import { SITE_URL, SITE_LOGO, SITE_PREVIEW_IMAGE, STATION_EMAIL, SOCIAL_LINKS } from '../config/siteIdentity';
 export { SITE_URL, SITE_LOGO, SITE_PREVIEW_IMAGE, SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL, GOOGLE_PROFILE_URL, SOCIAL_CHANNELS, SOCIAL_LINKS } from '../config/siteIdentity';
@@ -28,7 +29,7 @@ export const activeStaff = shallowReactive<StaffMember[]>([]);
 export const activeChairman = shallowRef<PublishedChairmanMessage | null>(null);
 export interface PublicOpportunitySeo { id: string; slug: string; title: string; title_ar?: string; description: string; description_ar?: string; status: string; updated_at?: string; application_deadline?: string | null }
 export const activeOpportunities = shallowReactive<PublicOpportunitySeo[]>([]);
-const mainPaths = ['/', '/live', '/about', '/about/chairman-message', '/team', '/programs', '/careers', '/contact', '/privacy-policy', '/terms-of-service'];
+const mainPaths = CORE_INDEXABLE_PATHS;
 export const indexablePaths = shallowReactive([...mainPaths]);
 
 /** The CMS is the only program source for runtime routes and generated metadata. */

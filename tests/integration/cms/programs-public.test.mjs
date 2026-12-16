@@ -5,6 +5,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
 import { staffProfilePath } from '../../../shared/staff-profile.mjs';
 import { teamDirectoryPath } from '../../../shared/team-directory.mjs';
+import { CORE_INDEXABLE_PATHS } from '../../../shared/indexable-pages.mjs';
 import { build } from 'esbuild';
 
 const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
@@ -21,7 +22,7 @@ async function fixture(t) {
   files.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
-  for (const name of ['staff-profile.mjs', 'staff-social-links.mjs', 'team-directory.mjs']) files.push({ type: 'ESModule', path: '/virtual/shared/' + name, contents: readFileSync(new URL('../../../shared/' + name, import.meta.url), 'utf8') });
+  for (const name of ['staff-profile.mjs', 'staff-social-links.mjs', 'team-directory.mjs', 'indexable-pages.mjs']) files.push({ type: 'ESModule', path: '/virtual/shared/' + name, contents: readFileSync(new URL('../../../shared/' + name, import.meta.url), 'utf8') });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
     import { renderProgramsPublic } from './server/cms/programs-public.mjs';
     import { ProgramsStore, programInput, programsPageInput } from './server/cms/programs.mjs';
@@ -183,9 +184,21 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
     assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, `${origin}/media/current-photo.webp`);
   };
   await checkSitemap('/programs-sitemap.xml', 2);
-  await checkSitemap('/sitemap.xml', 22);
+  await checkSitemap('/sitemap.xml', CORE_INDEXABLE_PATHS.length * 2 + 4);
   const mainMap = new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
-  for (const path of ['/', '/en/']) {
+  const locations = [...mainMap.querySelectorAll('url > loc')].map(value => value.textContent);
+  assert.equal(new Set(locations).size, locations.length);
+  for (const route of CORE_INDEXABLE_PATHS) {
+    const ar = route === '/' ? '/' : route + '/';
+    const en = '/en' + ar;
+    for (const path of [ar, en]) {
+      const entry = [...mainMap.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
+      assert.ok(entry, `Missing canonical core page: ${path}`);
+      const alternates = [...entry.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')];
+      assert.deepEqual(Object.fromEntries(alternates.map(link => [link.getAttribute('hreflang'), link.getAttribute('href')])), { ar: origin + ar, en: origin + en, 'x-default': origin + ar });
+    }
+  }
+  for (const path of ['/', '/en/', '/live/', '/en/live/']) {
     const entry = [...mainMap.querySelectorAll('url')].find(value => value.querySelector('loc').textContent === origin + path);
     assert.equal(entry.querySelector('lastmod'), null);
   }
