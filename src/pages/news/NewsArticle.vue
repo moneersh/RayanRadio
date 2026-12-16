@@ -2,6 +2,7 @@
 import { computed, onBeforeMount, onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
+import AdBanner from '../../features/monetization/AdBanner.vue';
 import SmartShare from '../../features/sharing/components/SmartShare.vue';
 import NewsWaveform from '../../features/news/components/NewsWaveform.vue';
 import MarkdownContent from '../../components/common/MarkdownContent.vue';
@@ -219,6 +220,12 @@ useNewsSeo(computed(() => ({
             :content="post.body"
             :direction="post.articleLanguage === 'ar' ? 'rtl' : 'ltr'"
             @click="followArticleLink"
+          />
+          <AdBanner
+            :key="requestKey"
+            :slug="post.slug"
+            :body="plainBody"
+            :language="language"
           />
           <div
             class="news-article-end mx-6 flex flex-wrap items-center justify-center gap-5 border-t border-rayan-gray py-6 sm:mx-8 sm:justify-between lg:mx-10"

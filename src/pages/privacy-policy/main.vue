@@ -142,6 +142,18 @@
             </p>
           </template>
 
+          <template v-else-if="section.key === 'advertising'">
+            <p>{{ t("privacy.advertising.content1") }}</p>
+            <p>{{ t("privacy.advertising.content2") }}</p>
+            <p>
+              <a
+                href="https://policies.google.com/technologies/partner-sites"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("privacy.advertising.googleInfo") }}</a>
+            </p>
+          </template>
+
           <template v-else-if="section.key === 'analytics'">
             <p
               v-for="paragraph in [
@@ -453,6 +465,7 @@ const sections = [
   },
   { id: "privacy-information", key: "infoCollection", paragraphs: [] },
   { id: "privacy-analytics", key: "analytics", paragraphs: [] },
+  { id: "privacy-advertising", key: "advertising", paragraphs: [] },
   { id: "privacy-inquiry-form", key: "contactForm", paragraphs: [] },
   { id: "privacy-use", key: "usage", paragraphs: [] },
   { id: "privacy-providers", key: "sharing", paragraphs: [] },

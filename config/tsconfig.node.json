@@ -1,7 +1,9 @@
 {
   "extends": "@tsconfig/node18/tsconfig.json",
   "include": [
-    "*.config.ts"
+    "*.config.ts",
+    "adsense.ts",
+    "../src/features/monetization/config.ts"
   ],
   "compilerOptions": {
     "composite": true,

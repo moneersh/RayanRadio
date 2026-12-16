@@ -34,6 +34,11 @@ jobs:
       PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       VITE_CONTACT_API_BASE_URL: ${{ inputs.contact_api_base_url || 'https://rayan-fm-contact-api.rayanfm902.workers.dev' }}
       VITE_YOUTUBE_API_BASE_URL: ${{ inputs.youtube_api_base_url || 'https://rayan-fm-youtube-api.rayanfm902.workers.dev' }}
+      VITE_ADSENSE_PUBLISHER_ID: ${{ vars.VITE_ADSENSE_PUBLISHER_ID }}
+      VITE_ADSENSE_NEWS_SLOT_ID: ${{ vars.VITE_ADSENSE_NEWS_SLOT_ID }}
+      VITE_ADSENSE_ENABLED: ${{ vars.VITE_ADSENSE_ENABLED }}
+      VITE_ADSENSE_CMP_READY: ${{ vars.VITE_ADSENSE_CMP_READY }}
+      VITE_ADSENSE_APPROVED_ARTICLES: ${{ vars.VITE_ADSENSE_APPROVED_ARTICLES }}
       PRERENDER_CMS_ORIGIN: "https://rayan-fm-public-content.rayanfm902.workers.dev"
     environment:
       name: github-pages

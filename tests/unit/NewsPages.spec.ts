@@ -61,6 +61,8 @@ describe('Vue News pages', () => {
     const { page, head } = await setup('/news/station-story/?lang=en');
     expect(page.get('h1').text()).toBe('Station story'); expect(page.findAll('h1')).toHaveLength(1);
     expect(page.get('.news-article-body h2').text()).toBe('Community stories');
+    expect(page.find('.adsbygoogle').exists()).toBe(false);
+    expect(document.getElementById('rayan-adsense-script')).toBeNull();
     expect(page.get('.news-article-body strong').text()).toBe('Heritage');
     expect(page.find('.news-article-body script').exists()).toBe(false);
     expect(page.get('.news-translation-note').text()).toContain('Automatically translated from Arabic.');

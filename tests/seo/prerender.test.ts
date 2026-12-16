@@ -167,21 +167,32 @@ for (const locale of ['ar', 'en'] as const) {
     assert.ok(feature.querySelector('a.home-news-image-link')?.getAttribute('aria-label')?.trim());
   });
 
-  for (const route of ['/', '/programs']) {
-    test(`${locale}: ${route} exposes all station programs as crawlable links without JavaScript`, () => {
-      const document = new JSDOM(readFileSync(path.join('dist', localizedPath(route, locale), 'index.html'), 'utf8')).window.document;
-      const links = [...document.querySelectorAll('main a[href]')];
-      for (const program of activePrograms) {
-        const href = localizedPath(programPath(program), locale);
-        const link = links.find(anchor => anchor.getAttribute('href') === href);
-        assert.ok(link, `No crawlable link to ${href}`);
-        assert.ok(link.textContent?.includes(programTitle(program, locale)), `Missing descriptive anchor text for ${href}`);
-        if (program.image) assert.equal(link.querySelector('img')?.getAttribute('src'), programImageUrl(program.image), `Missing CMS artwork for ${href}`);
-        if (programDescription(program, locale)) assert.equal(link.querySelector('.program-description')?.textContent?.trim(), programDescription(program, locale), `Missing CMS description for ${href}`);
-      }
-      assert.ok(!document.querySelector('iframe[src*="youtube"]'), 'Public program links must be available before a video player is loaded');
-    });
-  }
+  test(`${locale}: the homepage links to the localized program directory without JavaScript`, () => {
+    const document = new JSDOM(readFileSync(path.join('dist', localizedPath('/', locale), 'index.html'), 'utf8')).window.document;
+    const href = localizedPath('/programs', locale);
+    for (const selector of ['main .home-hero a', 'main .page-navigation a']) {
+      const link = [...document.querySelectorAll(selector)].find(anchor => anchor.getAttribute('href') === href);
+      assert.ok(link, `No crawlable link to ${href} in ${selector}`);
+      assert.ok(link.textContent?.trim(), `Missing descriptive anchor text for ${href}`);
+    }
+    assert.ok(!document.querySelector('iframe[src*="youtube"]'), 'Homepage navigation must not depend on a video player');
+  });
+
+  test(`${locale}: /programs exposes all station programs as crawlable links without JavaScript`, () => {
+    const document = new JSDOM(readFileSync(path.join('dist', localizedPath('/programs', locale), 'index.html'), 'utf8')).window.document;
+    const directory = document.querySelector('main #station-programs');
+    assert.ok(directory, 'The program directory must be present in the generated HTML');
+    const links = [...directory.querySelectorAll('a[href]')];
+    for (const program of activePrograms) {
+      const href = localizedPath(programPath(program), locale);
+      const link = links.find(anchor => anchor.getAttribute('href') === href);
+      assert.ok(link, `No crawlable link to ${href}`);
+      assert.ok(link.textContent?.includes(programTitle(program, locale)), `Missing descriptive anchor text for ${href}`);
+      if (program.image) assert.equal(link.querySelector('img')?.getAttribute('src'), programImageUrl(program.image), `Missing CMS artwork for ${href}`);
+      if (programDescription(program, locale)) assert.equal(link.querySelector('.program-description')?.textContent?.trim(), programDescription(program, locale), `Missing CMS description for ${href}`);
+    }
+    assert.ok(!document.querySelector('iframe[src*="youtube"]'), 'Public program links must be available before a video player is loaded');
+  });
 }
 
 test('sitemap covers all canonical pages and excludes errors and query duplicates', () => {

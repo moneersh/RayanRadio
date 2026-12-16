@@ -165,6 +165,25 @@ describe('published content for search-engine HTML', () => {
     headers: { 'Content-Type': 'application/json' },
   });
 
+  it.each(['ar', 'en'] as const)('prerenders the homepage-to-program directory discovery path in %s', async locale => {
+    const content = await fetchPrerenderContent('https://rayanfm.net', async url => publicResponse(url));
+    transformVNodeArgs();
+    const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+    const home = parse(await render(localizedPath('/', locale), locale, content));
+    const directoryPath = localizedPath('/programs', locale);
+    for (const selector of ['main .home-hero a', 'main .page-navigation a']) {
+      expect([...home.querySelectorAll(selector)].some(link => link.getAttribute('href') === directoryPath)).toBe(true);
+    }
+    const directory = parse(await render(directoryPath, locale, content));
+    const links = [...directory.querySelectorAll('main #station-programs a[href]')];
+    const programs = requirePublishedPrograms(content).programs;
+    expect(programs.length).toBeGreaterThan(0);
+    for (const program of programs) {
+      const link = links.find(anchor => anchor.getAttribute('href') === localizedPath(programPath(program), locale));
+      expect(link?.textContent).toContain(locale === 'en' ? program.titleEn || program.title : program.title);
+    }
+  });
+
   it.each(['network', 'timeout', 429, 503] as const)('retries one transient program-feed failure (%s) and retains validated public content', async failure => {
     const signals: AbortSignal[] = [];
     let attempts = 0;

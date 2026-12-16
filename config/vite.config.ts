@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { adsenseIntegration } from "./adsense";
 import { radioWidgetDev } from "./radio-widget-dev.mjs";
 import { newsApiDev } from "./news-api-dev.mjs";
 
@@ -43,6 +44,7 @@ export default defineConfig(({ command, mode }) => {
     base,
     plugins: [
       vue(),
+      adsenseIntegration(env),
       radioWidgetDev(!process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET),
       newsApiDev({
         enabled: !process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET,

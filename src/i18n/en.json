@@ -375,6 +375,12 @@
       },
       "note": "Please include only the information needed for your inquiry. Avoid sending passwords, payment details, or other sensitive information."
     },
+    "advertising": {
+      "title": "Advertising and sponsorships",
+      "content1": "Rayan FM may display clearly identified Google AdSense advertisements on selected news articles after approval. When advertising is enabled, Google and its advertising partners may collect or use IP addresses, cookies, web beacons, device and browser information, and other identifiers to deliver, measure and personalize ads where permitted.",
+      "content2": "Where required, advertising consent is managed by a Google-certified consent platform. You can change or withdraw your advertising consent using the privacy and cookie settings link on advertising-enabled pages. Advertising does not control radio playback. We may also publish clearly disclosed sponsorships or affiliate links.",
+      "googleInfo": "How Google uses information from partner sites and apps"
+    },
     "analytics": {
       "title": "Google Analytics and Tag Manager",
       "content1": "We use Google Analytics and Google Tag Manager to understand website use and improve content and reliability. Google receives technical request data, browser and device information, browser or cookie identifiers, page addresses and titles, referring pages, timestamps, and interaction events.",
