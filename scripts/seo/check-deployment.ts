@@ -91,7 +91,7 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     ...activeStaff.flatMap(member => (['ar', 'en'] as const).flatMap(locale => staffProfileAliasPaths(member, locale).map(path => ({
       path, target: staffProfilePath(member).replace(/\/$/, ''), locale, canRedirect: true,
     })))),
-    ...legacyPageAliases.map(alias => ({ ...alias, canRedirect: false })),
+    ...legacyPageAliases.map(alias => ({ ...alias, canRedirect: true })),
   ];
 
   // Bound requests to four at a time, including all localized program pages.

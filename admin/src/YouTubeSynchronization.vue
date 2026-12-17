@@ -91,33 +91,77 @@ onBeforeUnmount(stop);
 </script>
 
 <template>
-  <main class="sync-dashboard" aria-labelledby="sync-title">
+  <main
+    class="sync-dashboard"
+    aria-labelledby="sync-title"
+  >
     <header class="sync-heading">
       <div>
-        <h1 id="sync-title">YouTube Synchronization</h1>
+        <h1 id="sync-title">
+          YouTube Synchronization
+        </h1>
         <p>Monitor the public episode catalog and request a fresh import from YouTube.</p>
       </div>
       <div class="sync-actions">
-        <button class="button button-secondary" type="button" :disabled="loading || submitting" @click="refresh">
+        <button
+          class="button button-secondary"
+          type="button"
+          :disabled="loading || submitting"
+          @click="refresh"
+        >
           {{ loading ? 'Checking…' : 'Refresh status' }}
         </button>
-        <button class="button button-primary" type="button" :disabled="!canSync" @click="syncNow">
+        <button
+          class="button button-primary"
+          type="button"
+          :disabled="!canSync"
+          @click="syncNow"
+        >
           {{ submitting ? 'Requesting…' : 'Sync Now' }}
         </button>
       </div>
     </header>
-    <p v-if="error" class="sync-feedback error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="sync-feedback" role="status">{{ notice }}</p>
-    <p v-if="!snapshot && loading" role="status">Loading synchronization status…</p>
+    <p
+      v-if="error"
+      class="sync-feedback error"
+      role="alert"
+    >
+      {{ error }}
+    </p>
+    <p
+      v-if="notice"
+      class="sync-feedback"
+      role="status"
+    >
+      {{ notice }}
+    </p>
+    <p
+      v-if="!snapshot && loading"
+      role="status"
+    >
+      Loading synchronization status…
+    </p>
     <template v-if="snapshot">
-      <section class="sync-card" aria-labelledby="sync-progress">
+      <section
+        class="sync-card"
+        aria-labelledby="sync-progress"
+      >
         <div class="sync-title-row">
-          <h2 id="sync-progress">Synchronization progress</h2>
-          <span class="sync-pill" :class="snapshot.phase">{{ phaseLabels[snapshot.phase] }}</span>
+          <h2 id="sync-progress">
+            Synchronization progress
+          </h2>
+          <span
+            class="sync-pill"
+            :class="snapshot.phase"
+          >{{ phaseLabels[snapshot.phase] }}</span>
         </div>
         <div v-if="snapshot.run">
           <p>{{ snapshot.run.mode === 'full' ? 'Full refresh' : 'Incremental refresh' }} · Started {{ stamp(snapshot.run.startedAt) }}</p>
-          <progress :value="snapshot.run.jobs.done" :max="Math.max(1, totalJobs)" aria-label="Completed discovered synchronization jobs" />
+          <progress
+            :value="snapshot.run.jobs.done"
+            :max="Math.max(1, totalJobs)"
+            aria-label="Completed discovered synchronization jobs"
+          />
           <p>{{ snapshot.run.jobs.done }} of {{ totalJobs }} discovered jobs complete. The total may increase as more pages are discovered.</p>
           <div class="sync-jobs">
             <span>{{ snapshot.run.jobs.pending }} pending</span>
@@ -125,32 +169,100 @@ onBeforeUnmount(stop);
             <span>{{ snapshot.run.jobs.failed }} awaiting retry</span>
           </div>
         </div>
-        <p v-else-if="snapshot.phase === 'queued'">Waiting for the background worker to start.</p>
-        <p v-else>Automatic incremental sync runs hourly; a full refresh runs daily.</p>
-        <p v-if="cooldown && !busy">Manual sync available in {{ cooldown }} seconds.</p>
-        <p v-if="exhausted" class="sync-feedback error">Daily quota exhausted. Wait for the next Pacific quota day.</p>
-        <p class="sync-muted">Status checked {{ stamp(snapshot.checkedAt) }} · Updates automatically every 5 seconds while this tab is visible.</p>
+        <p v-else-if="snapshot.phase === 'queued'">
+          Waiting for the background worker to start.
+        </p>
+        <p v-else>
+          Automatic incremental sync runs hourly; a full refresh runs daily.
+        </p>
+        <p v-if="cooldown && !busy">
+          Manual sync available in {{ cooldown }} seconds.
+        </p>
+        <p
+          v-if="exhausted"
+          class="sync-feedback error"
+        >
+          Daily quota exhausted. Wait for the next Pacific quota day.
+        </p>
+        <p class="sync-muted">
+          Status checked {{ stamp(snapshot.checkedAt) }} · Updates automatically every 5 seconds while this tab is visible.
+        </p>
       </section>
       <div class="sync-metrics">
-        <section class="sync-card"><h2>Published videos</h2><strong>{{ number(snapshot.videoCount) }}</strong></section>
-        <section class="sync-card"><h2>Published playlists</h2><strong>{{ number(snapshot.playlistCount) }}</strong></section>
-        <section class="sync-card"><h2>Last successful sync</h2><strong class="sync-date">{{ stamp(snapshot.syncedAt) }}</strong><p>Full refresh: {{ stamp(snapshot.lastFullAt) }}</p></section>
-        <section class="sync-card"><h2>Next scheduled sync</h2><strong class="sync-date">{{ busy ? 'After current run' : stamp(snapshot.nextSyncAt) }}</strong></section>
+        <section class="sync-card">
+          <h2>Published videos</h2><strong>{{ number(snapshot.videoCount) }}</strong>
+        </section>
+        <section class="sync-card">
+          <h2>Published playlists</h2><strong>{{ number(snapshot.playlistCount) }}</strong>
+        </section>
+        <section class="sync-card">
+          <h2>Last successful sync</h2><strong class="sync-date">{{ stamp(snapshot.syncedAt) }}</strong><p>Full refresh: {{ stamp(snapshot.lastFullAt) }}</p>
+        </section>
+        <section class="sync-card">
+          <h2>Next scheduled sync</h2><strong class="sync-date">{{ busy ? 'After current run' : stamp(snapshot.nextSyncAt) }}</strong>
+        </section>
       </div>
-      <section class="sync-card" aria-labelledby="quota-title">
-        <h2 id="quota-title">YouTube API quota</h2>
-        <div class="sync-title-row"><strong>{{ number(snapshot.quota.used) }} / {{ number(snapshot.quota.limit) }} units</strong><span>{{ number(Math.max(0, snapshot.quota.limit - snapshot.quota.used)) }} remaining</span></div>
-        <progress :value="snapshot.quota.used" :max="snapshot.quota.limit" aria-label="Catalog daily YouTube API quota used" />
-        <p class="sync-muted">Catalog API requests only · Quota day {{ snapshot.quota.day }} (Pacific Time). Other applications using the same Google project are not counted here.</p>
+      <section
+        class="sync-card"
+        aria-labelledby="quota-title"
+      >
+        <h2 id="quota-title">
+          YouTube API quota
+        </h2>
+        <div class="sync-title-row">
+          <strong>{{ number(snapshot.quota.used) }} / {{ number(snapshot.quota.limit) }} units</strong><span>{{ number(Math.max(0, snapshot.quota.limit - snapshot.quota.used)) }} remaining</span>
+        </div>
+        <progress
+          :value="snapshot.quota.used"
+          :max="snapshot.quota.limit"
+          aria-label="Catalog daily YouTube API quota used"
+        />
+        <p class="sync-muted">
+          Catalog API requests only · Quota day {{ snapshot.quota.day }} (Pacific Time). Other applications using the same Google project are not counted here.
+        </p>
       </section>
-      <section class="sync-card" aria-labelledby="error-title">
-        <h2 id="error-title">Recent synchronization errors</h2>
-        <p v-if="snapshot.lastError" class="sync-feedback error">Last error: {{ snapshot.lastError }}</p>
-        <p v-if="!snapshot.errors.length">No recorded errors.</p>
-        <div v-else class="sync-table-wrap">
+      <section
+        class="sync-card"
+        aria-labelledby="error-title"
+      >
+        <h2 id="error-title">
+          Recent synchronization errors
+        </h2>
+        <p
+          v-if="snapshot.lastError"
+          class="sync-feedback error"
+        >
+          Last error: {{ snapshot.lastError }}
+        </p>
+        <p v-if="!snapshot.errors.length">
+          No recorded errors.
+        </p>
+        <div
+          v-else
+          class="sync-table-wrap"
+        >
           <table>
-            <thead><tr><th scope="col">Time</th><th scope="col">Task</th><th scope="col">Error code</th><th scope="col">Attempt</th></tr></thead>
-            <tbody><tr v-for="(item, index) in snapshot.errors" :key="index"><td>{{ stamp(item.at) }}</td><td>{{ item.kind }}</td><td>{{ item.code }}</td><td>{{ item.attempt }}</td></tr></tbody>
+            <thead>
+              <tr>
+                <th scope="col">
+                  Time
+                </th><th scope="col">
+                  Task
+                </th><th scope="col">
+                  Error code
+                </th><th scope="col">
+                  Attempt
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(item, index) in snapshot.errors"
+                :key="index"
+              >
+                <td>{{ stamp(item.at) }}</td><td>{{ item.kind }}</td><td>{{ item.code }}</td><td>{{ item.attempt }}</td>
+              </tr>
+            </tbody>
           </table>
         </div>
       </section>

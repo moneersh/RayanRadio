@@ -53,9 +53,10 @@ function failure(request, status) {
   return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title}</title></head><body><main><h1>${title}</h1><a href="${SITE}/programs/">Rayan FM programs</a></main></body></html>`, { status, headers });
 }
 
-function redirect(request, path) {
+function redirect(request, path, removeLanguage = false) {
   const url = new URL(request.url);
   // Keep campaign/referral parameters without incorporating them in canonicals.
+  if (removeLanguage) url.searchParams.delete('lang');
   return new Response(null, { status: 301, headers: { Location: `${SITE}${path}${url.search}`, 'Cache-Control': 'public, max-age=0, must-revalidate' } });
 }
 
@@ -280,7 +281,9 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
   const isSnapshot = url.pathname === '/programs-snapshot.json';
   const match = url.pathname.match(/^(\/en)?\/programs(?:\/([^/]+))?\/?$/);
   if (!isSitemap && !isSnapshot && !match) return failure(request, 404);
-  const locale = match?.[1] ? 'en' : 'ar';
+  const queryLanguage = isSitemap || isSnapshot ? null : url.searchParams.get('lang');
+  const legacyLanguage = queryLanguage === 'ar' || queryLanguage === 'en';
+  const locale = legacyLanguage ? queryLanguage : match?.[1] ? 'en' : 'ar';
   try {
     const source = await programsStore.data({ publicOnly: true, origin: SITE });
     // A broken source must be a temporary failure, never an empty successful sitemap.
@@ -311,7 +314,7 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
     const program = identifier ? data.programs.find(entry => entry.slug === identifier) || data.programs.find(entry => String(entry.id) === identifier) : null;
     if (identifier && !program) return failure(request, 404);
     const canonicalPath = pathFor(program?.slug || '', locale);
-    if (url.hostname !== 'rayanfm.net' || url.pathname !== canonicalPath) return redirect(request, canonicalPath);
+    if (legacyLanguage || url.hostname !== 'rayanfm.net' || url.pathname !== canonicalPath) return redirect(request, canonicalPath, legacyLanguage);
     if (!HTMLRewriterClass) throw new Error('html_rewriter_unavailable');
     const origin = await shell(request, locale, fetcher);
     let mains = 0, directories = 0, heads = 0, modules = 0, hasPageHero = false;

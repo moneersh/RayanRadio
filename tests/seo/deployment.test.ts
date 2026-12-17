@@ -161,6 +161,15 @@ test('public deployment check rejects temporary, missing, and wrong program alia
   }
 });
 
+test('public deployment check accepts permanent redirect of the former Arabic contact URL', async () => {
+  const legacyPath = legacyPageAliases[0].path;
+  const result = await checkSeoDeployment(builtSite(pathname => pathname === legacyPath
+    ? { status: 301, headers: { Location: '/contact/', 'X-Robots-Tag': 'noindex' } }
+    : {}));
+  assert.equal(result.aliasesChecked, result.expectedAliases);
+  assert.deepEqual(result.failures, []);
+});
+
 test('public deployment check rejects noindex on legacy aliases in HTML and hosting headers', async () => {
   const legacyPath = legacyPageAliases[0].path;
   const programAlias = buildPrograms.length ? `/programs/${buildPrograms[0].id}/` : undefined;

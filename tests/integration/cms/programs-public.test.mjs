@@ -319,6 +319,10 @@ test('canonical aliases, locale metadata, HEAD, noindex JSON, inactive pages and
   await f.db.prepare('UPDATE cms_programs SET id=? WHERE id=?').bind('42', created.id).run();
   for (const [path, target, host] of [
     ['/programs', '/programs/'], ['/en/programs', '/en/programs/'],
+    ['/programs?lang=en', '/en/programs/'], ['/programs?lang=ar', '/programs/'],
+    ['/programs/?lang=en', '/en/programs/'], ['/en/programs/?lang=ar', '/programs/'],
+    ['/programs/42/?lang=en&utm_source=old', '/en/programs/new-program/?utm_source=old'],
+    ['/en/programs/new-program/?lang=en', '/en/programs/new-program/'],
     ['/programs/42/?utm_source=old', '/programs/new-program/?utm_source=old'],
     ['/en/programs/42', '/en/programs/new-program/'], ['/programs/new-program', '/programs/new-program/'],
     ['/en/programs/new-program/', '/en/programs/new-program/', 'https://www.rayanfm.net'],
