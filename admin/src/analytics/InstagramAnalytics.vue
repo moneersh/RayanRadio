@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
 import { ApiError, request } from '../api';
+import { countryDisplayName } from './countryPresentation';
 import { formatDate, formatTimestamp } from './report';
 import { formatInstagramCount, instagramReason, parseInstagramConfiguration, parseInstagramReport, type InstagramConfiguration, type InstagramMetric, type InstagramReport } from './instagramReport';
 import type { AnalyticsRange } from './types';
@@ -539,7 +540,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
                     scope="row"
                     dir="auto"
                   >
-                    {{ item.label }}
+                    {{ countryDisplayName(item.label) }}
                   </th><td>{{ formatInstagramCount(item.value) }}</td>
                 </tr>
               </tbody>

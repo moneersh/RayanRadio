@@ -32,16 +32,18 @@ flagCodesByName.set("turkey", "tr");
 flagCodesByName.set("turkiye", "tr");
 flagCodesByName.set("thenetherlands", "nl");
 const displayCountries = computed(() => countries.value.map(country => {
-  const label = countryLabel(country.country);
-  const suwayda = label.trim().toLowerCase() === "suwayda";
   const code = typeof country.countryCode === "string" ? country.countryCode.trim().toLowerCase() : "";
+  const golan = code === "il" || /^(?:israel|isreal|golan heights|إسرائيل|اسرائيل|هضبة الجولان)$/iu.test(country.country.trim());
+  const label = golan ? "Golan Heights" : countryLabel(country.country);
+  const suwayda = label.trim().toLowerCase() === "suwayda";
+  const druzeFlag = suwayda || golan;
   const flagCode = /^[a-z]{2}$/.test(code) && isValidCountryCode(code)
     ? code as CountryCode : flagCodesByName.get(countryNameKey(country.country)) || null;
   return {
     ...country,
     label,
-    flag: suwayda ? getAssetPath("assets/flags/suwayda.svg") : null,
-    flagCode: suwayda ? null : flagCode,
+    flag: druzeFlag ? getAssetPath("assets/flags/suwayda.svg") : null,
+    flagCode: druzeFlag ? null : flagCode,
   };
 }));
 const onFlagError = (flag: string | null) => {

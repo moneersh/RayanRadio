@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { ApiError, request } from '../api';
+import { countryDisplayName } from './countryPresentation';
 import { formatCount, formatDate, formatDuration, formatRate, formatTimestamp, parseReport } from './report';
 import type { AnalyticsRange, ChartMetric, WebsiteAnalyticsReport } from './types';
 
@@ -566,7 +567,7 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
                 :key="`${row.country}-${index}`"
               >
                 <th scope="row">
-                  {{ row.country || 'Unavailable' }}
+                  {{ countryDisplayName(row.country || 'Unavailable') }}
                 </th><td>{{ formatCount(row.activeUsers) }}</td>
               </tr>
             </tbody>

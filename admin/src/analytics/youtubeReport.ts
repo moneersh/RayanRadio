@@ -1,4 +1,5 @@
 import { ApiError } from '../api';
+import { countryDisplayName } from './countryPresentation';
 import type { AnalyticsRange } from './types';
 
 type Measurement = number | null;
@@ -179,6 +180,8 @@ export function formatWatchHours(minutes: Measurement | undefined): string {
 export const formatMoney = (value: Measurement | undefined) => value === null || value === undefined ? '—' : new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(value);
 export const formatLikes = (value: Measurement | undefined) => value === null || value === undefined ? '—' : new Intl.NumberFormat('en', { maximumFractionDigits: 0 }).format(value);
 export function countryName(value: string): string {
+  const displayName = countryDisplayName(value);
+  if (displayName !== value) return displayName;
   if (value === 'ZZ') return 'Unknown country';
   if (/^[A-Z]{2}$/.test(value) && typeof Intl.DisplayNames !== 'undefined') {
     try { return new Intl.DisplayNames('en', { type: 'region' }).of(value) || value; } catch { /* Keep the actual country code. */ }

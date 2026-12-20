@@ -2,17 +2,19 @@
 import { computed, ref } from 'vue';
 import { countryAnchors, landPaths } from './worldMapData';
 import { formatCount } from './report';
+import { countryDisplayName } from './countryPresentation';
 import type { ListenerCountry } from './radioReport';
 
 const props = defineProps<{ countries: ListenerCountry[]; totalListeners: number | null; unknownListeners: number | null; available: boolean }>();
 const sort = ref('listeners');
 const selected = ref<string | null>(null);
-const sorted = computed(() => [...props.countries].sort((a, b) => sort.value === 'name' ? a.name.localeCompare(b.name) : b.listeners - a.listeners || a.name.localeCompare(b.name)));
-const markers = computed(() => props.countries.flatMap(country => {
+const displayCountries = computed(() => props.countries.map(country => ({ ...country, name: countryDisplayName(country.name, country.code) })));
+const sorted = computed(() => [...displayCountries.value].sort((a, b) => sort.value === 'name' ? a.name.localeCompare(b.name) : b.listeners - a.listeners || a.name.localeCompare(b.name)));
+const markers = computed(() => displayCountries.value.flatMap(country => {
   const point = countryAnchors[country.code];
   return point && country.listeners > 0 ? [{ ...country, x: (point.longitude + 180) * 960 / 360, y: (90 - point.latitude) * 480 / 180 }] : [];
 }));
-const selectedCountry = computed(() => props.countries.find(country => country.code === selected.value));
+const selectedCountry = computed(() => displayCountries.value.find(country => country.code === selected.value));
 const unplotted = computed(() => props.countries.filter(country => !countryAnchors[country.code]).length);
 const maximum = computed(() => Math.max(1, ...markers.value.map(country => country.listeners)));
 const radius = (listeners: number) => 5 + 13 * Math.sqrt(listeners / maximum.value);
