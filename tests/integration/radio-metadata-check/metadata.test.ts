@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { checkRadioMetadata } from '../../../scripts/radio/check-metadata';
+import { SHOUTSTREAM_LINKS } from '../../../src/features/radio/config/shoutstream';
+
+const at = Date.parse('2026-12-20T12:00:00.000Z');
+const fixture = () => ({
+  station: 'Rayan FM', online: true, currentSong: 'Current broadcast', currentListeners: 102,
+  bitrateKbps: 128, format: 'audio/aacp', sampleRateHz: 44100, coverArt: 'https://broadcast.shoutstream.co.uk:2020/cover.jpg',
+  trackHistory: ['Earlier broadcast'], updatedAt: new Date(at).toISOString(), stale: false,
+  historyUpdatedAt: new Date(at - 20000).toISOString(), historyStale: false,
+});
+const headers = (options?: RequestInit) => ({
+  'Content-Type': 'application/json; charset=utf-8', Vary: 'Origin',
+  'Access-Control-Allow-Origin': new Headers(options?.headers).get('Origin') || '',
+});
+const response = (value: unknown, options?: RequestInit) => new Response(JSON.stringify(value), {headers: headers(options)});
+const check = (fetcher: typeof fetch, timeoutMs = 1000) => checkRadioMetadata({fetcher, now: () => at, timeoutMs});
+
+test('checks the complete deployed metadata contract for both browser origins using credential-free bounded GETs', async () => {
+  const calls: {url: string; options?: RequestInit}[] = [];
+  const result = await check(async (url, options) => {
+    calls.push({url: String(url), options});
+    return response(fixture(), options);
+  });
+  assert.equal(result.checks.length, 2);
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(calls.map(call => new Headers(call.options?.headers).get('Origin')), ['https://rayanfm.net', 'https://www.rayanfm.net']);
+  for (const {url, options} of calls) {
+    assert.equal(url, SHOUTSTREAM_LINKS.publicMetadata);
+    assert.equal(options?.method, 'GET');
+    assert.equal(options?.credentials, 'omit');
+    assert.equal(options?.redirect, 'manual');
+    assert.equal(options?.cache, 'no-store');
+    assert.equal(new Headers(options?.headers).get('Accept'), 'application/json');
+    assert.equal(options?.signal?.aborted, true, 'controller is cleaned up after each check');
+  }
+});
+
+test('accepts offline stations, hidden or genuine zero counts, and genuinely absent optional provider fields', async () => {
+  for (const count of [null, 0, 27]) {
+    const data = {...fixture(), online: false, currentSong: null, currentListeners: count, bitrateKbps: null,
+      format: null, sampleRateHz: null, coverArt: null, trackHistory: [], historyUpdatedAt: null, historyStale: true};
+    const result = await check(async (_url, options) => response(data, options));
+    assert.deepEqual(result.failures, []);
+    assert.ok(result.checks.every(item => item.detail.includes('station offline')));
+  }
+  assert.deepEqual((await check(async (_url, options) => response({...fixture(), stale: true, historyStale: true}, options))).failures, []);
+});
+
+test('rejects missing or redirected metadata routes without following a redirect or falling back to basic status', async () => {
+  for (const status of [404, 301, 302, 503]) {
+    const urls: string[] = [];
+    const result = await check(async (url, options) => {
+      urls.push(String(url));
+      return new Response('{"error":"not_found"}', {status, headers: {...headers(options), Location:'https://untrusted.example/'}});
+    });
+    assert.equal(result.failures.length, 2);
+    assert.ok(result.failures.every(item => item.detail.includes(`HTTP ${status}`)));
+    assert.deepEqual(urls, [SHOUTSTREAM_LINKS.publicMetadata, SHOUTSTREAM_LINKS.publicMetadata]);
+  }
+  const full = fixture();
+  const basic = {station: full.station, online: full.online, currentSong: full.currentSong,
+    currentListeners: full.currentListeners, updatedAt: full.updatedAt, stale: full.stale};
+  const result = await check(async (_url, options) => response({...basic, activeSource: null}, options));
+  assert.equal(result.failures.length, 2);
+  assert.ok(result.failures.every(item => item.detail.includes('full public contract')));
+});
+
+test('requires browser-readable JSON with exact website CORS and Vary headers', async () => {
+  for (const change of [
+    {'Content-Type':'text/html'}, {'Access-Control-Allow-Origin':'*'}, {'Access-Control-Allow-Origin':'https://other.example'}, {Vary:'Accept'},
+  ]) {
+    const result = await check(async (_url, options) => new Response(JSON.stringify(fixture()), {headers: {...headers(options), ...change}}));
+    assert.equal(result.failures.length, 2);
+  }
+});
+
+test('rejects malformed, expired, private, or inconsistent normalized payloads without logging their contents', async () => {
+  const privateText = 'private-password-and-track-title';
+  for (const change of [
+    {station: privateText}, {privateField: privateText}, {currentListeners: -1}, {bitrateKbps: '128'}, {sampleRateHz: 1.5},
+    {trackHistory: [privateText], historyUpdatedAt: null}, {trackHistory:Array(11).fill(privateText)},
+    {updatedAt:new Date(at - 120000).toISOString()}, {updatedAt:new Date(at + 31000).toISOString()},
+    {updatedAt:'2026-02-31T12:00:00.000Z'}, {coverArt:`https://user:${privateText}@broadcast.shoutstream.co.uk/cover.jpg`},
+  ]) {
+    const result = await check(async (_url, options) => response({...fixture(), ...change}, options));
+    assert.equal(result.failures.length, 2);
+    assert.ok(!JSON.stringify(result).includes(privateText));
+  }
+  const malformed = await check(async (_url, options) => new Response(`{"${privateText}`, {headers:headers(options)}));
+  assert.equal(malformed.failures.length, 2);
+  assert.ok(!JSON.stringify(malformed).includes(privateText));
+  const failed = await check(async () => { throw new Error(privateText); });
+  assert.equal(failed.failures.length, 2);
+  assert.ok(!JSON.stringify(failed).includes(privateText));
+});
+
+test('rejects excessive declared lengths and cancels oversized response streams', async () => {
+  let canceled = 0;
+  const declared = await check(async (_url, options) => new Response(new ReadableStream({cancel() { canceled++; }}), {
+    headers:{...headers(options), 'Content-Length':'65537'},
+  }));
+  assert.equal(declared.failures.length, 2);
+  assert.equal(canceled, 2);
+  canceled = 0;
+  const streaming = await check(async (_url, options) => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(65537)); }, cancel() { canceled++; },
+  }), {headers:headers(options)}));
+  assert.equal(streaming.failures.length, 2);
+  assert.equal(canceled, 2);
+});
+
+test('times out hung fetches even if a fetch implementation ignores AbortSignal', async () => {
+  const signals: AbortSignal[] = [];
+  const result = await check((_url, options) => {
+    signals.push(options!.signal!);
+    return new Promise<Response>(() => {});
+  }, 5);
+  assert.equal(result.failures.length, 2);
+  assert.ok(result.failures.every(item => item.detail === 'Metadata request timed out'));
+  assert.ok(signals.every(signal => signal.aborted));
+});
+
+test('times out and cancels a body that stops arriving', async () => {
+  let canceled = 0;
+  const result = await check(async (_url, options) => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode('{')); }, cancel() { canceled++; },
+  }), {headers:headers(options)}), 5);
+  assert.equal(result.failures.length, 2);
+  assert.equal(canceled, 2);
+  assert.ok(result.failures.every(item => item.detail === 'Metadata request timed out'));
+});

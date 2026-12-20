@@ -42,6 +42,8 @@ Do not copy these values into GitHub Pages settings, any `VITE_` variable, track
 
 ## Release existing backends
 
+The **Deploy Rayan FM** website workflow checks the full public radio metadata API before publishing Pages. If the repository has `CLOUDFLARE_API_TOKEN`, it first runs the guarded `npm run cms:deploy`; otherwise the existing deployed CMS must already pass that check. A missing route or basic-status-only response blocks the website release. For a manual CMS update, review and apply its pending migrations, run the CMS tests and Worker dry run, then run `npm run cms:deploy` followed by `npm run radio:metadata:check`. The CMS release checks its existing account/database identity, migration history, and publishing, program, recruitment and audience-estimate schemas. It never applies migrations automatically.
+
 In GitHub, open **Actions → Deploy Cloudflare backends → Run workflow**. Choose `contact`, `youtube`, or `all`.
 
 The workflow checks inputs and credentials, shows the resource plan, type-checks, runs the selected backend and UI suites, and builds the selected Workers without publishing. It then uses the shared release command to inspect pending remote D1 migrations before any Worker deployment. Pending migrations stop the release unless **Apply pending D1 migrations** was selected. Review those SQL files before selecting that option. When selected, all pending migrations for the selected backends run before either Worker is deployed, followed by public readiness checks.

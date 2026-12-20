@@ -30,6 +30,8 @@
     "seo:deployment:check": "node --import tsx scripts/seo/check-deployment.ts",
     "radio:links:check": "node --import tsx scripts/radio/check-links.ts",
     "test:radio-links": "node --import tsx --test tests/integration/radio-links/*.test.ts",
+    "radio:metadata:check": "node --import tsx scripts/radio/check-metadata.ts",
+    "test:radio-metadata-check": "node --import tsx --test tests/integration/radio-metadata-check/*.test.ts",
     "test:seo:unit": "vitest run --config config/vitest.config.ts tests/unit/Seo.spec.ts tests/unit/SeoMetadata.spec.ts tests/unit/ProgramDetailsPage.spec.ts tests/unit/ProgramCardStyles.spec.ts",
     "contact:authorize": "node scripts/contact/authorize.mjs",
     "contact:check": "node scripts/contact/check-google.mjs",

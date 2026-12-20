@@ -6,12 +6,12 @@ import path from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
-import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, HR_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
+import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, HR_COLUMNS, RADIO_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const quiet = () => {};
 const reply = results => JSON.stringify([{ success: true, results }]);
-const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS, ...HR_COLUMNS };
+const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS, ...HR_COLUMNS, ...RADIO_COLUMNS };
 const schemaReads = 3 + Object.keys(schemaColumns).length;
 
 function configurationFixture() {
@@ -199,6 +199,16 @@ test('HR preflight blocks release for every missing recruitment table or require
   ])) {
     const f = cloudflare(options);
     await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /recruitment schema is incomplete/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
+  }
+});
+
+test('radio preflight blocks deployment when recorded migrations lack the audience table or columns', async () => {
+  for (const options of Object.entries(RADIO_COLUMNS).flatMap(([table, columns]) => [
+    { missingTable: table }, ...columns.map(name => ({ missingColumn: `${table}.${name}` })),
+  ])) {
+    const f = cloudflare(options);
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /radio audience schema is incomplete/);
     assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
   }
 });
