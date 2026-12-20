@@ -1,10 +1,11 @@
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
+import { SITE_URL, SOCIAL_LINKS, activePrograms, indexablePaths, legacyPageAliases, localizedPath, pageSeo, programPath, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, setPublishedChairman, activeStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/features/programs/services/programsApi';
 import { parseCareersDocument } from '../../src/features/careers/services/careersApi';
 import { parseStaffData } from '../../src/features/staff/services/staffApi';
+import { parseChairmanMessage } from '../../src/features/about/services/chairmanApi';
 import { staffProfileMeta, staffProfileName, staffProfileImage } from '../../shared/staff-profile.mjs';
 import { teamDirectoryMeta, TEAM_DIRECTORY_COPY } from '../../shared/team-directory.mjs';
 import { latestContentDate } from '../../src/seo/prerender-content';
@@ -53,12 +54,13 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
     } finally { dom.window.close(); }
   };
 
-  // Inspect the public program document serving this deployment's current pages.
-  // A missing or invalid snapshot is a failure, never a reason to reuse a local
-  // seed or the program registry left by a previous check in this process.
+  // Inspect the public content serving this deployment's current pages.
+  // A missing or invalid read is a failure, never a reason to reuse a local
+  // seed or content registry left by a previous check in this process.
   setPublishedPrograms([]);
   setPublishedOpportunities([]);
   setPublishedStaff([]);
+  setPublishedChairman(null);
   await inspect('/programs-snapshot.json', async () => {
     const response = await request('/programs-snapshot.json');
     requireValue(response.ok, `HTTP ${response.status}`);
@@ -82,6 +84,12 @@ export async function checkSeoDeployment(fetcher: typeof fetch = fetch) {
       staffDirectoryModified = latestContentDate([data.metadata.lastUpdated, ...data.members.map(member => member.updatedAt)]);
     }
     catch { throw new Error('Invalid published staff document'); }
+  });
+  await inspect('/api/public/chairman-message', async () => {
+    const response = await request('/api/public/chairman-message');
+    requireValue(response.ok, `HTTP ${response.status}`);
+    try { setPublishedChairman(parseChairmanMessage(await response.json())); }
+    catch { throw new Error('Invalid published chairman document'); }
   });
   const pages = indexablePaths.flatMap(route => (['ar', 'en'] as const).map(locale => ({ route, locale })));
   const aliases = [

@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { checkSeoDeployment } from '../../scripts/seo/check-deployment';
-import { SITE_URL, legacyPageAliases, setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
+import { SITE_URL, legacyPageAliases, activeChairman, setPublishedChairman, setPublishedPrograms, setPublishedOpportunities, setPublishedStaff, staffProfilePath, staffProfileAliasPaths } from '../../src/seo/site';
 import { parseProgramsDocument } from '../../src/features/programs/services/programsApi';
 import { parseCareersDocument } from '../../src/features/careers/services/careersApi';
 import { parseStaffData } from '../../src/features/staff/services/staffApi';
@@ -33,14 +33,15 @@ const chairmanFromDist = async (locale: 'ar' | 'en') => {
 };
 const arChairman = await chairmanFromDist('ar');
 const enChairman = await chairmanFromDist('en');
-setPublishedChairman(parseChairmanMessage({ message: {
+const chairmanDocument = { message: {
   status: 'published',
   name_ar: arChairman.name, name_en: enChairman.name,
   message_ar: arChairman.description + 'x', message_en: enChairman.description + 'x',
   photo_url: enChairman.photo, published_at: enChairman.published,
   first_published_at: enChairman.published, last_published_at: enChairman.modified,
   created_at: null, version: 1, updated_at: enChairman.modified,
-} }));
+} };
+const publishedChairman = parseChairmanMessage(chairmanDocument)!;
 const staffAliasCount = buildStaff.flatMap(member => ['ar', 'en'].flatMap(locale => staffProfileAliasPaths(member, locale))).length;
 
 function builtSite(change?: (pathname: string, html: string) => { body?: string; headers?: Record<string, string>; status?: number }) {
@@ -51,12 +52,16 @@ function builtSite(change?: (pathname: string, html: string) => { body?: string;
     let status = 200;
     let headers: Record<string, string> = {};
     try {
-      const filename = pathname === '/staff-snapshot.json' ? 'dist/staff-snapshot.json' : pathname === '/api/careers' ? 'dist/careers-snapshot.json' : path.join('dist', pathname, pathname.endsWith('/') ? 'index.html' : '');
-      if ((await stat(filename)).isDirectory()) {
-        status = 301;
-        headers.Location = SITE_URL + url.pathname + '/';
+      if (pathname === '/api/public/chairman-message') {
+        body = JSON.stringify(chairmanDocument);
       } else {
-        body = await readFile(filename, 'utf8');
+        const filename = pathname === '/staff-snapshot.json' ? 'dist/staff-snapshot.json' : pathname === '/api/careers' ? 'dist/careers-snapshot.json' : path.join('dist', pathname, pathname.endsWith('/') ? 'index.html' : '');
+        if ((await stat(filename)).isDirectory()) {
+          status = 301;
+          headers.Location = SITE_URL + url.pathname + '/';
+        } else {
+          body = await readFile(filename, 'utf8');
+        }
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -81,6 +86,8 @@ function changeXml(xml: string, change: (document: Document) => void) {
 }
 
 test('public deployment smoke check accepts the complete generated site', async () => {
+  // A fresh CLI process has no chairman registry preloaded by a previous build.
+  setPublishedChairman(null);
   const result = await checkSeoDeployment(builtSite());
   assert.equal(result.pagesChecked, result.expectedPages);
   assert.equal(result.aliasesChecked, buildPrograms.length * 2 + legacyPageAliases.length + staffAliasCount);
@@ -88,6 +95,7 @@ test('public deployment smoke check accepts the complete generated site', async 
   assert.equal(result.redirectsChecked, 2);
   assert.equal(result.missingPagesChecked, 2);
   assert.deepEqual(result.failures, []);
+  assert.deepEqual(activeChairman.value, publishedChairman);
 });
 
 test('public deployment check identifies a wrong canonical on one localized page', async () => {
@@ -220,8 +228,60 @@ test('public deployment check loads the deployed program snapshot first without 
     return serve(input, init);
   });
   assert.equal(requests[0].pathname, '/programs-snapshot.json');
+  assert.ok(requests.some(request => request.pathname === '/api/public/chairman-message'));
   assert.ok(requests.every(request => request.init?.credentials === 'omit'));
   assert.deepEqual(result.failures, []);
+});
+
+test('public deployment check rejects invalid current chairman data without retaining an older statement', async () => {
+  for (const body of ['{', JSON.stringify({ message: { ...chairmanDocument.message, status: 'draft' } }),
+    JSON.stringify({ message: { ...chairmanDocument.message, photo_url: 'https://untrusted.example/photo.jpg' } })]) {
+    setPublishedChairman(publishedChairman);
+    const result = await checkSeoDeployment(builtSite(pathname => pathname === '/api/public/chairman-message' ? { body } : {}));
+    assert.ok(result.failures.includes('/api/public/chairman-message: Invalid published chairman document'));
+    assert.equal(activeChairman.value, null);
+    assert.equal(result.pagesChecked, result.expectedPages - 2);
+    for (const pathname of ['/about/chairman-message/', '/en/about/chairman-message/']) {
+      assert.ok(result.failures.includes(`${pathname}: Missing, stale, or duplicate page title`));
+    }
+  }
+});
+
+test('public deployment check clears old chairman metadata when the published feed is unavailable', async () => {
+  const serve = builtSite();
+  for (const networkFailure of [false, true]) {
+    setPublishedChairman(publishedChairman);
+    const result = await checkSeoDeployment(async (input, init) => {
+      if (new URL(String(input)).pathname === '/api/public/chairman-message') {
+        if (networkFailure) throw new TypeError('Chairman feed is offline');
+        return new Response('Unavailable', { status: 503 });
+      }
+      return serve(input, init);
+    });
+    assert.ok(result.failures.includes(`/api/public/chairman-message: ${networkFailure ? 'Chairman feed is offline' : 'HTTP 503'}`));
+    assert.equal(activeChairman.value, null);
+    assert.equal(result.pagesChecked, result.expectedPages - 2);
+  }
+});
+
+test('a genuinely unpublished chairman feed cannot validate old indexable statement pages', async () => {
+  setPublishedChairman(publishedChairman);
+  const result = await checkSeoDeployment(builtSite(pathname => pathname === '/api/public/chairman-message'
+    ? { body: JSON.stringify({ message: null }) } : {}));
+  assert.equal(activeChairman.value, null);
+  assert.equal(result.pagesChecked, result.expectedPages - 2);
+  assert.deepEqual([...result.failures].sort(), [
+    '/about/chairman-message/: Missing, stale, or duplicate page title',
+    '/en/about/chairman-message/: Missing, stale, or duplicate page title',
+  ]);
+});
+
+test('current published chairman content still exposes stale deployed page metadata', async () => {
+  setPublishedChairman(publishedChairman);
+  const result = await checkSeoDeployment(builtSite(pathname => pathname === '/api/public/chairman-message'
+    ? { body: JSON.stringify({ message: { ...chairmanDocument.message, message_ar: 'كلمة جديدة منشورة لرئيس مجلس إدارة إذاعة الريان.' } }) } : {}));
+  assert.equal(result.pagesChecked, result.expectedPages - 1);
+  assert.deepEqual(result.failures, ['/about/chairman-message/: Missing, stale, or duplicate description']);
 });
 
 test('public deployment check rejects an invalid snapshot and clears any previous program registry', async () => {
