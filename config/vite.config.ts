@@ -101,6 +101,7 @@ export default defineConfig(({ command, mode }) => {
     build: {
       target: "es2020",
       manifest: "asset-manifest.json",
+      ssrManifest: "ssr-manifest.json",
       outDir: "dist",
       assetsDir: "assets",
       sourcemap: mode === "development",

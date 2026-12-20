@@ -1,5 +1,5 @@
 import { createSSRApp, h } from 'vue';
-import { renderToString } from '@vue/server-renderer';
+import { renderToString, type SSRContext } from '@vue/server-renderer';
 import { createRouter, createMemoryHistory, RouterView } from 'vue-router';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
@@ -16,7 +16,7 @@ import { useStaffStore } from './features/staff/stores/useStaffStore';
 import type { PrerenderContent } from './seo/prerender-content';
 
 /** Render the same page components for all visitors, without running the audio player. */
-export async function render(path: string, locale: 'ar' | 'en', content?: PrerenderContent) {
+export async function render(path: string, locale: 'ar' | 'en', content?: PrerenderContent, context?: SSRContext) {
   const router = createRouter({ history: createMemoryHistory(), routes });
   await router.push(path);
   await router.isReady();
@@ -38,5 +38,5 @@ export async function render(path: string, locale: 'ar' | 'en', content?: Preren
   app.use(pinia).use(router).use(createHead()).use(createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { ar, en }, globalInjection: true }));
   app.provide('prerender-chairman-message', content?.chairman ?? null);
   app.provide('prerender-careers', content?.careers ?? null);
-  return renderToString(app);
+  return renderToString(app, context);
 }

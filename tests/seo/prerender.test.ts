@@ -104,7 +104,8 @@ for (const locale of ['ar', 'en'] as const) {
       assert.equal(broadcast.broadcastFrequency.broadcastFrequencyValue, 90.2);
       assert.ok(!html.includes('+963-16-222222'));
       const stylesheets = [...document.querySelectorAll('link[rel="stylesheet"][href^="/assets/"]')];
-      assert.ok(stylesheets.length >= 2);
+      assert.ok(stylesheets.length >= 2, 'Global and rendered component CSS must load before JavaScript');
+      assert.equal(new Set(stylesheets.map(link => link.getAttribute('href'))).size, stylesheets.length, 'Shared component CSS must be linked only once');
       // Styles used by prerendered markup must load even when JS is unavailable.
       const css = stylesheets.map(link => {
         assert.ok(!link.hasAttribute('data-seo-prerender'), 'CSS must survive the client handoff');
@@ -112,6 +113,9 @@ for (const locale of ['ar', 'en'] as const) {
         return readFileSync(asset, 'utf8');
       }).join('');
       for (const id of new Set(html.match(/data-v-[a-f0-9]+/g))) assert.ok(css.includes(id), `Missing production CSS for ${id}`);
+      for (const selector of ['.page-navigation', '.station-hero']) {
+        if (document.querySelector(selector)) assert.ok(css.includes(selector), `Missing shared CSS for ${selector}`);
+      }
       if (member) {
         assert.equal(document.querySelector('h1')?.textContent?.trim(), staffProfileName(member, locale));
         const expectedGraph = staffProfileMeta(member, locale).graph;

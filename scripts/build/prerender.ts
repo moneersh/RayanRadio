@@ -29,8 +29,13 @@ const urls: string[] = [];
 const programUrls: string[] = [];
 const staffUrls: string[] = [];
 let legacyAliases = 0;
-const assets = JSON.parse(await readFile(path.join(dist, 'asset-manifest.json'), 'utf8'));
-const pageFiles: Record<string, string> = { '/': 'home/main', '/live': 'live/main', '/about': 'about/main', '/about/chairman-message': 'about/ChairmanMessagePage', '/team': 'team/main', '/programs': 'programs/main', '/careers': 'careers/main', '/contact': 'contact/main', '/privacy-policy': 'privacy-policy/main', '/terms-of-service': 'terms-of-service/main' };
+const ssrAssets: Record<string, string[]> = JSON.parse(await readFile(path.join(dist, 'ssr-manifest.json'), 'utf8'));
+const cssByModule = new Map<string, string[]>();
+for (const [id, files] of Object.entries(ssrAssets)) {
+  // Vue script/style submodules can own the emitted CSS for their source SFC.
+  const source = id.split('?')[0];
+  cssByModule.set(source, [...(cssByModule.get(source) || []), ...files.filter(file => file.endsWith('.css'))]);
+}
 const committedUpdate = (route: string) => {
   const shared = ['src/seo/site.ts', 'src/seo/head.ts', 'src/config/site.ts', 'src/config/siteIdentity.ts', 'src/app/App.vue', 'src/app/router', 'src/entry-prerender.ts', 'scripts/build/prerender.ts', 'src/i18n/ar.json', 'src/i18n/en.json', 'src/components/layout', 'src/features/radio/config/BroadcastingPlatforms.json'];
   const specific: Record<string, string[]> = {
@@ -52,11 +57,6 @@ const committedUpdate = (route: string) => {
     if (execFileSync('git', ['status', '--porcelain', '--untracked-files=all', '--', ...sources], { encoding: 'utf8' }).trim()) return undefined;
     return latestContentDate([execFileSync('git', ['log', '-1', '--format=%cI', '--', ...sources], { encoding: 'utf8' }).trim()]);
   } catch { return undefined; }
-};
-const allCss = (entry: string, visited = new Set<string>()): string[] => {
-  if (visited.has(entry) || !assets[entry]) return [];
-  visited.add(entry);
-  return [...(assets[entry].css || []), ...(assets[entry].imports || []).flatMap((item: string) => allCss(item, visited))];
 };
 try {
   const { render } = await server.ssrLoadModule('/src/entry-prerender.ts');
@@ -101,19 +101,21 @@ try {
     for (const locale of ['ar', 'en'] as const) {
       const routePath = localizedPath(route, locale);
       const seo = pageSeo(route, locale);
-      const pageFile = pageFiles[route] || (member ? 'team/StaffProfile' : opportunity ? 'careers/OpportunityDetails' : 'programs/ProgramDetailsPage');
-      const routeCss = allCss(`src/pages/${pageFile}.vue`).filter(file => !template.includes(file));
+      const context = { modules: new Set<string>() };
+      let body = await render(routePath, locale, content, context);
+      body = body.replace(/\/src\/assets\/logos\/logo\.png/g, new URL(SITE_LOGO).pathname);
+      // The SSR manifest tracks source modules even when Rollup merges route chunks.
+      const routeCss = [...new Set([...context.modules].flatMap(id => cssByModule.get(id) || []))]
+        .filter(file => !template.includes(file));
       const heroRoutes = ['/', '/live', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', '/careers'];
       const head = [
         ...((heroRoutes.includes(route) || Boolean(opportunity)) ? ['<link data-seo-prerender rel="preload" as="image" href="/images/background/backgroundMic.webp" fetchpriority="high">'] : []),
-        ...routeCss.map(file => `<link rel="stylesheet" href="/${file}">`),
+        ...routeCss.map(file => `<link rel="stylesheet" href="${escape(file)}">`),
         `<title>${escape(seo.title)}</title>`,
         ...seoMetaTags(seo, locale).map(tag => `<meta ${tag.property ? 'property' : 'name'}="${tag.property || tag.name}" content="${escape(tag.content)}">`),
         ...seoLinks(seo).map(link => `<link ${Object.entries(link).map(([key, value]) => `${key}="${escape(value)}"`).join(' ')}>`),
         `<script type="application/ld+json" data-seo-schema>${serializeSchema(seo.graph)}</script>`,
       ].join('\n').replace(/<(title|meta|script)(?=[ >])/g, '<$1 data-seo-prerender').replace(/<link rel="(canonical|alternate)"/g, '<link data-seo-prerender rel="$1"');
-      let body = await render(routePath, locale, content);
-      body = body.replace(/\/src\/assets\/logos\/logo\.png/g, new URL(SITE_LOGO).pathname);
       const html = template
         .replace(/<html[^>]*>/, `<html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">`)
         .replace(/<meta name="seo-placeholder"[^>]*>/, head)
