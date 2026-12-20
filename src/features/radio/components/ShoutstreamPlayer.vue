@@ -14,7 +14,8 @@ import {
 } from "../services/shoutstream-player";
 import { installRadioStatusPolling, type PublicRadioStatus } from "../services/radio-status";
 import { createRadioMediaSession } from "../services/media-session";
-import { SHOUTSTREAM_LINKS } from "../config/shoutstream";
+import { SHOUTSTREAM_LINKS, shoutstreamFallbacks } from "../config/shoutstream";
+import { radioConfig } from "../config/radio";
 import { localizedPath, SITE_URL } from "../../../seo/site";
 import SmartShare from "../../sharing/components/SmartShare.vue";
 import { formatListenerEstimate } from "../utils/radioListeners";
@@ -35,7 +36,7 @@ const stationName = computed(() => locale.value === "ar"
 const broadcastTitle = computed(() => {
   const title = playback.value?.currentTrack?.title;
   if (title && title !== t("player.liveStream")) return title;
-  return !radioStatus.value?.stale ? radioStatus.value?.currentSong || "" : "";
+  return radioStatus.value?.online && !radioStatus.value.stale ? radioStatus.value.currentSong || "" : "";
 });
 const hasLiveBroadcastTitle = computed(() => isLiveBroadcastTitle(broadcastTitle.value));
 const trackTitle = computed(() => broadcastTitle.value || playback.value?.currentTrack?.title || t("player.liveStream"));
@@ -110,6 +111,8 @@ onMounted(() => {
     ...DEFAULT_SHOUTSTREAM_CONFIG,
     name: stationName.value,
     src: siteStore.settings.radioStream.liveUrl,
+    fallbackSrcs: shoutstreamFallbacks(siteStore.settings.radioStream.liveUrl),
+    meta: radioConfig.jsonUrl,
     logo: siteStore.settings.logo,
   }, {
     volume: playerStore.volume,

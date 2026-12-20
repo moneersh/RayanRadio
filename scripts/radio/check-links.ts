@@ -64,16 +64,18 @@ export async function checkShoutstreamLinks(fetcher: typeof fetch = fetch) {
       checks.push({ name, ok: false, detail: error instanceof Error ? error.message : 'Request failed' });
     }
   };
-  await inspect('Live audio', async () => {
-    const response = await request(SHOUTSTREAM_LINKS.stream);
-    if (!/^audio\//i.test(response.headers.get('content-type') || '')) {
-      await response.body?.cancel();
-      throw new Error('Expected audio instead of a web page');
-    }
-    const bytes = await read(response, 4096, true);
-    requireValue(bytes.length > 0, 'Stream returned no audio');
-    return 'HTTPS audio received';
-  });
+  for (const [name, url] of [['Live audio', SHOUTSTREAM_LINKS.stream], ['Proxy audio', SHOUTSTREAM_LINKS.proxyStream]]) {
+    await inspect(name, async () => {
+      const response = await request(url);
+      if (!/^audio\//i.test(response.headers.get('content-type') || '')) {
+        await response.body?.cancel();
+        throw new Error('Expected audio instead of a web page');
+      }
+      const bytes = await read(response, 4096, true);
+      requireValue(bytes.length > 0, 'Stream returned no audio');
+      return 'HTTPS audio received';
+    });
+  }
   await inspect('Track metadata', async () => {
     const response = await request(SHOUTSTREAM_LINKS.metadata);
     const text = new TextDecoder().decode(await read(response, 262144));

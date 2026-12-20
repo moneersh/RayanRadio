@@ -9,6 +9,8 @@ import {
 export interface ShoutstreamPlayerConfig {
   name?: string;
   src?: string;
+  /** Alternate routes to this station, tried only after playback fails. */
+  fallbackSrcs?: readonly string[];
   meta?: string;
   logo?: string;
 }
@@ -64,7 +66,10 @@ interface StreamMetadata {
   art?: string;
   station?: string;
   online?: boolean | null;
+  expiresAt?: number;
 }
+
+const METADATA_MAX_AGE_MS = 120000;
 
 type MetadataPath = readonly string[];
 type PlaybackMode = ShoutstreamPlaybackState["mode"];
@@ -81,7 +86,8 @@ export const DEFAULT_SHOUTSTREAM_CONFIG: Readonly<
 > = Object.freeze({
   name: "Rayan FM 90.2",
   src: SHOUTSTREAM_LINKS.stream,
-  meta: SHOUTSTREAM_LINKS.metadata,
+  fallbackSrcs: Object.freeze([]),
+  meta: SHOUTSTREAM_LINKS.publicMetadata,
   logo: "/assets/logos/RayanGoogleProfile.png",
 });
 
@@ -130,12 +136,26 @@ export function createShoutstreamPlayer(
   const settings = { ...DEFAULT_SHOUTSTREAM_CONFIG, ...config };
   const cleanUrl = (value: unknown) =>
     /^https?:\/\/[^\s]+$/i.test(String(value || "")) ? String(value) : "";
+  const streamUrl = (value: unknown): string => {
+    if (typeof value !== "string" || /[\s\\]/u.test(value)) return "";
+    try {
+      const url = new URL(value);
+      if (!['https:', 'http:'].includes(url.protocol) || !url.hostname || url.username || url.password || url.hash
+        || window.location.protocol === 'https:' && url.protocol !== 'https:') return "";
+      return url.href;
+    } catch { return ""; }
+  };
   const name = String(settings.name || DEFAULT_SHOUTSTREAM_CONFIG.name).slice(
     0,
     80,
   );
-  const src = cleanUrl(settings.src),
-    metaUrl = cleanUrl(settings.meta);
+  const sources = [...new Set([
+    settings.src,
+    ...(Array.isArray(settings.fallbackSrcs) ? settings.fallbackSrcs : []),
+  ].map(streamUrl).filter(Boolean))];
+  let sourceIndex = 0;
+  const unsupportedSources = new Set<number>();
+  const metaUrl = cleanUrl(settings.meta);
   const logo = /^\/(?!\/)/.test(settings.logo || "")
     ? settings.logo
     : cleanUrl(settings.logo);
@@ -338,6 +358,14 @@ export function createShoutstreamPlayer(
   const parseMetadata = (data: unknown): StreamMetadata => {
     if (!isRecord(data)) return {};
     const d = Array.isArray(data) ? data[0] || {} : data;
+    // A cached Worker snapshot can describe the last known programme without
+    // claiming it is still on air. Never retain stale titles or artwork.
+    if (isRecord(d) && d.stale === true) return {};
+    const normalized = isRecord(d) && d.station === "Rayan FM" && "updatedAt" in d;
+    const updatedAt = normalized && typeof d.updatedAt === "string" ? Date.parse(d.updatedAt) : NaN;
+    if (normalized && (!Number.isFinite(updatedAt) || updatedAt > Date.now() + 30000
+      || Date.now() - updatedAt >= METADATA_MAX_AGE_MS)) return {};
+    if (normalized && d.online === false) return { online: false };
     let source = getPath(d, ["icestats", "source"]);
     if (Array.isArray(source))
       source =
@@ -362,6 +390,7 @@ export function createShoutstreamPlayer(
       ["current_track", "title"],
       ["song", "title"],
       ["songtitle"],
+      ["currentSong"],
       ["tracktitle"],
     ]);
     let text = first(d, [
@@ -372,6 +401,7 @@ export function createShoutstreamPlayer(
       ["current_song"],
       ["currenttrack"],
       ["songtitle"],
+      ["currentSong"],
       ["song"],
     ]);
     if (isRecord(source)) {
@@ -399,6 +429,7 @@ export function createShoutstreamPlayer(
       ["nowplaying", "song", "art"],
       ["nowplaying", "song", "artwork"],
       ["coverart"],
+      ["coverArt"],
       ["cover_art"],
       ["albumart"],
       ["album_art"],
@@ -423,6 +454,7 @@ export function createShoutstreamPlayer(
     let station = first(d, [
       ["station", "name"],
       ["station", "display_name"],
+      ["station"],
       ["servername"],
       ["server_name"],
       ["servertitle"],
@@ -433,6 +465,7 @@ export function createShoutstreamPlayer(
         source.server_name || source.server_description || "",
       ).trim();
     return {
+      ...(normalized ? { expiresAt: updatedAt + METADATA_MAX_AGE_MS } : {}),
       artist: cleanTrack(artist),
       title: cleanTrack(title),
       art,
@@ -449,8 +482,15 @@ export function createShoutstreamPlayer(
   const refreshArtwork = () => {
     setArtwork(metadata.art);
   };
+  const expireMetadata = () => {
+    if (metadata.expiresAt === undefined || Date.now() < metadata.expiresAt) return false;
+    metadata = {};
+    refreshArtwork();
+    return true;
+  };
   const fetchMetadata = async () => {
     if (destroyed || !metaUrl) return;
+    if (expireMetadata()) emit();
     metadataRequest?.abort();
     clearTimeout(metadataTimeout);
     const request = new AbortController();
@@ -484,12 +524,10 @@ export function createShoutstreamPlayer(
       }
       emit();
     } catch {
-      if (
-        !destroyed &&
-        request === metadataRequest &&
-        stateKey === "loadingInfo"
-      )
-        setMode("ready");
+      if (!destroyed && request === metadataRequest) {
+        if (expireMetadata()) emit();
+        if (stateKey === "loadingInfo") setMode("ready");
+      }
     } finally {
       if (request === metadataRequest) {
         clearTimeout(metadataTimeout);
@@ -683,8 +721,13 @@ export function createShoutstreamPlayer(
   };
   // Chrome can use MEDIA_ERR_SRC_NOT_SUPPORTED/NotSupportedError for an
   // offline or failed HTTP request too. A previously working stream retains
-  // retry intent; only an initial online format failure is terminal.
-  const unsupportedFormat = () => !networkOffline && !hasConfirmedPlayback;
+  // retry intent. On initial failure, try each configured route before treating
+  // an online format rejection as terminal: it may be a blocked stream port.
+  const unsupportedFormat = () => {
+    if (networkOffline || hasConfirmedPlayback) return false;
+    unsupportedSources.add(sourceIndex);
+    return unsupportedSources.size >= sources.length;
+  };
   const exhaustRecovery = () => {
     const reason = recoveryReason || "playback";
     const downtimeMs = recoveryStartedAt === null ? null : Math.max(0, Date.now() - recoveryStartedAt);
@@ -727,7 +770,7 @@ export function createShoutstreamPlayer(
       recoveryTimeout = undefined;
       if (destroyed || !wantedPlaying) return;
       if (observeProgress() && playing) return;
-      void startPlayback(true);
+      void startPlayback(true, false, true);
     }, wait);
   };
   const checkPlayback = () => {
@@ -771,7 +814,7 @@ export function createShoutstreamPlayer(
     // contexts, which browsers can suspend when the page enters the background.
     const element = new Audio();
     element.preload = "none";
-    element.src = src;
+    element.src = sources[sourceIndex];
     element.volume = volume;
     element.muted = muted;
     const cleanups: (() => void)[] = [];
@@ -888,9 +931,9 @@ export function createShoutstreamPlayer(
     audioCleanup = () => cleanups.forEach((cleanup) => cleanup());
     return element;
   };
-  const startPlayback = (reload = false, explicit = false): Promise<void> => {
+  const startPlayback = (reload = false, explicit = false, failover = false): Promise<void> => {
     if (destroyed) return Promise.resolve();
-    if (!src) {
+    if (!sources.length) {
       diagnostics.record("playback-failed", "error", { reason: "missing-stream-url" });
       setMode("addStreamUrl", "error");
       return Promise.resolve();
@@ -905,6 +948,9 @@ export function createShoutstreamPlayer(
     if (!explicit && sessionInterrupted()) { suspendForInterruption(); return Promise.resolve(); }
     interruptionPending = false;
     claimAudioSession();
+    // Switch routes only when a failed request is actually retried. Connectivity
+    // hints and phone interruptions must not disturb a healthy connection.
+    if (failover && !networkOffline && sources.length > 1) sourceIndex = (sourceIndex + 1) % sources.length;
     if (!audio) audio = makeAudio();
     const element = audio,
       attempt = ++generation;
@@ -920,13 +966,18 @@ export function createShoutstreamPlayer(
       attempt: recoveryAttempts,
       retryDelayMs: retryDelay,
       online: !networkOffline,
+      sourceIndex,
+      sourceCount: sources.length,
     });
     playAttemptStartedAt = Date.now();
     playing = false;
     buffering = false;
     if (reload || needsFreshConnection || element.error || element.ended) {
       reloadingAudio = true;
-      try { element.load(); } finally { reloadingAudio = false; }
+      try {
+        if (element.src !== sources[sourceIndex]) element.src = sources[sourceIndex];
+        element.load();
+      } finally { reloadingAudio = false; }
     }
     resetProgress();
     watchPlayback();
@@ -1001,6 +1052,8 @@ export function createShoutstreamPlayer(
       || Boolean(hasConfirmedPlayback && audio?.paused);
     reconnectAttempts = 0;
     retryDelay = STREAM_RECOVERY.retryDelayMs;
+    unsupportedSources.clear();
+    if (!hasConfirmedPlayback) sourceIndex = 0;
     startupRequestedAt = Date.now();
     return startPlayback(reload, true);
   };

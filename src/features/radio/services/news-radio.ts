@@ -5,6 +5,8 @@ import { trackRadioPlaybackDiagnostic } from '../analytics/player-analytics';
 import { fetchRadioStatus, installRadioStatusPolling, type PublicRadioStatus } from './radio-status';
 import { formatListenerEstimate } from '../utils/radioListeners';
 import { stationWaveformPath } from '../utils/stationWaveform';
+import { radioConfig } from '../config/radio';
+import { shoutstreamFallbacks } from '../config/shoutstream';
 
 const labels = {
   en: { listen: 'Listen Live', play: 'Play', pause: 'Pause', cancel: 'Cancel playback', live: 'Live Stream', ready: 'Ready', connecting: 'Connecting', buffering: 'Buffering', reconnecting: 'Reconnecting', offline: 'Offline', paused: 'Paused', onAir: 'On air', pressPlay: 'Press play', streamError: 'Stream error', addStreamUrl: 'Stream unavailable', loadingInfo: 'Loading info', mute: 'Mute', unmute: 'Unmute', volume: 'Volume', online: 'On air', stale: 'Delayed', unavailable: 'Unavailable', listeners: 'estimated listeners' },
@@ -68,7 +70,7 @@ export function installNewsRadio(document: Document = window.document) {
     }
     const suppliedTitle = next.currentTrack?.title;
     const broadcastTitle = suppliedTitle && suppliedTitle !== t.live
-      ? suppliedTitle : !radioStatus?.stale ? radioStatus?.currentSong || '' : '';
+      ? suppliedTitle : radioStatus?.online && !radioStatus.stale ? radioStatus.currentSong || '' : '';
     const nextTitle = broadcastTitle || suppliedTitle || t.live;
     const nextArtist = next.artist || stationName;
     hasLiveTitle = isLiveBroadcastTitle(broadcastTitle);
@@ -128,7 +130,10 @@ export function installNewsRadio(document: Document = window.document) {
       playbackState: next.isPlaying ? 'playing' : 'paused' });
     updateHeight();
   };
-  const controller = createShoutstreamPlayer({ name: stationName, logo: stationLogo }, {
+  const controller = createShoutstreamPlayer({
+    name: stationName, logo: stationLogo, src: radioConfig.streamUrl,
+    fallbackSrcs: shoutstreamFallbacks(radioConfig.streamUrl), meta: radioConfig.jsonUrl,
+  }, {
     volume: preferences.preferences.value.volume,
     muted: preferences.preferences.value.isMuted,
     labels: { liveRadio: t.live },

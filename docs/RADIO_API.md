@@ -4,6 +4,10 @@ The existing CMS Worker reads aggregate statistics from the station's SHOUTcast 
 
 ## Confirmed provider service
 
+The supplied Shoutstream support response confirms SHOUTcast `2.6.1.777`, service `332`, stream ID `1`, port `8078`, HE-AAC (AAC+) at 128 kbps / 44.1 kHz, a maximum of 1,000 simultaneous connections, HTTPS delivery and AutoDJ fallback. The primary audio endpoint is `https://broadcast.shoutstream.co.uk:8078/stream`, with the same-service proxy at `https://broadcast.shoutstream.co.uk/stream/8078`. The admin dashboard includes these configured values separately from live observations. HLS and automatic silence detection remain unconfirmed. The support response says MediaCP REST API access is unavailable for this package; the existing optional private integration remains for accounts where the provider enables it. Public metadata requires no MediaCP key and does not establish whether the source is AutoDJ or a presenter.
+
+During this upgrade, bounded public reads confirmed that the official statistics endpoint supplies `content: audio/aacp`, `samplerate: 44100` and `bitrate: 128`, and the existing standard-port JSON feed supplies recent-track history. Those observations establish availability at check time only. The historical setup notes below describe earlier provider configuration and investigations.
+
 On November 22, 2026, a signed-in Shoutstream review confirmed service `332`, publish name and port `8078`, under the Rayan FM account. Its **Widgets & Links** page supplies:
 
 - Audio proxy: `https://broadcast.shoutstream.co.uk/stream/8078`
@@ -19,6 +23,7 @@ On November 22 the existing `/stream` mount's AutoDJ **Stream Name** was changed
 | Endpoint | Access | Response |
 | --- | --- | --- |
 | `https://admin.rayanfm.net/api/radio/status` | Public, website CORS allowlist | Station branding, online status, current listeners only when enabled in the CMS, current song, normalized active source (`autodj`, `live-dj` or `null`), observation timestamp and stale flag |
+| `https://admin.rayanfm.net/api/radio/metadata` | Public, the same website CORS allowlist | Current song, permitted listener count, observed bitrate/format/sample rate, safe provider artwork, recent tracks and independent freshness markers |
 | `/api/admin/analytics/radio` | Existing Google-only Cloudflare Access and Worker JWT validation | The same observation plus available peak/unique/capacity, bitrate/uptime, directory status and provider-reported station title |
 | `/api/admin/analytics/radio/history?days=7` | The same manager authentication, same-origin GET, private response | Saved actual current/peak listener counts over 1, 7, 30 or 90 days, including gaps for missing observations |
 | `/api/admin/analytics/radio/listeners` | The same manager authentication, same-origin GET, private response | Current country, app/player and device aggregates, coverage counts and connection availability |
@@ -41,6 +46,34 @@ The **Show listener count on website** switch in [Live radio](https://admin.raya
 The public endpoint returns `currentListeners: null` while hidden or if the visibility setting cannot be read. The player removes the count, its label and tooltip text while retaining stream status, song information and audio controls. A visible real zero still renders as zero. Visibility is read independently of the cached stream snapshot, and open website pages reflect a change on their next status refresh (normally within 30 seconds). Apply the migration before deploying the CMS Worker, and publish the public player update through the existing GitHub Pages workflow.
 
 The public player multiplies the current count by seven and labels it as an audience estimate in Arabic and English. This is a presentation rule for the website only: the status API, CMS metrics, country/device breakdowns, history graph and database retain the original server measurements. Hidden counts stay hidden, real zero stays zero, and delayed or unavailable readings are not presented as fresh counts.
+
+## Public metadata and recent tracks
+
+`GET /api/radio/metadata` accepts no query parameters and returns only:
+
+```json
+{
+  "station": "Rayan FM",
+  "online": true,
+  "currentSong": "Reported broadcast title",
+  "currentListeners": null,
+  "bitrateKbps": 128,
+  "format": "audio/aacp",
+  "sampleRateHz": 44100,
+  "coverArt": null,
+  "trackHistory": ["Recent broadcast title"],
+  "updatedAt": "2026-12-19T12:00:00.000Z",
+  "stale": false,
+  "historyUpdatedAt": "2026-12-19T12:00:00.000Z",
+  "historyStale": false
+}
+```
+
+The statistics reader shares its cache and in-flight refresh with the existing status/admin reader. Metadata requests use a 15-second freshness window, while existing summary reads retain 30 seconds. Statistics come only from the fixed public SHOUTcast endpoint. Artwork/history come from `https://broadcast.shoutstream.co.uk/json/stream/8078`, cached for 60 seconds and capped at ten titles (the provider currently returns five). Missing optional fields remain `null`; history failure produces an empty list or a marked earlier snapshot without hiding healthy current statistics. Artwork is restricted to HTTPS on the provider host and is returned only when the supplemental title matches the current statistics title.
+
+Both readers bound response size and provider timeouts, reject redirects, omit credentials, and retain successful snapshots for at most two minutes. They cache normalized data only, excluding provider cookies and arbitrary fields. The Worker applies listener visibility on every response after shared caching, so hidden counts never enter the public metadata response. Existing status/admin contracts remain unchanged. Cloudflare's Cache API is local to each data center; these caches consolidate nearby requests rather than guaranteeing one global upstream request. [Cloudflare Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/).
+
+No migration or new Worker is required. Release the CMS Worker with the new route before publishing the website bundle, which now depends on it. Existing `/api/radio*` routing already covers the endpoint. This repository upgrade does not change provider settings, restart broadcasting or purchase another service.
 
 ## Three months of listener history
 

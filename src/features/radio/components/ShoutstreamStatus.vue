@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import RadioWaveform from "./RadioWaveform.vue";
 import { radioConfig } from "../config/radio";
 import { formatListenerEstimate } from "../utils/radioListeners";
-import { parseShoutstreamStatus, type ShoutstreamStatusData } from "../services/shoutstream-status";
+import { fetchRadioMetadata, type PublicRadioMetadata } from "../services/radio-metadata";
 
 const props = withDefaults(defineProps<{
   fallbackTitle?: string;
@@ -17,35 +17,26 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
-  load: [data: ShoutstreamStatusData];
+  load: [data: PublicRadioMetadata];
   error: [];
 }>();
 const { t, locale } = useI18n();
-const status = ref<ShoutstreamStatusData | null>(null);
+const status = ref<PublicRadioMetadata | null>(null);
 const loading = ref(true);
 const failed = ref(false);
 let controller: AbortController | null = null;
-let interval: number | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
 let active = true;
+const visible = () => document.visibilityState !== "hidden";
 
 const fetchStatus = async () => {
+  if (!active || !visible()) return;
+  clearTimeout(timer);
   controller?.abort();
   controller = new AbortController();
   const requestController = controller;
-  const timeout = setTimeout(() => requestController.abort(), 10000);
   try {
-    const response = await fetch(props.endpoint, {
-      method: "GET",
-      credentials: "omit",
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-      signal: requestController.signal,
-    });
-    if (!response.ok) throw new Error("Station status unavailable");
-    const text = await response.text();
-    if (text.length > 65536) throw new Error("Station status response is too large");
-    const parsed = parseShoutstreamStatus(JSON.parse(text));
-    if (!parsed) throw new Error("Station status response is invalid");
+    const parsed = await fetchRadioMetadata(requestController.signal, props.endpoint);
     if (!active || requestController !== controller) return;
     status.value = parsed;
     loading.value = false;
@@ -55,28 +46,31 @@ const fetchStatus = async () => {
     if (!active || requestController !== controller) return;
     loading.value = false;
     failed.value = true;
+    status.value = null;
     emit("error");
   } finally {
-    clearTimeout(timeout);
+    if (active && requestController === controller && visible()) {
+      timer = setTimeout(() => { void fetchStatus(); }, 15000);
+    }
   }
 };
 
 const onVisibility = () => {
+  clearTimeout(timer);
+  controller?.abort();
+  controller = null;
   if (document.visibilityState === "visible") void fetchStatus();
 };
 
 onMounted(() => {
   void fetchStatus();
-  interval = window.setInterval(() => {
-    if (document.visibilityState === "visible") void fetchStatus();
-  }, 15000);
   document.addEventListener("visibilitychange", onVisibility);
 });
 
 onUnmounted(() => {
   active = false;
   controller?.abort();
-  if (interval) window.clearInterval(interval);
+  clearTimeout(timer);
   document.removeEventListener("visibilitychange", onVisibility);
 });
 </script>
@@ -91,10 +85,10 @@ onUnmounted(() => {
         {{ t("radio.nowPlaying") }}
       </p>
       <h2 dir="auto">
-        {{ status?.nowPlaying || fallbackTitle || t("player.liveStream") }}
+        {{ (!status?.stale && status?.online && status?.currentSong) || fallbackTitle || t("player.liveStream") }}
       </h2>
       <p dir="auto">
-        {{ status?.serverName || fallbackStation }}
+        {{ status?.station || fallbackStation }}
       </p>
     </div>
     <RadioWaveform class="shoutstream-status-wave" />
@@ -102,13 +96,13 @@ onUnmounted(() => {
       v-if="status"
       class="shoutstream-status-stats"
     >
-      <div>
+      <div v-if="status.currentListeners !== null">
         <dt>{{ t("radio.estimatedListeners") }}</dt>
-        <dd>{{ formatListenerEstimate(status.connections, locale) }}</dd>
+        <dd>{{ formatListenerEstimate(status.stale ? null : status.currentListeners, locale) }}</dd>
       </div>
-      <div v-if="status.bitrate">
+      <div v-if="status.bitrateKbps !== null">
         <dt>{{ t("radio.bitrate") }}</dt>
-        <dd>{{ status.bitrate }} kbps</dd>
+        <dd><bdi>{{ status.bitrateKbps }} kbps</bdi></dd>
       </div>
       <div v-if="status.format">
         <dt>{{ t("radio.format") }}</dt>
@@ -116,7 +110,36 @@ onUnmounted(() => {
           {{ status.format }}
         </dd>
       </div>
+      <div v-if="status.sampleRateHz !== null">
+        <dt>{{ t("radio.sampleRate") }}</dt>
+        <dd><bdi>{{ (status.sampleRateHz / 1000).toLocaleString(locale) }} kHz</bdi></dd>
+      </div>
     </dl>
+    <p
+      v-if="status?.stale"
+      class="shoutstream-status-message"
+      role="status"
+    >
+      {{ t("radio.statusDelayed") }}
+    </p>
+    <details
+      v-if="status?.trackHistory.length"
+      class="shoutstream-history"
+    >
+      <summary>{{ t("radio.recentlyPlayed") }}</summary>
+      <p v-if="status.historyStale">
+        {{ t("radio.historyDelayed") }}
+      </p>
+      <ol>
+        <li
+          v-for="(track, index) in status.trackHistory"
+          :key="index"
+          dir="auto"
+        >
+          {{ track }}
+        </li>
+      </ol>
+    </details>
     <p
       v-if="loading"
       class="shoutstream-status-message"
@@ -146,4 +169,9 @@ onUnmounted(() => {
 .shoutstream-status-stats dt { max-width: 100%; color: #dce5f7; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .shoutstream-status-stats dd { max-width: 100%; margin: 2px 0 0; color: #fff; font-size: 12px; font-weight: 800; line-height: 1.5; overflow-wrap: anywhere; }
 .shoutstream-status-message { margin: 12px 0 0; color: #dce5f7; font-size: 11px; line-height: 1.6; }
+.shoutstream-history { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 16%); color: #dce5f7; text-align: start; font-size: 12px; }
+.shoutstream-history summary { min-height: 32px; padding-block: 6px; color: #ffb47b; font-weight: 700; cursor: pointer; }
+.shoutstream-history summary:focus-visible { outline: 2px solid #ffb47b; outline-offset: 3px; border-radius: 4px; }
+.shoutstream-history ol { margin: 8px 0 0; padding-inline-start: 22px; }
+.shoutstream-history li { padding-block: 5px; overflow-wrap: anywhere; line-height: 1.7; }
 </style>

@@ -13,7 +13,7 @@ function provider(change?: (url: string) => Response | undefined) {
     requests.push({ url, init });
     const changed = change?.(url);
     if (changed) return changed;
-    if (url === SHOUTSTREAM_LINKS.stream) {
+    if (url === SHOUTSTREAM_LINKS.stream || url === SHOUTSTREAM_LINKS.proxyStream) {
       return new Response(new ReadableStream({
         pull(controller) { controller.enqueue(new Uint8Array(1024).fill(255)); },
         cancel() { canceledAudio = true; },
@@ -36,9 +36,9 @@ test('checks every public destination, follows the referral hop and cancels cont
   const fixture = provider();
   const result = await checkShoutstreamLinks(fixture.fetcher);
   assert.deepEqual(result.failures, []);
-  assert.equal(result.checks.length, 5);
+  assert.equal(result.checks.length, 6);
   assert.equal(fixture.audioCanceled(), true);
-  assert.equal(fixture.requests.length, 6);
+  assert.equal(fixture.requests.length, 7);
   for (const request of fixture.requests) {
     assert.equal(request.init?.method, 'GET');
     assert.equal(request.init?.credentials, 'omit');
@@ -52,6 +52,13 @@ test('detects a successful HTTP response that contains an error page instead of 
     ? new Response(html, { headers: { 'content-type': 'text/html' } }) : undefined);
   const result = await checkShoutstreamLinks(fixture.fetcher);
   assert.deepEqual(result.failures.map(check => check.name), ['Live audio']);
+});
+
+test('detects a broken proxy while the primary audio remains available', async () => {
+  const fixture = provider(url => url === SHOUTSTREAM_LINKS.proxyStream
+    ? new Response(html, { headers: { 'content-type': 'text/html' } }) : undefined);
+  const result = await checkShoutstreamLinks(fixture.fetcher);
+  assert.deepEqual(result.failures.map(check => check.name), ['Proxy audio']);
 });
 
 test('rejects offline metadata and metadata that a website browser cannot read', async () => {
@@ -80,7 +87,7 @@ test('bounds redirect loops and detects a missing station player without hiding 
   });
   const result = await checkShoutstreamLinks(fixture.fetcher);
   assert.deepEqual(result.failures.map(check => check.name), ['ShoutStream listening page', 'Footer referral link']);
-  assert.equal(result.checks.length, 5);
+  assert.equal(result.checks.length, 6);
   assert.equal(fixture.requests.filter(request => request.url === SHOUTSTREAM_LINKS.referral).length, 4);
 });
 

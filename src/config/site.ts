@@ -1,6 +1,6 @@
 import type { SiteSettings } from "../types/site";
 import logoUrl from "../assets/logos/logo.png";
-import { SHOUTSTREAM_LINKS } from "../features/radio/config/shoutstream";
+import { radioConfig } from "../features/radio/config/radio";
 
 import { SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL, GOOGLE_PROFILE_URL } from "./siteIdentity";
 
@@ -39,7 +39,7 @@ export const SITE_SETTINGS: Readonly<SiteSettings> = Object.freeze({
     addressEn: "As-Suwayda, Basalt Mountain, Southern Syria",
   },
   radioStream: {
-    liveUrl: SHOUTSTREAM_LINKS.stream,
+    liveUrl: radioConfig.streamUrl,
     isLive: true,
     currentShow: "صباحك مع راما",
   },

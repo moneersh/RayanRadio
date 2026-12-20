@@ -4,6 +4,7 @@ import { CmsStore } from './store.mjs';
 import { translateStaffText, usesMarkdownTranslation } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
+import { createRadioMetadata } from './radio-metadata.mjs';
 import { fetchRadioCountries, fetchRadioSchedule } from './radio-widget.mjs';
 import { createRadioSourceStatus } from './radio-source.mjs';
 import { createRadioListeners } from './radio-listeners.mjs';
@@ -164,6 +165,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   hrApi = createHrApi(),
   programsStoreFactory = env => new ProgramsStore(env.CMS_DB), programPlaylists = createProgramPlaylists(),
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioSourceStatus = createRadioSourceStatus({ logger }),
+  radioMetadata = createRadioMetadata({ radioStatus, logger }),
   radioCountries = fetchRadioCountries,
   radioScheduleData = fetchRadioSchedule,
   radioListeners = createRadioListeners({ logger }),
@@ -246,7 +248,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           context?.waitUntil(facebookComments.synchronize(env).catch(() => {}));
           return respond(result);
         }
-        if (path === '/api/radio/status') {
+        if (path === '/api/radio/status' || path === '/api/radio/metadata') {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
           if (origin && origin !== url.origin && !allowedOrigins(env).has(origin)) throw new CmsError('origin_not_allowed', 403);
@@ -260,6 +262,18 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           }
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
+          if (path === '/api/radio/metadata') {
+            const [metadata, listenersVisible] = await Promise.all([radioMetadata(context), radioVisibility.visible(env)]);
+            if (!metadata || typeof metadata !== 'object') throw new CmsError('radio_unavailable', 502);
+            return respond({
+              station: metadata.station, online: metadata.online, currentSong: metadata.currentSong,
+              currentListeners: listenersVisible ? metadata.currentListeners : null,
+              bitrateKbps: metadata.bitrateKbps, format: metadata.format, sampleRateHz: metadata.sampleRateHz,
+              coverArt: metadata.coverArt, trackHistory: metadata.trackHistory,
+              updatedAt: metadata.updatedAt, stale: metadata.stale,
+              historyUpdatedAt: metadata.historyUpdatedAt, historyStale: metadata.historyStale,
+            });
+          }
           let status;
           try {
             status = await radioStatus(context);

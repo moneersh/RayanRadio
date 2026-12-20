@@ -1,8 +1,9 @@
 import { CmsError } from './errors.mjs';
 
 const UPSTREAM = 'https://broadcast.shoutstream.co.uk:8078/stats?sid=1&json=1';
-const CACHE_KEY = 'https://rayan-radio-cache.invalid/internal/shoutcast/8078/1/status-v1';
+const CACHE_KEY = 'https://rayan-radio-cache.invalid/internal/shoutcast/8078/1/status-v2';
 const FRESH_MS = 30000;
+const METADATA_FRESH_MS = 15000;
 const STALE_MS = 120000;
 const TIMEOUT_MS = 4000;
 const BODY_LIMIT = 16384;
@@ -42,7 +43,9 @@ function normalize(data, timestamp) {
     station: 'Rayan FM', online: flag(data.streamstatus, true), directoryListed: flag(data.streamlisted),
     ...Object.fromEntries(Object.entries(counters).map(([name, source]) => [name, integer(data[source])])),
     currentSong: text(data.songtitle, 1000), reportedStation: text(data.servertitle, 300),
-    bitrateKbps: integer(data.bitrate, 100000), updatedAt: new Date(timestamp).toISOString(), stale: false,
+    bitrateKbps: integer(data.bitrate, 100000),
+    format: text(data.content, 40), sampleRateHz: integer(data.samplerate, 768000),
+    updatedAt: new Date(timestamp).toISOString(), stale: false,
   };
 }
 
@@ -58,10 +61,13 @@ function cachedSnapshot(data) {
       return [name, integer(data[name])];
     })),
     currentSong: text(data.currentSong, 1000), reportedStation: text(data.reportedStation, 300),
-    bitrateKbps: integer(data.bitrateKbps, 100000), updatedAt: data.updatedAt, stale: false,
+    bitrateKbps: integer(data.bitrateKbps, 100000),
+    format: text(data.format, 40), sampleRateHz: integer(data.sampleRateHz, 768000),
+    updatedAt: data.updatedAt, stale: false,
   };
   if (data.currentSong !== snapshot.currentSong || data.reportedStation !== snapshot.reportedStation
-    || data.bitrateKbps !== snapshot.bitrateKbps) return invalid();
+    || data.bitrateKbps !== snapshot.bitrateKbps || data.format !== snapshot.format
+    || data.sampleRateHz !== snapshot.sampleRateHz) return invalid();
   return snapshot;
 }
 
@@ -89,6 +95,7 @@ async function jsonBody(response) {
 export function createRadioStatus({ fetchImpl = globalThis.fetch, now = Date.now, cache, logger = console } = {}) {
   let memory;
   let pending;
+  let metadataRetryAt = 0;
   const usable = (snapshot, ageLimit) => {
     if (!snapshot) return false;
     const age = now() - Date.parse(snapshot.updatedAt);
@@ -113,9 +120,9 @@ export function createRadioStatus({ fetchImpl = globalThis.fetch, now = Date.now
     } catch { /* The in-memory snapshot remains usable when the optional cache fails. */ }
   }
 
-  async function load() {
+  async function load(freshMs) {
     await readCache();
-    if (usable(memory, FRESH_MS)) return memory;
+    if (usable(memory, freshMs)) return memory;
     const controller = new AbortController();
     let timer;
     try {
@@ -129,23 +136,42 @@ export function createRadioStatus({ fetchImpl = globalThis.fetch, now = Date.now
         timer = setTimeout(() => { controller.abort(); reject(new Error('radio_timeout')); }, TIMEOUT_MS);
       })]);
       memory = snapshot;
+      metadataRetryAt = 0;
       await saveCache(snapshot);
       return snapshot;
     } catch {
+      metadataRetryAt = now() + METADATA_FRESH_MS;
       logger.error(JSON.stringify({ event: 'cms_radio_status_failed', code: 'radio_unavailable' }));
       if (usable(memory, STALE_MS)) return { ...memory, stale: true };
       throw new CmsError('radio_unavailable', 502);
     } finally { clearTimeout(timer); controller.abort(); }
   }
 
-  return async context => {
-    if (usable(memory, FRESH_MS)) return structuredClone(memory);
+  const statusSnapshot = value => {
+    const snapshot = structuredClone(value);
+    delete snapshot.format;
+    delete snapshot.sampleRateHz;
+    return snapshot;
+  };
+  const readSnapshot = async (context, freshMs, includeTechnical = false) => {
+    if (usable(memory, freshMs)) return structuredClone(memory);
+    // Preserve the original observation time while limiting failed metadata
+    // refreshes during outages, including when no stale snapshot is available.
+    if (includeTechnical && now() < metadataRetryAt) {
+      if (usable(memory, STALE_MS)) return { ...structuredClone(memory), stale: true };
+      throw new CmsError('radio_unavailable', 502);
+    }
     if (!pending) {
-      pending = load().finally(() => { pending = undefined; });
+      pending = load(freshMs).finally(() => { pending = undefined; });
       // Other requests can share this refresh after its first client disconnects.
       // Retain its owner context, while preserving failures for awaiting callers.
-      context?.waitUntil?.(pending.catch(() => {}));
+      context?.waitUntil?.(pending.then(snapshot => includeTechnical ? snapshot : statusSnapshot(snapshot)).catch(() => {}));
     }
     return structuredClone(await pending);
   };
+  // Preserve the established status/admin contract while both endpoints share
+  // the same validated statistics cache and in-flight provider request.
+  const read = async context => statusSnapshot(await readSnapshot(context, FRESH_MS));
+  read.metadata = context => readSnapshot(context, METADATA_FRESH_MS, true);
+  return read;
 }

@@ -11,6 +11,7 @@ import { isLiveBroadcastTitle } from '../../src/features/radio/services/shoutstr
 import { usePlayerStore } from '../../src/features/radio/stores/usePlayerStore';
 import { useSiteStore } from '../../src/stores/useSiteStore';
 import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
+import { radioConfig } from '../../src/features/radio/config/radio';
 import platformData from '../../src/features/radio/config/BroadcastingPlatforms.json';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
@@ -148,7 +149,7 @@ describe('native radio player', () => {
   });
 
   it('uses the configured Shoutstream audio and metadata through both home listening controls', async () => {
-    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url === SHOUTSTREAM_LINKS.metadata
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url === radioConfig.jsonUrl
       ? { ok: true, text: async () => JSON.stringify({ songtitle: 'Rayan FM live' }) }
       : url.endsWith('/api/radio/status')
         ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: null, currentSong: null, updatedAt: new Date().toISOString(), stale: false }) }
@@ -165,7 +166,7 @@ describe('native radio player', () => {
     } });
     await flushPromises();
     expect(RadioAudio.instances).toHaveLength(0);
-    expect(fetchMetadata).toHaveBeenCalledWith(SHOUTSTREAM_LINKS.metadata, expect.objectContaining({ credentials: 'omit' }));
+    expect(fetchMetadata).toHaveBeenCalledWith(radioConfig.jsonUrl, expect.objectContaining({ credentials: 'omit' }));
     expect(wrapper.get('.player-title').text()).toBe('Rayan FM live');
 
     await wrapper.get('.hero-actions button').trigger('click');
