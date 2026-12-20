@@ -64,6 +64,7 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.ok(service.migrations.includes('0018_station_programs.sql'));
   assert.ok(service.migrations.includes('0019_hr.sql'));
   assert.ok(service.migrations.includes('0020_content_discovery.sql'));
+  assert.ok(service.migrations.includes('0023_radio_audience.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -90,6 +91,12 @@ test('pending publishing migration blocks deployment without applying or resetti
   assert.equal(f.events[0], 'build'); assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
   assert.ok(f.calls.every(args => args[0] === 'd1' && ['info', 'execute'].includes(args[1])));
   assert.equal(f.calls.some(args => args.includes('apply') || args.includes('delete') || args.includes('create')), false);
+});
+
+test('pending public audience storage blocks deployment without changing provider measurements', async () => {
+  const f = cloudflare({ pending: ['0023_radio_audience.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0023_radio_audience.sql/);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply')), false);
 });
 
 test('pending discovery storage blocks deployment before any announcement or remote mutation', async () => {

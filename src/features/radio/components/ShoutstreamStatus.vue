@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import RadioWaveform from "./RadioWaveform.vue";
 import { radioConfig } from "../config/radio";
 import { formatListenerEstimate } from "../utils/radioListeners";
 import { fetchRadioMetadata, type PublicRadioMetadata } from "../services/radio-metadata";
+import { publicAudience, publicListenerCount } from "../stores/publicAudience";
 
 const props = withDefaults(defineProps<{
   fallbackTitle?: string;
@@ -24,6 +25,9 @@ const { t, locale } = useI18n();
 const status = ref<PublicRadioMetadata | null>(null);
 const loading = ref(true);
 const failed = ref(false);
+const listenerCount = computed(() => publicListenerCount(status.value?.currentListeners, status.value?.stale));
+const listenersDelayed = computed(() => Boolean(status.value?.stale
+  || typeof status.value?.currentListeners === "number" && publicAudience.value?.stale));
 let controller: AbortController | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let active = true;
@@ -98,7 +102,7 @@ onUnmounted(() => {
     >
       <div v-if="status.currentListeners !== null">
         <dt>{{ t("radio.estimatedListeners") }}</dt>
-        <dd>{{ formatListenerEstimate(status.stale ? null : status.currentListeners, locale) }}</dd>
+        <dd>{{ formatListenerEstimate(listenerCount, locale) }}</dd>
       </div>
       <div v-if="status.bitrateKbps !== null">
         <dt>{{ t("radio.bitrate") }}</dt>
@@ -116,7 +120,7 @@ onUnmounted(() => {
       </div>
     </dl>
     <p
-      v-if="status?.stale"
+      v-if="status && listenersDelayed"
       class="shoutstream-status-message"
       role="status"
     >

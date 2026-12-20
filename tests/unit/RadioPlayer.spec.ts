@@ -534,12 +534,12 @@ describe('native radio player', () => {
     const { player, store, i18n } = setup();
     await flushPromises();
     await store.playLiveStream();
-    expect(player.get('.player-listener-count').text()).toBe('49');
-    expect(player.get('.player-live-stats').attributes('title')).toBe('On air · 49 estimated listeners');
+    expect(player.get('.player-listener-count').text()).toBe('7');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('On air · 7 estimated listeners');
     i18n.global.locale.value = 'ar';
     await flushPromises();
-    expect(player.get('.player-listener-count').text()).toBe('٤٩');
-    expect(player.get('.player-live-stats').attributes('title')).toBe('مباشر · ٤٩ مستمعًا تقديريًا');
+    expect(player.get('.player-listener-count').text()).toBe('٧');
+    expect(player.get('.player-live-stats').attributes('title')).toBe('مباشر · ٧ مستمعًا تقديريًا');
     i18n.global.locale.value = 'en';
     await flushPromises();
     currentListeners = null;
@@ -571,7 +571,7 @@ describe('native radio player', () => {
     await flushPromises();
     await store.playLiveStream();
     expect(player.get('.player-title').text()).toBe('Live song');
-    expect(player.get('.player-listener-count').text()).toBe('84');
+    expect(player.get('.player-listener-count').text()).toBe('12');
     unavailable = true;
     await vi.advanceTimersByTimeAsync(30000);
     expect(player.find('.player-listener-count').exists()).toBe(false);

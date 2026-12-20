@@ -22,6 +22,7 @@ function fixture({ signedIn = true, recordFailure = false } = {}) {
   const history = createRadioHistory({ now: () => clock });
   const worker = createCmsWorker({ authenticate: async () => { calls.authenticate++; if (!signedIn) throw new CmsError('sign_in_required', 401); return { email: 'rayanfm90.2@gmail.com', sub: 'manager' }; },
     radioStatus: async () => { calls.live++; return globalThis.structuredClone(snapshot); }, radioVisibility: { visible: async () => true },
+    radioAudience: { read: async () => ({ totalListeners: 52, stale: false }) },
     radioHistory: { read: async (...args) => { calls.read++; return history.read(...args); }, record: async (...args) => { calls.record++; if (recordFailure) throw new Error('private-database-detail'); return history.record(...args); } },
     logger: { error() {} } });
   return { env, db, calls, history, request: (url = path, options = {}, context) => worker.fetch(new globalThis.Request(origin + url, options), env, context), close: () => db.close() };
@@ -54,11 +55,11 @@ test('history rejects anonymous, cross-site, unsupported method, alias and unbou
   } finally { f.close(); }
 });
 
-test('public API stays raw and write-free while protected live reads can seed history without blocking on failed storage', async () => {
+test('public estimates never enter provider history while protected live reads record raw measurements', async () => {
   for (const recordFailure of [false, true]) {
     const f = fixture({ recordFailure });
     try {
-      assert.equal((await (await f.request('/api/radio/status')).json()).currentListeners, 13); assert.equal(f.calls.record, 0);
+      assert.equal((await (await f.request('/api/radio/status')).json()).currentListeners, 52); assert.equal(f.calls.record, 0);
       const response = await f.request('/api/admin/analytics/radio');
       assert.equal(response.status, 200); assert.equal((await response.json()).currentListeners, 13); assert.equal(f.calls.record, 1);
       assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM cms_radio_listener_history').get().count, recordFailure ? 0 : 1);

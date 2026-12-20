@@ -7,6 +7,7 @@ import { radioConfig } from "../config/radio";
 import { useRadioRefresh } from "../composables/useRadioRefresh";
 import { formatListenerEstimate } from "../utils/radioListeners";
 import { getAssetPath } from "../../../utils/assets";
+import { clearPublicAudience, publishPublicAudience } from "../stores/publicAudience";
 
 interface ListenerCountry {
   country: string;
@@ -19,9 +20,11 @@ const { t, locale } = useI18n();
 const countries = ref<ListenerCountry[]>([]);
 const loading = ref(true);
 const failed = ref(false);
+const stale = ref(false);
 const failedFlags = ref(new Set<string>());
 let controller: AbortController | null = null;
 let active = true;
+const audienceOwner = Symbol("listener-countries");
 const countryLabel = (country: string) => country.trim().toLowerCase() === "syria" ? "Suwayda" : country;
 const countryNameKey = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
 // Older deployed country feeds contain names and counts without ISO codes.
@@ -68,15 +71,23 @@ const load = async (background = false) => {
       signal: requestController.signal,
     });
     if (!response.ok) throw new Error("Country statistics unavailable");
-    const value = await response.json() as { countries?: ListenerCountry[] };
-    if (!value || !Array.isArray(value.countries)) throw new Error("Country statistics invalid");
-    return value.countries.filter(item =>
+    const value = await response.json() as { countries?: ListenerCountry[]; totalListeners?: number; updatedAt?: string; stale?: boolean };
+    if (!value || !Array.isArray(value.countries) || value.countries.length > 250) throw new Error("Country statistics invalid");
+    const observedAt = typeof value.updatedAt === "string" ? Date.parse(value.updatedAt) : NaN;
+    const delayed = value.stale === true || value.updatedAt !== undefined
+      && (!Number.isFinite(observedAt) || Date.now() - observedAt >= 120000 || observedAt > Date.now() + 30000);
+    const rows = value.countries.filter(item =>
       item && typeof item.country === "string" && item.country.trim()
       && Number.isSafeInteger(item.listeners) && item.listeners >= 0,
-    ).slice(0, 10);
+    );
+    const totalListeners = rows.reduce((sum, row) => sum + row.listeners, 0);
+    if (!Number.isSafeInteger(totalListeners) || value.totalListeners !== undefined && value.totalListeners !== totalListeners) {
+      throw new Error("Country statistics total is invalid");
+    }
+    return { rows, delayed, totalListeners };
   };
   try {
-    let parsed: ListenerCountry[];
+    let parsed: { rows: ListenerCountry[]; delayed: boolean; totalListeners: number };
     try {
       parsed = await read();
     } catch {
@@ -84,7 +95,9 @@ const load = async (background = false) => {
       parsed = await read();
     }
     if (!active || requestController !== controller) return;
-    countries.value = parsed;
+    countries.value = parsed.rows;
+    stale.value = parsed.delayed;
+    publishPublicAudience(audienceOwner, { totalListeners: parsed.totalListeners, stale: parsed.delayed });
     failedFlags.value.clear();
     loading.value = false;
     failed.value = false;
@@ -92,6 +105,8 @@ const load = async (background = false) => {
   } catch {
     if (!active || requestController !== controller) return;
     countries.value = [];
+    stale.value = false;
+    clearPublicAudience(audienceOwner);
     loading.value = false;
     failed.value = true;
     emit("error");
@@ -105,6 +120,7 @@ useRadioRefresh(() => load(true));
 
 onUnmounted(() => {
   active = false;
+  clearPublicAudience(audienceOwner);
   controller?.abort();
 });
 </script>
@@ -132,8 +148,15 @@ onUnmounted(() => {
     >
       {{ t("radio.countriesEmpty") }}
     </p>
+    <p
+      v-if="stale && countries.length"
+      class="listener-countries-delayed"
+      role="status"
+    >
+      {{ t("radio.countriesDelayed") }}
+    </p>
     <ol
-      v-else
+      v-if="!loading && !failed && countries.length"
       class="listener-countries-list"
     >
       <li
@@ -177,7 +200,7 @@ onUnmounted(() => {
           </svg>
         </span>
         <span dir="auto">{{ country.label }}</span>
-        <bdi dir="ltr">{{ formatListenerEstimate(country.listeners, locale) }}</bdi>
+        <bdi dir="ltr">{{ formatListenerEstimate(stale ? null : country.listeners, locale) }}</bdi>
       </li>
     </ol>
   </section>
@@ -193,4 +216,5 @@ onUnmounted(() => {
 .listener-country-flag svg { width: 22px; height: 22px; }
 .listener-countries-list bdi { color: #a8480d; font-size: 13px; }
 .listener-countries-message { display: grid; min-height: 220px; place-items: center; margin: 0; padding: 24px; color: #526485; font-size: 15px; font-weight: 700; text-align: center; }
+.listener-countries-delayed { margin: 0; padding: 14px 18px; color: #526485; background: #f5f7fc; font-size: 13px; line-height: 1.7; }
 </style>

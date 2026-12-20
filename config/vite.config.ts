@@ -7,7 +7,7 @@ import { newsApiDev } from "./news-api-dev.mjs";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
-  // Radio widgets and News reads use current local backend helpers by default.
+  // Radio schedules and News reads use current local backend helpers by default.
   // Explicit CMS/STAFF targets use their own News API; other APIs keep their
   // deployed public endpoints unless *_DEV_API_TARGET selects a local Worker.
   const siteOrigin = "https://rayanfm.net";

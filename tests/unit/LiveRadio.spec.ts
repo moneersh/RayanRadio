@@ -97,7 +97,7 @@ describe('Live Radio page', () => {
     expect(page.find('.listener-countries').exists()).toBe(true);
     expect(page.get('.radio-schedule-event h4').text()).toBe('Morning schedule');
     expect(page.get('.listener-countries-list li').text()).toContain('United Kingdom');
-    expect(page.get('.listener-countries-list li bdi').text()).toBe('119');
+    expect(page.get('.listener-countries-list li bdi').text()).toBe('17');
     expect(page.find('.listener-countries-rank').exists()).toBe(false);
     expect(page.get('.listener-country-flag .fi-gb').attributes('role')).toBe('img');
     expect(page.get('.listener-country-flag .fi-gb').attributes('title')).toBe('United Kingdom');
@@ -201,7 +201,7 @@ describe('Live Radio page', () => {
     const rows = page.findAll('.listener-countries-list li');
     expect(rows).toHaveLength(7);
     for (const [index, code, estimate] of [
-      [0, 'us', '56'], [1, 'de', '21'], [2, 'tr', '14'], [3, 'fi', '14'], [4, 'es', '7'], [6, 'nl', '7'],
+      [0, 'us', '8'], [1, 'de', '3'], [2, 'tr', '2'], [3, 'fi', '2'], [4, 'es', '1'], [6, 'nl', '1'],
     ] as const) {
       expect(rows[index].get(`.listener-country-flag .fi-${code}`).attributes('role')).toBe('img');
       expect(rows[index].get('bdi').text()).toBe(estimate);
@@ -210,7 +210,7 @@ describe('Live Radio page', () => {
     expect(rows[5].text()).not.toContain('Syria');
     expect(rows[5].get('.listener-country-flag img').attributes('src')).toBe('/assets/flags/suwayda.svg');
     expect(rows[5].find('.fi-sy').exists()).toBe(false);
-    expect(rows[5].get('bdi').text()).toBe('14');
+    expect(rows[5].get('bdi').text()).toBe('2');
     expect(rows[6].text()).toContain('The Netherlands');
     expect(legacyCountries.countries.map(country => Object.keys(country))).toEqual(
       Array.from({ length: 7 }, () => ['country', 'listeners']),
@@ -321,7 +321,7 @@ describe('Live Radio page', () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(page.get('.radio-schedule-event h4').text()).toBe('Morning schedule');
     expect(page.get('.listener-countries-list li').text()).toContain('United Kingdom');
-    expect(page.get('.listener-countries-list li bdi').text()).toBe('119');
+    expect(page.get('.listener-countries-list li bdi').text()).toBe('17');
     expect(page.find('.radio-schedule-message').exists()).toBe(false);
     expect(page.find('.listener-countries-message').exists()).toBe(false);
 
@@ -330,7 +330,7 @@ describe('Live Radio page', () => {
     expect(page.get('.radio-schedule-event h4').text()).toBe('Updated broadcast from server');
     expect(page.get('.listener-countries-list li').text()).toContain('Suwayda');
     expect(page.get('.listener-country-flag img').attributes('src')).toBe('/assets/flags/suwayda.svg');
-    expect(page.get('.listener-countries-list li bdi').text()).toBe('217');
+    expect(page.get('.listener-countries-list li bdi').text()).toBe('31');
     expect(page.find('.listener-country-flag .fi-sy').exists()).toBe(false);
     await page.get('.listener-country-flag img').trigger('error');
     expect(page.find('.listener-country-flag img').exists()).toBe(false);

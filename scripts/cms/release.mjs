@@ -70,6 +70,7 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   if (!migrations.includes('0020_content_discovery.sql')) throw new Error('CMS release requires the local content discovery migration.');
   if (!migrations.includes('0021_staff_profile_slugs.sql')) throw new Error('CMS release requires the local employee profile URL migration.');
   if (!migrations.includes('0022_chairman_publication_history.sql')) throw new Error('CMS release requires the local chairman publication-history migration.');
+  if (!migrations.includes('0023_radio_audience.sql')) throw new Error('CMS release requires the local radio audience-estimate migration.');
   return { ...CMS_RELEASE, configPath, migrations };
 }
 

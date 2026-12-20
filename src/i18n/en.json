@@ -726,6 +726,7 @@
     "scheduleEmpty": "No scheduled broadcasts are available for this period.",
     "loadingCountries": "Loading listener countries…",
     "countriesEmpty": "No listener country statistics are available.",
+    "countriesDelayed": "Country listener estimates are delayed. Current counts are temporarily unavailable.",
     "scheduleUnavailable": "The broadcast schedule is temporarily unavailable.",
     "widgetUnavailable": "Listener statistics are temporarily unavailable.",
     "newsLink": "See Our News",

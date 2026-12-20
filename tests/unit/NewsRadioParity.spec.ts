@@ -183,7 +183,7 @@ describe('News player presentation parity', () => {
     open();
     await flushPromises();
     expect(element('connection').textContent).toBe('On air');
-    expect(element('listeners').textContent).toBe('21');
+    expect(element('listeners').textContent).toBe('3');
     expect(element('listener-label').textContent).toBe('estimated listeners');
     expect(element('listener-copy').hasAttribute('hidden')).toBe(false);
 
@@ -203,7 +203,7 @@ describe('News player presentation parity', () => {
     reading = { currentListeners: null };
     await vi.advanceTimersByTimeAsync(30000);
     expect(element('listener-copy').hasAttribute('hidden')).toBe(true);
-    expect(element('stats').textContent).not.toContain('21');
+    expect(element('stats').textContent).not.toContain('3');
     statusRequest = async () => { throw new Error('Unavailable'); };
     await vi.advanceTimersByTimeAsync(30000);
     expect(element('connection').textContent).toBe('Unavailable');

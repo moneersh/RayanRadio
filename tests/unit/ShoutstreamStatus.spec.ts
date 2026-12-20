@@ -80,7 +80,7 @@ describe('Shoutstream native status', () => {
       expect.objectContaining({ credentials: 'omit', cache: 'no-store' }),
     );
     expect(wrapper.get('h2').text()).toBe(fixture.currentSong);
-    expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('392');
+    expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('56');
     expect(wrapper.emitted('load')?.[0]?.[0]).toEqual(expect.objectContaining({ currentListeners: 56 }));
     expect(wrapper.text()).toContain('128 kbps');
     expect(wrapper.get('.shoutstream-status-stats dd[dir="ltr"]').text()).toBe('audio/aacp');
@@ -90,7 +90,7 @@ describe('Shoutstream native status', () => {
 
     i18n.global.locale.value = 'ar';
     await flushPromises();
-    expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('٣٩٢');
+    expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('٥٦');
   });
 
   it('shows the shared waveform inside the now-playing card', async () => {

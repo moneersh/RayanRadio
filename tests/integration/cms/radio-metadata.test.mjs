@@ -270,6 +270,7 @@ test('public metadata has explicit CORS and preserves saved listener visibility,
     const worker = createCmsWorker({
       authenticate() { throw new Error('public metadata must not authenticate'); },
       radioVisibility: { visible: async () => visible },
+      radioAudience: { read: async () => ({ totalListeners: 0, stale: false }) },
       radioMetadata: async context => { contexts.push(context); return { ...metadataSnapshot, private: 'private-value' }; },
     });
     const context = { waitUntil() {} };

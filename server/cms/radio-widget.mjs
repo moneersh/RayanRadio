@@ -25,7 +25,7 @@ export async function fetchRadioCountries(fetchImpl = globalThis.fetch, signal) 
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
   signal?.addEventListener('abort', abort, { once: true });
-  const timeout = globalThis.setTimeout(() => controller.abort(), 10000);
+  const timeout = globalThis.setTimeout(() => controller.abort(), 4000);
   try {
     const response = await fetchImpl(COUNTRIES_URL, {
       method: 'GET',
@@ -45,7 +45,7 @@ export async function fetchRadioCountries(fetchImpl = globalThis.fetch, signal) 
       if (!country || !Number.isSafeInteger(listeners) || listeners < 0) continue;
       const countryCode = countryCodeFromImage(match[1]);
       countries.push({ country, listeners, ...(countryCode ? { countryCode } : {}) });
-      if (countries.length === 10) break;
+      if (countries.length > 250) throw new CmsError('radio_countries_unavailable', 502);
     }
 
     if (!countries.length) throw new CmsError('radio_countries_unavailable', 502);

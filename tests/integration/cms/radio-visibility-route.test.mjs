@@ -32,6 +32,7 @@ async function fixture(t) {
   const worker = createCmsWorker({
     authenticate: async () => { if (!signedIn) throw new CmsError('sign_in_required', 401); return identity; },
     radioStatus: async () => snapshot,
+    radioAudience: { read: async () => ({ totalListeners: 42, stale: false }) },
     storeFactory: () => ({ async consumeWriteRate(actor) {
       assert.equal(actor, identity.email);
       rates++;
@@ -65,7 +66,7 @@ test('admin visibility persists while public counts change immediately without a
   const shown = await context.save({ listenersVisible: true, revision: 1 });
   assert.equal(shown.status, 200);
   assert.equal((await shown.json()).revision, 2);
-  assert.equal(await publicCount(), 17);
+  assert.equal(await publicCount(), 42);
   assert.equal(await adminCount(), 17);
   const hidden = await context.save({ listenersVisible: false, revision: 2 });
   assert.equal(hidden.status, 200);

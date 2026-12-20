@@ -5,6 +5,7 @@ import { translateStaffText, usesMarkdownTranslation } from './translate.mjs';
 import { createWebsiteAnalytics } from './analytics.mjs';
 import { createRadioStatus } from './radio.mjs';
 import { createRadioMetadata } from './radio-metadata.mjs';
+import { createRadioAudience } from './radio-audience.mjs';
 import { fetchRadioCountries, fetchRadioSchedule } from './radio-widget.mjs';
 import { createRadioSourceStatus } from './radio-source.mjs';
 import { createRadioListeners } from './radio-listeners.mjs';
@@ -167,6 +168,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioSourceStatus = createRadioSourceStatus({ logger }),
   radioMetadata = createRadioMetadata({ radioStatus, logger }),
   radioCountries = fetchRadioCountries,
+  radioAudience = createRadioAudience({ countries: radioCountries, logger }),
   radioScheduleData = fetchRadioSchedule,
   radioListeners = createRadioListeners({ logger }),
   radioConnection = createRadioConnection(), radioVisibility = createRadioVisibility(), radioSchedule = createRadioSchedule({ logger }),
@@ -188,6 +190,14 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
     snapshotReader: env => readContentFeedSnapshot(programsStoreFactory(env), new HrStore(env.CMS_DB), { contentStore: storeFactory(env) }),
   }),
 } = {}) {
+  const publicAudience = async (env, context, visible) => {
+    if (!visible) return null;
+    try {
+      return await radioAudience.read(env, context);
+    } catch { return null; }
+  };
+  const publicListenerCount = (status, audience) => status.online && !status.stale && audience && !audience.stale
+    ? audience.totalListeners : null;
   return {
     async fetch(request, env, context) {
       const url = new URL(request.url);
@@ -262,12 +272,14 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           }
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
+          const audiencePromise = radioVisibility.visible(env).then(visible => publicAudience(env, context, visible));
           if (path === '/api/radio/metadata') {
-            const [metadata, listenersVisible] = await Promise.all([radioMetadata(context), radioVisibility.visible(env)]);
+            const [metadata, audience] = await Promise.all([radioMetadata(context), audiencePromise]);
             if (!metadata || typeof metadata !== 'object') throw new CmsError('radio_unavailable', 502);
+            const currentListeners = publicListenerCount(metadata, audience);
             return respond({
               station: metadata.station, online: metadata.online, currentSong: metadata.currentSong,
-              currentListeners: listenersVisible ? metadata.currentListeners : null,
+              currentListeners,
               bitrateKbps: metadata.bitrateKbps, format: metadata.format, sampleRateHz: metadata.sampleRateHz,
               coverArt: metadata.coverArt, trackHistory: metadata.trackHistory,
               updatedAt: metadata.updatedAt, stale: metadata.stale,
@@ -291,12 +303,13 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             throw error;
           }
           if (!status || typeof status !== 'object') throw new CmsError('radio_unavailable', 502);
-          const [listenersVisible, activeSource] = await Promise.all([
-            radioVisibility.visible(env),
+          const [audience, activeSource] = await Promise.all([
+            audiencePromise,
             radioSourceStatus(env),
           ]);
+          const currentListeners = publicListenerCount(status, audience);
           return respond({
-            station: status.station, online: status.online, currentListeners: listenersVisible ? status.currentListeners : null,
+            station: status.station, online: status.online, currentListeners,
             activeSource,
             currentSong: status.currentSong, updatedAt: status.updatedAt, stale: status.stale,
           });
@@ -315,8 +328,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           }
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
-          headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-          return respond(await radioCountries());
+          return respond(await radioAudience.read(env, context));
         }
         if (path === '/api/radio/schedule') {
           const origin = request.headers.get('Origin');

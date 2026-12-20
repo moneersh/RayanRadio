@@ -24,6 +24,7 @@ On November 22 the existing `/stream` mount's AutoDJ **Stream Name** was changed
 | --- | --- | --- |
 | `https://admin.rayanfm.net/api/radio/status` | Public, website CORS allowlist | Station branding, online status, current listeners only when enabled in the CMS, current song, normalized active source (`autodj`, `live-dj` or `null`), observation timestamp and stale flag |
 | `https://admin.rayanfm.net/api/radio/metadata` | Public, the same website CORS allowlist | Current song, permitted listener count, observed bitrate/format/sample rate, safe provider artwork, recent tracks and independent freshness markers |
+| `/api/radio/countries` | Public, the same website CORS allowlist | Adjusted country audience estimates, their summed `totalListeners`, observation time and stale flag |
 | `/api/admin/analytics/radio` | Existing Google-only Cloudflare Access and Worker JWT validation | The same observation plus available peak/unique/capacity, bitrate/uptime, directory status and provider-reported station title |
 | `/api/admin/analytics/radio/history?days=7` | The same manager authentication, same-origin GET, private response | Saved actual current/peak listener counts over 1, 7, 30 or 90 days, including gaps for missing observations |
 | `/api/admin/analytics/radio/listeners` | The same manager authentication, same-origin GET, private response | Current country, app/player and device aggregates, coverage counts and connection availability |
@@ -45,7 +46,13 @@ The **Show listener count on website** switch in [Live radio](https://admin.raya
 
 The public endpoint returns `currentListeners: null` while hidden or if the visibility setting cannot be read. The player removes the count, its label and tooltip text while retaining stream status, song information and audio controls. A visible real zero still renders as zero. Visibility is read independently of the cached stream snapshot, and open website pages reflect a change on their next status refresh (normally within 30 seconds). Apply the migration before deploying the CMS Worker, and publish the public player update through the existing GitHub Pages workflow.
 
-The public player multiplies the current count by seven and labels it as an audience estimate in Arabic and English. This is a presentation rule for the website only: the status API, CMS metrics, country/device breakdowns, history graph and database retain the original server measurements. Hidden counts stay hidden, real zero stays zero, and delayed or unavailable readings are not presented as fresh counts.
+Public audience figures use a per-country multiplier from **2 through 6**, replacing the former fixed ×7 rule. A country receives a randomly selected integer multiplier when first observed and whenever its original provider count changes; an unchanged count retains its multiplier. A new draw can select the same multiplier again. The Worker saves the current country counts and multipliers in the separate `cms_radio_audience` snapshot so page reloads, multiple visitors and Worker restarts do not independently reroll them. Changes to a country's name or position do not reroll an entry identified by the same ISO code. A country that leaves the snapshot no longer contributes to the total.
+
+`/api/radio/countries` returns the adjusted country counts, `totalListeners` equal to their sum, and `updatedAt`/`stale`. The public `/status` and `/metadata` endpoints use that same snapshot for `currentListeners`; clients only format the supplied numbers, without additional multiplication. The shared snapshot refreshes after 30 seconds and retains failed refreshes for at most two minutes. Public totals become unavailable when the country estimate is delayed or missing, while song information and playback remain independent. Delayed country rows show unavailable counts. The source parser includes up to 250 countries rather than stopping at ten, so later rows also contribute to the sum.
+
+While the Live page country list is mounted, its displayed snapshot also supplies the floating player and status card totals. This keeps the visible total equal to the visible country sum despite their different polling intervals. A hidden API count remains hidden, and leaving the page restores the player's normal API total.
+
+These figures are labeled audience estimates in Arabic and English. The protected admin summary, country/device reports and historical measurements keep the original provider values. The existing visibility switch still controls public player totals, and country breakdown availability follows the existing public country endpoint. Hidden totals remain hidden and genuine zero remains zero. Apply migration `0023_radio_audience.sql` before deploying the CMS Worker, then publish the public website and regenerated News client. Plain Vite development proxies country reads to the CMS so it uses the same estimator; `npm run dev:cloudflare` uses the local Worker and local D1 migrations.
 
 ## Public metadata and recent tracks
 
@@ -81,7 +88,7 @@ Migration `0012_radio_listener_history.sql` adds a dedicated table of raw curren
 
 The CMS graph offers day, week, month and 90-day ranges. Day/week ranges use 15-minute buckets; month/90-day ranges use hourly buckets with the rounded average current count and highest reported peak. Missing buckets stay blank rather than becoming zero or being joined across an outage. The peak series is the peak reported by SHOUTcast, which can outlive an individual graph range. Collection begins with deployment; the graph does not invent readings for earlier dates.
 
-Apply the additive migration before publishing the updated CMS Worker and assets, then confirm that the scheduled job writes a fresh raw measurement and the history endpoint remains protected. Existing public count visibility continues to use the saved manager setting. Publish the separate website bundle to release its seven-times display rule.
+Apply the additive migration before publishing the updated CMS Worker and assets, then confirm that the scheduled job writes a fresh raw measurement and the history endpoint remains protected. Existing public count visibility continues to use the saved manager setting. The separate website formats the public audience estimates described above.
 
 ## Broadcast schedule in the CMS
 

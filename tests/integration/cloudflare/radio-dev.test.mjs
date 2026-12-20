@@ -32,16 +32,17 @@ function harness(loadModule, enabled = true) {
   };
 }
 
-test('local radio middleware handles only exact public widget routes and respects disabled overrides', async () => {
+test('local radio middleware handles only schedules, leaves countries to the CMS proxy and respects disabled overrides', async () => {
   let loads = 0;
   const invoke = harness(async id => {
     loads++;
     assert.equal(id, '/server/cms/radio-widget.mjs');
-    return { fetchRadioSchedule: async () => [{ title: 'Current server schedule' }], fetchRadioCountries: async () => ({ countries: [] }) };
+    return { fetchRadioSchedule: async () => [{ title: 'Current server schedule' }] };
   });
-  for (const url of ['/api/radio/status', '/api/admin/analytics/radio', '/api/radio/schedule/extra', '/api/staff']) {
+  for (const url of ['/api/radio/status', '/api/radio/countries', '/api/radio/countries?source=other', '/api/admin/analytics/radio', '/api/radio/schedule/extra', '/api/staff']) {
     assert.equal(invoke(url).next, 1);
   }
+  assert.equal(invoke('/api/radio/countries', 'PUT').next, 1);
   const disabled = harness(async () => { throw new Error('Unexpected local load'); }, false);
   assert.equal(disabled(scheduleUrl).next, 1);
   assert.equal(disabled('/api/radio/countries').next, 1);
@@ -61,8 +62,6 @@ test('invalid requests never load backend modules and provider errors return saf
   const invoke = harness(async () => { loads++; throw new Error('private provider detail'); });
   for (const [url, method, status, error] of [
     [scheduleUrl, 'POST', 405, 'method_not_allowed'],
-    ['/api/radio/countries', 'PUT', 405, 'method_not_allowed'],
-    ['/api/radio/countries?source=other', 'GET', 400, 'invalid_query'],
     ['/api/radio/schedule?start=2026-12-22', 'GET', 400, 'invalid_query'],
     [`${scheduleUrl}&source=other`, 'GET', 400, 'invalid_query'],
   ]) {
@@ -107,7 +106,7 @@ test('disconnecting a local widget request aborts its upstream operation', async
   assert.equal(result.response.listenerCount('close'), 0);
 });
 
-test('local Vite HTTP reads use current shared helpers, full Damascus dates and provider country flags', async () => {
+test('local Vite schedules use shared helpers and full Damascus dates while country reads reach the CMS proxy', async () => {
   const temporaryDirectory = mkdtempSync(path.join(tmpdir(), 'rayan-radio-dev-'));
   const vite = await createServer({
     root, envDir: temporaryDirectory, configFile: false, appType: 'custom', logLevel: 'silent',
@@ -117,17 +116,14 @@ test('local Vite HTTP reads use current shared helpers, full Damascus dates and 
   const provider = async (input, options) => {
     const url = new globalThis.URL(input);
     calls.push({ url, options });
-    if (url.pathname === '/controller/Event/332/upcomingEvents') {
-      return new globalThis.Response(JSON.stringify([{ id: 1, title: 'Live provider broadcast', start: '2026-12-22T06:00:00+03:00', end: '2026-12-22T07:00:00+03:00' }]));
-    }
-    return new globalThis.Response('<table><tr><td><img src="/system/misc/geoip/images/gb.png" alt="United Kingdom"></td><td>United Kingdom</td><td>17</td></tr></table>');
+    assert.equal(url.pathname, '/controller/Event/332/upcomingEvents');
+    return new globalThis.Response(JSON.stringify([{ id: 1, title: 'Live provider broadcast', start: '2026-12-22T06:00:00+03:00', end: '2026-12-22T07:00:00+03:00' }]));
   };
   const load = vite.ssrLoadModule.bind(vite);
   vite.ssrLoadModule = async id => {
     const helpers = await load(id);
     return {
       fetchRadioSchedule: (start, end, _fetch, signal) => helpers.fetchRadioSchedule(start, end, provider, signal),
-      fetchRadioCountries: (_fetch, signal) => helpers.fetchRadioCountries(provider, signal),
     };
   };
   vite.middlewares.use((_request, response) => { response.statusCode = 418; response.end('proxy fallback'); });
@@ -144,11 +140,12 @@ test('local Vite HTTP reads use current shared helpers, full Damascus dates and 
     assert.equal(calls[0].url.searchParams.get('end'), '2026-12-23T00:00:00+03:00');
     assert.equal(calls[0].options.credentials, 'omit');
     const countries = await globalThis.fetch(`${origin}/api/radio/countries`);
-    assert.deepEqual(await countries.json(), { countries: [{ country: 'United Kingdom', listeners: 17, countryCode: 'gb' }] });
+    assert.equal(countries.status, 418);
+    assert.equal(await countries.text(), 'proxy fallback');
     const invalid = await globalThis.fetch(`${origin}/api/radio/schedule?start=2026-02-29&end=2026-03-01`);
     assert.equal(invalid.status, 400);
     assert.deepEqual(await invalid.json(), { error: 'radio_schedule_invalid_date' });
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 1);
     const other = await globalThis.fetch(`${origin}/api/radio/status`);
     assert.equal(other.status, 418);
     assert.equal(await other.text(), 'proxy fallback');

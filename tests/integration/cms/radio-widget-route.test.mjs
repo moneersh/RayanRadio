@@ -41,6 +41,18 @@ test('country statistics keep raw rows when flag images are missing or outside t
   }
 });
 
+test('country statistics retain countries beyond the former top ten for a complete estimated total', async () => {
+  const rows = Array.from({ length: 11 }, (_, index) => `<tr><td><img alt="Country ${index}"></td><td>Country ${index}</td><td>${index + 1}</td></tr>`).join('');
+  const result = await fetchRadioCountries(async () => new globalThis.Response(`<table>${rows}</table>`, {
+    status: 200, headers: { 'Content-Type': 'text/html' },
+  }));
+  assert.equal(result.countries.length, 11);
+  assert.equal(result.countries.at(-1).listeners, 11);
+  await assert.rejects(fetchRadioCountries(async () => new globalThis.Response(`<table>${rows.repeat(23)}</table>`, {
+    status: 200, headers: { 'Content-Type': 'text/html' },
+  })), error => error.code === 'radio_countries_unavailable');
+});
+
 test('public schedule proxy sends full Damascus midnight boundaries to the provider', async () => {
   const events = [{ id: 1, title: 'Morning', start: '2026-12-22T06:00:00+03:00', end: '2026-12-22T10:00:00+03:00' }];
   const calls = [];
@@ -84,7 +96,8 @@ test('public schedule proxy rejects invalid calendar dates and reversed ranges b
 
 test('country statistics route returns public JSON and rejects unsupported requests', async () => {
   const worker = createCmsWorker({
-    radioCountries: async () => ({ countries: [{ country: 'United Kingdom', listeners: 17 }] }),
+    radioAudience: { read: async () => ({ countries: [{ country: 'United Kingdom', listeners: 34 }], totalListeners: 34,
+      updatedAt: '2026-12-19T12:00:00.000Z', stale: false }) },
     radioScheduleData: async (start, end) => [{ id: 1, title: 'Morning', start: `${start}T06:00:00+03:00`, end: `${end}T10:00:00+03:00` }],
     logger: { error() {} },
   });
@@ -108,8 +121,9 @@ test('country statistics route returns public JSON and rejects unsupported reque
   }), {});
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://rayanfm.net');
-  assert.equal(response.headers.get('Cache-Control'), 'public, max-age=60, stale-while-revalidate=300');
-  assert.deepEqual(await response.json(), { countries: [{ country: 'United Kingdom', listeners: 17 }] });
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await response.json(), { countries: [{ country: 'United Kingdom', listeners: 34 }], totalListeners: 34,
+    updatedAt: '2026-12-19T12:00:00.000Z', stale: false });
 
   const schedule = await worker.fetch(new globalThis.Request('https://rayanfm.net/api/radio/schedule?start=2026-12-15&end=2026-12-16', {
     headers: { Origin: 'https://rayanfm.net' },

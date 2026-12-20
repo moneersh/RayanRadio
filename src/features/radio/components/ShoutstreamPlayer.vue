@@ -21,6 +21,7 @@ import SmartShare from "../../sharing/components/SmartShare.vue";
 import { formatListenerEstimate } from "../utils/radioListeners";
 import { usePlayerPreferences } from "../composables/usePlayerPreferences";
 import { trackRadioPlaybackDiagnostic } from "../analytics/player-analytics";
+import { publicAudience, publicListenerCount } from "../stores/publicAudience";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
@@ -59,7 +60,7 @@ const connectionLabel = computed(() => !radioStatus.value ? radioLabels.value.un
     : radioStatus.value.online ? radioLabels.value.online : radioLabels.value.offline);
 const listenerCountVisible = computed(() => typeof radioStatus.value?.currentListeners === "number");
 const listenerCount = computed(() => formatListenerEstimate(
-  radioStatus.value?.stale ? null : radioStatus.value?.currentListeners,
+  publicListenerCount(radioStatus.value?.currentListeners, radioStatus.value?.stale),
   locale.value,
 ));
 const radioStatusText = computed(() => listenerCountVisible.value
@@ -277,7 +278,7 @@ onUnmounted(() => {
         </p>
         <p
           class="player-live-stats"
-          :class="{ 'stats-unavailable': !radioStatus || radioStatus.stale }"
+          :class="{ 'stats-unavailable': !radioStatus || radioStatus.stale || publicAudience?.stale }"
           :title="radioStatusText"
         >
           <span class="player-connection">{{ connectionLabel }}</span>

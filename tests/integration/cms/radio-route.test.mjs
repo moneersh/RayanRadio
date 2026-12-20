@@ -24,6 +24,7 @@ function setup({ failure, signedIn = true, listenersVisible = false, activeSourc
     },
     storeFactory: () => { throw new Error('Radio must not access the staff database'); },
     radioVisibility: { visible: async () => listenersVisible },
+    radioAudience: { read: async () => ({ totalListeners: 0, stale: false }) },
     radioStatus: async context => {
       calls.radio++;
       contexts.push(context);

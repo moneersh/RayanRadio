@@ -1,13 +1,12 @@
-const widgetPaths = new Set(['/api/radio/schedule', '/api/radio/countries']);
+const schedulePath = '/api/radio/schedule';
 const errorStatuses = {
   invalid_query: 400,
   method_not_allowed: 405,
   radio_schedule_invalid_date: 400,
   radio_schedule_unavailable: 502,
-  radio_countries_unavailable: 502,
 };
 
-/** Run public radio reads from this checkout before Vite's remote API proxy. */
+/** Read schedules locally; country estimates must use Vite's shared CMS proxy. */
 export function radioWidgetDev(enabled = true) {
   return {
     name: 'rayan-radio-widget-dev',
@@ -16,7 +15,7 @@ export function radioWidgetDev(enabled = true) {
       if (!enabled) return;
       server.middlewares.use((request, response, next) => {
         const url = new globalThis.URL(request.url || '/', 'http://localhost');
-        if (!widgetPaths.has(url.pathname)) return next();
+        if (url.pathname !== schedulePath) return next();
         const controller = new globalThis.AbortController();
         const abort = () => controller.abort();
         const onClose = () => { if (!response.writableEnded) abort(); };
@@ -35,22 +34,18 @@ export function radioWidgetDev(enabled = true) {
         void (async () => {
           try {
             if (request.method !== 'GET') throw Object.assign(new Error('method_not_allowed'), { code: 'method_not_allowed' });
-            const schedule = url.pathname === '/api/radio/schedule';
             const start = url.searchParams.get('start');
             const end = url.searchParams.get('end');
-            if (schedule ? url.searchParams.size !== 2 || !start || !end : Boolean(url.search)) {
+            if (url.searchParams.size !== 2 || !start || !end) {
               throw Object.assign(new Error('invalid_query'), { code: 'invalid_query' });
             }
             // Vite invalidates this module when backend source files change.
-            const { fetchRadioSchedule, fetchRadioCountries } = await server.ssrLoadModule('/server/cms/radio-widget.mjs');
+            const { fetchRadioSchedule } = await server.ssrLoadModule('/server/cms/radio-widget.mjs');
             if (controller.signal.aborted) return;
-            const data = schedule
-              ? await fetchRadioSchedule(start, end, undefined, controller.signal)
-              : await fetchRadioCountries(undefined, controller.signal);
+            const data = await fetchRadioSchedule(start, end, undefined, controller.signal);
             send(200, data);
           } catch (error) {
-            const fallback = url.pathname === '/api/radio/schedule' ? 'radio_schedule_unavailable' : 'radio_countries_unavailable';
-            const code = Object.hasOwn(errorStatuses, error?.code) ? error.code : fallback;
+            const code = Object.hasOwn(errorStatuses, error?.code) ? error.code : 'radio_schedule_unavailable';
             send(errorStatuses[code], { error: code });
           } finally {
             request.removeListener('aborted', abort);
