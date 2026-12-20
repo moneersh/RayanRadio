@@ -5,9 +5,19 @@ The Arabic and English website for Rayan FM 90.2, serving Basalt Mountain and th
 - Website: [rayanfm.net](https://rayanfm.net/)
 - Repository: [moneersh/RayanRadio](https://github.com/moneersh/RayanRadio)
 
-The site includes a persistent ShoutStream player, station and program information, a YouTube program catalog, and an inquiry form. Arabic uses right-to-left layouts; English has its own `/en/` URLs. Production builds render readable HTML and metadata for both languages before JavaScript loads.
+The site includes Rayan Player powered by Shaka Player, station and program information, a YouTube program catalog, and an inquiry form. Arabic uses right-to-left layouts; English has its own `/en/` URLs. Production builds render readable HTML and metadata for both languages before JavaScript loads.
 
-The radio uses persistent native audio for mobile background listening, automatic primary/proxy recovery, and Media Session controls for supported phone lock screens and Bluetooth receivers. Current metadata and recent tracks come through the cached Cloudflare API. See [player behavior and verification](docs/PLAYER.md) for browser limits and the real-device checklist.
+The radio uses Shaka Player 5.3.8 with one persistent native audio element for mobile background listening, automatic primary/proxy recovery, and Media Session controls for supported phone lock screens and Bluetooth receivers. Vue controls and Pinia state remain shared across pages. A native playback path preserves listening when Shaka is unavailable or Play arrives before its initialization begins. Current metadata and recent tracks come through the cached Cloudflare API. See [player behavior and verification](docs/PLAYER.md) for initialization, browser limits, and the real-device checklist.
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | Vue 3 + TypeScript + Vite |
+| State management | Pinia |
+| Player | Shaka Player |
+
+Pinia manages the shared player, site, News, programs, YouTube catalog, and staff stores. The browser installs one Pinia instance, and prerendering creates a separate instance for each render.
 
 ## Development
 
@@ -48,7 +58,7 @@ src/
 │   ├── contact/        # Inquiry API client
 │   ├── news/           # Published news, sharing copy, API, and state
 │   ├── programs/       # CMS programs, YouTube catalog, episodes
-│   ├── radio/          # Native player, schedule, listeners, radio analytics
+│   ├── radio/          # Shaka player, schedule, listeners, radio analytics
 │   ├── sharing/        # Share dialog, platforms, clipboard integration
 │   └── staff/          # Published team directory and staff profiles
 ├── i18n/               # Arabic and English translations

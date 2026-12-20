@@ -1,5 +1,6 @@
 import { useEventListener } from "@vueuse/core";
 import { createStreamVisualizer } from "./stream-visualizer";
+import { createShakaAudio } from "./shaka-audio";
 import { SHOUTSTREAM_LINKS } from '../config/shoutstream';
 import {
   createPlayerDiagnostics,
@@ -814,7 +815,6 @@ export function createShoutstreamPlayer(
     // contexts, which browsers can suspend when the page enters the background.
     const element = new Audio();
     element.preload = "none";
-    element.src = sources[sourceIndex];
     element.volume = volume;
     element.muted = muted;
     const cleanups: (() => void)[] = [];
@@ -931,6 +931,16 @@ export function createShoutstreamPlayer(
     audioCleanup = () => cleanups.forEach((cleanup) => cleanup());
     return element;
   };
+  const engine = createShakaAudio({
+    audio: () => audio ??= makeAudio(),
+    source: sources[0] || '',
+    onLoading: value => { reloadingAudio = value; },
+    onError: code => {
+      if (destroyed || !wantedPlaying || reloadingAudio || recoveryTimeout !== undefined) return;
+      diagnostics.record('playback-failed', 'warn', { reason: `shaka-error-${code}` });
+      scheduleReconnect(undefined, 'shaka-error');
+    },
+  });
   const startPlayback = (reload = false, explicit = false, failover = false): Promise<void> => {
     if (destroyed) return Promise.resolve();
     if (!sources.length) {
@@ -972,13 +982,6 @@ export function createShoutstreamPlayer(
     playAttemptStartedAt = Date.now();
     playing = false;
     buffering = false;
-    if (reload || needsFreshConnection || element.error || element.ended) {
-      reloadingAudio = true;
-      try {
-        if (element.src !== sources[sourceIndex]) element.src = sources[sourceIndex];
-        element.load();
-      } finally { reloadingAudio = false; }
-    }
     resetProgress();
     watchPlayback();
     setMode(networkOffline ? "offline" : reload ? "reconnecting" : "connecting", "loading");
@@ -989,12 +992,14 @@ export function createShoutstreamPlayer(
       timeout = setTimeout(() => reject(new Error("Playback timed out")), STREAM_RECOVERY.playAttemptTimeoutMs);
     });
     cancelPlayAttempt = cancel;
-    let nativePlay: Promise<void>;
-    try { nativePlay = element.play(); }
-    catch (error) { nativePlay = Promise.reject(error); }
+    let enginePlay: Promise<void>;
+    try {
+      enginePlay = engine.play(sources[sourceIndex], Boolean(reload || needsFreshConnection || element.error || element.ended),
+        () => !destroyed && wantedPlaying && generation === attempt && audio === element);
+    } catch (error) { enginePlay = Promise.reject(error); }
     // Canceling/reloading native media can leave an obsolete play promise pending.
     // A deadline and generation guard keep it from blocking every future retry.
-    const pending = Promise.race([nativePlay, deadline])
+    const pending = Promise.race([enginePlay, deadline])
       .then(() => {
         if (destroyed || !wantedPlaying || generation !== attempt || audio !== element) return;
         markPlaying();
@@ -1162,6 +1167,7 @@ export function createShoutstreamPlayer(
       stopWindowEvents.forEach((stop) => stop());
       try { browserAudioSession?.removeEventListener?.("statechange", onAudioSessionChange); } catch { /* Optional API. */ }
       restoreAudioSession();
+      engine.destroy();
       releaseAudio();
     },
   };
@@ -1177,6 +1183,7 @@ export function createShoutstreamPlayer(
   );
   try { browserAudioSession?.addEventListener?.("statechange", onAudioSessionChange); } catch { /* Optional API. */ }
   idleBars();
+  if (sources.length) engine.prepare();
   refreshArtwork();
   if (metaUrl) {
     setMode("loadingInfo");
