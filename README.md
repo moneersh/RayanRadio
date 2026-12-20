@@ -19,6 +19,23 @@ The radio uses Shaka Player 5.3.8 with one persistent native audio element for m
 
 Pinia manages the shared player, site, News, programs, YouTube catalog, and staff stores. The browser installs one Pinia instance, and prerendering creates a separate instance for each render.
 
+The player architecture is:
+
+```text
+Vue.js 3
+├── Pinia — shared playback state management
+└── Persistent global media player
+    ├── Native HTML5 Audio — current SHOUTcast AAC stream
+    ├── Shaka Player — native AAC integration; HLS-ready
+    ├── Media Session API
+    ├── Automatic reconnection and primary/proxy failover
+    └── Interruption recovery
+```
+
+Shaka is already integrated with the current native AAC playback path. Switching the station to HLS would require an HLS stream URL; no station HLS source is configured today. Reconnection and interruption recovery operate within browser and operating-system limits.
+
+Google AdSense and Google Funding Choices are the selected advertising and consent services. Manual ads are restricted to reviewed news articles and require a valid runtime consent decision. Advertising stays disabled while account approval and message verification are pending; see the [monetization plan and recorded dashboard status](docs/MONETIZATION.md).
+
 ## Development
 
 Use Node.js 24 or later and npm.

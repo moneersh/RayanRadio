@@ -174,70 +174,6 @@
         </section>
       </div>
 
-      <section
-        class="footer-referral"
-        aria-labelledby="footer-referral-title"
-      >
-        <div class="referral-heading">
-          <div class="referral-copy">
-            <span class="referral-label">{{ t('referrals.label') }}</span>
-            <h2 id="footer-referral-title">
-              {{ t('referrals.title') }}
-            </h2>
-            <p>{{ t('referrals.description') }}</p>
-            <p class="referral-disclosure">
-              {{ t('referrals.disclosure') }}
-            </p>
-          </div>
-          <a
-            :href="referralUrl"
-            class="referral-cta"
-            target="_blank"
-            rel="sponsored noopener noreferrer"
-          >{{ t('referrals.visit') }}</a>
-        </div>
-        <div class="referral-advert">
-          <a
-            :href="referralUrl"
-            class="referral-banner"
-            target="_blank"
-            rel="sponsored noopener noreferrer"
-          >
-            <img
-              v-if="advertPaused"
-              class="referral-static-logo"
-              :src="shoutstreamLogoUrl"
-              :alt="t('referrals.bannerAlt')"
-              width="250"
-              height="80"
-              loading="lazy"
-              decoding="async"
-            >
-            <picture v-else>
-              <source
-                media="(prefers-reduced-motion: reduce)"
-                :srcset="shoutstreamLogoUrl"
-              >
-              <img
-                :src="shoutstreamBannerUrl"
-                :alt="t('referrals.bannerAlt')"
-                width="728"
-                height="90"
-                loading="lazy"
-                decoding="async"
-              >
-            </picture>
-          </a>
-          <button
-            type="button"
-            class="referral-animation-toggle"
-            @click="advertPaused = !advertPaused"
-          >
-            {{ t(advertPaused ? 'referrals.playAdvert' : 'referrals.pauseAdvert') }}
-          </button>
-        </div>
-      </section>
-
       <div class="footer-bottom">
         <p>{{ locale === 'en' ? `© ${currentYear} Rayan FM — All Rights Reserved` : `© ${currentYear} إذاعة الريان — جميع الحقوق محفوظة` }}</p>
         <nav
@@ -247,6 +183,7 @@
           <router-link :to="localizedPath('/privacy-policy', locale)">
             {{ t('privacy.title') }}
           </router-link>
+          <PrivacySettings />
           <router-link :to="localizedPath('/terms-of-service', locale)">
             {{ t('terms.title') }}
           </router-link>
@@ -265,16 +202,11 @@ import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSiteStore } from "../../stores/useSiteStore";
 import logoUrl from "../../assets/logos/logo.png";
-import { getAssetPath } from "../../utils/assets";
-import { SHOUTSTREAM_LINKS } from "../../features/radio/config/shoutstream";
+import PrivacySettings from "../../features/monetization/PrivacySettings.vue";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
 const logoError = ref(false);
-const advertPaused = ref(false);
-const referralUrl = SHOUTSTREAM_LINKS.referral;
-const shoutstreamBannerUrl = getAssetPath("assets/affiliates/shoutstream-banner-728x90.gif");
-const shoutstreamLogoUrl = getAssetPath("assets/affiliates/shoutstream-logo.svg");
 const currentYear = new Date().getFullYear();
 const quickLinks = [
   { path: "/", key: "nav.home" },
@@ -410,23 +342,6 @@ const socialItems = [
 }
 .frequency-number { color: #fff; font: 700 26px/1.2 "Inter", "Segoe UI", sans-serif; letter-spacing: -0.03em; }
 .frequency-number span { font-size: 12px; letter-spacing: 0.08em; color: #dce5f7; margin-inline-start: 3px; }
-.footer-referral { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); align-items: center; gap: 24px; margin-bottom: 20px; padding: 14px 18px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 12px; background: rgb(255 255 255 / 6%); }
-.referral-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
-.referral-copy { min-width: 0; max-width: 70ch; }
-.referral-label { display: inline-block; margin-bottom: 2px; color: #ffb47b; font-size: 11px; font-weight: 600; }
-.referral-copy h2 { margin: 0 0 4px; color: #fff; font-size: 16px; font-weight: 700; line-height: 1.5; }
-.referral-copy p { margin: 0; color: #e0e8f7; font-size: 13px; line-height: 1.6; }
-.referral-copy .referral-disclosure { margin-top: 4px; color: #dce5f7; font-size: 12px; }
-.referral-cta { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44px; padding: 8px 14px; border-radius: 8px; color: #172656; background: #F57E20; font-size: 13px; font-weight: 700; text-align: center; text-decoration: none; }
-.referral-cta:hover { background: #ffa356; }
-.referral-advert { display: flex; flex-direction: column; align-items: center; gap: 0; }
-.referral-banner { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 320px; aspect-ratio: 728 / 90; overflow: hidden; border-radius: 6px; background: #fff; }
-.referral-banner picture { display: block; width: 100%; }
-.referral-banner img { display: block; width: 100%; height: auto; max-height: 40px; object-fit: contain; }
-.referral-banner .referral-static-logo { width: auto; max-width: 100%; height: 40px; }
-.referral-animation-toggle { min-height: 44px; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; color: #e0e8f7; background: transparent; font-size: 12px; line-height: 1.5; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.referral-animation-toggle:hover { color: #fff; background: rgb(255 255 255 / 8%); }
-.referral-animation-toggle:focus-visible { outline: 2px solid #F57E20; outline-offset: 4px; }
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
@@ -458,12 +373,8 @@ const socialItems = [
   .footer-bottom { flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 20px; }
 }
 @media (max-width: 767px) {
-  .footer-referral { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
-  .referral-heading { align-items: flex-start; }
-  .referral-advert { align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
   .site-footer * { transition: none !important; }
-  .referral-animation-toggle { display: none; }
 }
 </style>

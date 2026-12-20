@@ -129,7 +129,7 @@ test('hostile draft-like fields cannot inject HTML, JSON-LD or unsafe media into
   assert.equal(document.querySelectorAll('article img').length, 0);
   assert.deepEqual([...document.querySelectorAll('img')].map(image => image.src), [
     'https://rayanfm.net/assets/logos/rayan-logo.png', 'https://rayanfm.net/assets/flags/us.svg', 'https://rayanfm.net/assets/logos/rayan-logo.png',
-    'https://rayanfm.net/assets/affiliates/shoutstream-logo.svg', 'https://rayanfm.net/assets/logos/rayan-logo.png',
+    'https://rayanfm.net/assets/logos/rayan-logo.png',
   ]);
   assert.equal(document.querySelector('h1').textContent, '</script><script>alert(1)</script>');
   assert.equal(JSON.parse(document.querySelector('script').textContent).headline, '</script><script>alert(1)</script>');
@@ -349,9 +349,8 @@ test('Arabic archive and empty state share the station logo, navigation, social 
   assert.ok(social.some(link => link.href === 'https://www.facebook.com/RayanFMRadio'));
   assert.ok(social.some(link => link.href === 'https://www.instagram.com/rayanfm.90.2/'));
   assert.ok(social.every(link => link.getAttribute('aria-label') && link.rel.includes('noopener')));
-  assert.equal(document.querySelector('.footer-referral a').href, 'https://clients.shoutstream.co.uk/aff.php?aff=36');
-  assert.ok(document.querySelector('.footer-referral a').rel.includes('sponsored'));
-  assert.ok(document.querySelector('.footer-referral').textContent.includes('قد نحصل على عمولة'));
+  assert.equal(document.querySelector('.footer-referral'), null, 'Global footer has no advertising placement');
+  assert.equal(document.querySelector('a[href*="aff.php"]'), null);
   assert.ok(document.querySelector('.footer-legal-links a[href="https://rayanfm.net/terms-of-service/"]'));
   assert.equal(document.querySelectorAll('.card').length, 0);
   assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 0);
@@ -580,7 +579,7 @@ test('archive and articles expose Smart Share triggers, canonical share URLs and
   const { articleMarkdownPlainText } = await import('../../../shared/article-markdown.mjs');
   assert.equal(articleTrigger.getAttribute('data-share-content'), articleMarkdownPlainText(sample.body));
   assert.equal(article.querySelectorAll('.news-share-trigger').length, 2, 'Article and player share controls use one dialog');
-  assert.equal(article.querySelectorAll('img').length, 6, 'Header (including language flag), footer, radio, referral and article images remain the only page images');
+  assert.equal(article.querySelectorAll('img').length, 5, 'Only header (including language flag), footer, radio and article images remain');
   const english = new JSDOM(await (await f.read('/news/station-news/?lang=en')).text()).window.document;
   const englishTrigger = english.querySelector('.news-share-trigger-article');
   assert.equal(englishTrigger.getAttribute('data-share-url'), 'https://rayanfm.net/news/station-news/');

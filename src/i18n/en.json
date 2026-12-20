@@ -349,7 +349,7 @@
     "subtitle": "How we handle your information",
     "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, Messenger interactions, and the information you send to our team.",
     "lastUpdated": "Last updated",
-    "updateDate": "December 2, 2026",
+    "updateDate": "December 20, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Browsing, listening, and contacting us",
     "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
@@ -377,10 +377,17 @@
       "note": "Please include only the information needed for your inquiry. Avoid sending passwords, payment details, or other sensitive information."
     },
     "advertising": {
-      "title": "Advertising and sponsorships",
-      "content1": "Rayan FM may display clearly identified Google AdSense advertisements on selected news articles after approval. When advertising is enabled, Google and its advertising partners may collect or use IP addresses, cookies, web beacons, device and browser information, and other identifiers to deliver, measure and personalize ads where permitted.",
-      "content2": "Where required, advertising consent is managed by a Google-certified consent platform. You can change or withdraw your advertising consent using the privacy and cookie settings link on advertising-enabled pages. Advertising does not control radio playback. We may also publish clearly disclosed sponsorships or affiliate links.",
-      "googleInfo": "How Google uses information from partner sites and apps"
+      "title": "Advertising and privacy choices",
+      "content1": "Google AdSense is our selected advertising service. After account approval and activation, we may display clearly identified, responsive advertisements only inside eligible, reviewed news articles. Our plan excludes Auto ads and advertising placements on Home, Live Radio, Programs, Contact, Radio, other pages, and the website footer. Advertising does not control live radio playback.",
+      "content2": "When advertisements are enabled, Google and its advertising partners may collect or use IP addresses, cookies, browser storage, web beacons, device and browser information, and other identifiers to deliver and measure advertisements. Personalized or non-personalized advertising depends on your choices, the applicable requirements, and Google's settings. Non-personalized advertisements can still use cookies or similar technologies for functions such as limiting repeated advertisements and measuring overall performance, where permitted.",
+      "content3": "Google Funding Choices, available through AdSense Privacy & messaging, is our selected service for applicable advertising consent and privacy choices. When its privacy tools load, Google receives technical connection information to display messages and manage your choices. Manual advertisement requests stay blocked until the consent service confirms a valid decision for the applicable framework. The Advertising privacy settings control in the website footer reopens Google's European consent choices where applicable, or provides privacy information if that flow is unavailable. For applicable US opt-outs, use Google's own Do not sell or share my personal information link where available. Unavailable privacy controls do not authorize advertisement requests.",
+      "content4": "Our privacy information and footer controls are available in Arabic and English. Google's regional messages follow its supported languages and may appear in English where Arabic is unavailable. The messages and available options depend on your region and the published Google configuration. Account approval and the final consent configuration must be verified before advertising is activated.",
+      "googleInfo": "How Google uses information from partner sites and apps",
+      "messagesInfo": "About Google's Privacy & messaging service",
+      "settingsLabel": "Advertising privacy settings",
+      "unavailableMessage": "Advertising privacy settings are unavailable right now. Read our privacy policy for information about advertising and your choices.",
+      "adsInfo": "Google's personalized and non-personalized advertisements",
+      "usSettingsLabel": "Do not sell or share my personal information"
     },
     "analytics": {
       "title": "Google Analytics and Tag Manager",
@@ -430,7 +437,7 @@
       "intro": "These providers support the website, measurement, media, and inquiry services:",
       "github": "GitHub Pages hosts the website you browse.",
       "cloudflare": "Cloudflare helps deliver and protect the website. Cloudflare Workers handles inquiry, video-catalog, and staff-profile requests. Cloudflare D1 stores inquiry details, processing records, cached catalog metadata, and published staff names, portraits, titles, biographies, and edit records. Workers AI translates staff titles and biographies from English into Arabic; names are entered separately and are not sent for translation. Cloudflare Access verifies the approved manager through Google sign-in. Operational logs help us investigate service failures.",
-      "google": "Google Gmail sends station notifications and confirmations. Google Contacts stores submitted contact details, optional birthday information, and inquiry references. Google also provides Analytics, Tag Manager, fonts, and YouTube services, as described in the relevant sections of this policy.",
+      "google": "Google Gmail sends station notifications and confirmations. Google Contacts stores submitted contact details, optional birthday information, and inquiry references. Google also provides Analytics, Tag Manager, fonts, and YouTube services. Google AdSense and Funding Choices are our selected advertising and consent services, subject to approval and activation, as described in this policy.",
       "meta": "Meta supports authorized Facebook Page reporting in the private manager dashboard. Rayan FM Analytics uses a server-side connection authorized by an account with Page access to read Page identity, content metadata, and aggregate insights.",
       "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
       "legal": "We may also disclose information when required by applicable law or a valid legal request.",

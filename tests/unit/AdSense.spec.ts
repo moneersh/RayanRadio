@@ -16,6 +16,8 @@ describe('AdSense safety and setup', () => {
   it('defaults to verification only using the station publisher', () => {
     const config = readAdSenseConfig({});
     expect(config.enabled).toBe(false);
+    expect(config.cmpReady).toBe(false);
+    expect(config.slotId).toBe('2603461968');
     expect(adsTxt(config)).toBe('google.com, pub-9184248472994317, DIRECT, f08c47fec0942fa0\n');
     expect(readFileSync('public/ads.txt', 'utf8')).toBe(adsTxt(config));
     expect(eligibleArticle(config, 'heritage-story', 'Article body')).toBe(false);

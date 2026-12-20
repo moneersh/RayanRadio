@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("privacy.lastUpdated") }}:
-              <time datetime="2026-12-02">{{
+              <time datetime="2026-12-20">{{
                 t("privacy.updateDate")
               }}</time></span>
           </p>
@@ -144,13 +144,29 @@
 
           <template v-else-if="section.key === 'advertising'">
             <p>{{ t("privacy.advertising.content1") }}</p>
-            <p>{{ t("privacy.advertising.content2") }}</p>
+            <p>
+              {{ t("privacy.advertising.content2") }}
+              <a
+                href="https://support.google.com/adsense/answer/9007336"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("privacy.advertising.adsInfo") }}</a>
+            </p>
+            <p>{{ t("privacy.advertising.content3") }}</p>
+            <p>{{ t("privacy.advertising.content4") }}</p>
             <p>
               <a
                 href="https://policies.google.com/technologies/partner-sites"
                 target="_blank"
                 rel="noopener noreferrer"
               >{{ t("privacy.advertising.googleInfo") }}</a>
+            </p>
+            <p>
+              <a
+                href="https://support.google.com/adsense/answer/10924669"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ t("privacy.advertising.messagesInfo") }}</a>
             </p>
           </template>
 

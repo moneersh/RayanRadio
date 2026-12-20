@@ -1,19 +1,43 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { adSenseConfig, isProductionAdvertisingOrigin, requestAd } from './adsense';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { adSenseConfig, initializeAdvertisingPrivacy, isProductionAdvertisingOrigin, pauseAdRequests, requestAd } from './adsense';
 import { eligibleArticle } from './config';
+import { getGoogleConsentState, subscribeGoogleConsent } from './google-consent';
 
 const props = defineProps<{ slug: string; body: string; language: string }>();
 const mounted = ref(false);
-const visible = computed(() => mounted.value && eligibleArticle(adSenseConfig, props.slug, props.body));
-onBeforeUnmount(() => { mounted.value = false; });
-onMounted(async () => {
+const consentAllowed = ref(false);
+const slot = ref<HTMLElement | null>(null);
+const visible = computed(() => mounted.value && consentAllowed.value && eligibleArticle(adSenseConfig, props.slug, props.body));
+let unsubscribe: (() => void) | undefined;
+let generation = 0;
+let request: AbortController | undefined;
+onBeforeUnmount(() => {
+  mounted.value = false;
+  generation++;
+  request?.abort();
+  unsubscribe?.();
+  pauseAdRequests();
+});
+onMounted(() => {
   if (!isProductionAdvertisingOrigin(window.location) || !eligibleArticle(adSenseConfig, props.slug, props.body)) return;
   mounted.value = true;
+  unsubscribe = subscribeGoogleConsent(state => {
+    consentAllowed.value = state.canRequestAds;
+    if (!state.canRequestAds) pauseAdRequests();
+  });
+  initializeAdvertisingPrivacy();
+});
+watch([visible, () => props.slug, () => props.body], async () => {
+  const attempt = ++generation;
+  request?.abort();
+  if (!visible.value) { pauseAdRequests(); return; }
   // Wait until the responsive ad element exists in the DOM.
   await nextTick();
-  if (!visible.value) return;
-  try { requestAd(); } catch { mounted.value = false; }
+  if (!visible.value || attempt !== generation || !slot.value || !getGoogleConsentState().canRequestAds) return;
+  const pending = request = new AbortController();
+  const requested = await requestAd(slot.value, props, adSenseConfig, pending.signal);
+  if (!requested && attempt === generation) mounted.value = false;
 });
 </script>
 
@@ -25,6 +49,7 @@ onMounted(async () => {
   >
     <p>{{ language === 'ar' ? 'إعلانات' : 'Advertisements' }}</p>
     <ins
+      ref="slot"
       class="adsbygoogle"
       style="display:block"
       :data-ad-client="adSenseConfig.publisherId"
