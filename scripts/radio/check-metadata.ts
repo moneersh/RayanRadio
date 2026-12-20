@@ -3,12 +3,39 @@ import { pathToFileURL } from 'node:url';
 import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
 
 const publicOrigins = ['https://rayanfm.net', 'https://www.rayanfm.net'] as const;
+const transportOrigins = new Set([
+  new URL(SHOUTSTREAM_LINKS.publicMetadata).origin,
+  ...publicOrigins,
+  'https://rayan-fm-public-content.rayanfm902.workers.dev',
+]);
 const metadataFields = ['station', 'online', 'currentSong', 'currentListeners', 'bitrateKbps', 'format',
   'sampleRateHz', 'coverArt', 'trackHistory', 'updatedAt', 'stale', 'historyUpdatedAt', 'historyStale'];
 const bodyLimit = 65536;
 const maximumAge = 120000;
 
 class MetadataCheckError extends Error {}
+
+function metadataEndpoint(transportOrigin: string | undefined): string {
+  if (transportOrigin === undefined) return SHOUTSTREAM_LINKS.publicMetadata;
+  const origin = transportOrigin.endsWith('/') ? transportOrigin.slice(0, -1) : transportOrigin;
+  requireValue(transportOrigins.has(origin), 'Invalid metadata check origin; use an approved HTTPS origin without credentials, a path, or a query');
+  return `${origin}/api/radio/metadata`;
+}
+
+function responseFailure(response: Response): MetadataCheckError {
+  const status = `HTTP ${response.status}`;
+  const challenged = response.headers.get('cf-mitigated')?.toLowerCase() === 'challenge';
+  const restrictedHtml = response.status === 403 && /^text\/html(?:\s*;|$)/i.test(response.headers.get('content-type') || '');
+  const message = challenged ? `Metadata endpoint returned ${status} with a Cloudflare challenge; use the approved CI transport`
+    : restrictedHtml ? `Metadata endpoint returned ${status} from edge/access protection; use the approved CI transport`
+      : response.status === 403 ? `Metadata endpoint returned ${status}; access was denied`
+        : [404, 501].includes(response.status) ? `Metadata endpoint returned ${status}; the full CMS route must be deployed`
+          : response.redirected || response.status >= 300 && response.status < 400
+            ? `Metadata endpoint returned ${status}; redirects are not allowed`
+            : `Metadata endpoint returned ${status}`;
+  const ray = response.headers.get('cf-ray');
+  return new MetadataCheckError(message + (ray && /^[a-f0-9]{16,32}(?:-[A-Z]{3})?$/i.test(ray) ? `; CF-Ray: ${ray}` : ''));
+}
 
 function requireValue(value: unknown, message: string): asserts value {
   if (!value) throw new MetadataCheckError(message);
@@ -46,9 +73,9 @@ function validMetadata(value: unknown, now: number): value is { online: boolean;
 
 async function readMetadata(response: Response, origin: string, signal: AbortSignal) {
   const cancelBody = () => { void response.body?.cancel().catch(() => {}); };
-  if (response.status !== 200 || response.redirected) {
+  if (response.status !== 200 || response.redirected || response.headers.get('cf-mitigated')?.toLowerCase() === 'challenge') {
     cancelBody();
-    throw new MetadataCheckError(`Metadata endpoint returned HTTP ${response.status}; the full CMS route must be deployed`);
+    throw responseFailure(response);
   }
   if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     cancelBody();
@@ -90,19 +117,28 @@ async function readMetadata(response: Response, origin: string, signal: AbortSig
 }
 
 /** Require the deployed rich metadata API; basic status fallback does not satisfy release parity. */
-export async function checkRadioMetadata({ fetcher = globalThis.fetch, now = Date.now, timeoutMs = 10000 }: {
+export async function checkRadioMetadata({ fetcher = globalThis.fetch, now = Date.now, timeoutMs = 10000,
+  transportOrigin = process.env.RADIO_METADATA_CHECK_ORIGIN }: {
   fetcher?: typeof fetch;
   now?: () => number;
   timeoutMs?: number;
+  transportOrigin?: string;
 } = {}) {
   const checks: { name: string; ok: boolean; detail: string }[] = [];
+  let endpoint: string;
+  try { endpoint = metadataEndpoint(transportOrigin); }
+  catch {
+    const failure = { name: 'Metadata check configuration', ok: false,
+      detail: 'Invalid metadata check origin; use an approved HTTPS origin without credentials, a path, or a query' };
+    return { checks: [failure], failures: [failure] };
+  }
   for (const origin of publicOrigins) {
-    const name = `Public metadata (${new URL(origin).hostname})`;
+    const name = `Public metadata (${new URL(origin).hostname}; transport ${new URL(endpoint).hostname})`;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const operation = (async () => {
-        const response = await fetcher(SHOUTSTREAM_LINKS.publicMetadata, {
+        const response = await fetcher(endpoint, {
           method: 'GET', redirect: 'manual', credentials: 'omit', cache: 'no-store', signal: controller.signal,
           headers: { Accept: 'application/json', Origin: origin },
         });

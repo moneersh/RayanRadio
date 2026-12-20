@@ -151,6 +151,9 @@ test('frontend releases use the guarded CMS deployment and require full metadata
   assert.match(frontendWorkflow, /CLOUDFLARE_ACCOUNT_ID: 935ae780b38a3e9c6483c67a47bd08da/);
   assert.equal(shellStep('Verify station metadata release checks', frontendWorkflow), 'npm run test:radio-metadata-check');
   assert.equal(shellStep('Verify deployed station metadata', frontendWorkflow), 'npm run radio:metadata:check');
+  assert.ok(workflowStep('Verify deployed station metadata', frontendWorkflow)
+    .includes('          RADIO_METADATA_CHECK_ORIGIN: ${{ env.PRERENDER_CMS_ORIGIN }}'));
+  assert.match(frontendWorkflow, /PRERENDER_CMS_ORIGIN: "https:\/\/rayan-fm-public-content\.rayanfm902\.workers\.dev"/);
   assert.ok(workflowStep('Deploy station CMS API', frontendWorkflow).includes("        if: steps.cms-credentials.outputs.available == 'true'"));
   assert.equal(workflowStep('Verify deployed station metadata', frontendWorkflow).some(line => line.trimStart().startsWith('if:')), false);
 
@@ -158,6 +161,16 @@ test('frontend releases use the guarded CMS deployment and require full metadata
   assert.equal(release.status, 0);
   assert.deepEqual(release.calls, [{ command: 'npm', args: ['run', 'cms:deploy'] }]);
   assert.doesNotMatch(frontendWorkflow, /d1 migrations apply|--apply-migrations/);
+});
+
+test('the metadata transport is configured only for the mandatory check and cannot weaken browser configuration', () => {
+  const configuredSteps = frontendWorkflow.split(/(?= {6}- name: )/)
+    .filter(step => step.includes('RADIO_METADATA_CHECK_ORIGIN:'));
+  assert.equal(configuredSteps.length, 1);
+  assert.ok(configuredSteps[0].startsWith('      - name: Verify deployed station metadata\n'));
+  assert.equal(workflowStep('Verify deployed station metadata', frontendWorkflow).some(line => line.trimStart().startsWith('if:')), false);
+  assert.doesNotMatch(frontendWorkflow, /VITE_RADIO_(?:JSON_URL|API_BASE_URL):/);
+  assert.doesNotMatch(shellStep('Verify deployed station metadata', frontendWorkflow), /continue-on-error|\|\|\s*true/);
 });
 
 test('frontend CMS credential selection does not expose tokens or require a new credential for an existing backend', () => {

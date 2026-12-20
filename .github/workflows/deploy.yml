@@ -115,6 +115,8 @@ jobs:
         run: npm run cms:deploy
 
       - name: Verify deployed station metadata
+        env:
+          RADIO_METADATA_CHECK_ORIGIN: ${{ env.PRERENDER_CMS_ORIGIN }}
         run: npm run radio:metadata:check
 
       - name: 🏗️ Build application for GitHub Pages

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import process from 'node:process';
 import test from 'node:test';
 import { checkRadioMetadata } from '../../../scripts/radio/check-metadata';
 import { SHOUTSTREAM_LINKS } from '../../../src/features/radio/config/shoutstream';
@@ -15,7 +16,9 @@ const headers = (options?: RequestInit) => ({
   'Access-Control-Allow-Origin': new Headers(options?.headers).get('Origin') || '',
 });
 const response = (value: unknown, options?: RequestInit) => new Response(JSON.stringify(value), {headers: headers(options)});
-const check = (fetcher: typeof fetch, timeoutMs = 1000) => checkRadioMetadata({fetcher, now: () => at, timeoutMs});
+const check = (fetcher: typeof fetch, timeoutMs = 1000) => checkRadioMetadata({fetcher, now: () => at, timeoutMs,
+  transportOrigin: new URL(SHOUTSTREAM_LINKS.publicMetadata).origin});
+const publicContentOrigin = 'https://rayan-fm-public-content.rayanfm902.workers.dev';
 
 test('checks the complete deployed metadata contract for both browser origins using credential-free bounded GETs', async () => {
   const calls: {url: string; options?: RequestInit}[] = [];
@@ -34,6 +37,75 @@ test('checks the complete deployed metadata contract for both browser origins us
     assert.equal(options?.cache, 'no-store');
     assert.equal(new Headers(options?.headers).get('Accept'), 'application/json');
     assert.equal(options?.signal?.aborted, true, 'controller is cleaned up after each check');
+  }
+});
+
+test('uses the explicitly configured public-content transport with both original browser origins', async () => {
+  const calls: {url: string; options?: RequestInit}[] = [];
+  const result = await checkRadioMetadata({transportOrigin: publicContentOrigin, now: () => at, fetcher: async (url, options) => {
+    calls.push({url: String(url), options});
+    return response(fixture(), options);
+  }});
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(calls.map(call => call.url), [
+    `${publicContentOrigin}/api/radio/metadata`, `${publicContentOrigin}/api/radio/metadata`,
+  ]);
+  assert.deepEqual(calls.map(call => new Headers(call.options?.headers).get('Origin')), ['https://rayanfm.net', 'https://www.rayanfm.net']);
+  assert.ok(calls.every(call => call.options?.credentials === 'omit' && call.options.redirect === 'manual'));
+  assert.ok(result.checks.every(item => item.name.includes('transport rayan-fm-public-content.rayanfm902.workers.dev')));
+  assert.equal(SHOUTSTREAM_LINKS.publicMetadata, 'https://admin.rayanfm.net/api/radio/metadata');
+});
+
+test('configured transport still requires the full contract and verified CORS and never retries another endpoint', async () => {
+  for (const invalid of ['basic-status', 'wrong-origin', 'denied']) {
+    const calls: string[] = [];
+    const result = await checkRadioMetadata({transportOrigin: publicContentOrigin, now: () => at, fetcher: async (url, options) => {
+      calls.push(String(url));
+      if (invalid === 'denied') return new Response('denied', {status:403});
+      if (invalid === 'wrong-origin') return new Response(JSON.stringify(fixture()), {
+        headers:{...headers(options), 'Access-Control-Allow-Origin':'https://other.example'},
+      });
+      return response({station:'Rayan FM', online:true, currentSong:'Current broadcast', currentListeners:102,
+        activeSource:null, updatedAt:new Date(at).toISOString(), stale:false}, options);
+    }});
+    assert.equal(result.failures.length, 2);
+    assert.deepEqual(calls, [`${publicContentOrigin}/api/radio/metadata`, `${publicContentOrigin}/api/radio/metadata`]);
+  }
+});
+
+test('defaults to the public CMS and reads the explicit CI transport setting without changing browser configuration', async () => {
+  const previous = process.env.RADIO_METADATA_CHECK_ORIGIN;
+  try {
+    for (const configured of [undefined, publicContentOrigin]) {
+      if (configured === undefined) delete process.env.RADIO_METADATA_CHECK_ORIGIN;
+      else process.env.RADIO_METADATA_CHECK_ORIGIN = configured;
+      const calls: string[] = [];
+      const result = await checkRadioMetadata({now: () => at, fetcher: async (url, options) => {
+        calls.push(String(url));
+        return response(fixture(), options);
+      }});
+      assert.deepEqual(result.failures, []);
+      const endpoint = configured ? `${configured}/api/radio/metadata` : SHOUTSTREAM_LINKS.publicMetadata;
+      assert.deepEqual(calls, [endpoint, endpoint]);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.RADIO_METADATA_CHECK_ORIGIN;
+    else process.env.RADIO_METADATA_CHECK_ORIGIN = previous;
+  }
+});
+
+test('rejects unapproved or non-origin transport settings before sending any request', async () => {
+  for (const origin of ['', 'http://admin.rayanfm.net', 'https://other.example',
+    'https://private:password@admin.rayanfm.net', `${publicContentOrigin}/api/radio/metadata`,
+    `${publicContentOrigin}?private=value`, `${publicContentOrigin}#private`, `${publicContentOrigin}//`,
+    'https://rayanfm.net\\@other.example', ` ${publicContentOrigin}`]) {
+    let calls = 0;
+    const result = await checkRadioMetadata({transportOrigin: origin, fetcher: async () => { calls++; throw new Error('must not fetch'); }});
+    assert.equal(calls, 0);
+    assert.equal(result.failures.length, 1);
+    assert.match(result.failures[0].detail, /^Invalid metadata check origin/);
+    assert.ok(!JSON.stringify(result).includes('password'));
+    assert.ok(!JSON.stringify(result).includes('private'));
   }
 });
 
@@ -73,6 +145,29 @@ test('requires browser-readable JSON with exact website CORS and Vary headers', 
   ]) {
     const result = await check(async (_url, options) => new Response(JSON.stringify(fixture()), {headers: {...headers(options), ...change}}));
     assert.equal(result.failures.length, 2);
+  }
+});
+
+test('fails edge challenges with safe diagnostics instead of describing them as a missing deployment', async () => {
+  let canceled = 0;
+  const result = await check(async () => new Response(new ReadableStream({ cancel() { canceled++; } }), {
+    status: 403, headers: {'Content-Type':'text/html', 'cf-mitigated':'challenge', 'cf-ray':'a6ccd77d8b6cccf6-ORD'},
+  }));
+  assert.equal(result.failures.length, 2);
+  assert.equal(canceled, 2);
+  assert.ok(result.failures.every(item => item.detail.includes('HTTP 403 with a Cloudflare challenge')));
+  assert.ok(result.failures.every(item => item.detail.includes('CF-Ray: a6ccd77d8b6cccf6-ORD')));
+  assert.ok(result.failures.every(item => !item.detail.includes('route must be deployed')));
+  assert.ok(result.checks.every(item => !item.ok));
+
+  for (const contentType of ['application/json', 'text/html']) {
+    const denied = await check(async () => new Response('private-body', {
+      status: 403, headers: {'Content-Type':contentType, 'cf-ray':'private-header-value'},
+    }));
+    assert.equal(denied.failures.length, 2);
+    assert.ok(denied.failures.every(item => item.detail.includes('HTTP 403')));
+    assert.ok(denied.failures.every(item => !item.detail.includes('route must be deployed')));
+    assert.ok(!JSON.stringify(denied).includes('private'));
   }
 });
 
