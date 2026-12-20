@@ -18,30 +18,10 @@ setPublishedOpportunities(careersSnapshot.opportunities);
 const staffSnapshot = parseStaffData(JSON.parse(await readFile('dist/staff-snapshot.json', 'utf8')));
 const buildStaff = staffSnapshot.members.filter(member => member.active !== false);
 setPublishedStaff(buildStaff);
-const chairmanFromDist = async (locale: 'ar' | 'en') => {
-  const html = await readFile(path.join('dist', locale === 'en' ? 'en' : '', 'about/chairman-message/index.html'), 'utf8');
-  const document = new JSDOM(html).window.document;
-  const schema = JSON.parse(document.querySelector('script[type="application/ld+json"]')!.textContent!);
-  const article = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'Article');
-  return {
-    description: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
-    name: article.author.name,
-    photo: document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '',
-    published: document.querySelector('meta[property="article:published_time"]')?.getAttribute('content') || '',
-    modified: document.querySelector('meta[property="article:modified_time"]')?.getAttribute('content') || '',
-  };
-};
-const arChairman = await chairmanFromDist('ar');
-const enChairman = await chairmanFromDist('en');
-const chairmanDocument = { message: {
-  status: 'published',
-  name_ar: arChairman.name, name_en: enChairman.name,
-  message_ar: arChairman.description + 'x', message_en: enChairman.description + 'x',
-  photo_url: enChairman.photo, published_at: enChairman.published,
-  first_published_at: enChairman.published, last_published_at: enChairman.modified,
-  created_at: null, version: 1, updated_at: enChairman.modified,
-} };
-const publishedChairman = parseChairmanMessage(chairmanDocument)!;
+// The source document, not a synthetic reconstruction from the rendered metadata.
+const chairmanDocument = JSON.parse(await readFile('tmp/seo-chairman-snapshot.json', 'utf8'));
+const publishedChairman = parseChairmanMessage(chairmanDocument);
+assert.ok(publishedChairman, 'The SEO release check requires a published chairman statement.');
 const staffAliasCount = buildStaff.flatMap(member => ['ar', 'en'].flatMap(locale => staffProfileAliasPaths(member, locale))).length;
 
 function builtSite(change?: (pathname: string, html: string) => { body?: string; headers?: Record<string, string>; status?: number }) {

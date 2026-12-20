@@ -21,28 +21,9 @@ const careers = parseCareersDocument(JSON.parse(readFileSync('dist/careers-snaps
 setPublishedOpportunities(careers.opportunities);
 const staff = parseStaffData(JSON.parse(readFileSync('dist/staff-snapshot.json', 'utf8')));
 setPublishedStaff(staff.members);
-const chairmanFromDist = (locale: 'ar' | 'en') => {
-  const document = new JSDOM(readFileSync(path.join('dist', locale === 'en' ? 'en' : '', 'about/chairman-message/index.html'), 'utf8')).window.document;
-  const schema = JSON.parse(document.querySelector('script[type="application/ld+json"]')!.textContent!);
-  const article = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'Article');
-  return {
-    description: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
-    name: article.author.name,
-    photo: document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '',
-    published: document.querySelector('meta[property="article:published_time"]')?.getAttribute('content') || '',
-    modified: document.querySelector('meta[property="article:modified_time"]')?.getAttribute('content') || '',
-  };
-};
-const arChairman = chairmanFromDist('ar');
-const enChairman = chairmanFromDist('en');
-setPublishedChairman(parseChairmanMessage({ message: {
-  status: 'published',
-  name_ar: arChairman.name, name_en: enChairman.name,
-  message_ar: arChairman.description + 'x', message_en: enChairman.description + 'x',
-  photo_url: enChairman.photo, published_at: enChairman.published,
-  first_published_at: enChairman.published, last_published_at: enChairman.modified,
-  created_at: null, version: 1, updated_at: enChairman.modified,
-} }));
+const publishedChairman = parseChairmanMessage(JSON.parse(readFileSync('tmp/seo-chairman-snapshot.json', 'utf8')));
+assert.ok(publishedChairman, 'The SEO release check requires a published chairman statement.');
+setPublishedChairman(publishedChairman);
 const programTitle = (program: Program, locale: string) => locale === 'en' ? program.titleEn || program.title : program.title;
 const programDescription = (program: Program, locale: string) => locale === 'en' ? program.descriptionEn || program.description : program.description;
 
@@ -110,6 +91,15 @@ for (const locale of ['ar', 'en'] as const) {
       const station = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'RadioStation');
       assert.ok(station);
       assert.equal(station.email, 'inquiries@rayanfm.net');
+      if (route === '/about/chairman-message') {
+        const article = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'Article');
+        const person = schema['@graph'].find((item: Record<string, unknown>) => item['@id'] === article?.author?.['@id']);
+        assert.equal(person?.['@type'], 'Person');
+        assert.equal(person?.name, locale === 'ar' ? publishedChairman.name_ar : publishedChairman.name_en);
+        assert.equal(person?.image?.url, publishedChairman.photo_url);
+        assert.equal(document.querySelector('main .chairman-portrait')?.getAttribute('src'), publishedChairman.photo_url);
+        assert.equal(document.querySelector('main .chairman-page-fallback'), null, 'A published statement must not render the unavailable message');
+      }
       const broadcast = schema['@graph'].find((item: Record<string, unknown>) => item['@type'] === 'BroadcastService');
       assert.equal(broadcast.broadcastFrequency.broadcastFrequencyValue, 90.2);
       assert.ok(!html.includes('+963-16-222222'));
@@ -206,6 +196,11 @@ test('sitemap covers all canonical pages and excludes errors and query duplicate
   assert.equal(locations.length, indexablePaths.length * 2 + 2);
   assert.equal(new Set(locations).size, locations.length);
   for (const route of indexablePaths) for (const locale of ['ar', 'en']) assert.ok(locations.includes(SITE_URL + localizedPath(route, locale)));
+  for (const locale of ['ar', 'en'] as const) {
+    const url = SITE_URL + localizedPath('/about/chairman-message', locale);
+    const entry = [...document.querySelectorAll('url')].find(item => item.querySelector('loc')?.textContent === url);
+    assert.equal(entry?.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0]?.textContent, publishedChairman.photo_url);
+  }
   assert.ok(locations.includes(`${SITE_URL}/news/`), 'The main sitemap must discover the live CMS news archive');
   assert.ok(locations.includes(`${SITE_URL}/news/?lang=en`), 'The main sitemap must discover the English news archive');
   assert.ok(locations.every(item => (!item!.includes('?') || item === `${SITE_URL}/news/?lang=en`) && !item!.includes('404')));

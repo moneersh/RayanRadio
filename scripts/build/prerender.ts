@@ -77,6 +77,11 @@ try {
   await writeFile(path.join(dist, 'programs-snapshot.json'), JSON.stringify(programs));
   await writeFile(path.join(dist, 'careers-snapshot.json'), JSON.stringify(careers));
   await writeFile(path.join(dist, 'staff-snapshot.json'), JSON.stringify(staff));
+  // Keep the exact validated public statement for SEO tests, outside the deployed site.
+  await mkdir('tmp', { recursive: true });
+  await writeFile('tmp/seo-chairman-snapshot.json', JSON.stringify({
+    message: content.chairman ? { ...content.chairman, status: 'published' } : null,
+  }));
   if (content?.staff) process.stdout.write(`SEO content: refreshed ${content.staff.members.length} published staff profiles.\n`);
   for (const route of indexablePaths) {
     const sourceUpdate = committedUpdate(route);
