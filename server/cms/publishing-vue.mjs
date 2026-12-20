@@ -36,7 +36,7 @@ function unavailable(request, status = 503) {
   const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'same-origin' });
   if (status === 503) headers.set('Retry-After', '60');
-  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="${english ? 'en' : 'ar'}" dir="${english ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title} | Rayan FM</title></head><body><main><h1>${title}</h1><a href="/news/${english ? '?lang=en' : ''}">${english ? 'Back to news' : 'العودة إلى الأخبار'}</a></main></body></html>`, { status, headers });
+  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="${english ? 'en' : 'ar'}" dir="${english ? 'ltr' : 'rtl'}"><head><link rel="icon" type="image/png" sizes="1254x1254" href="https://rayanfm.net/assets/logos/rayan-player.png?v=rayan-player"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title} | Rayan FM</title></head><body><main><h1>${title}</h1><a href="/news/${english ? '?lang=en' : ''}">${english ? 'Back to news' : 'العودة إلى الأخبار'}</a></main></body></html>`, { status, headers });
 }
 
 /** Keep current, crawlable News content inside the same Vue shell as every site page. */

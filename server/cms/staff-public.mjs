@@ -140,7 +140,7 @@ function failure(request, status, locale = 'ar') {
   const t = COPY[locale], title = status === 404 ? t.missing : status === 405 ? t.method : t.unavailable, responseHeaders = headers(status);
   if (status === 503) responseHeaders.set('Retry-After', '60');
   if (status === 405) responseHeaders.set('Allow', 'GET, HEAD');
-  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title} | Rayan FM</title></head><body><main><h1>${title}</h1><a href="${locale === 'en' ? '/en' : ''}/">${t.home}</a></main></body></html>`, { status, headers: responseHeaders });
+  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><head><link rel="icon" type="image/png" sizes="1254x1254" href="https://rayanfm.net/assets/logos/rayan-player.png?v=rayan-player"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title} | Rayan FM</title></head><body><main><h1>${title}</h1><a href="${locale === 'en' ? '/en' : ''}/">${t.home}</a></main></body></html>`, { status, headers: responseHeaders });
 }
 
 function publicSnapshot(data) {

@@ -15,7 +15,7 @@
             <div class="flex justify-center mb-4">
               <div
                 class="w-16 h-16 rounded-full bg-gradient-to-br from-rayan-orange to-rayan-blue flex items-center justify-center overflow-hidden"
-                :class="{ 'bg-white bg-none': platform.id === 'local-shoutstream-player' }"
+                :class="{ 'bg-transparent bg-none': platform.id === 'local-shoutstream-player' }"
               >
                 <!-- Image Icon -->
                 <img

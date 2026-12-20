@@ -108,7 +108,7 @@ function failure(request, status) {
   if (status === 503) responseHeaders.set('Retry-After', '60');
   if (status === 405) responseHeaders.set('Allow', 'GET, HEAD');
   const title = status === 404 ? 'Page not found' : status === 405 ? 'Method not allowed' : 'Rayan FM content temporarily unavailable';
-  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title}</title></head><body><main><h1>${title}</h1><a href="${SITE}/">Rayan FM</a></main></body></html>`, { status, headers: responseHeaders });
+  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="en"><head><link rel="icon" type="image/png" sizes="1254x1254" href="https://rayanfm.net/assets/logos/rayan-player.png?v=rayan-player"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title}</title></head><body><main><h1>${title}</h1><a href="${SITE}/">Rayan FM</a></main></body></html>`, { status, headers: responseHeaders });
 }
 
 export async function readContentShell(request, pathname, fetcher) {

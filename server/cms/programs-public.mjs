@@ -50,7 +50,7 @@ function failure(request, status) {
   if (status === 503) headers.set('Retry-After', '60');
   if (status === 405) headers.set('Allow', 'GET, HEAD');
   const title = status === 404 ? 'Program not found | البرنامج غير موجود' : status === 405 ? 'Method not allowed' : 'Programs temporarily unavailable | البرامج غير متاحة مؤقتاً';
-  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title}</title></head><body><main><h1>${title}</h1><a href="${SITE}/programs/">Rayan FM programs</a></main></body></html>`, { status, headers });
+  return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="en"><head><link rel="icon" type="image/png" sizes="1254x1254" href="https://rayanfm.net/assets/logos/rayan-player.png?v=rayan-player"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>${title}</title></head><body><main><h1>${title}</h1><a href="${SITE}/programs/">Rayan FM programs</a></main></body></html>`, { status, headers });
 }
 
 function redirect(request, path, removeLanguage = false) {
