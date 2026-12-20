@@ -13,6 +13,7 @@ export const SHOUTSTREAM_LINKS = Object.freeze({
   metadata: 'https://broadcast.shoutstream.co.uk/json/stream/8078',
   publicMetadata: 'https://admin.rayanfm.net/api/radio/metadata',
   statistics: 'https://broadcast.shoutstream.co.uk:8078/stats?sid=1&json=1',
+  widgetsScript: 'https://broadcast.shoutstream.co.uk/dist/widgets.js',
   player: platformUrl('shoutstream'),
   website: 'https://shoutstream.co.uk/',
   referral: 'https://clients.shoutstream.co.uk/aff.php?aff=36',

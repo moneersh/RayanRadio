@@ -6,6 +6,7 @@ import { radioConfig } from "../config/radio";
 import { formatListenerEstimate } from "../utils/radioListeners";
 import { fetchRadioMetadata, type PublicRadioMetadata } from "../services/radio-metadata";
 import { publicAudience, publicListenerCount } from "../stores/publicAudience";
+import ShoutstreamRecentlyPlayed from "./ShoutstreamRecentlyPlayed.vue";
 
 const props = withDefaults(defineProps<{
   fallbackTitle?: string;
@@ -25,6 +26,7 @@ const { t, locale } = useI18n();
 const status = ref<PublicRadioMetadata | null>(null);
 const loading = ref(true);
 const failed = ref(false);
+const historyOpen = ref(false);
 const listenerCount = computed(() => publicListenerCount(status.value?.currentListeners, status.value?.stale));
 const listenersDelayed = computed(() => Boolean(status.value?.stale
   || typeof status.value?.currentListeners === "number" && publicAudience.value?.stale));
@@ -127,22 +129,17 @@ onUnmounted(() => {
       {{ t("radio.statusDelayed") }}
     </p>
     <details
-      v-if="status?.trackHistory.length"
       class="shoutstream-history"
+      @toggle="historyOpen = ($event.target as HTMLDetailsElement).open"
     >
       <summary>{{ t("radio.recentlyPlayed") }}</summary>
-      <p v-if="status.historyStale">
+      <p v-if="status?.historyStale && status.trackHistory.length">
         {{ t("radio.historyDelayed") }}
       </p>
-      <ol>
-        <li
-          v-for="(track, index) in status.trackHistory"
-          :key="index"
-          dir="auto"
-        >
-          {{ track }}
-        </li>
-      </ol>
+      <ShoutstreamRecentlyPlayed
+        :active="historyOpen"
+        :fallback-tracks="status?.trackHistory || []"
+      />
     </details>
     <p
       v-if="loading"
@@ -176,6 +173,4 @@ onUnmounted(() => {
 .shoutstream-history { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 16%); color: #dce5f7; text-align: start; font-size: 12px; }
 .shoutstream-history summary { min-height: 32px; padding-block: 6px; color: #ffb47b; font-weight: 700; cursor: pointer; }
 .shoutstream-history summary:focus-visible { outline: 2px solid #ffb47b; outline-offset: 3px; border-radius: 4px; }
-.shoutstream-history ol { margin: 8px 0 0; padding-inline-start: 22px; }
-.shoutstream-history li { padding-block: 5px; overflow-wrap: anywhere; line-height: 1.7; }
 </style>

@@ -8,7 +8,7 @@
 - [About Rayan FM 90.2 | As-Suwayda Radio](https://rayanfm.net/en/about/)
 - [Message from the Chairman of the Board – Rayan FM](https://rayanfm.net/en/about/chairman-message/)
 - [Meet Our Distinguished Team | Rayan FM 90.2](https://rayanfm.net/en/team/)
-- [Radio Programs & YouTube Videos | Rayan FM 90.2](https://rayanfm.net/en/programs/)
+- [Radio Programs | Rayan FM 90.2](https://rayanfm.net/en/programs/)
 - [Careers & Opportunities | Rayan Radio FM 90.2](https://rayanfm.net/en/careers/)
 - [Contact Rayan FM 90.2 | Inquiries & Support](https://rayanfm.net/en/contact/)
 - [Privacy Policy | Rayan FM 90.2](https://rayanfm.net/en/privacy-policy/)
@@ -45,6 +45,7 @@
 - [Window on Law — نافذة على القانون](https://rayanfm.net/en/programs/nafida-ala-qanon/): Specialized legal program providing legal advice and explanations about laws and regulations, answering listeners' legal inquiries in a simplified and understandable manner
 - [Ancient Gold — ذهب عتيق](https://rayanfm.net/en/programs/dahab-ateeq/): In Ancient Gold, we explore the biographies of authentic art giants in the Arab world; those who carved their names in the memory of nations and left a legacy that never rusts no matter how time changes. From their beginnings, to their success secrets, and milestones that created unrepeatable legends… we tell them with honesty, passion, and respect for this heritage we all cherish
 - [ربابة أبو طلال](https://rayanfm.net/en/programs/rababa-abu-talal/): استمتعوا بصوت الربابة مع أبو طلال عبر إذاعة الريان 90.2. مقاطع لعشاق الربابة والفن الشعبي، تجمع أجواء التراث والموسيقى في مكان واحد.
+- [Tell Me About My Country — حكيلي عن بلدي](https://rayanfm.net/en/programs/7keli-3an-baladi/): A weekly segment that takes you on a warm journey through Syrian cities and villages... we delve into the history of places, smell the scent of its soil, and learn about its geography, customs, and kind people. From north to south... from coast to desert... we tell the stories that created Syria's beauty and civilization, and revive the pulse of places where time has passed but loyalty never faded. Tell Me About My Country, a journey of memory and identity... told from the heart
 - [ذاكرة الضوء](https://rayanfm.net/en/programs/dhakirat-al-daw/): «ذاكرة الضوء» برنامج إذاعي من إذاعة الريان 90.2، يسلّط الضوء على الأدباء والشعراء في السويداء والمهجر، ويحتفي بإسهاماتهم في الحياة الأدبية والثقافية.
 - [أنا الشاهد](https://rayanfm.net/en/programs/ana-al-shahed/): «أنا الشاهد» بودكاست حواري من إذاعة الريان 90.2، يتيح للضيوف مشاركة تجاربهم وشهاداتهم ووجهات نظرهم حول الأحداث والقضايا السورية. تابعوا حلقات البودكاست وأجزاء الحوارات، وشاركونا آراءكم وأسئلتكم.
 

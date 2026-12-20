@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import FlagIcon, { getAllCountryCodes, getCountryName, isValidCountryCode, type CountryCode } from "vue3-flag-icons";
+import FlagIcon from "vue3-flag-icons";
 import "flag-icons/css/flag-icons.min.css";
 import { radioConfig } from "../config/radio";
 import { useRadioRefresh } from "../composables/useRadioRefresh";
 import { formatListenerEstimate } from "../utils/radioListeners";
-import { getAssetPath } from "../../../utils/assets";
+import { displayListenerCountry, type ListenerCountry } from "../utils/listenerCountries";
 import { clearPublicAudience, publishPublicAudience } from "../stores/publicAudience";
-
-interface ListenerCountry {
-  country: string;
-  listeners: number;
-  countryCode?: string;
-}
 
 const emit = defineEmits<{ load: []; error: [] }>();
 const { t, locale } = useI18n();
@@ -25,30 +19,7 @@ const failedFlags = ref(new Set<string>());
 let controller: AbortController | null = null;
 let active = true;
 const audienceOwner = Symbol("listener-countries");
-const countryLabel = (country: string) => country.trim().toLowerCase() === "syria" ? "Suwayda" : country;
-const countryNameKey = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
-// Older deployed country feeds contain names and counts without ISO codes.
-const flagCodesByName = new Map(getAllCountryCodes()
-  .filter(code => /^[a-z]{2}$/.test(code) && code !== "xx")
-  .map(code => [countryNameKey(getCountryName(code)), code as CountryCode]));
-flagCodesByName.set("turkey", "tr");
-flagCodesByName.set("turkiye", "tr");
-flagCodesByName.set("thenetherlands", "nl");
-const displayCountries = computed(() => countries.value.map(country => {
-  const code = typeof country.countryCode === "string" ? country.countryCode.trim().toLowerCase() : "";
-  const golan = code === "il" || /^(?:israel|isreal|golan heights|إسرائيل|اسرائيل|هضبة الجولان)$/iu.test(country.country.trim());
-  const label = golan ? "Golan Heights" : countryLabel(country.country);
-  const suwayda = label.trim().toLowerCase() === "suwayda";
-  const druzeFlag = suwayda || golan;
-  const flagCode = /^[a-z]{2}$/.test(code) && isValidCountryCode(code)
-    ? code as CountryCode : flagCodesByName.get(countryNameKey(country.country)) || null;
-  return {
-    ...country,
-    label,
-    flag: druzeFlag ? getAssetPath("assets/flags/suwayda.svg") : null,
-    flagCode: druzeFlag ? null : flagCode,
-  };
-}));
+const displayCountries = computed(() => countries.value.map(displayListenerCountry));
 const onFlagError = (flag: string | null) => {
   if (flag) failedFlags.value.add(flag);
 };
@@ -97,7 +68,7 @@ const load = async (background = false) => {
     if (!active || requestController !== controller) return;
     countries.value = parsed.rows;
     stale.value = parsed.delayed;
-    publishPublicAudience(audienceOwner, { totalListeners: parsed.totalListeners, stale: parsed.delayed });
+    publishPublicAudience(audienceOwner, { totalListeners: parsed.totalListeners, stale: parsed.delayed, countries: parsed.rows });
     failedFlags.value.clear();
     loading.value = false;
     failed.value = false;

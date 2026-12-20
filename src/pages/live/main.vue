@@ -7,6 +7,7 @@ import { useEventListener } from "@vueuse/core";
 import SmartShare from "../../features/sharing/components/SmartShare.vue";
 import RadioSchedule from "../../features/radio/components/RadioSchedule.vue";
 import ListenerCountries from "../../features/radio/components/ListenerCountries.vue";
+import ShoutstreamListenerMap from "../../features/radio/components/ShoutstreamListenerMap.vue";
 import ShoutstreamStatus from "../../features/radio/components/ShoutstreamStatus.vue";
 import { radioConfig } from "../../features/radio/config/radio";
 import { usePlayerStore } from "../../features/radio/stores/usePlayerStore";
@@ -352,10 +353,13 @@ onMounted(() => {
             variant="button"
           />
         </div>
-        <ListenerCountries
-          @load="onCountriesLoad"
-          @error="onCountriesError"
-        />
+        <div class="live-audience-grid">
+          <ShoutstreamListenerMap />
+          <ListenerCountries
+            @load="onCountriesLoad"
+            @error="onCountriesError"
+          />
+        </div>
       </div>
     </section>
 
@@ -400,6 +404,7 @@ onMounted(() => {
 .live-volume input::-moz-range-thumb { width: 15px; height: 15px; border: 3px solid #fff; border-radius: 50%; background: #f57e20; }
 .live-schedule { background: #fff; border-top: 1px solid #dee5f3; }
 .live-countries { scroll-margin-top: 112px; background: #f5f7fc; border-top: 1px solid #dee5f3; }
+.live-audience-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); align-items: start; gap: 24px; }
 .live-section-eyebrow { margin-bottom: 12px; color: #a8480d; }
 .schedule-tab { flex: 1; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 9px; color: #526485; background: transparent; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .schedule-tab.is-active { color: #fff; background: #25397c; }
@@ -407,6 +412,7 @@ onMounted(() => {
 .widget-error p { margin: 0; font-size: 15px; font-weight: 700; }
 .live-page :is(button, a, input):focus-visible { outline: 2px solid #f57e20; outline-offset: 3px; }
 @media (max-width: 900px) {
+  .live-audience-grid { grid-template-columns: minmax(0, 1fr); }
   .live-hero-inner { grid-template-columns: minmax(0, 1fr); min-height: auto; padding-block: 56px; }
   .live-copy { max-width: 760px; }
   .live-console { width: min(100%, 560px); margin-inline: auto; }

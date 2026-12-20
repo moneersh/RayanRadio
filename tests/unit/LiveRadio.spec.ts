@@ -69,6 +69,7 @@ async function setup(locale = 'en', path = '/live') {
   wrapper = mount(Live, {
     global: {
       plugins: [createPinia(), i18n, router],
+      stubs: { ShoutstreamListenerMap: true },
     },
   });
   await flushPromises();
@@ -89,10 +90,10 @@ describe('Live Radio page', () => {
     await flushPromises();
     expect(page.get('.live-status').text()).toContain(en.player[status as keyof typeof en.player]);
   });
-  it('uses native schedule and country components without duplicated program cards', async () => {
+  it('shows the schedule, country estimates and listener map without duplicated program cards', async () => {
     const page = await setup();
     expect(page.find('.station-programs').exists()).toBe(false);
-    expect(page.find('iframe').exists()).toBe(false);
+    expect(page.findComponent({ name: 'ShoutstreamListenerMap' }).exists()).toBe(true);
     expect(page.find('.radio-schedule').exists()).toBe(true);
     expect(page.find('.listener-countries').exists()).toBe(true);
     expect(page.get('.radio-schedule-event h4').text()).toBe('Morning schedule');

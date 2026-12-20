@@ -98,6 +98,7 @@
   },
   "dependencies": {
     "@unhead/vue": "^1.1.29",
+    "@vue-leaflet/vue-leaflet": "0.10.1",
     "@vueuse/core": "10.11.1",
     "compression": "^1.8.1",
     "cors": "^2.8.5",
@@ -106,6 +107,7 @@
     "flag-icons": "7.8.0",
     "helmet": "^8.1.0",
     "jose": "^6.2.18",
+    "leaflet": "1.9.4",
     "markdown-it": "^15.0.3",
     "pinia": "^2.1.4",
     "puppeteer": "^24.30.0",
@@ -122,6 +124,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.5",
     "@types/jsdom": "^21.1.1",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^18.16.17",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^4.2.3",

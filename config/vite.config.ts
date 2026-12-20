@@ -3,11 +3,12 @@ import { defineConfig, loadEnv } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { adsenseIntegration } from "./adsense";
 import { radioWidgetDev } from "./radio-widget-dev.mjs";
+import { radioMetadataDev } from "./radio-metadata-dev.mjs";
 import { newsApiDev } from "./news-api-dev.mjs";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
-  // Radio schedules and News reads use current local backend helpers by default.
+  // Radio schedules, metadata and News reads use local backend helpers by default.
   // Explicit CMS/STAFF targets use their own News API; other APIs keep their
   // deployed public endpoints unless *_DEV_API_TARGET selects a local Worker.
   const siteOrigin = "https://rayanfm.net";
@@ -46,6 +47,11 @@ export default defineConfig(({ command, mode }) => {
       vue(),
       adsenseIntegration(env),
       radioWidgetDev(!process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET),
+      radioMetadataDev({
+        enabled: !process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET,
+        apiOrigin: cmsDevApiTarget,
+        siteOrigin,
+      }),
       newsApiDev({
         enabled: !process.env.CMS_DEV_API_TARGET && !process.env.STAFF_DEV_API_TARGET,
         apiOrigin: cmsDevApiTarget,
