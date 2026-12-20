@@ -3,10 +3,12 @@ import { computed, markRaw, nextTick, onMounted, onUnmounted, ref, shallowRef } 
 import { useI18n } from "vue-i18n";
 import { LMap, LGeoJson, LCircleMarker, LTooltip, LControlZoom } from "@vue-leaflet/vue-leaflet";
 import type { LatLngBoundsExpression, Map as LeafletMap, MapOptions, PathOptions } from "leaflet";
+import type { FeatureCollection, Polygon } from "geojson";
 import "leaflet/dist/leaflet.css";
 import { publicAudience } from "../stores/publicAudience";
 import { displayListenerCountry } from "../utils/listenerCountries";
-import { listenerCountryAnchor, listenerLandGeoJson } from "../utils/listenerMap";
+import { listenerCountryAnchor } from "../utils/listenerMap";
+import { loadListenerLand } from "../services/listener-map-geometry";
 import { formatListenerEstimate } from "../utils/radioListeners";
 
 const { t, locale } = useI18n();
@@ -15,7 +17,8 @@ const map = shallowRef<LeafletMap | null>(null);
 const clientReady = ref(false);
 const failed = ref(false);
 const selectedCode = ref("");
-const land = markRaw(listenerLandGeoJson);
+const land = shallowRef<FeatureCollection<Polygon>>();
+const preparation = new AbortController();
 const worldBounds: LatLngBoundsExpression = [[-60, -180], [85, 180]];
 const options: MapOptions = {
   attributionControl: false, zoomControl: false, scrollWheelZoom: false,
@@ -61,12 +64,22 @@ const onReady = async (instance: LeafletMap) => {
 onMounted(async () => {
   try {
     // Preload before mounting the wrapper so navigation cannot leave a pending map initializer.
-    await import("leaflet/dist/leaflet-src.esm");
-    if (!disposed) clientReady.value = true;
-  } catch { if (!disposed) failed.value = true; }
+    const [, coastlines] = await Promise.all([
+      import("leaflet/dist/leaflet-src.esm"),
+      loadListenerLand(preparation.signal),
+    ]);
+    if (!disposed) {
+      land.value = markRaw(coastlines);
+      clientReady.value = true;
+    }
+  } catch {
+    preparation.abort();
+    if (!disposed) failed.value = true;
+  }
 });
 onUnmounted(() => {
   disposed = true;
+  preparation.abort();
   resizeObserver?.disconnect();
   map.value = null;
 });

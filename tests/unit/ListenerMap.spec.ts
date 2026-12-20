@@ -45,6 +45,7 @@ async function open(countries = rows()) {
   wrapper = mount(ListenerMap, {
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { ar, en } })] },
   });
+  await vi.dynamicImportSettled();
   await flushPromises();
   await flushPromises();
   return wrapper;

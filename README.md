@@ -16,8 +16,14 @@ The radio uses Shaka Player 5.3.8 with one persistent native audio element for m
 | Frontend | Vue 3 + TypeScript + Vite |
 | State management | Pinia |
 | Player | Shaka Player |
+| Background computations | Web Workers — listener-map geometry |
+| Web application configuration | Web App Manifest |
 
 Pinia manages the shared player, site, News, programs, YouTube catalog, and staff stores. The browser installs one Pinia instance, and prerendering creates a separate instance for each render.
+
+The listener map starts worker processing on mount when it needs geometry, caches the result for later use, and terminates the worker during cleanup. If Web Workers are unavailable, geometry processing loads lazily on the main thread. Audio playback stays on the persistent native media element.
+
+The Web App Manifest configures the app name, colors, icons, and standalone display. Its shared launch URL is `/`, with Arabic and right-to-left defaults.
 
 The player architecture is:
 

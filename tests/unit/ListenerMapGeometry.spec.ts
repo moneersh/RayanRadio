@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { countryAnchors } from '../../shared/world-map-data.mjs';
-import { listenerCountryAnchor, listenerLandGeoJson } from '../../src/features/radio/utils/listenerMap';
+import { listenerCountryAnchor } from '../../src/features/radio/utils/listenerMap';
+import { buildListenerLandGeoJson } from '../../src/features/radio/utils/listenerLand';
+
+const listenerLandGeoJson = buildListenerLandGeoJson();
 
 describe('local listener map geometry', () => {
   it('retains every land shape and interior ring as closed geographic polygons', () => {
