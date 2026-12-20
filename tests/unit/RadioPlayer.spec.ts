@@ -148,7 +148,7 @@ describe('native radio player', () => {
     expect(RadioAudio.instances).toEqual([audio]);
   });
 
-  it('uses the configured Shoutstream audio and metadata through both home listening controls', async () => {
+  it('opens Rayan Player on Live while preserving one configured audio session', async () => {
     fetchMetadata.mockImplementation((url: string) => Promise.resolve(url === radioConfig.jsonUrl
       ? { ok: true, text: async () => JSON.stringify({ songtitle: 'Rayan FM live' }) }
       : url.endsWith('/api/radio/status')
@@ -158,11 +158,12 @@ describe('native radio player', () => {
     const store = usePlayerStore(pinia);
     const i18n = createI18n({ legacy: false, locale: 'en', messages: { ar, en } });
     const router = createRouter({ history: createMemoryHistory(), routes: siteRoutes });
-    await router.push('/');
+    await router.push('/en/');
     await router.isReady();
     wrapper = mount(App, { global: {
       plugins: [pinia, i18n, router, createHead()],
-      stubs: { AppHeader: true, AppFooter: true, StationPrograms: true, ListenerVoices: true },
+      stubs: { AppHeader: true, AppFooter: true, StationPrograms: true, ListenerVoices: true,
+        RadioSchedule: true, ListenerCountries: true, ShoutstreamListenerMap: true, ShoutstreamStatus: true },
     } });
     await flushPromises();
     expect(RadioAudio.instances).toHaveLength(0);
@@ -176,14 +177,38 @@ describe('native radio player', () => {
     expect(audio.src).toBe(useSiteStore(pinia).settings.radioStream.liveUrl);
     expect(store.isPlaying).toBe(true);
 
+    const openPlayer = async () => {
+      const navigation = new Promise<void>((resolve, reject) => {
+        const stop = router.afterEach((_to, _from, failure) => {
+          stop();
+          if (failure) reject(failure);
+          else resolve();
+        });
+      });
+      await wrapper!.get('.home-platforms a[href="/en/live/"]').trigger('click');
+      await navigation;
+      await flushPromises();
+    };
     await wrapper.get('.player-play').trigger('click');
     expect(store.isPlaying).toBe(false);
-    await wrapper.get('.home-platforms button').trigger('click');
-    await flushPromises();
+    const playerLink = wrapper.get('.home-platforms a[href="/en/live/"]');
+    expect(playerLink.element.closest('.card')?.querySelector('h3')?.textContent?.trim()).toBe('Rayan Player');
+    expect(playerLink.text()).toBe(en.player.openPlayer);
+    await openPlayer();
     expect(store.isPlaying).toBe(true);
     expect(RadioAudio.instances).toEqual([audio]);
     expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
     expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(router.currentRoute.value.path).toBe('/en/live/');
+    expect(audio.pause).toHaveBeenCalledOnce();
+    await router.push('/en/');
+    await flushPromises();
+    await openPlayer();
+    expect(router.currentRoute.value.path).toBe('/en/live/');
+    expect(RadioAudio.instances).toEqual([audio]);
+    expect(store.isPlaying).toBe(true);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.pause).toHaveBeenCalledOnce();
   });
 
   it('uses Shoutstream live-title markers without source API data and restores song artwork', async () => {

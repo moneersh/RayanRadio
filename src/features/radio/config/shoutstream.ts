@@ -1,14 +1,15 @@
 import broadcastingPlatforms from './BroadcastingPlatforms.json';
 
-const platformUrl = (id: string): string => {
-  const platform = broadcastingPlatforms.platforms.find(item => item.id === id);
-  if (!platform) throw new Error(`Missing ShoutStream platform: ${id}`);
-  return platform.url;
+const platformUrl = (id: string, field: 'url' | 'streamUrl' = 'url'): string => {
+  const platform: { url?: string; streamUrl?: string } | undefined = broadcastingPlatforms.platforms.find(item => item.id === id);
+  const url = platform?.[field];
+  if (!url) throw new Error(`Missing ShoutStream platform ${field}: ${id}`);
+  return url;
 };
 
 /** Public provider destinations shared by playback, page links, and health checks. */
 export const SHOUTSTREAM_LINKS = Object.freeze({
-  stream: platformUrl('local-shoutstream-player'),
+  stream: platformUrl('local-shoutstream-player', 'streamUrl'),
   proxyStream: 'https://broadcast.shoutstream.co.uk/stream/8078',
   metadata: 'https://broadcast.shoutstream.co.uk/json/stream/8078',
   publicMetadata: 'https://admin.rayanfm.net/api/radio/metadata',

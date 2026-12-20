@@ -22,6 +22,7 @@ import { formatListenerEstimate } from "../utils/radioListeners";
 import { usePlayerPreferences } from "../composables/usePlayerPreferences";
 import { trackRadioPlaybackDiagnostic } from "../analytics/player-analytics";
 import { publicAudience, publicListenerCount } from "../stores/publicAudience";
+import { getAssetPath } from "../../../utils/assets";
 
 const playerRef = ref<HTMLElement | null>(null);
 const playerStore = usePlayerStore();
@@ -347,24 +348,18 @@ onUnmounted(() => {
           @input="changeVolume"
         >
         <router-link
-          class="player-expand"
+          class="player-expand player-expand-branded"
           :to="localizedPath('/live', locale)"
-          :aria-label="t('player.expand')"
-          :title="t('player.expand')"
+          :aria-label="t('player.openPlayer')"
+          :title="t('player.openPlayer')"
         >
-          <svg
-            width="19"
-            height="19"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          <img
+            :src="getAssetPath('/assets/logos/rayan-player.png')"
+            alt=""
+            width="36"
+            height="36"
+            decoding="async"
           >
-            <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
-          </svg>
         </router-link>
         <SmartShare
           id="live-radio"

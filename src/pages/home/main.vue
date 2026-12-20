@@ -86,7 +86,7 @@
           </h2>
         </div>
         <div class="home-platforms">
-          <BroadcastingPlatforms @play-stream="handlePlayStream" />
+          <BroadcastingPlatforms />
         </div>
       </div>
     </section>
@@ -208,7 +208,7 @@ const { currentBackground } = useRandomBackground();
 // SEO with comprehensive metadata
 useSeo();
 
-// Handle stream play action from BroadcastingPlatforms component
+// Toggle playback from the hero control.
 const handlePlayStream = async () => {
   try {
     await toggleRadioPlayback();

@@ -20,14 +20,14 @@
                 <!-- Image Icon -->
                 <img
                   v-if="platform.iconType === 'image'"
-                  :src="platform.id === 'local-shoutstream-player' ? logoUrl : resolveIcon(platform.icon)"
+                  :src="resolveIcon(platform.icon)"
                   alt=""
                   width="64"
                   height="64"
                   loading="lazy"
                   decoding="async"
                   class="w-full h-full"
-                  :class="platform.id === 'local-shoutstream-player' ? 'object-contain p-2' : 'object-cover rounded-full'"
+                  :class="platform.id === 'local-shoutstream-player' ? 'object-contain p-1' : 'object-cover rounded-full'"
                   @error="handleImageError($event, platform)"
                 >
                 <!-- Text Icon (fallback when no image/logo) -->
@@ -72,16 +72,15 @@
               v-if="platform.type === 'single'"
               class="space-y-2"
             >
-              <!-- Local Stream Player Button -->
-              <button
-                v-if="platform.action === 'play-stream'"
-                type="button"
-                :aria-pressed="radioActive"
+              <!-- Shared Rayan player on the Live page -->
+              <RouterLink
+                v-if="platform.action === 'open-player'"
+                :to="localizedPath(platform.url || '/live/', locale)"
                 class="btn btn-outline border-rayan-orange text-rayan-orange hover:bg-rayan-orange hover:text-white btn-sm w-full flex items-center justify-center whitespace-nowrap"
-                @click="handleStreamPlay"
+                @click="handleOpenPlayer"
               >
-                {{ radioActionLabel }}
-              </button>
+                {{ t('player.openPlayer') }}
+              </RouterLink>
               <!-- External Platform Link -->
               <a
                 v-else-if="platform.url"
@@ -153,14 +152,15 @@
 <script setup lang="ts">
 import { ref, h, onMounted, type VNode } from "vue";
 import { useI18n } from "vue-i18n";
+import { RouterLink } from "vue-router";
 import platformData from "../config/BroadcastingPlatforms.json";
 import platformsUrl from "../config/BroadcastingPlatforms.json?url";
 import { getAssetPath } from "../../../utils/assets";
-import logoUrl from "../../../assets/logos/logo.png";
-import { useRadioToggle } from "../composables/useRadioToggle";
+import { usePlayerStore } from "../stores/usePlayerStore";
+import { localizedPath } from "../../../seo/site";
 
-const { locale } = useI18n();
-const { radioActive, radioActionLabel } = useRadioToggle(() => locale.value === 'ar' ? 'استمع الآن' : 'Listen Now');
+const { t, locale } = useI18n();
+const playerStore = usePlayerStore();
 
 // Define platform data structure based on JSON
 interface JsonPlatform {
@@ -225,14 +225,13 @@ const getIcon = (iconName: string) => {
   };
   return icons[iconName] || icons.radio;
 };
-// Resolve icon path (public/platforms or direct path)
+// Resolve icons from the public logos folder or an explicit URL/path.
 const resolveIcon = (iconPath: string) => {
   // If already absolute (starts with http) return directly
   if (/^https?:\/\//.test(iconPath)) return iconPath;
   // If starts with / treat as public asset relative to base URL
   if (iconPath.startsWith("/")) return getAssetPath(iconPath);
-  // Otherwise assume it's under platforms directory
-  return getAssetPath(`platforms/${iconPath}`);
+  return getAssetPath(`assets/logos/${iconPath}`);
 };
 
 // Load platforms from JSON and transform them
@@ -253,12 +252,10 @@ onMounted(async () => {
   }
 });
 
-// Emits for parent component
-const emit = defineEmits(["play-stream"]);
-
-// Handle stream play action
-const handleStreamPlay = () => {
-  emit("play-stream");
+const handleOpenPlayer = (event: MouseEvent) => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  // Start within the click gesture; the shared controller preserves active audio.
+  void playerStore.playLiveStream().catch(() => {});
 };
 
 // Handle image loading errors -> switch to text fallback
