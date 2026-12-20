@@ -61,7 +61,44 @@ export function parseRadioMetadata(value: unknown, now = Date.now()): PublicRadi
   };
 }
 
-/** Bounded, credential-free reads from our metadata Worker, never the provider. */
+function publicStatusUrl(endpoint: string): string | null {
+  if (/[?#\\@\s]/.test(endpoint)) return null;
+  try {
+    const url = new URL(endpoint, typeof window === 'undefined' ? undefined : window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password
+      || url.pathname !== '/api/radio/metadata' || url.search || url.hash) return null;
+    return new URL('/api/radio/status', url.origin).href;
+  } catch { return null; }
+}
+
+async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
+  if (!response.ok || !response.body) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error('radio_metadata_unavailable');
+  }
+  const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener('abort', cancel, { once: true });
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let body = '', size = 0;
+  try {
+    if (signal.aborted) { cancel(); throw new Error('radio_metadata_aborted'); }
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 65536) { cancel(); throw new Error('radio_metadata_too_large'); }
+      body += decoder.decode(value, { stream: true });
+    }
+    if (signal.aborted) throw new Error('radio_metadata_aborted');
+    return JSON.parse(body + decoder.decode());
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    reader.releaseLock();
+  }
+}
+
+/** Bounded, credential-free reads from our public Worker, never the provider. */
 export async function fetchRadioMetadata(signal?: AbortSignal, endpoint = radioConfig.jsonUrl): Promise<PublicRadioMetadata> {
   if (!endpoint) throw new Error('invalid_radio_configuration');
   const controller = new AbortController();
@@ -69,30 +106,37 @@ export async function fetchRadioMetadata(signal?: AbortSignal, endpoint = radioC
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
   signal?.addEventListener('abort', abort, { once: true });
+  const fallbackUrl = publicStatusUrl(endpoint);
+  const options: RequestInit = {
+    method: 'GET', credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal: controller.signal,
+  };
+  const fallback = async (url: string): Promise<PublicRadioMetadata> => {
+    if (controller.signal.aborted) throw new Error('radio_metadata_aborted');
+    const response = await fetch(url, options);
+    const status = parseRadioStatus(await readJson(response, controller.signal));
+    return {
+      station: status.station, online: status.online, currentSong: status.currentSong,
+      currentListeners: status.currentListeners, updatedAt: status.updatedAt, stale: status.stale,
+      coverArt: '', bitrateKbps: null, format: null, sampleRateHz: null,
+      trackHistory: [], historyUpdatedAt: null, historyStale: true,
+    };
+  };
   try {
-    const response = await fetch(endpoint, {
-      method: 'GET', credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal: controller.signal,
-    });
-    if (!response.ok || !response.body) throw new Error('radio_metadata_unavailable');
-    const reader = response.body.getReader();
-    const cancel = () => { void reader.cancel().catch(() => {}); };
-    controller.signal.addEventListener('abort', cancel, { once: true });
-    const decoder = new TextDecoder('utf-8', { fatal: true });
-    let body = '', size = 0;
+    if (controller.signal.aborted) throw new Error('radio_metadata_aborted');
+    let response: Response;
     try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > 65536) { void reader.cancel().catch(() => {}); throw new Error('radio_metadata_too_large'); }
-        body += decoder.decode(value, { stream: true });
-      }
-      if (controller.signal.aborted) throw new Error('radio_metadata_aborted');
-      return parseRadioMetadata(JSON.parse(body + decoder.decode()));
-    } finally {
-      controller.signal.removeEventListener('abort', cancel);
-      reader.releaseLock();
+      response = await fetch(endpoint, options);
+    } catch (error) {
+      // A missing route without CORS headers is a fetch TypeError in browsers.
+      if (fallbackUrl && error instanceof TypeError && !controller.signal.aborted) return await fallback(fallbackUrl);
+      throw error;
     }
+    if (controller.signal.aborted) throw new Error('radio_metadata_aborted');
+    if (fallbackUrl && [404, 501].includes(response.status)) {
+      void response.body?.cancel().catch(() => {});
+      return await fallback(fallbackUrl);
+    }
+    return parseRadioMetadata(await readJson(response, controller.signal));
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);

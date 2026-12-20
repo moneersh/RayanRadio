@@ -120,6 +120,30 @@ describe('Shoutstream native status', () => {
     expect(wrapper.get('.shoutstream-status-message').text()).toBe('Station status is temporarily unavailable.');
   });
 
+  it('shows real station status when the metadata route is missing from the deployed backend', async () => {
+    const fetcher = vi.fn()
+      // A missing cross-origin route has no CORS headers, so the browser rejects fetch.
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(response({
+        station: 'Rayan FM', online: true, currentSong: 'Current broadcast',
+        currentListeners: 56, activeSource: null, updatedAt: new Date().toISOString(), stale: false,
+      }));
+    vi.stubGlobal('fetch', fetcher);
+    wrapper = mount(ShoutstreamStatus, {
+      props: { endpoint: 'https://admin.rayanfm.net/api/radio/metadata' },
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: { ar, en } })] },
+    });
+    await flushPromises();
+    expect(fetcher).toHaveBeenLastCalledWith('https://admin.rayanfm.net/api/radio/status',
+      expect.objectContaining({ credentials: 'omit', cache: 'no-store' }));
+    expect(wrapper.get('h2').text()).toBe('Current broadcast');
+    expect(wrapper.get('.shoutstream-status-stats dd').text()).toBe('56');
+    expect(wrapper.text()).not.toContain(en.radio.statusUnavailable);
+    expect(wrapper.text()).not.toContain('kbps');
+    expect(wrapper.emitted('load')).toHaveLength(1);
+    expect(wrapper.emitted('error')).toBeUndefined();
+  });
+
   it('honors hidden counts and labels stale history without rendering provider markup', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ ...fixture, currentListeners: null, stale: true,
       trackHistory: ['<img src=x onerror=alert(1)>'], historyStale: true })));
