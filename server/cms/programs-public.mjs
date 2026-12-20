@@ -207,7 +207,9 @@ function sitemap(data, programsOnly) {
       const path = route === '/' ? '/' : route + '/';
       const alternate = `/en${path}`;
       const modified = path === '/programs/' ? latest([data.updatedAt, data.page?.updatedAt, ...data.programs.map(program => program.updatedAt)]) : ['/about/', '/about/chairman-message/'].includes(path) ? data.aboutUpdatedAt : path === '/careers/' ? timestamp(data.careersUpdatedAt) : path === '/team/' ? data.staffUpdatedAt : null;
-      entries.push({ path, alternate, locale: 'ar', modified }, { path: alternate, alternate: path, locale: 'en', modified });
+      if (route === '/about/chairman-message' && !data.chairmanPublished) continue;
+      const portrait = route === '/about/chairman-message' ? data.chairmanImage : undefined;
+      entries.push({ path, alternate, locale: 'ar', modified, image: portrait }, { path: alternate, alternate: path, locale: 'en', modified, image: portrait });
     }
     entries.push({ path: '/news/', alternate: '/news/?lang=en', locale: 'ar' }, { path: '/news/?lang=en', alternate: '/news/', locale: 'en' });
   }
@@ -304,6 +306,8 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
         data.members = staff.members.filter(member => member?.active !== false && member?.deleted !== true);
         if (data.members.some(member => !member || typeof member.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(member.id))) throw new Error('invalid_public_staff');
         data.aboutUpdatedAt = timestamp(chairman?.updated_at);
+        data.chairmanPublished = Boolean(chairman);
+        data.chairmanImage = staffProfileImage({ image: chairman?.photo_url });
         data.staffUpdatedAt = latest([staff.metadata.lastUpdated, ...data.members.map(member => member.updatedAt)]);
         data.opportunities = hrStore ? await hrStore.publicList() : [];
         data.careersUpdatedAt = hrStore ? await hrStore.publicUpdatedAt() : null;

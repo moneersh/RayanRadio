@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ChairmanMessage from '../../features/about/components/ChairmanMessage.vue';
 import { useSeo } from '../../composables/useSeo';
@@ -9,7 +9,7 @@ import type { PublishedChairmanMessage } from '../../features/about/types/chairm
 
 const { t, locale } = useI18n();
 let readTracked = false;
-const chairmanMessage = ref<PublishedChairmanMessage | null>(null);
+const chairmanMessage = ref(inject<PublishedChairmanMessage | null>('prerender-chairman-message', null));
 
 useSeo();
 

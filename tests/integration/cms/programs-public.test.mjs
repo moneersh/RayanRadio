@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { renderProgramsPublic } from '../../../server/cms/programs-public.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
@@ -48,7 +49,7 @@ async function fixture(t) {
       const source = mode === 'storage-error' ? { data() { throw Error('D1 unavailable'); } } : store;
       return renderProgramsPublic(request, env, source, { hrStore: { async publicList() { return careers; }, async publicUpdatedAt() { if (mode === 'careers-error') throw Error('Careers metadata unavailable'); return careersModified; } }, contentStore: {
         async publicData() { if (mode === 'staff-error') throw Error('Staff unavailable'); return { members, metadata: { lastUpdated: staffModified } }; },
-        async publicChairman() { if (mode === 'chairman-error') throw Error('Chairman unavailable'); return { updated_at: '2026-01-20T12:00:00.000Z' }; },
+        async publicChairman() { if (mode === 'chairman-error') throw Error('Chairman unavailable'); return { updated_at: '2026-01-20T12:00:00.000Z', photo_url: 'https://rayanfm.net/media/chairman.webp' }; },
       }, fetcher: async incoming => {
         observed.push({ url: incoming.url, method: incoming.method, redirect: incoming.redirect, headers: [...incoming.headers] });
         if (mode === 'origin-error') throw Error('Origin unavailable');
@@ -192,6 +193,10 @@ test('directory cards and live sitemaps reflect publishing, edits, renames and a
   await checkSitemap('/programs-sitemap.xml', 2);
   await checkSitemap('/sitemap.xml', CORE_INDEXABLE_PATHS.length * 2 + 4);
   const mainMap = new JSDOM(await (await f.read('/sitemap.xml')).text(), { contentType: 'application/xml' }).window.document;
+  for (const path of ['/about/chairman-message/', '/en/about/chairman-message/']) {
+    const entry = [...mainMap.querySelectorAll('url')].find(item => item.querySelector('loc')?.textContent === origin + path);
+    assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, origin + '/media/chairman.webp');
+  }
   const locations = [...mainMap.querySelectorAll('url > loc')].map(value => value.textContent);
   assert.equal(new Set(locations).size, locations.length);
   for (const route of CORE_INDEXABLE_PATHS) {
@@ -397,4 +402,23 @@ test('a stalled origin body returns retryable noindex 503 within the eight-secon
   assert.equal(response.headers.get('Retry-After'), '60');
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.doesNotMatch(await response.text(), /برنامج جديد|Old directory|station-programs/);
+});
+
+test('chairman image discovery tracks both published language pages and excludes an unpublished message', async () => {
+  const portrait = origin + '/media/chairman.webp';
+  for (const chairman of [{ updated_at: '2026-01-20T12:00:00.000Z', photo_url: portrait }, null]) {
+    const response = await renderProgramsPublic(new Request(origin + '/sitemap.xml'), {}, {
+      async data() { return { programs: [], page: {} }; },
+    }, { contentStore: {
+      async publicData() { return { members: [], metadata: {} }; },
+      async publicChairman() { return chairman; },
+    } });
+    assert.equal(response.status, 200);
+    const document = new JSDOM(await response.text(), { contentType: 'application/xml' }).window.document;
+    const entries = [...document.querySelectorAll('url')].filter(entry => entry.querySelector('loc')?.textContent.includes('/about/chairman-message/'));
+    assert.equal(entries.length, chairman ? 2 : 0);
+    for (const entry of entries) {
+      assert.equal(entry.getElementsByTagNameNS('http://www.google.com/schemas/sitemap-image/1.1', 'loc')[0].textContent, portrait);
+    }
+  }
 });

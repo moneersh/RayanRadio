@@ -137,8 +137,8 @@ try {
         await writeFile(path.join(aliasDirectory, 'index.html'), html);
         legacyAliases++;
       }
-      const entry = `  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${program || member?.image ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`;
-      urls.push(entry);
+      const entry = `  <url><loc>${escape(seo.url)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}${program || member?.image || route === '/about/chairman-message' && content.chairman?.photo_url ? `<image:image><image:loc>${escape(seo.image)}</image:loc></image:image>` : ''}</url>`;
+      if (!seo.noindex) urls.push(entry);
       if (route === '/team') {
         const directoryModified = latestContentDate([staff.metadata.lastUpdated, ...staff.members.map(member => member.updatedAt)]);
         staffUrls.push(`  <url><loc>${escape(seo.url)}</loc>${directoryModified ? `<lastmod>${directoryModified}</lastmod>` : ''}${seo.alternates.map(item => `<xhtml:link rel="alternate" hreflang="${item.hreflang}" href="${escape(item.href)}"/>`).join('')}</url>`);

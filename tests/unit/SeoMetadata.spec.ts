@@ -119,7 +119,25 @@ describe('published content for search-engine HTML', () => {
       expect(seo.modifiedTime).toBe(chairman.last_published_at);
       expect(seo.image).toBe(chairman.photo_url);
       expect(seo.graph.some(item => item['@type'] === 'Article')).toBe(true);
+      expect(seo.title).toContain(chairman.name_en);
+      expect(seo.description).toContain(chairman.name_en);
+      expect(seo.graph.find(item => item['@type'] === 'Person')).toMatchObject({ name: chairman.name_en, alternateName: chairman.name_ar, image: { url: chairman.photo_url } });
+      expect(seo.imageWidth).toBeUndefined();
       expect(seoMetaTags(seo, 'en').some(tag => tag.property === 'article:published_time')).toBe(true);
+    } finally {
+      setPublishedChairman(null);
+    }
+  });
+  it('links the known bilingual founder to the station without labeling every chairman a founder', () => {
+    try {
+      setPublishedChairman({ ...chairman, name_en: 'Tarek Abu Saleh', name_ar: 'طارق أبو صالح' });
+      for (const locale of ['ar', 'en'] as const) {
+        const seo = pageSeo('/about/chairman-message', locale);
+        const person = seo.graph.find(item => item['@type'] === 'Person');
+        expect(seo.graph.find(item => item['@type'] === 'RadioStation')?.founder).toEqual({ '@id': person?.['@id'] });
+      }
+      setPublishedChairman(chairman);
+      expect(pageSeo('/about/chairman-message', 'en').graph.find(item => item['@type'] === 'RadioStation')?.founder).toBeUndefined();
     } finally {
       setPublishedChairman(null);
     }

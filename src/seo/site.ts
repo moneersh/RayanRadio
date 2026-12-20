@@ -112,10 +112,11 @@ export function pageSeo(path: string, locale: SiteLocale) {
   const keys: Record<string, keyof typeof messages.pages> = { '/': 'home', '/live': 'live', '/about': 'about', '/programs': 'programs', '/contact': 'contact', '/privacy-policy': 'privacyPolicy', '/terms-of-service': 'termsOfService' };
   const page = keys[clean] ? messages.pages[keys[clean]] as { metaTitle: string; metaDescription: string; ogTitle?: string; ogDescription?: string } : null;
   const opportunityTitle = opportunity ? (locale === 'ar' ? opportunity.title_ar || opportunity.title : opportunity.title || opportunity.title_ar) : '';
-  const chairmanTitle = locale === 'ar' ? 'كلمة رئيس مجلس الإدارة – ريان FM' : 'Message from the Chairman of the Board – Rayan FM';
+  const chairmanName = chairman ? (locale === 'ar' ? chairman.name_ar : chairman.name_en) : '';
+  const chairmanTitle = locale === 'ar' ? chairmanName + ' | كلمة رئيس مجلس الإدارة – ريان FM' : chairmanName + ' | Chairman’s Message – Rayan FM';
   const title = chairman ? chairmanTitle : team?.title || profile?.title || (careers ? `${privateCareers ? (locale === 'ar' ? 'تقديم طلب' : 'Application') : opportunityTitle || (locale === 'ar' ? 'فرص العمل والتطوع' : 'Careers & Opportunities')} | ${messages.seo.siteName} FM 90.2` : program ? `${locale === 'en' ? program.titleEn || program.title : program.title} | ${messages.seo.siteName} FM 90.2` : page?.metaTitle || `404 — ${messages['404'].title}`);
   const fullDescription = program ? articleMarkdownPlainText(locale === 'en' ? program.descriptionEn || program.description : program.description) : '';
-  const chairmanDescription = chairman ? articleMarkdownPlainText(locale === 'ar' ? chairman.message_ar : chairman.message_en).replace(/\s+/g, ' ').trim().slice(0, 280) : '';
+  const chairmanDescription = chairman ? (chairmanName + ' — ' + articleMarkdownPlainText(locale === 'ar' ? chairman.message_ar : chairman.message_en).replace(/\s+/g, ' ').trim()).slice(0, 280) : '';
   const description = chairman ? chairmanDescription : team?.description || profile?.description || (careers ? opportunity ? (locale === 'ar' ? opportunity.description_ar || opportunity.description : opportunity.description || opportunity.description_ar || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 280) : locale === 'ar' ? 'اكتشف فرص العمل والتطوع والتدريب والعمل الحر في إذاعة الريان، وتعرّف إلى متطلبات الفرص المتاحة وكيفية التقديم.' : 'Explore employment, volunteering, internships and freelance opportunities at Rayan FM, with current requirements and application details.' : program ? articleMarkdownPlainText(locale === 'en' ? program.seoDescriptionEn || program.seoDescription : program.seoDescription) || fullDescription || title : page?.metaDescription || messages['404'].description);
   const ogTitle = team?.ogTitle || page?.ogTitle || title;
   const ogDescription = team?.ogDescription || page?.ogDescription || description;
@@ -178,10 +179,13 @@ export function pageSeo(path: string, locale: SiteLocale) {
   if (team) graph.push(...team.graph.filter(item => item['@type'] !== 'CollectionPage'));
   if (chairman) {
     const articleId = `${url}#article`;
-    graph.push({
+    const personId = SITE_URL + '/about/chairman-message/#chairman';
+    const founder = chairman.name_en.trim().toLowerCase() === 'tarek abu saleh' && chairman.name_ar.trim() === 'طارق أبو صالح';
+    if (founder) Object.assign(station, { founder: { '@id': personId } });
+    graph.push({ '@type': 'Person', '@id': personId, name: chairmanName, alternateName: locale === 'ar' ? chairman.name_en : chairman.name_ar, image: { '@type': 'ImageObject', url: image }, url, jobTitle: locale === 'ar' ? 'رئيس مجلس الإدارة' : 'Chairman of the Board', worksFor: { '@id': SITE_URL + '/#station' } }, {
       '@type': 'Article', '@id': articleId, headline: title, description, image, inLanguage: locale,
       datePublished: publishedTime, dateModified: modifiedTime,
-      author: { '@type': 'Person', name: locale === 'ar' ? chairman.name_ar : chairman.name_en },
+      author: { '@id': personId },
       publisher: { '@id': `${SITE_URL}/#station` },
       mainEntityOfPage: { '@id': `${url}#webpage` },
     });
@@ -243,7 +247,7 @@ export function pageSeo(path: string, locale: SiteLocale) {
     graph.push({ '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: crumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, ...item })) });
     webpage.breadcrumb = { '@id': `${url}#breadcrumbs` };
   }
-  return { title, description, ogTitle, ogDescription, ogType: chairman ? 'article' : profile ? 'profile' : 'website', publishedTime, modifiedTime, url, image, imageAlt, imageWidth: profile ? profile.imageWidth : program ? undefined : 1200, imageHeight: profile ? profile.imageHeight : program ? undefined : 630, noindex, graph, alternates: [
+  return { title, description, ogTitle, ogDescription, ogType: chairman ? 'article' : profile ? 'profile' : 'website', publishedTime, modifiedTime, url, image, imageAlt, imageWidth: profile ? profile.imageWidth : program || chairman ? undefined : 1200, imageHeight: profile ? profile.imageHeight : program || chairman ? undefined : 630, noindex, graph, alternates: [
     { hreflang: 'ar', href: SITE_URL + localizedPath(clean, 'ar') },
     { hreflang: 'en', href: SITE_URL + localizedPath(clean, 'en') },
     { hreflang: 'x-default', href: SITE_URL + localizedPath(clean, 'ar') },
