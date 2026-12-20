@@ -49,12 +49,12 @@ describe('reactive page metadata and language navigation', () => {
 
   it('keeps the same page when switching the header language', async () => {
     const { wrapper, router } = await setup();
-    expect(wrapper.get('.language-button img').attributes('src')).toContain('/assets/flags/us.svg');
-    expect(wrapper.get('.language-button').text()).toBe('English');
+    expect(wrapper.get('.language-button img').attributes('src')).toContain('/assets/languages/english.png');
+    expect(wrapper.get('.language-button').attributes('aria-label')).toBe('Switch to English');
     await wrapper.get('.language-button').trigger('click');
     await flushPromises();
-    expect(wrapper.get('.language-button img').attributes('src')).toContain('/assets/flags/suwayda.svg');
-    expect(wrapper.get('.language-button').text()).toBe('العربية');
+    expect(wrapper.get('.language-button img').attributes('src')).toContain('/assets/languages/arabic.png');
+    expect(wrapper.get('.language-button').attributes('aria-label')).toBe('التبديل إلى العربية');
     expect(router.currentRoute.value.path).toBe('/en/programs/sabahak-ma-rama/');
     expect(wrapper.get('.brand').attributes('href')).toBe('/en/');
     await wrapper.get('.language-button').trigger('click');

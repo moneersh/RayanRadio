@@ -66,17 +66,17 @@
         <button
           type="button"
           class="language-button"
+          :lang="isArabic ? 'en' : 'ar'"
           :aria-label="isArabic ? 'Switch to English' : 'التبديل إلى العربية'"
           @click="toggleLanguage"
         >
           <img
-            class="language-flag"
-            :src="getAssetPath(isArabic ? 'assets/flags/us.svg' : 'assets/flags/suwayda.svg')"
+            class="language-image"
+            :src="getAssetPath(isArabic ? 'assets/languages/english.png' : 'assets/languages/arabic.png')"
             alt=""
-            width="24"
-            height="18"
+            width="108"
+            height="36"
           >
-          <span :lang="isArabic ? 'en' : 'ar'">{{ isArabic ? "English" : "العربية" }}</span>
         </button>
         <button
           type="button"
@@ -328,11 +328,13 @@ const navItems = [
   cursor: pointer;
   transition: background 180ms ease, border-color 180ms ease;
 }
-.language-flag { display: block; width: 24px; height: 18px; border-radius: 3px; object-fit: cover; flex-shrink: 0; }
+.language-button { padding: 0 6px; background: #fff; }
+.language-image { display: block; width: 108px; height: 36px; object-fit: contain; flex-shrink: 0; }
 .language-button:hover, .menu-button:hover, .menu-button.is-open {
   background: rgb(255 255 255 / 12%);
   border-color: #F57E20;
 }
+.language-button:hover { background: #f2f5fb; }
 .menu-button { display: none; width: 44px; padding: 0; }
 .mobile-nav { display: none; }
 .header-spacer { height: 92px; }
@@ -392,7 +394,8 @@ const navItems = [
   .brand-logo { width: 43px; height: 56px; }
   .brand-name { font-size: 17px; }
   .brand-frequency { font-size: 10px; }
-  .language-button { padding: 0 10px; }
+  .language-button { padding: 0 2px; }
+  .language-image { width: 90px; height: 30px; }
   .mobile-nav { padding-inline: 12px; max-height: calc(100dvh - 76px - var(--radio-player-height, calc(108px + env(safe-area-inset-bottom)))); }
 }
 
