@@ -78,6 +78,15 @@ function advanceAudio(audio: RecoveryAudio) {
   }, 1000);
 }
 
+function useFixedDeviceVolume() {
+  // Mobile Safari accepts volume writes without attenuating native output.
+  vi.stubGlobal('Audio', function FixedDeviceVolumeAudio() {
+    const element = new RecoveryAudio();
+    Object.defineProperty(element, 'volume', { get: () => 1, set: () => {} });
+    return element;
+  });
+}
+
 const recoveryWindow = STREAM_RECOVERY.stallTimeoutMs
   + STREAM_RECOVERY.watchdogIntervalMs + STREAM_RECOVERY.retryDelayMs;
 
@@ -107,6 +116,52 @@ afterEach(() => {
 });
 
 describe('long-running live radio recovery', () => {
+  it('silences restored zero volume when the device ignores media volume writes', async () => {
+    useFixedDeviceVolume();
+    controller = createShoutstreamPlayer({ meta: '' }, {
+      volume: 0,
+      muted: false,
+      onState: state => { latest = state; },
+    });
+    await controller.play();
+    const audio = RecoveryAudio.instances[0];
+    expect(audio.volume).toBe(1);
+    expect(audio.muted).toBe(true);
+    expect(latest).toMatchObject({ volume: 0, isMuted: false, isPlaying: true });
+
+    controller.setMuted(false);
+    expect(audio.muted).toBe(true);
+    controller.setVolume(0.4);
+    expect(audio.muted).toBe(false);
+    expect(latest).toMatchObject({ volume: 0.4, isMuted: false });
+  });
+
+  it('keeps zero-volume output silent through unmute and reconnect without changing requested preferences', async () => {
+    useFixedDeviceVolume();
+    const { player, audio } = await start();
+    player.setMuted(false);
+    expect(audio.muted).toBe(false);
+    player.setVolume(0);
+    expect(audio.volume).toBe(1);
+    expect(audio.muted).toBe(true);
+    player.setMuted(false);
+    expect(audio.muted).toBe(true);
+    expect(latest).toMatchObject({ volume: 0, isMuted: false });
+
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.muted).toBe(true);
+    expect(latest).toMatchObject({ volume: 0, isMuted: false, isPlaying: true });
+    expect(RecoveryAudio.instances).toEqual([audio]);
+
+    player.setMuted(true);
+    player.setVolume(0.6);
+    expect(audio.muted).toBe(false);
+    expect(latest).toMatchObject({ volume: 0.6, isMuted: false });
+  });
+
   it('detects a stationary playback clock without waiting, stalled or error events', async () => {
     const { audio } = await start();
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.stallTimeoutMs - STREAM_RECOVERY.watchdogIntervalMs);

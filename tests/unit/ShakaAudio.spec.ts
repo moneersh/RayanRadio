@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
 
+const adaptiveSource = 'https://media.example/live.mpd';
+const adaptiveBackup = 'https://media.example/backup.mpd';
+
 class FakeAudio extends EventTarget {
   src = '';
   preload = 'none';
   paused = true;
-  canPlayType() { return 'probably'; }
+  canPlayType(_type: string) { return ''; }
   play = vi.fn(() => { this.paused = false; return Promise.resolve(); });
   load = vi.fn(() => {
     this.paused = true;
@@ -72,7 +75,7 @@ let current: boolean;
 let onLoading: ReturnType<typeof vi.fn>;
 let onError: ReturnType<typeof vi.fn>;
 
-function setup(source = SHOUTSTREAM_LINKS.stream) {
+function setup(source = adaptiveSource) {
   engine = createShakaAudio({
     audio: () => audio as unknown as HTMLAudioElement,
     source,
@@ -82,7 +85,7 @@ function setup(source = SHOUTSTREAM_LINKS.stream) {
   return engine;
 }
 
-async function prepared(source = SHOUTSTREAM_LINKS.stream) {
+async function prepared(source = adaptiveSource) {
   const playback = setup(source);
   playback.prepare();
   await settle();
@@ -115,19 +118,54 @@ afterEach(async () => {
 });
 
 describe('Shaka radio engine', () => {
-  it('prepares the existing element for native AAC without starting playback', async () => {
+  it.each([
+    SHOUTSTREAM_LINKS.stream,
+    SHOUTSTREAM_LINKS.proxyStream,
+    'https://media.example/radio.aac',
+    'https://media.example/radio.mp3',
+    'https://media.example/live',
+  ])('keeps progressive radio native without importing or preparing a library (%s)', async source => {
+    const playback = setup(source);
+    playback.prepare();
+    await settle();
+    expect(installAll).not.toHaveBeenCalled();
+    expect(FakeShakaPlayer.instances).toHaveLength(0);
+    expect(audio.src).toBe('');
+    expect(audio.play).not.toHaveBeenCalled();
+    const start = playback.play(source, false, () => current);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.src).toBe(source);
+    await start;
+  });
+
+  it.each(['application/x-mpegurl', 'application/vnd.apple.mpegurl'])(
+    'keeps HLS native when the browser supports %s', async supportedType => {
+      const source = 'https://media.example/live.m3u8';
+      vi.spyOn(audio, 'canPlayType').mockImplementation(type => type === supportedType ? 'probably' : '');
+      const playback = setup(source);
+      playback.prepare();
+      await settle();
+      expect(installAll).not.toHaveBeenCalled();
+      const start = playback.play(source, false, () => current);
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.src).toBe(source);
+      await start;
+    },
+  );
+
+  it('prepares the optional adaptive engine without starting playback', async () => {
     const { shaka } = await prepared();
     expect(installAll).toHaveBeenCalledOnce();
     expect(shaka.attach).toHaveBeenCalledWith(audio, false);
     expect(shaka.configure).toHaveBeenCalledWith({ streaming: { processSrcEqualMetadata: false } });
-    expect(shaka.load).toHaveBeenCalledWith(SHOUTSTREAM_LINKS.stream, null, 'audio/aac');
+    expect(shaka.load).toHaveBeenCalledWith(adaptiveSource, null, 'application/dash+xml');
     expect(audio.preload).toBe('none');
     expect(audio.play).not.toHaveBeenCalled();
     expect(onLoading.mock.calls).toEqual([[true], [false]]);
   });
 
-  it('uses native playback immediately for a first tap before the import completes', async () => {
-    const playback = setup();
+  it('uses native playback synchronously for a first radio tap', async () => {
+    const playback = setup(SHOUTSTREAM_LINKS.stream);
     playback.prepare();
     const start = playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
     expect(audio.play).toHaveBeenCalledOnce();
@@ -141,12 +179,12 @@ describe('Shaka radio engine', () => {
     expect(FakeShakaPlayer.instances).toHaveLength(0);
   });
 
-  it('retains native AAC when Shaka does not support the browser', async () => {
+  it('uses the native fallback when Shaka does not support the browser', async () => {
     FakeShakaPlayer.supported = false;
     const playback = setup();
     playback.prepare();
     await settle();
-    await playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    await playback.play(adaptiveSource, false, () => current);
     expect(FakeShakaPlayer.instances).toHaveLength(0);
     expect(audio.play).toHaveBeenCalledOnce();
   });
@@ -156,18 +194,18 @@ describe('Shaka radio engine', () => {
     const playback = setup();
     playback.prepare();
     await settle();
-    await playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    await playback.play(adaptiveSource, false, () => current);
     expect(FakeShakaPlayer.instances).toHaveLength(0);
     expect(audio.play).toHaveBeenCalledOnce();
   });
 
   it('plays and reconnects a prepared source synchronously on the same element', async () => {
     const { playback, shaka } = await prepared();
-    const start = playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    const start = playback.play(adaptiveSource, false, () => current);
     expect(audio.play).toHaveBeenCalledOnce();
     await start;
     audio.paused = true;
-    const resume = playback.play(SHOUTSTREAM_LINKS.stream, true, () => current);
+    const resume = playback.play(adaptiveSource, true, () => current);
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(shaka.load).toHaveBeenCalledOnce();
@@ -185,10 +223,10 @@ describe('Shaka radio engine', () => {
       await Promise.resolve();
       audio.load();
     };
-    await playback.play(SHOUTSTREAM_LINKS.proxyStream, true, () => current);
-    expect(shaka.load).toHaveBeenLastCalledWith(SHOUTSTREAM_LINKS.proxyStream, null, 'audio/aac');
+    await playback.play(adaptiveBackup, true, () => current);
+    expect(shaka.load).toHaveBeenLastCalledWith(adaptiveBackup, null, 'application/dash+xml');
     expect(pauses).toEqual([true]);
-    expect(audio.src).toBe(SHOUTSTREAM_LINKS.proxyStream);
+    expect(audio.src).toBe(adaptiveBackup);
     expect(audio.play).toHaveBeenCalledOnce();
   });
 
@@ -198,7 +236,7 @@ describe('Shaka radio engine', () => {
     const playback = setup();
     playback.prepare();
     await settle();
-    const start = playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    const start = playback.play(adaptiveSource, false, () => current);
     current = false;
     attachment.resolve();
     await start;
@@ -209,7 +247,7 @@ describe('Shaka radio engine', () => {
     const { playback } = await prepared();
     const replacement = deferred();
     FakeShakaPlayer.loadResult = () => replacement.promise;
-    const start = playback.play(SHOUTSTREAM_LINKS.proxyStream, true, () => current);
+    const start = playback.play(adaptiveBackup, true, () => current);
     current = false;
     replacement.resolve();
     await start;
@@ -221,21 +259,21 @@ describe('Shaka radio engine', () => {
     const obsolete = deferred();
     let originalRequest = true;
     FakeShakaPlayer.loadResult = source => {
-      if (source === SHOUTSTREAM_LINKS.proxyStream) return obsolete.promise;
+      if (source === adaptiveBackup) return obsolete.promise;
       obsolete.reject(new Error('Superseded load'));
       return Promise.resolve();
     };
-    const oldStart = playback.play(SHOUTSTREAM_LINKS.proxyStream, true, () => originalRequest)
+    const oldStart = playback.play(adaptiveBackup, true, () => originalRequest)
       .catch(error => error);
     originalRequest = false;
-    await playback.play(SHOUTSTREAM_LINKS.stream, true, () => current);
+    await playback.play(adaptiveSource, true, () => current);
     expect(shaka.load.mock.calls.map(([source]) => source)).toEqual([
-      SHOUTSTREAM_LINKS.stream,
-      SHOUTSTREAM_LINKS.proxyStream,
-      SHOUTSTREAM_LINKS.stream,
+      adaptiveSource,
+      adaptiveBackup,
+      adaptiveSource,
     ]);
     expect(await oldStart).toMatchObject({ message: 'Superseded load' });
-    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.src).toBe(adaptiveSource);
     expect(audio.play).toHaveBeenCalledOnce();
     expect(audio.load).not.toHaveBeenCalled();
   });
@@ -263,7 +301,7 @@ describe('Shaka radio engine', () => {
     playback.prepare();
     await settle();
     const shaka = FakeShakaPlayer.instances[0];
-    const start = playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    const start = playback.play(adaptiveSource, false, () => current);
     playback.destroy();
     attachment.resolve();
     await start;
@@ -279,7 +317,7 @@ describe('Shaka radio engine', () => {
     playback.prepare();
     await settle();
     const shaka = FakeShakaPlayer.instances[0];
-    const start = playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    const start = playback.play(adaptiveSource, false, () => current);
     playback.destroy();
     loading.resolve();
     await start;
@@ -296,11 +334,11 @@ describe('Shaka radio engine', () => {
     await settle();
     const shaka = FakeShakaPlayer.instances[0];
     expect(shaka.destroy).toHaveBeenCalledOnce();
-    const start = playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    const start = playback.play(adaptiveSource, false, () => current);
     expect(audio.play).not.toHaveBeenCalled();
     cleanup.resolve();
     await start;
-    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.src).toBe(adaptiveSource);
     expect(audio.play).toHaveBeenCalledOnce();
   });
 
@@ -313,19 +351,19 @@ describe('Shaka radio engine', () => {
     playback.prepare();
     await settle();
     const shaka = FakeShakaPlayer.instances[0];
-    const start = playback.play(SHOUTSTREAM_LINKS.stream, false, () => current);
+    const start = playback.play(adaptiveSource, false, () => current);
     await vi.advanceTimersByTimeAsync(9999);
     expect(audio.play).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await start;
     expect(shaka.destroy).toHaveBeenCalledOnce();
-    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.src).toBe(adaptiveSource);
     expect(audio.play).toHaveBeenCalledOnce();
     hung.resolve();
     await settle();
     expect(shaka.load).toHaveBeenCalledTimes(stage === 'attach' ? 0 : 1);
     expect(audio.play).toHaveBeenCalledOnce();
-    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.src).toBe(adaptiveSource);
   });
 
   it('reports critical runtime errors only while the Shaka engine is active', async () => {

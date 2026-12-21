@@ -159,6 +159,18 @@ a:focus {
 }
 
 /* Improved mobile touch targets */
+@media (hover: none) and (pointer: coarse) {
+  /* Keep editable fields readable without triggering iOS input-focus zoom.
+     The override also covers route-scoped form styles loaded after this file. */
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="hidden"], [type="image"]),
+    textarea,
+    select
+  ) {
+    font-size: max(1rem, 16px) !important;
+  }
+}
+
 @media (max-width: 768px) {
   button,
   a,

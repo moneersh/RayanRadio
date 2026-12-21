@@ -75,7 +75,7 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
       }
       // Playback status is not an ownership token. A state-only reset during a
       // browser interruption must not disable the handler needed to resume it.
-    } catch { return false; }
+    } catch { /* An unavailable metadata getter must not disable supported remote controls. */ }
     return true;
   }
 
@@ -129,8 +129,9 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
       try {
         const metadata = new Metadata(init);
         session.metadata = metadata;
-        metadataMarker = session.metadata;
+        metadataMarker = metadata;
         metadataObserved = true;
+        try { metadataMarker = session.metadata; } catch { /* Metadata can be writable without being readable. */ }
         metadataKey = key;
       } catch { /* Metadata failure must never interrupt native audio or other controls. */ }
     }

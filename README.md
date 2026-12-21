@@ -5,9 +5,9 @@ The Arabic and English website for Rayan FM 90.2, serving Basalt Mountain and th
 - Website: [rayanfm.net](https://rayanfm.net/)
 - Repository: [moneersh/RayanRadio](https://github.com/moneersh/RayanRadio)
 
-The site includes Rayan Player powered by Shaka Player, station and program information, a YouTube program catalog, and an inquiry form. Arabic uses right-to-left layouts; English has its own `/en/` URLs. Production builds render readable HTML and metadata for both languages before JavaScript loads.
+The site includes Rayan Player, station and program information, a YouTube program catalog, and an inquiry form. Arabic uses right-to-left layouts; English has its own `/en/` URLs. Production builds render readable HTML and metadata for both languages before JavaScript loads.
 
-The radio uses Shaka Player 5.3.8 with one persistent native audio element for mobile background listening, automatic primary/proxy recovery, and Media Session controls for supported phone lock screens and Bluetooth receivers. Vue controls and Pinia state remain shared across pages. A native playback path preserves listening when Shaka is unavailable or Play arrives before its initialization begins. Current metadata and recent tracks come through the cached Cloudflare API. See [player behavior and verification](docs/PLAYER.md) for initialization, browser limits, and the real-device checklist.
+The radio uses a custom controller and one persistent native audio element, with automatic primary/proxy recovery and Media Session controls for supported phone lock screens and Bluetooth receivers. Progressive AAC/MP3 and extensionless streams start through native playback directly from the listener's action. Shaka Player 5.3.8 remains optional for HLS/DASH that the browser cannot play natively. Vue controls and Pinia state remain shared across pages. Current metadata and recent tracks come through the cached Cloudflare API. See [player behavior and verification](docs/PLAYER.md) for engine selection, browser limits, and the real-device checklist.
 
 ## Technology stack
 
@@ -15,7 +15,7 @@ The radio uses Shaka Player 5.3.8 with one persistent native audio element for m
 | --- | --- |
 | Frontend | Vue 3 + TypeScript + Vite |
 | State management | Pinia |
-| Player | Shaka Player |
+| Player | Native HTML audio + optional Shaka Player |
 | Background computations | Web Workers — listener-map geometry |
 | Web application configuration | Web App Manifest |
 
@@ -32,13 +32,13 @@ Vue.js 3
 ├── Pinia — shared playback state management
 └── Persistent global media player
     ├── Native HTML5 Audio — current SHOUTcast AAC stream
-    ├── Shaka Player — native AAC integration; HLS-ready
+    ├── Optional Shaka Player — HLS/DASH without native support
     ├── Media Session API
     ├── Automatic reconnection and primary/proxy failover
     └── Interruption recovery
 ```
 
-Shaka is already integrated with the current native AAC playback path. Switching the station to HLS would require an HLS stream URL; no station HLS source is configured today. Reconnection and interruption recovery operate within browser and operating-system limits.
+The current AAC stream starts without importing or preparing Shaka. Native-capable HLS also stays on the native element, selected through `canPlayType`. This mobile compatibility update keeps native Play synchronous and uses native mute at zero volume, including on iOS devices that ignore volume writes. No station HLS source is configured today. Reconnection and interruption recovery operate within browser and operating-system limits; see [mobile website behavior](docs/MOBILE_WEB.md) for layout and device verification.
 
 Google AdSense and Google Funding Choices are the selected advertising and consent services. Manual ads are restricted to reviewed news articles and require a valid runtime consent decision. Advertising stays disabled while account approval and message verification are pending; see the [monetization plan and recorded dashboard status](docs/MONETIZATION.md).
 
@@ -81,7 +81,7 @@ src/
 │   ├── contact/        # Inquiry API client
 │   ├── news/           # Published news, sharing copy, API, and state
 │   ├── programs/       # CMS programs, YouTube catalog, episodes
-│   ├── radio/          # Shaka player, schedule, listeners, radio analytics
+│   ├── radio/          # Playback controller, optional Shaka, schedule, analytics
 │   ├── sharing/        # Share dialog, platforms, clipboard integration
 │   └── staff/          # Published team directory and staff profiles
 ├── i18n/               # Arabic and English translations

@@ -46,11 +46,26 @@ export function createShakaAudio(options: ShakaAudioOptions) {
 
   const prepare = () => {
     if (preparation || destroyed || phase !== 'pending') return;
+    const type = mimeType(options.source);
+    // Progressive radio belongs to the native element. Preparing a library
+    // first can move play() outside the iOS/Android listener's tap handler.
+    if (type !== 'application/x-mpegurl' && type !== 'application/dash+xml') {
+      phase = 'native';
+      return;
+    }
     // Also covers non-browser rendering and environments without native Audio.
     if (typeof Audio === 'undefined' || typeof Audio.prototype.canPlayType !== 'function') {
       phase = 'native';
       return;
     }
+    try {
+      const element = options.audio();
+      if (element.canPlayType(type) || type === 'application/x-mpegurl'
+        && element.canPlayType('application/vnd.apple.mpegurl')) {
+        phase = 'native';
+        return;
+      }
+    } catch { /* Optional format detection must not disable the fallback. */ }
     preparation = loadLibrary().then(async shaka => {
       // A quick first tap selects native playback for this controller. Never
       // attach a late-loading library to an already playing element.

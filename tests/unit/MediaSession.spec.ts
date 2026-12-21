@@ -191,6 +191,38 @@ describe('radio media session bridge', () => {
     expect(handlers.get('pause')).toBeNull();
   });
 
+  it('keeps remote controls and state usable when the optional metadata getter throws', () => {
+    const { bridge, commands, session, handlers } = setup();
+    let publishedMetadata: MediaMetadata | null = null;
+    Object.defineProperty(session, 'metadata', {
+      get: () => { throw new Error('Metadata is unreadable'); },
+      set: (metadata: MediaMetadata | null) => { publishedMetadata = metadata; },
+      configurable: true,
+    });
+
+    bridge.update(playing({ title: 'Current broadcast' }));
+    expect(publishedMetadata).toMatchObject({ title: 'Current broadcast' });
+    expect(session.playbackState).toBe('playing');
+    const unchangedMetadata = publishedMetadata;
+    bridge.update(playing({ title: 'Current broadcast' }));
+    expect(publishedMetadata).toBe(unchangedMetadata);
+
+    // Remote Play must reach the controller within the native action, even
+    // when only the metadata part of the browser implementation is unusable.
+    handlers.get('play')?.({ action: 'play' });
+    expect(commands.play).toHaveBeenCalledOnce();
+    handlers.get('pause')?.({ action: 'pause' });
+    expect(commands.pause).toHaveBeenCalledOnce();
+    bridge.update({ playbackState: 'paused', title: 'Current broadcast' });
+    expect(session.playbackState).toBe('paused');
+
+    bridge.destroy();
+    expect(publishedMetadata).toBeNull();
+    expect(session.playbackState).toBe('none');
+    expect(handlers.get('play')).toBeNull();
+    expect(handlers.get('pause')).toBeNull();
+  });
+
   it('contains metadata construction failures and rejected or throwing audio actions', async () => {
     class BrokenMetadata extends FakeMetadata { constructor() { super(); throw new Error('Unsupported metadata'); } }
     const { session, handlers } = setup();

@@ -487,7 +487,10 @@ test('Arabic and English News controls have a fixed nonced client and a working 
     assert.equal(player.querySelector('.news-radio-artwork img').getAttribute('src'), 'https://rayanfm.net/assets/logos/rayan-logo.png');
     assert.equal(document.querySelectorAll('audio').length, 0, 'No audio resource is created before a listener action');
     const policy = response.headers.get('Content-Security-Policy');
-    assert.ok(policy.includes('media-src https://broadcast.shoutstream.co.uk;'));
+    assert.equal(document.querySelector('link[rel="manifest"]').href, 'https://rayanfm.net/manifest.json');
+    assert.ok(document.querySelector('meta[name="viewport"]').content.includes('interactive-widget=resizes-content'));
+    assert.ok(policy.includes("manifest-src 'self' https://rayanfm.net;"));
+    assert.ok(policy.includes('media-src https://broadcast.shoutstream.co.uk https://broadcast.shoutstream.co.uk:8078;'));
     assert.ok(policy.includes('img-src \'self\' https://rayanfm.net https://www.rayanfm.net https://admin.rayanfm.net https://broadcast.shoutstream.co.uk https://broadcast.shoutstream.co.uk:2020;'));
     assert.ok(policy.includes('connect-src \'self\' https://broadcast.shoutstream.co.uk https://admin.rayanfm.net;'));
     assert.ok(!policy.includes('unsafe-inline'));

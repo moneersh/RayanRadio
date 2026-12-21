@@ -248,7 +248,9 @@ export function createShoutstreamPlayer(
   const syncVolume = () => {
     if (audio) {
       audio.volume = volume;
-      audio.muted = muted;
+      // iOS keeps media volume under hardware control, including a requested
+      // zero. Native mute must still silence it without changing preferences.
+      audio.muted = muted || volume === 0;
     }
   };
   const restoreAudioSession = () => {
@@ -816,7 +818,7 @@ export function createShoutstreamPlayer(
     const element = new Audio();
     element.preload = "none";
     element.volume = volume;
-    element.muted = muted;
+    element.muted = muted || volume === 0;
     const cleanups: (() => void)[] = [];
     const bind = (
       event: keyof HTMLMediaElementEventMap,
