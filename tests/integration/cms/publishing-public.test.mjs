@@ -20,6 +20,15 @@ function trustedRadioClient(document) {
 function officialSocialLinks(document) {
   const links = [...document.querySelectorAll('.site-footer .social-link')];
   assert.equal(links.length, 9);
+  const primary = [...document.querySelectorAll('.site-footer .social-link--primary')];
+  assert.deepEqual(primary.map(link => link.getAttribute('aria-label')), ['Facebook', 'Instagram', 'YouTube']);
+  assert.equal(document.querySelectorAll('.site-footer .social-link--secondary').length, 6);
+  assert.ok(links.every(link => link.textContent.includes(link.getAttribute('aria-label'))), 'Every social link shows its platform name');
+  const community = document.querySelector('.site-footer > .footer-community');
+  const legal = document.querySelector('.site-footer .footer-legal-links');
+  assert.ok(community && legal);
+  assert.ok(links.every(link => community.contains(link)));
+  assert.ok(community.compareDocumentPosition(legal) & 4, 'Social section precedes footer legal links');
   for (const [label, href] of [
     ['LinkedIn', 'https://www.linkedin.com/company/rayanfm/posts/'],
     ['Telegram', 'https://t.me/RayanFM902'],
@@ -32,6 +41,9 @@ function officialSocialLinks(document) {
   }
   assert.ok(links.every(link => link.getAttribute('aria-label') && link.target === '_blank'
     && link.relList.contains('noopener') && link.relList.contains('noreferrer')));
+  const feed = document.querySelector('.site-footer .footer-links + .footer-feed-link');
+  assert.ok(feed, 'News RSS remains directly below utility navigation');
+  assert.equal(feed.href, NEWS_FEEDS[document.documentElement.lang]);
 }
 
 const sample = {
