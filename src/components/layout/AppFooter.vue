@@ -21,71 +21,35 @@
           </p>
         </div>
         <div class="footer-primary-links">
-          <a
+          <FooterSocialCard
             v-for="social in primarySocials"
             :key="social.key"
-            :href="social.url"
-            class="social-link social-link--primary"
-            :data-platform="social.key"
-            target="_blank"
-            rel="noopener noreferrer"
-            :aria-label="social.name"
-            :title="social.name"
-          >
-            <svg
-              class="social-icon"
-              width="32"
-              height="32"
-              viewBox="0 0 24 24"
-              :fill="social.outline ? 'none' : 'currentColor'"
-              :stroke="social.outline ? 'currentColor' : undefined"
-              :stroke-width="social.outline ? 1.8 : undefined"
-              aria-hidden="true"
-            ><path :d="social.path" /></svg>
-            <span class="social-copy">
-              <strong
-                class="social-name"
-                dir="ltr"
-              >{{ social.name }}</strong>
-              <span class="social-action">{{ communityCopy.actions[social.key] }}</span>
-            </span>
-            <span
-              class="social-arrow"
-              aria-hidden="true"
-            >↗</span>
-          </a>
+            :channel="social"
+            priority="primary"
+            :action="communityCopy.actions[social.key]"
+          />
         </div>
         <div class="footer-other-channels">
           <p class="footer-more-label">
             {{ communityCopy.more }}
           </p>
           <div class="footer-secondary-links">
-            <a
+            <FooterSocialCard
               v-for="social in secondarySocials"
               :key="social.key"
-              :href="social.url"
-              class="social-link social-link--secondary"
-              :data-platform="social.key"
-              target="_blank"
-              rel="noopener noreferrer"
-              :aria-label="social.name"
-              :title="social.name"
-            >
-              <svg
-                class="social-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                :fill="social.outline ? 'none' : 'currentColor'"
-                :stroke="social.outline ? 'currentColor' : undefined"
-                :stroke-width="social.outline ? 1.8 : undefined"
-                aria-hidden="true"
-              ><path :d="social.path" /></svg>
-              <span
-                class="social-name"
-                dir="ltr"
-              >{{ social.name }}</span>
-            </a>
+              :channel="social"
+              priority="secondary"
+              :action="communityCopy.actions[social.key]"
+            />
+          </div>
+          <div class="footer-tertiary-links">
+            <FooterSocialCard
+              v-for="social in tertiarySocials"
+              :key="social.key"
+              :channel="social"
+              priority="tertiary"
+              :action="communityCopy.actions[social.key]"
+            />
           </div>
         </div>
       </div>
@@ -190,7 +154,8 @@ import { localizedPath } from "../../seo/site";
 import { useSiteStore } from "../../stores/useSiteStore";
 import logoUrl from "../../assets/logos/logo.png";
 import PrivacySettings from "../../features/monetization/PrivacySettings.vue";
-import { FOOTER_CHANNELS, FOOTER_PRIMARY_KEYS, FOOTER_COMMUNITY_COPY } from "../../../shared/footer-community.mjs";
+import FooterSocialCard from "./FooterSocialCard.vue";
+import { FOOTER_CHANNELS, FOOTER_PRIMARY_KEYS, FOOTER_SECONDARY_KEYS, FOOTER_TERTIARY_KEYS, FOOTER_COMMUNITY_COPY } from "../../../shared/footer-community.mjs";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
@@ -205,7 +170,8 @@ const socialItems = computed(() => {
   });
 });
 const primarySocials = computed(() => FOOTER_PRIMARY_KEYS.flatMap(key => socialItems.value.filter(channel => channel.key === key)));
-const secondarySocials = computed(() => socialItems.value.filter(channel => !FOOTER_PRIMARY_KEYS.includes(channel.key)));
+const secondarySocials = computed(() => FOOTER_SECONDARY_KEYS.flatMap(key => socialItems.value.filter(channel => channel.key === key)));
+const tertiarySocials = computed(() => FOOTER_TERTIARY_KEYS.flatMap(key => socialItems.value.filter(channel => channel.key === key)));
 const quickLinks = [
   { path: "/", key: "nav.home" },
   { path: "/live", key: "nav.live" },

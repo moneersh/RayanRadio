@@ -22,7 +22,12 @@ function officialSocialLinks(document) {
   assert.equal(links.length, 9);
   const primary = [...document.querySelectorAll('.site-footer .social-link--primary')];
   assert.deepEqual(primary.map(link => link.getAttribute('aria-label')), ['Facebook', 'Instagram', 'YouTube']);
-  assert.equal(document.querySelectorAll('.site-footer .social-link--secondary').length, 6);
+  const secondary = [...document.querySelectorAll('.site-footer .social-link--secondary')];
+  assert.deepEqual(secondary.map(link => link.getAttribute('aria-label')), ['TikTok', 'WhatsApp Channel', 'LinkedIn']);
+  const tertiary = [...document.querySelectorAll('.site-footer .social-link--tertiary')];
+  assert.deepEqual(tertiary.map(link => link.getAttribute('aria-label')), ['Google Profile', 'X', 'Telegram']);
+  assert.ok(links.every(link => link.querySelector('.social-copy .social-name')
+    && link.querySelector('.social-copy .social-action')?.textContent.trim()), 'All nine social cards show the same name and action structure');
   assert.ok(links.every(link => link.textContent.includes(link.getAttribute('aria-label'))), 'Every social link shows its platform name');
   const community = document.querySelector('.site-footer > .footer-community');
   const legal = document.querySelector('.site-footer .footer-legal-links');
