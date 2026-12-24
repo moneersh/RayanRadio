@@ -12,7 +12,19 @@ export interface FooterCommunityCopy {
   readonly description: string;
   readonly more: string;
   readonly actions: Readonly<Record<FooterChannelKey, string>>;
+  readonly sharing: FooterShareCopy;
 }
+export interface FooterShareCopy {
+  readonly share: string;
+  readonly shareAll: string;
+  readonly shareChannel: string;
+  readonly title: string;
+  readonly copied: string;
+  readonly copiedAll: string;
+  readonly shared: string;
+  readonly failed: string;
+}
+export declare const FOOTER_SHARE_ICON_PATH: string;
 export declare const FOOTER_CHANNELS: readonly FooterChannel[];
 export declare const FOOTER_PRIMARY_KEYS: readonly FooterChannelKey[];
 export declare const FOOTER_SECONDARY_KEYS: readonly FooterChannelKey[];
