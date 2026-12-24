@@ -4,21 +4,47 @@
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
   >
     <section
+      ref="communitySection"
       class="footer-community"
+      :data-footer-locale="locale === 'ar' ? 'ar' : 'en'"
       aria-labelledby="footer-social-title"
       :dir="locale === 'ar' ? 'rtl' : 'ltr'"
     >
       <div class="footer-community-inner container mx-auto">
-        <div class="footer-community-heading">
-          <p class="footer-community-eyebrow">
-            {{ communityCopy.eyebrow }}
-          </p>
-          <h2 id="footer-social-title">
-            {{ communityCopy.title }}
-          </h2>
-          <p class="footer-community-description">
-            {{ communityCopy.description }}
-          </p>
+        <div class="footer-community-header">
+          <div class="footer-community-heading">
+            <p class="footer-community-eyebrow">
+              {{ communityCopy.eyebrow }}
+            </p>
+            <h2 id="footer-social-title">
+              {{ communityCopy.title }}
+            </h2>
+            <p class="footer-community-description">
+              {{ communityCopy.description }}
+            </p>
+          </div>
+          <button
+            class="footer-share-button footer-share-all"
+            type="button"
+            data-footer-share="all"
+            :aria-label="communityCopy.sharing.shareAll"
+            :title="communityCopy.sharing.shareAll"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path :d="FOOTER_SHARE_ICON_PATH" />
+            </svg>
+            <span data-footer-share-label>{{ communityCopy.sharing.shareAll }}</span>
+          </button>
         </div>
         <div class="footer-primary-links">
           <FooterSocialCard
@@ -27,6 +53,7 @@
             :channel="social"
             priority="primary"
             :action="communityCopy.actions[social.key]"
+            :share-copy="communityCopy.sharing"
           />
         </div>
         <div class="footer-other-channels">
@@ -40,6 +67,7 @@
               :channel="social"
               priority="secondary"
               :action="communityCopy.actions[social.key]"
+              :share-copy="communityCopy.sharing"
             />
           </div>
           <div class="footer-tertiary-links">
@@ -49,9 +77,18 @@
               :channel="social"
               priority="tertiary"
               :action="communityCopy.actions[social.key]"
+              :share-copy="communityCopy.sharing"
             />
           </div>
         </div>
+        <p
+          class="footer-share-status"
+          data-footer-share-status
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          hidden
+        />
       </div>
     </section>
 
@@ -148,18 +185,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { useI18n } from "vue-i18n";
 import { localizedPath } from "../../seo/site";
 import { useSiteStore } from "../../stores/useSiteStore";
 import logoUrl from "../../assets/logos/logo.png";
 import PrivacySettings from "../../features/monetization/PrivacySettings.vue";
 import FooterSocialCard from "./FooterSocialCard.vue";
-import { FOOTER_CHANNELS, FOOTER_PRIMARY_KEYS, FOOTER_SECONDARY_KEYS, FOOTER_TERTIARY_KEYS, FOOTER_COMMUNITY_COPY } from "../../../shared/footer-community.mjs";
+import { FOOTER_CHANNELS, FOOTER_PRIMARY_KEYS, FOOTER_SECONDARY_KEYS, FOOTER_TERTIARY_KEYS, FOOTER_COMMUNITY_COPY, FOOTER_SHARE_ICON_PATH } from "../../../shared/footer-community.mjs";
+import { installFooterSharing } from "../../features/sharing/services/footer-share";
 
 const { t, locale } = useI18n();
 const siteStore = useSiteStore();
 const logoError = ref(false);
+const communitySection = ref<HTMLElement | null>(null);
+let stopFooterSharing: (() => void) | undefined;
+onMounted(() => { if (communitySection.value) stopFooterSharing = installFooterSharing(communitySection.value); });
+onBeforeUnmount(() => stopFooterSharing?.());
 const currentYear = new Date().getFullYear();
 const communityCopy = computed(() => FOOTER_COMMUNITY_COPY[locale.value === 'ar' ? 'ar' : 'en']);
 const socialItems = computed(() => {

@@ -8,6 +8,7 @@ import { CmsError } from '../../../server/cms/errors.mjs';
 import { renderPublishingPublic } from '../../../server/cms/publishing-public.mjs';
 import { createPublishingCenter } from '../../../server/cms/publishing.mjs';
 import { NEWS_FEEDS, NEWS_WEBSUB_HUB } from '../../../shared/news-discovery.mjs';
+import { FOOTER_CHANNELS, FOOTER_COMMUNITY_COPY } from '../../../shared/footer-community.mjs';
 
 function trustedRadioClient(document) {
   const scripts = [...document.querySelectorAll('script[data-news-radio-client]')];
@@ -32,23 +33,44 @@ function officialSocialLinks(document) {
   const community = document.querySelector('.site-footer > .footer-community');
   const legal = document.querySelector('.site-footer .footer-legal-links');
   assert.ok(community && legal);
+  const locale = document.documentElement.lang;
+  const sharing = FOOTER_COMMUNITY_COPY[locale].sharing;
+  assert.equal(community.dataset.footerLocale, locale);
   assert.ok(links.every(link => community.contains(link)));
   assert.ok(community.compareDocumentPosition(legal) & 4, 'Social section precedes footer legal links');
-  for (const [label, href] of [
-    ['LinkedIn', 'https://www.linkedin.com/company/rayanfm/posts/'],
-    ['Telegram', 'https://t.me/RayanFM902'],
-  ]) {
+  for (const { key, name: label, url: href } of FOOTER_CHANNELS) {
     const link = links.find(item => item.getAttribute('aria-label') === label);
     assert.ok(link, `${label} has an accessible station footer link`);
     assert.equal(link.href, href);
     assert.equal(link.title, label);
     assert.ok(link.querySelector('svg[aria-hidden="true"] path'));
+    const card = link.closest('.social-card');
+    assert.ok(card, `${label} link belongs to a social card`);
+    const share = card.querySelector(`button[data-footer-share="${key}"]`);
+    assert.ok(share, `${label} has its own share button`);
+    assert.equal(link.contains(share), false, 'Share is separate from the profile navigation link');
+    assert.equal(share.type, 'button');
+    assert.equal(share.getAttribute('aria-label'), sharing.shareChannel.replace('{channel}', label));
+    assert.equal(share.title, share.getAttribute('aria-label'));
+    assert.equal(share.querySelector('[data-footer-share-label]')?.textContent.trim(), sharing.share);
+    assert.ok(share.querySelector('svg[aria-hidden="true"]'));
   }
+  const shareAll = community.querySelector('button[data-footer-share="all"]');
+  assert.ok(shareAll?.closest('.footer-community-header'), 'One compact share-all action belongs to the community header');
+  assert.equal(shareAll.type, 'button');
+  assert.equal(shareAll.getAttribute('aria-label'), sharing.shareAll);
+  assert.equal(shareAll.querySelector('[data-footer-share-label]')?.textContent.trim(), sharing.shareAll);
+  assert.equal(community.querySelectorAll('button[data-footer-share]').length, 10);
+  const status = community.querySelector('[data-footer-share-status]');
+  assert.ok(status);
+  assert.equal(status.getAttribute('role'), 'status');
+  assert.equal(status.getAttribute('aria-live'), 'polite');
+  assert.equal(status.hidden, true);
   assert.ok(links.every(link => link.getAttribute('aria-label') && link.target === '_blank'
     && link.relList.contains('noopener') && link.relList.contains('noreferrer')));
   const feed = document.querySelector('.site-footer .footer-links + .footer-feed-link');
   assert.ok(feed, 'News RSS remains directly below utility navigation');
-  assert.equal(feed.href, NEWS_FEEDS[document.documentElement.lang]);
+  assert.equal(feed.href, NEWS_FEEDS[locale]);
 }
 
 const sample = {
