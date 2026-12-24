@@ -181,6 +181,8 @@ describe('official channel click analytics', () => {
     ['google', 'https://profile.google/@rayanfm.90.2'],
     ['x', 'https://x.com/RayanFMRadio'],
     ['tiktok', 'https://www.tiktok.com/@rayanfmradio'],
+    ['linkedin', 'https://www.linkedin.com/company/rayanfm/posts/'],
+    ['telegram', 'https://t.me/RayanFM902'],
     ['whatsapp', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'],
   ])('measures an official %s profile visit using its canonical public URL', (channel, url) => {
     page.location += '?email=private@example.com#phone=123';

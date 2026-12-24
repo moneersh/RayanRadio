@@ -122,6 +122,10 @@ test('edge search metadata stays aligned with the Vue route metadata in both lan
     const detail = await documentOf(await f.read(`${prefix}/programs/new-program/`));
     assert.equal(detail.title, `${locale === 'en' ? sample.titleEn : sample.title} | ${messages.seo.siteName} FM 90.2`);
     assert.equal(meta(detail, 'meta[name="description"]'), locale === 'en' ? sample.seoDescriptionEn : sample.seoDescription);
+    for (const document of [directory, detail]) {
+      const station = schema(document).find(node => node['@type'] === 'RadioStation');
+      for (const channel of ['https://www.linkedin.com/company/rayanfm/posts/', 'https://t.me/RayanFM902']) assert.ok(station.sameAs.includes(channel));
+    }
   }
 });
 

@@ -17,6 +17,40 @@ function trustedRadioClient(document) {
   assert.equal(scripts[0].hasAttribute('src'), false);
 }
 
+function officialSocialLinks(document) {
+  const links = [...document.querySelectorAll('.site-footer .social-link')];
+  assert.equal(links.length, 9);
+  const primary = [...document.querySelectorAll('.site-footer .social-link--primary')];
+  assert.deepEqual(primary.map(link => link.getAttribute('aria-label')), ['Facebook', 'Instagram', 'YouTube']);
+  const secondary = [...document.querySelectorAll('.site-footer .social-link--secondary')];
+  assert.deepEqual(secondary.map(link => link.getAttribute('aria-label')), ['TikTok', 'WhatsApp Channel', 'LinkedIn']);
+  const tertiary = [...document.querySelectorAll('.site-footer .social-link--tertiary')];
+  assert.deepEqual(tertiary.map(link => link.getAttribute('aria-label')), ['Google Profile', 'X', 'Telegram']);
+  assert.ok(links.every(link => link.querySelector('.social-copy .social-name')
+    && link.querySelector('.social-copy .social-action')?.textContent.trim()), 'All nine social cards show the same name and action structure');
+  assert.ok(links.every(link => link.textContent.includes(link.getAttribute('aria-label'))), 'Every social link shows its platform name');
+  const community = document.querySelector('.site-footer > .footer-community');
+  const legal = document.querySelector('.site-footer .footer-legal-links');
+  assert.ok(community && legal);
+  assert.ok(links.every(link => community.contains(link)));
+  assert.ok(community.compareDocumentPosition(legal) & 4, 'Social section precedes footer legal links');
+  for (const [label, href] of [
+    ['LinkedIn', 'https://www.linkedin.com/company/rayanfm/posts/'],
+    ['Telegram', 'https://t.me/RayanFM902'],
+  ]) {
+    const link = links.find(item => item.getAttribute('aria-label') === label);
+    assert.ok(link, `${label} has an accessible station footer link`);
+    assert.equal(link.href, href);
+    assert.equal(link.title, label);
+    assert.ok(link.querySelector('svg[aria-hidden="true"] path'));
+  }
+  assert.ok(links.every(link => link.getAttribute('aria-label') && link.target === '_blank'
+    && link.relList.contains('noopener') && link.relList.contains('noreferrer')));
+  const feed = document.querySelector('.site-footer .footer-links + .footer-feed-link');
+  assert.ok(feed, 'News RSS remains directly below utility navigation');
+  assert.equal(feed.href, NEWS_FEEDS[document.documentElement.lang]);
+}
+
 const sample = {
   id: 'article-1', slug: 'station-news', title: 'أخبار الريان & المجتمع', summary: 'Station news & community updates.',
   body: 'المقطع الأول.\n\nA second paragraph with <script>alert("x")</script> & quotations.',
@@ -345,10 +379,9 @@ test('Arabic archive and empty state share the station logo, navigation, social 
     assert.ok(Number(image.width) > 0 && Number(image.height) > 0);
   }
   const social = [...document.querySelectorAll('.social-link')];
-  assert.equal(social.length, 7);
+  officialSocialLinks(document);
   assert.ok(social.some(link => link.href === 'https://www.facebook.com/RayanFMRadio'));
   assert.ok(social.some(link => link.href === 'https://www.instagram.com/rayanfm.90.2/'));
-  assert.ok(social.every(link => link.getAttribute('aria-label') && link.rel.includes('noopener')));
   assert.equal(document.querySelector('.footer-referral'), null, 'Global footer has no advertising placement');
   assert.equal(document.querySelector('a[href*="aff.php"]'), null);
   assert.ok(document.querySelector('.footer-legal-links a[href="https://rayanfm.net/terms-of-service/"]'));
@@ -365,6 +398,7 @@ test('English interface preserves pagination and falls back to the original when
   const english = new JSDOM(await (await f.read('/news/?page=2&lang=en')).text()).window.document;
   assert.equal(english.documentElement.lang, 'en');
   assert.equal(english.documentElement.dir, 'ltr');
+  officialSocialLinks(english);
   assert.equal(english.querySelector('h1').textContent, 'News & Updates');
   assert.equal(english.querySelector('.main-nav a').href, 'https://rayanfm.net/en/');
   assert.equal([...english.querySelectorAll('.main-nav a')][1].href, 'https://rayanfm.net/en/live/');
@@ -566,10 +600,11 @@ test('archive and articles expose Smart Share triggers, canonical share URLs and
   assert.equal(dialog.querySelector('[data-news-share-copy="stream"]').hidden, true);
   assert.ok(dialog.querySelector('[data-news-share-qr]'));
   assert.equal(archive.querySelectorAll('[data-news-share-dialog]').length, 1);
-  assert.equal(archive.querySelectorAll('.social-link').length, 7);
+  officialSocialLinks(archive);
   assert.equal(archive.querySelectorAll('script:not([data-news-radio-client])').length, 1);
 
   const article = new JSDOM(await (await f.read('/news/station-news/')).text()).window.document;
+  officialSocialLinks(article);
   const articleTrigger = article.querySelector('.news-share-trigger-article');
   assert.ok(articleTrigger);
   assert.equal(articleTrigger.getAttribute('data-share-type'), 'news');
@@ -584,6 +619,7 @@ test('archive and articles expose Smart Share triggers, canonical share URLs and
   assert.equal(article.querySelectorAll('.news-share-trigger').length, 2, 'Article and player share controls use one dialog');
   assert.equal(article.querySelectorAll('img').length, 5, 'Only header (including language image), footer, radio and article images remain');
   const english = new JSDOM(await (await f.read('/news/station-news/?lang=en')).text()).window.document;
+  officialSocialLinks(english);
   const englishTrigger = english.querySelector('.news-share-trigger-article');
   assert.equal(englishTrigger.getAttribute('data-share-url'), 'https://rayanfm.net/news/station-news/');
   assert.ok(englishTrigger.getAttribute('aria-label').startsWith('Share '));

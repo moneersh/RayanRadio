@@ -13,6 +13,7 @@ export interface SiteSettings {
     facebook?: string;
     instagram?: string;
     youtube?: string;
+    linkedin?: string;
     telegram?: string;
     x?: string;
     tiktok?: string;

@@ -67,6 +67,8 @@ src/pages/
 - `src/news-radio-entry.ts` builds the standalone radio/navigation/sharing client used by the server-rendered News fallback. `scripts/build/news-radio-client.mjs` reads the shared player stylesheet from `src/features/radio/styles/radio-player.css` and generates `server/cms/news-radio-client.mjs`.
 - `shared/` contains contracts used by frontend and backend code. Keeping these outside `src/features/` lets Workers and Node scripts import them without loading Vue or browser assets.
 
+`shared/footer-community.mjs` owns the footer's three ordered social tiers, bilingual community copy, News markup, and shared styles. Facebook/Instagram/YouTube lead; TikTok/WhatsApp Channel/LinkedIn are second; Google Profile/X/Telegram are third. Vue uses `FooterSocialCard.vue` for the same card design at progressively smaller sizes while retaining the configured profile URLs. After changing `FOOTER_COMMUNITY_STYLES`, run `node scripts/build/news-radio-client.mjs` (also part of `npm run cms:build`) to regenerate `src/assets/styles/footer-community.css`; edit the shared source rather than that generated stylesheet.
+
 Published routes, API endpoints and public asset URLs remain stable. Moving a source file must update imports, test mocks, direct filesystem reads, build scripts and documentation. Browser asset imports belong in `site.ts`; scripts that run directly in Node should use the constants-only `siteIdentity.ts`.
 
 ## Cleanup decisions

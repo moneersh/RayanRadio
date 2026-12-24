@@ -1,8 +1,11 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+import { FOOTER_COMMUNITY_STYLES } from '../../shared/footer-community.mjs';
 
 const root = new URL('../../', import.meta.url);
+writeFileSync(new URL('src/assets/styles/footer-community.css', root),
+  `/* Generated from shared/footer-community.mjs; edit FOOTER_COMMUNITY_STYLES there. */\n${FOOTER_COMMUNITY_STYLES.trim()}\n`);
 const result = await build({
   absWorkingDir: fileURLToPath(root), entryPoints: ['src/news-radio-entry.ts'],
   bundle: true, write: false, format: 'iife', platform: 'browser', target: 'es2020',
