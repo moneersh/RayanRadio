@@ -47,7 +47,9 @@ test('newly published opportunities immediately have localized crawlable HTML an
         assert.ok(d.querySelector('#site-footer'));
         assert.ok(d.querySelector('script[src="/assets/index-current.js"]'));
         assert.ok(d.querySelector('link[href="/assets/programs-current.css"]'));
-        assert.ok(JSON.parse(d.querySelector('script[type="application/ld+json"]').textContent)['@graph']);
+        const graph = JSON.parse(d.querySelector('script[type="application/ld+json"]').textContent)['@graph'];
+        const station = graph.find(node => node['@type'] === 'RadioStation');
+        for (const channel of ['https://www.linkedin.com/company/rayanfm/posts/', 'https://t.me/RayanFM902']) assert.ok(station.sameAs.includes(channel));
     }
     for (const prefix of ['', '/en']) {
         const directory = await dom(await f.read(prefix + '/careers/'));

@@ -2,7 +2,7 @@ import type { SiteSettings } from "../types/site";
 import logoUrl from "../assets/logos/logo.png";
 import { radioConfig } from "../features/radio/config/radio";
 
-import { SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL, GOOGLE_PROFILE_URL } from "./siteIdentity";
+import { SITE_FAVICON, STATION_EMAIL, WHATSAPP_CHANNEL, GOOGLE_PROFILE_URL, LINKEDIN_COMPANY_URL, TELEGRAM_CHANNEL } from "./siteIdentity";
 
 /** Public station configuration shared by every page. */
 export const SITE_SETTINGS: Readonly<SiteSettings> = Object.freeze({
@@ -29,6 +29,8 @@ export const SITE_SETTINGS: Readonly<SiteSettings> = Object.freeze({
     google: GOOGLE_PROFILE_URL,
     x: "https://x.com/RayanFMRadio",
     tiktok: "https://www.tiktok.com/@rayanfmradio",
+    linkedin: LINKEDIN_COMPANY_URL,
+    telegram: TELEGRAM_CHANNEL,
     whatsapp: "https://wa.me/971555986871",
     whatsappChannel: WHATSAPP_CHANNEL,
   },

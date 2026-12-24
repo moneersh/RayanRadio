@@ -6,7 +6,7 @@ import { CORE_INDEXABLE_PATHS } from '../../shared/indexable-pages.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
-const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://x.com/RayanFMRadio', 'https://www.tiktok.com/@rayanfmradio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l'];
+const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://x.com/RayanFMRadio', 'https://www.tiktok.com/@rayanfmradio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l', 'https://www.linkedin.com/company/rayanfm/posts/', 'https://t.me/RayanFM902'];
 // These are the public route titles from src/i18n/{ar,en}.json, also used by Vue.
 const SEO = {
   ar: { siteName: 'إذاعة الریّان', title: 'برامج إذاعة الريّان | FM 90.2', description: 'اكتشف برامج إذاعة الريّان FM 90.2 ومقدّميها ومواعيد بثها وموضوعاتها، من الشعر النبطي والتراث إلى الثقافة وقضايا المجتمع.', ogTitle: 'اكتشف برامج إذاعة الريّان FM 90.2', ogDescription: 'تعرّف إلى برامج إذاعة الريّان ومقدّميها ومواعيد بثها وموضوعاتها، من التراث الشعبي إلى الحوارات المجتمعية.' },
