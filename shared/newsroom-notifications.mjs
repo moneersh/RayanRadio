@@ -17,8 +17,8 @@ const labels = {
     owner_approval_requested: 'An article needs owner approval', article_approved: 'Your article was approved', article_scheduled: 'Your article is queued for publication',
     article_cancelled: 'Article publication was cancelled', article_published: 'Your article is published', publication_failed: 'An article needs publication attention',
     article_restored: 'Your article was restored', article_deleted: 'Your article was archived', article_unpublished: 'Your article was withdrawn',
-    announcement_submitted: 'An announcement needs owner approval', announcement_changes_requested: 'Changes requested for your announcement', announcement_published: 'An announcement is published',
-    announcement_unpublished: 'An announcement was stopped', announcement_deleted: 'An announcement was deleted',
+    announcement_submitted: 'A Breaking News banner needs owner approval', announcement_changes_requested: 'Changes requested for your Breaking News banner', announcement_published: 'A Breaking News banner is published',
+    announcement_unpublished: 'A Breaking News banner was stopped', announcement_deleted: 'A Breaking News banner was deleted',
   },
   ar: {
     role_assigned: 'مرحباً بك في غرفة أخبار الريان', role_updated: 'تم تحديث دورك في غرفة الأخبار', role_revoked: 'تم تغيير صلاحية دخولك إلى غرفة الأخبار',
@@ -27,8 +27,8 @@ const labels = {
     owner_approval_requested: 'خبر بانتظار موافقة المالك', article_approved: 'تمت الموافقة على خبرك', article_scheduled: 'خبرك في قائمة النشر',
     article_cancelled: 'تم إلغاء نشر الخبر', article_published: 'تم نشر خبرك', publication_failed: 'خبر يحتاج متابعة النشر',
     article_restored: 'تمت استعادة خبرك', article_deleted: 'تمت أرشفة خبرك', article_unpublished: 'تم سحب خبرك من النشر',
-    announcement_submitted: 'إعلان بانتظار موافقة المالك', announcement_changes_requested: 'تعديلات مطلوبة على إعلانك', announcement_published: 'تم نشر الإعلان',
-    announcement_unpublished: 'تم إيقاف الإعلان', announcement_deleted: 'تم حذف الإعلان',
+    announcement_submitted: 'شريط أخبار عاجلة بانتظار موافقة المالك', announcement_changes_requested: 'تعديلات مطلوبة على شريط الأخبار العاجلة', announcement_published: 'تم نشر شريط الأخبار العاجلة',
+    announcement_unpublished: 'تم إيقاف شريط الأخبار العاجلة', announcement_deleted: 'تم حذف شريط الأخبار العاجلة',
   },
 };
 const clean = (value, max = 2000) => typeof value === 'string'
@@ -44,11 +44,13 @@ export function newsroomNotificationEmail(row) {
   const ar = locale === 'ar';
   const announcement = row.event.startsWith('announcement_');
   const lines = [title];
-  if (payload.title) lines.push(`${announcement ? ar ? 'الإعلان' : 'Announcement' : ar ? 'الخبر' : 'Article'}: ${clean(payload.title, 720)}`);
+  if (payload.title) lines.push(`${announcement ? ar ? 'الأخبار العاجلة' : 'Breaking News' : ar ? 'الخبر' : 'Article'}: ${clean(payload.title, 720)}`);
   if (announcement) {
-    if (payload.announcementAr) lines.push(`${ar ? 'الإعلان بالعربية' : 'Arabic announcement'}: ${clean(payload.announcementAr, 500)}`);
-    if (payload.announcementEn) lines.push(`${ar ? 'الإعلان بالإنجليزية' : 'English announcement'}: ${clean(payload.announcementEn, 500)}`);
-    if (typeof payload.announcementEnabled === 'boolean') lines.push(`${ar ? 'شريط الإعلان' : 'Announcement banner'}: ${payload.announcementEnabled ? ar ? 'مفعّل' : 'Enabled' : ar ? 'مخفي' : 'Hidden'}`);
+    if (payload.announcementAr) lines.push(`${ar ? 'الأخبار العاجلة بالعربية' : 'Arabic Breaking News'}: ${clean(payload.announcementAr, 500)}`);
+    if (payload.announcementEn) lines.push(`${ar ? 'الأخبار العاجلة بالإنجليزية' : 'English Breaking News'}: ${clean(payload.announcementEn, 500)}`);
+    if (typeof payload.announcementEnabled === 'boolean') lines.push(`${ar ? 'شريط الأخبار العاجلة' : 'Breaking News banner'}: ${payload.announcementEnabled ? ar ? 'مفعّل' : 'Enabled' : ar ? 'مخفي' : 'Hidden'}`);
+    if (Number.isSafeInteger(payload.durationMinutes) && payload.durationMinutes >= 1 && payload.durationMinutes <= 525600) lines.push(`${ar ? 'مدة العرض بالدقائق من وقت النشر' : 'Display minutes from publication'}: ${payload.durationMinutes}`);
+    if (row.event === 'announcement_published' && typeof payload.expiresAt === 'string' && Number.isFinite(Date.parse(payload.expiresAt)) && new Date(payload.expiresAt).toISOString() === payload.expiresAt) lines.push(`${ar ? 'ينتهي تلقائياً (UTC)' : 'Automatically ends (UTC)'}: ${payload.expiresAt}`);
     if (typeof payload.liveNow === 'boolean') lines.push(`${ar ? 'مباشر الآن' : 'LIVE NOW'}: ${payload.liveNow ? ar ? 'مفعّل' : 'Enabled' : ar ? 'متوقف' : 'Off'}`);
   }
   if (Number.isSafeInteger(payload.revision) && payload.revision > 0) lines.push(`${ar ? 'النسخة' : 'Revision'}: ${payload.revision}`);

@@ -5,5 +5,6 @@
 .newsroom-banner-live span{width:6px;height:6px;border-radius:50%;background:#fff}
 .newsroom-banner-label{flex:none;color:#9a4210;font-size:12px;font-weight:800;white-space:nowrap}
 .newsroom-banner-copy{flex:1;min-width:0;margin:0;color:#25397c;font-size:13px;font-weight:600;line-height:1.8;overflow-wrap:anywhere}
+.newsroom-banner-copy a{color:inherit;text-decoration:underline;text-underline-offset:3px}.newsroom-banner-copy bdi{unicode-bidi:isolate}
 .newsroom-banner-live:hover{background:#991b1b}.newsroom-banner a:focus-visible{outline:3px solid #25397c;outline-offset:3px}
 @media(max-width:639px){.newsroom-banner-inner{flex-wrap:wrap;gap:6px 12px;padding-inline:20px}.newsroom-banner-copy{flex-basis:100%;font-size:12px}.newsroom-banner-live{min-height:36px;font-size:10px}}

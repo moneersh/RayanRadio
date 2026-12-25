@@ -8,6 +8,7 @@ import { staffProfilePath } from '../../../shared/staff-profile.mjs';
 import { teamDirectoryPath } from '../../../shared/team-directory.mjs';
 import { CORE_INDEXABLE_PATHS } from '../../../shared/indexable-pages.mjs';
 import { build } from 'esbuild';
+import { build as buildBreakingNews } from 'esbuild';
 
 const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
 
@@ -18,12 +19,15 @@ const page = { title: 'برامج الريان', titleEn: 'Our current programs'
 const sample = { title: 'برنامج جديد', titleEn: 'A newly published program', slug: 'new-program', description: 'شرح البرنامج\nوتفاصيل من لوحة الإدارة', descriptionEn: 'A description saved in the CMS.', host: 'مقدم البرنامج', hostEn: 'Program presenter', schedule: 'كل أربعاء الساعة السادسة', scheduleEn: 'Wednesday at 6 PM', image: '/media/current-photo.webp', category: 'heritage', categoryLabel: 'تراث', categoryLabelEn: 'Heritage', duration: 'ساعة', durationEn: 'One hour', frequency: 'أسبوعياً', frequencyEn: 'Weekly', tags: ['ثقافة', 'تراث'], tagsEn: ['Culture', 'Heritage'], playlistId: 'PLabcdefghijklmnopqrstuvwx12345678', seoDescription: 'الوصف المخصص لمحركات البحث', seoDescriptionEn: 'A custom search description.', isActive: true, sortOrder: 0 };
 const translations = Object.fromEntries(['ar', 'en'].map(locale => [locale, JSON.parse(readFileSync(new URL(`../../../src/i18n/${locale}.json`, import.meta.url), 'utf8'))]));
 
+const breakingNewsModule = (await buildBreakingNews({ entryPoints: ['server/cms/breaking-news-public.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
+
 async function fixture(t) {
   const files = ['programs-public.mjs', 'programs.mjs', 'errors.mjs'].map(name => ({ type: 'ESModule', path: `/virtual/server/cms/${name}`, contents: readFileSync(new URL(`../../../server/cms/${name}`, import.meta.url), 'utf8') }));
   files.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
   files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
   for (const name of ['staff-profile.mjs', 'staff-social-links.mjs', 'team-directory.mjs', 'indexable-pages.mjs']) files.push({ type: 'ESModule', path: '/virtual/shared/' + name, contents: readFileSync(new URL('../../../shared/' + name, import.meta.url), 'utf8') });
+  files.push({ type: 'ESModule', path: '/virtual/server/cms/breaking-news-public.mjs', contents: breakingNewsModule });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
     import { renderProgramsPublic } from './server/cms/programs-public.mjs';
     import { ProgramsStore, programInput, programsPageInput } from './server/cms/programs.mjs';

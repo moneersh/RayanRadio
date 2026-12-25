@@ -231,14 +231,14 @@ test('legacy owner memberships cannot enter the Newsroom, review articles or acq
   assert.equal((await json(await f.call('/api/admin/session', { email: ADMIN_EMAIL }))).platformOwner, true);
 });
 
-test('public announcement API exposes exactly four safe fields with bounded CORS and no authentication', async t => {
+test('public announcement API exposes exactly five safe fields with bounded CORS and no authentication', async t => {
   const f = await fixture(); t.after(f.close);
   f.sqlite.prepare(`UPDATE newsroom_settings SET announcement_ar=?,announcement_en=?,announcement_enabled=1,live_now=1,
     updated_by=?,mutation_token='private-configuration-token' WHERE id=1`).run('خبر عاجل من الريان', 'Breaking news from Rayan', ADMIN_EMAIL);
   const before = f.authCalls.length;
   const response = await f.call('/api/public/newsroom', { email: null, headers: { Origin: 'https://rayanfm.net' } });
   const data = await json(response);
-  assert.deepEqual(data, { announcementAr: 'خبر عاجل من الريان', announcementEn: 'Breaking news from Rayan', announcementEnabled: true, liveNow: true });
+  assert.deepEqual(data, { announcementAr: 'خبر عاجل من الريان', announcementEn: 'Breaking news from Rayan', announcementEnabled: true, liveNow: true, expiresAt: null });
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://rayanfm.net');
   assert.equal(response.headers.get('Access-Control-Allow-Credentials'), null);
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
@@ -251,6 +251,17 @@ test('public announcement API exposes exactly four safe fields with bounded CORS
   assert.equal((await f.call('/api/public/newsroom?members=1', { email: null })).status, 400);
   assert.equal((await f.call('/api/public/newsroom', { email: null, method: 'POST', body: {} })).status, 405);
   assert.equal(f.authCalls.length, before);
+});
+
+test('public announcement HTTP reads hide an expired banner while retaining its safe text and deadline', async t => {
+  const f = await fixture(); t.after(f.close);
+  f.sqlite.prepare("UPDATE newsroom_settings SET announcement_ar='خبر محفوظ',announcement_en='Saved breaking news',announcement_enabled=1,live_now=1,expires_at=1 WHERE id=1").run();
+  const response = await f.call('/api/public/newsroom', { email: null });
+  assert.deepEqual(await json(response), { announcementAr: 'خبر محفوظ', announcementEn: 'Saved breaking news', announcementEnabled: false, liveNow: false,
+    expiresAt: '1970-01-01T00:00:00.001Z' });
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  const persisted = f.sqlite.prepare('SELECT announcement_enabled,live_now,expires_at FROM newsroom_settings').get();
+  assert.deepEqual({ ...persisted }, { announcement_enabled: 1, live_now: 1, expires_at: 1 });
 });
 
 test('category deletion is owner-only, same-origin and CSRF protected through the actual Worker', async t => {

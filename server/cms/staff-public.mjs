@@ -177,7 +177,7 @@ function sitemap(data) {
 }
 
 /** Only active public CMS rows can produce a profile, never draft/admin records. */
-export async function renderStaffPublic(request, _env, store, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
+async function renderStaffPublicContent(request, _env, store, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
   const url = new URL(request.url), isDirectory = /^(\/en)?\/team\/?$/.test(url.pathname), isSnapshot = url.pathname === '/staff-snapshot.json', isSitemap = url.pathname === '/team/sitemap.xml', match = /^(\/en)?\/team\/([^/]+)\/?$/.exec(url.pathname), locale = url.pathname.startsWith('/en/') ? 'en' : 'ar';
   if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) || !isSnapshot && !isSitemap && !isDirectory && !match) return failure(request, 404, locale);
   let id;
@@ -222,4 +222,9 @@ export async function renderStaffPublic(request, _env, store, { fetcher = global
     for (const name of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Permissions-Policy']) if (origin.headers.has(name)) responseHeaders.set(name, origin.headers.get(name));
     return new Response(request.method === 'HEAD' ? null : transformed, { headers: responseHeaders });
   } catch { return failure(request, 503, locale); }
+}
+import { withPublicBreakingNews } from './breaking-news-public.mjs';
+
+export async function renderStaffPublic(request, env, store, options) {
+  return withPublicBreakingNews(request, env, await renderStaffPublicContent(request, env, store, options));
 }

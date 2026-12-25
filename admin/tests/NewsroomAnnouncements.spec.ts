@@ -24,6 +24,7 @@ const button = (view: VueWrapper, text: string) => { const value = view.findAll(
 async function open(props = {}) { const view = mount(NewsroomAnnouncements, { props: { session, ...props } }); wrappers.push(view); await flushPromises(); return view; }
 async function select(view: VueWrapper) { await view.get('.announcement-list-item').trigger('click'); await flushPromises(); }
 beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse(stamp));
   session = { ...admin }; items = [makeAnnouncement()]; live = { announcementAr: 'الإعلان الحالي', announcementEn: 'Current banner', announcementEnabled: true, liveNow: false, revision: 6 }; mayPublish = false;
   window.history.replaceState(null, '', '/'); window.localStorage.removeItem('rayan-newsroom-language'); vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   fixture.request.mockReset().mockImplementation(async (path: string, options?: RequestInit) => {
@@ -32,24 +33,34 @@ beforeEach(() => {
     if (path === '/api/admin/newsroom/categories') return { categories: [] };
     if (path === '/api/admin/newsroom/announcements' && !options?.method) return { announcements: structuredClone(items), live: structuredClone(live), canPublish: mayPublish };
     const body = JSON.parse(String(options?.body || '{}'));
-    if (path === '/api/admin/newsroom/announcements' && options?.method === 'POST') { const language = detectArticleLanguage(body.text); const item = makeAnnouncement({ ...body, sourceText: body.text, sourceLanguage: language, translationStatus: body.text ? 'current' : 'empty', announcementAr: language === 'ar' ? body.text : body.text ? 'ترجمة الإعلان للعربية' : '', announcementEn: language === 'en' ? body.text : body.text ? 'English announcement translation' : '', revision: 1 }); items.unshift(item); return { announcement: structuredClone(item) }; }
+    if (path === '/api/admin/newsroom/announcements' && options?.method === 'POST') { const language = detectArticleLanguage(body.text); const item = makeAnnouncement({ ...body, expiresAt: null, sourceText: body.text, sourceLanguage: language, translationStatus: body.text ? 'current' : 'empty', announcementAr: language === 'ar' ? body.text : body.text ? 'ترجمة الإعلان للعربية' : '', announcementEn: language === 'en' ? body.text : body.text ? 'English announcement translation' : '', revision: 1 }); items.unshift(item); return { announcement: structuredClone(item) }; }
     if (path.endsWith('/announcement-1') && options?.method === 'PUT') { const language = detectArticleLanguage(body.text); Object.assign(items[0], body, { sourceText: body.text, sourceLanguage: language, translationStatus: body.text ? 'current' : 'empty', announcementAr: language === 'ar' ? body.text : body.text ? 'ترجمة الإعلان للعربية' : '', announcementEn: language === 'en' ? body.text : body.text ? 'English announcement translation' : '', revision: items[0].revision + 1 }); return { announcement: structuredClone(items[0]) }; }
     if (path.endsWith('/submit')) { Object.assign(items[0], { state: 'in_review', revision: items[0].revision + 1 }); return { announcement: structuredClone(items[0]) }; }
     if (path.endsWith('/return')) { Object.assign(items[0], { state: 'changes_requested', feedback: body.feedback, revision: items[0].revision + 1 }); return { announcement: structuredClone(items[0]) }; }
     if (path.endsWith('/unpublish')) { Object.assign(items[0], { state: 'unpublished', isLive: false, revision: items[0].revision + 1 }); live = { ...live, announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false, revision: live.revision + 1 }; return { announcement: structuredClone(items[0]), live: structuredClone(live) }; }
     if (options?.method === 'DELETE') { const id = items[0].id; items.shift(); return { deleted: true, id }; }
-    if (path.endsWith('/publish')) { Object.assign(items[0], { state: 'published', isLive: true, revision: items[0].revision + 1 }); live = { ...live, announcementAr: items[0].announcementAr, announcementEn: items[0].announcementEn, revision: live.revision + 1 }; return { announcement: structuredClone(items[0]), live: structuredClone(live) }; }
+    if (path.endsWith('/publish')) { const expiresAt = items[0].durationMinutes ? new Date(Date.parse(stamp) + items[0].durationMinutes * 60000).toISOString() : null; Object.assign(items[0], { state: 'published', isLive: true, expiresAt, revision: items[0].revision + 1 }); live = { ...live, announcementAr: items[0].announcementAr, announcementEn: items[0].announcementEn, durationMinutes: items[0].durationMinutes, expiresAt, revision: live.revision + 1 }; return { announcement: structuredClone(items[0]), live: structuredClone(live) }; }
     throw Error(`Unexpected request ${path}`);
   });
 });
-afterEach(() => { wrappers.splice(0).forEach(view => view.unmount()); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
+afterEach(() => { wrappers.splice(0).forEach(view => view.unmount()); vi.useRealTimers(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 
-describe('Announcements workspace', () => {
+describe('Breaking News workspace', () => {
+  it.each(['en', 'ar'] as const)('starts a new breaking news draft with a two-hour duration in %s', async locale => {
+    const view = await open({ locale });
+    expect(view.get('h1').text()).toBe(locale === 'ar' ? 'الأخبار العاجلة' : 'Breaking News');
+    expect(view.get('#announcement-expiry-mode').element).toHaveProperty('value', 'duration');
+    expect(view.get('#announcement-duration').element).toHaveProperty('value', '2');
+    expect(view.get('#announcement-duration-unit').element).toHaveProperty('value', 'hours');
+    expect(view.get('#announcement-duration-help').text()).toContain(locale === 'ar' ? 'عند نجاح النشر' : 'when publication succeeds');
+    expect(view.find('.announcement-live time').exists()).toBe(false);
+    expect(writes()).toHaveLength(0);
+  });
   it('saves an incomplete draft without changing or publishing the live banner', async () => {
     const view = await open(); await view.get('#announcement-name').setValue('Morning bulletin'); await view.get('#announcement-text').setValue('مسودة غير مكتملة');
     await view.get('form').trigger('submit'); await flushPromises();
     expect(writes()).toHaveLength(1); expect(writes()[0][0]).toBe('/api/admin/newsroom/announcements');
-    expect(JSON.parse(String(writes()[0][1].body))).toEqual({ name: 'Morning bulletin', text: 'مسودة غير مكتملة', announcementEnabled: true, liveNow: false, liveRevision: 6 });
+    expect(JSON.parse(String(writes()[0][1].body))).toEqual({ name: 'Morning bulletin', text: 'مسودة غير مكتملة', announcementEnabled: true, liveNow: false, durationMinutes: 120, liveRevision: 6 });
     expect(writes()[0][1].headers['X-CSRF-Token']).toBe('admin-csrf'); expect(view.get('.announcement-live').text()).toContain('Current banner');
     expect(view.get('[role="status"]').text()).toContain('public banner has not changed');
   });
@@ -99,11 +110,20 @@ describe('Announcements workspace', () => {
   });
   it('keeps unsaved work across refresh and prevents opening a different draft', async () => {
     const view = await open(); await view.get('#announcement-text').setValue('Keep my unsaved announcement');
+    await view.get('#announcement-duration').setValue('3');
     await button(view, 'Reload').trigger('click'); await flushPromises();
     expect(view.get<HTMLTextAreaElement>('#announcement-text').element.value).toBe('Keep my unsaved announcement');
+    expect(view.get('#announcement-duration').element).toHaveProperty('value', '3');
     await select(view); expect(view.get('[role="alert"]').text()).toContain('Save or discard');
     const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); expect(event.defaultPrevented).toBe(true);
     expect(writes()).toHaveLength(0);
+  });
+  it.each(['manager', 'editor', 'owner'] as const)('does not grant the Breaking News module to a non-platform %s', async role => {
+    session = { ...editor, newsroomRole: role, platformOwner: true, newsroomCanPublishAnnouncements: true };
+    const view = await open();
+    expect(view.find('form').exists()).toBe(false);
+    expect(view.get('[role="alert"]').text()).toContain('platform owner and admins');
+    expect(fixture.request).not.toHaveBeenCalled();
   });
   it('preserves a draft after a revision conflict and never retries or claims publication', async () => {
     session.newsroomCanPublishAnnouncements = true; mayPublish = true; const view = await open(); await select(view);
@@ -117,10 +137,12 @@ describe('Announcements workspace', () => {
     session = { ...editor }; const view = await open({ locale: 'ar' });
     expect(view.attributes('dir')).toBe('rtl'); expect(view.text()).toContain('متاحة لمالك المنصة'); expect(fixture.request).not.toHaveBeenCalled();
   });
-  it('separates Announcements navigation and preserves its draft while switching to Settings', async () => {
+  it('labels the compatible route Breaking News and preserves its draft while switching to Settings', async () => {
     session = { ...admin }; window.history.replaceState(null, '', '/#/newsroom/announcements');
     const view = mount(App); wrappers.push(view); await flushPromises();
     expect(view.get('a[href="#/newsroom/announcements"]').attributes('aria-current')).toBe('page');
+    expect(view.get('a[href="#/newsroom/announcements"]').text()).toBe('Breaking News');
+    expect(view.get('h1').text()).toBe('Breaking News');
     await view.get('#announcement-text').setValue('Draft across tabs'); await view.get('a[href="#/newsroom/settings"]').trigger('click'); await flushPromises();
     expect(view.find('#announcement-text').exists()).toBe(false);
     await view.get('a[href="#/newsroom/announcements"]').trigger('click'); await flushPromises();
@@ -128,7 +150,158 @@ describe('Announcements workspace', () => {
   });
 });
 
-describe('Announcement lifecycle and source language', () => {
+describe('Breaking News duration and links', () => {
+  it('marks an open published record expired at its deadline without a reload', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(stamp));
+    const expiresAt = new Date(Date.parse(stamp) + 1000).toISOString();
+    session.newsroomCanPublishAnnouncements = true; mayPublish = true;
+    items[0] = makeAnnouncement({ state: 'published', durationMinutes: 120, expiresAt, isLive: true });
+    live = { ...live, expiresAt, liveNow: true };
+    const view = await open(); await select(view);
+    expect(view.get('.announcement-list-item').text()).toContain('Currently live');
+    expect(view.get('form fieldset').attributes('disabled')).toBeDefined();
+    const readsBeforeExpiry = fixture.request.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1100); await flushPromises();
+    expect(view.get('form h2').text()).toBe('Expired');
+    expect(view.get('.announcement-expiry-status').text()).toContain('Expired at:');
+    expect(view.get('.announcement-live').text()).toContain('Breaking news banner hidden');
+    expect(view.get('.announcement-live').text()).toContain('LIVE NOW hidden');
+    expect(view.get('.announcement-list-item').text()).not.toContain('Currently live');
+    expect(view.get('form fieldset').attributes('disabled')).toBeUndefined();
+    expect(button(view, 'Publish now').attributes('disabled')).toBeUndefined();
+    expect(fixture.request.mock.calls).toHaveLength(readsBeforeExpiry);
+    expect(writes()).toHaveLength(0);
+  });
+  it('preserves an unsaved text and duration while the live banner expires', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(stamp));
+    live = { ...live, expiresAt: new Date(Date.parse(stamp) + 1000).toISOString(), liveNow: true };
+    const view = await open();
+    await view.get('#announcement-text').setValue('Keep the draft during expiry');
+    await view.get('#announcement-duration').setValue('4');
+    await vi.advanceTimersByTimeAsync(1100); await flushPromises();
+    expect(view.get('.announcement-live').text()).toContain('Expired');
+    expect(view.get('#announcement-text').element).toHaveProperty('value', 'Keep the draft during expiry');
+    expect(view.get('#announcement-duration').element).toHaveProperty('value', '4');
+    expect(view.get('form h2').text()).toContain('Unsaved');
+    expect(writes()).toHaveLength(0);
+  });
+  it('converts custom hours to minutes and starts a deadline only after successful publication', async () => {
+    session.newsroomCanPublishAnnouncements = true; mayPublish = true;
+    const view = await open();
+    await view.get('#announcement-name').setValue('Three-hour bulletin');
+    await view.get('#announcement-text').setValue('Breaking radio coverage');
+    await view.get('#announcement-duration').setValue('3');
+    await view.get('form').trigger('submit'); await flushPromises();
+    const saved = JSON.parse(String(writes()[0][1].body));
+    expect(saved.durationMinutes).toBe(180);
+    expect(saved).not.toHaveProperty('expiresAt');
+    expect(items[0].expiresAt).toBeNull();
+    expect(view.find('.announcement-live time').exists()).toBe(false);
+    await button(view, 'Publish now').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(2);
+    expect(JSON.parse(String(writes()[1][1].body))).toEqual({ revision: 1, liveRevision: 6 });
+    const expectedEnd = '2026-12-25T11:00:00.000Z';
+    expect(view.get('.announcement-live time').attributes('datetime')).toBe(expectedEnd);
+    expect(view.get('.announcement-expiry-status time').attributes('datetime')).toBe(expectedEnd);
+    expect(view.get('.announcement-expiry-status').text()).toContain('Ends at:');
+  });
+  it('saves custom minutes without starting the duration when sent for review', async () => {
+    const view = await open();
+    await view.get('#announcement-name').setValue('Short bulletin');
+    await view.get('#announcement-text').setValue('A quick station update');
+    await view.get('#announcement-duration-unit').setValue('minutes');
+    await view.get('#announcement-duration').setValue('45');
+    await view.get('form').trigger('submit'); await flushPromises();
+    await button(view, 'Send to owner').trigger('click'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body)).durationMinutes).toBe(45);
+    expect(writes()[1][0]).toContain('/submit');
+    expect(items[0].expiresAt).toBeNull();
+    expect(view.find('.announcement-live time').exists()).toBe(false);
+  });
+  it('allows a new draft to use no automatic expiry', async () => {
+    const view = await open();
+    await view.get('#announcement-name').setValue('Ongoing coverage');
+    await view.get('#announcement-text').setValue('Follow the radio coverage');
+    await view.get('#announcement-expiry-mode').setValue('none');
+    expect(view.find('#announcement-duration').exists()).toBe(false);
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body)).durationMinutes).toBeNull();
+  });
+  it('keeps existing records without duration fields free of automatic expiry', async () => {
+    const view = await open(); await select(view);
+    expect(view.get('#announcement-expiry-mode').element).toHaveProperty('value', 'none');
+    expect(view.find('#announcement-duration').exists()).toBe(false);
+    expect(button(view, 'Send to owner').attributes('disabled')).toBeUndefined();
+    expect(writes()).toHaveLength(0);
+  });
+  it.each(['', '0', '-1', '8761', '0.001'])('rejects invalid unsaved hours %j and keeps the draft intact', async value => {
+    const view = await open();
+    await view.get('#announcement-name').setValue('Keep duration draft');
+    await view.get('#announcement-text').setValue('Keep this source text');
+    await view.get('#announcement-duration').setValue(value);
+    expect(view.get('#announcement-duration').attributes('aria-invalid')).toBe('true');
+    expect(button(view, 'Save draft').attributes('disabled')).toBeDefined();
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(0);
+    expect(view.get('[role="alert"]').text()).toContain('1 minute to 365 days');
+    expect(view.get('#announcement-name').element).toHaveProperty('value', 'Keep duration draft');
+    expect(view.get('#announcement-text').element).toHaveProperty('value', 'Keep this source text');
+  });
+  it('requires saving a duration change before publishing and preserves it after a failed save', async () => {
+    session.newsroomCanPublishAnnouncements = true; mayPublish = true; items[0].durationMinutes = 120;
+    const view = await open(); await select(view);
+    await view.get('#announcement-duration').setValue('4');
+    expect(button(view, 'Publish now').attributes('disabled')).toBeDefined();
+    expect(button(view, 'Send to owner').attributes('disabled')).toBeDefined();
+    const original = fixture.request.getMockImplementation()!;
+    fixture.request.mockImplementation((path: string, options?: RequestInit) => options?.method ? Promise.reject(new ApiError(409, 'revision_conflict')) : original(path, options));
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(JSON.parse(String(writes()[0][1].body)).durationMinutes).toBe(240);
+    expect(view.get('#announcement-duration').element).toHaveProperty('value', '4');
+    expect(view.get('[role="alert"]').text()).toContain('record changed');
+    expect(view.find('.announcement-live time').exists()).toBe(false);
+  });
+  it.each(['en', 'ar'] as const)('allows the author to edit expired breaking news and publish a fresh deadline in %s', async locale => {
+    session.newsroomCanPublishAnnouncements = true; mayPublish = true;
+    items[0] = makeAnnouncement({ state: 'expired', durationMinutes: 120, expiresAt: '2026-12-24T10:00:00.000Z', isLive: false });
+    const view = await open({ locale }); await select(view);
+    expect(view.get('form h2').text()).toBe(locale === 'ar' ? 'انتهت المدة' : 'Expired');
+    expect(view.get('.announcement-expiry-status time').attributes('datetime')).toBe('2026-12-24T10:00:00.000Z');
+    expect(view.get('form fieldset').attributes('disabled')).toBeUndefined();
+    await view.get('#announcement-duration').setValue('1');
+    await view.get('form').trigger('submit'); await flushPromises();
+    await button(view, locale === 'ar' ? 'نشر الآن' : 'Publish now').trigger('click'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ durationMinutes: 60, revision: 3 });
+    expect(view.get('.announcement-live time').attributes('datetime')).toBe('2026-12-25T09:00:00.000Z');
+  });
+  it('lets the author send an expired record for owner review again', async () => {
+    items[0].state = 'expired'; items[0].durationMinutes = 120;
+    const view = await open(); await select(view);
+    await button(view, 'Send to owner').trigger('click'); await flushPromises();
+    expect(writes()[0][0]).toContain('/submit');
+    expect(view.get('form fieldset').attributes('disabled')).toBeDefined();
+  });
+  it('renders safe full and named links in both saved and live language previews while keeping source text unchanged', async () => {
+    const english = 'Read [Station update](https://rayanfm.net/news/) and https://rayanfm.net/live/ <img src=x onerror=alert(1)> [bad](javascript:alert(1))';
+    const arabic = 'تابع [خبر الإذاعة](https://rayanfm.net/ar/) والرابط https://rayanfm.net/live/ <script>alert(1)</script>';
+    Object.assign(items[0], { sourceText: english, announcementEn: english, announcementAr: arabic });
+    Object.assign(live, { announcementEn: english, announcementAr: arabic });
+    const view = await open(); await select(view);
+    for (const region of [view.get('.announcement-live'), view.get('.announcement-language-previews')]) {
+      const links = region.findAll('a');
+      expect(links.map(link => link.attributes('href'))).toEqual(['https://rayanfm.net/ar/', 'https://rayanfm.net/live/', 'https://rayanfm.net/news/', 'https://rayanfm.net/live/']);
+      expect(links.every(link => link.attributes('target') === '_blank' && link.attributes('rel')?.includes('noopener') && link.attributes('rel')?.includes('noreferrer'))).toBe(true);
+      expect(region.find('img, script').exists()).toBe(false);
+      expect(region.text()).toContain('<img src=x onerror=alert(1)>');
+      expect(region.text()).toContain('[bad](javascript:alert(1))');
+    }
+    expect(view.get('#announcement-text').element).toHaveProperty('value', english);
+    expect(writes()).toHaveLength(0);
+  });
+});
+
+describe('Breaking News lifecycle and source language', () => {
   it('hides Send to owner from the owner while retaining draft and publish actions', async () => {
     session = { ...owner }; mayPublish = true; items[0].authorEmail = owner.email;
     const view = await open(); await select(view);
@@ -144,7 +317,7 @@ describe('Announcement lifecycle and source language', () => {
   it('unpublishes only after confirmation and permits editing the saved unpublished original', async () => {
     session.newsroomCanPublishAnnouncements = true; mayPublish = true; Object.assign(items[0], { state: 'published', isLive: true });
     const view = await open(); await select(view);
-    expect(button(view, 'Delete announcement').attributes('disabled')).toBeDefined();
+    expect(button(view, 'Delete breaking news').attributes('disabled')).toBeDefined();
     await button(view, 'Unpublish').trigger('click'); expect(writes()).toHaveLength(0);
     await button(view, 'Confirm unpublish').trigger('click'); await flushPromises();
     expect(JSON.parse(String(writes()[0][1].body))).toEqual({ revision: 3, liveRevision: 6 });
@@ -154,7 +327,7 @@ describe('Announcement lifecycle and source language', () => {
   it('allows confirmed deletion of historical announcements without offering Unpublish', async () => {
     Object.assign(items[0], { state: 'published', isLive: false }); const view = await open(); await select(view);
     expect(view.findAll('button').some(value => value.text() === 'Unpublish')).toBe(false);
-    await button(view, 'Delete announcement').trigger('click'); expect(writes()).toHaveLength(0);
+    await button(view, 'Delete breaking news').trigger('click'); expect(writes()).toHaveLength(0);
     await button(view, 'Confirm delete').trigger('click'); await flushPromises();
     expect(writes()[0][1].method).toBe('DELETE'); expect(JSON.parse(String(writes()[0][1].body))).toEqual({ revision: 3 });
     expect(view.find('.announcement-list-item').exists()).toBe(false);

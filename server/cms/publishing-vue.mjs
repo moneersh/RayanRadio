@@ -3,6 +3,7 @@ import { PAGE_NAVIGATION_STYLES } from '../../shared/page-navigation.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
 import { readContentShell } from './content-public.mjs';
 import { NEWSROOM_ANNOUNCEMENT_STYLES } from '../../shared/newsroom-announcement.mjs';
+import { withPublicBreakingNews } from './breaking-news-public.mjs';
 
 const XML = /^\/news\/(?:rss\.xml|sitemap(?:-[1-9]\d{0,4})?\.xml)$/;
 const INDEXABLE = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -42,18 +43,18 @@ function unavailable(request, status = 503) {
 }
 
 /** Keep current, crawlable News content inside the same Vue shell as every site page. */
-export async function renderPublishingVue(request, env, center, {
+async function renderPublishingVueContent(request, env, center, {
   fetcher = globalThis.fetch,
   HTMLRewriterClass = globalThis.HTMLRewriter,
 } = {}) {
   const url = new URL(request.url);
   if (XML.test(url.pathname) || !['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname)) {
-    return renderPublishingPublic(request, env, center);
+    return renderPublishingPublic(request, env, center, { breakingNews: false });
   }
   // HEAD receives exactly the corresponding GET status and indexing headers.
   const publicRequest = request.method === 'HEAD'
     ? new Request(request.url, { method: 'GET', signal: request.signal }) : request;
-  const publication = await renderPublishingPublic(publicRequest, env, center);
+  const publication = await renderPublishingPublic(publicRequest, env, center, { breakingNews: false });
   if (!['GET', 'HEAD'].includes(request.method)) return publication;
   if (publication.status >= 300 && publication.status < 400) return publication;
   if (!/^text\/html\b/i.test(publication.headers.get('Content-Type') || '')) return publication;
@@ -114,4 +115,8 @@ export async function renderPublishingVue(request, env, center, {
   } catch {
     return unavailable(request, [404, 410].includes(publication.status) ? publication.status : 503);
   }
+}
+
+export async function renderPublishingVue(request, env, center, options) {
+  return withPublicBreakingNews(request, env, await renderPublishingVueContent(request, env, center, options));
 }

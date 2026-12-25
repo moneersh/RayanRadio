@@ -91,20 +91,24 @@ export async function getNewsroomCategory(env, id) {
   return category(row);
 }
 const member = row => ({ email: row.email, displayName: row.display_name || '', role: row.role, active: row.active === 1 && ASSIGNABLE_NEWSROOM_ROLES.includes(row.role), categoryIds: scopes(row.category_ids_json), canPublish: row.role === 'admin' && row.can_publish === 1, canPublishAnnouncements: row.role === 'admin' && row.can_publish_announcements === 1, canPublishBreakingNews: row.role === 'admin' && row.can_publish === 1 && row.can_publish_breaking_news === 1, revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
-const settings = row => ({ announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1, liveNow: row.live_now === 1, revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
+const expired = (row, at) => row.expires_at != null && row.expires_at <= at;
+const settings = (row, at = Date.now()) => ({ announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1 && !expired(row, at),
+  liveNow: row.live_now === 1 && !expired(row, at), expiresAt: row.expires_at == null ? null : new Date(row.expires_at).toISOString(), revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
 
 /** Announcement projection deliberately excludes all staff and operational data. */
-export async function readNewsroomAnnouncement(env) {
-  const empty = { announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false };
+export async function readNewsroomAnnouncement(env, { now = Date.now } = {}) {
+  const empty = { announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false, expiresAt: null };
   if (!env.CMS_DB?.prepare) return empty;
   let row;
-  try { row = await env.CMS_DB.prepare('SELECT announcement_ar,announcement_en,announcement_enabled,live_now FROM newsroom_settings WHERE id=1').first(); }
+  try { row = await env.CMS_DB.prepare('SELECT announcement_ar,announcement_en,announcement_enabled,live_now,expires_at FROM newsroom_settings WHERE id=1').first(); }
   catch (error) {
     if (/no such table:\s*newsroom_settings/i.test(String(error?.message || error))) return empty;
     fail('newsroom_announcement_unavailable', 503);
   }
   if (!row) return empty;
-  return { announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1, liveNow: row.live_now === 1 };
+  const at = typeof now === 'function' ? now() : now;
+  return { announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1 && !expired(row, at),
+    liveNow: row.live_now === 1 && !expired(row, at), expiresAt: row.expires_at == null ? null : new Date(row.expires_at).toISOString() };
 }
 
 async function inputJson(request) {
@@ -271,7 +275,7 @@ async function saveSettings(request, env, identity) {
   if (typeof input.announcementEnabled !== 'boolean' || typeof input.liveNow !== 'boolean' || input.announcementEnabled && (!announcementAr || !announcementEn)) fail('newsroom_settings_invalid', 400);
   const stamp = Date.now(), token = globalThis.crypto.randomUUID();
   const result = await atomic(env, [
-    query(env, 'UPDATE newsroom_settings SET announcement_ar=?,announcement_en=?,announcement_enabled=?,live_now=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=? WHERE id=1 AND revision=? RETURNING id', announcementAr, announcementEn, input.announcementEnabled ? 1 : 0, input.liveNow ? 1 : 0, stamp, identity.email, token, input.revision),
+    query(env, 'UPDATE newsroom_settings SET announcement_ar=?,announcement_en=?,announcement_enabled=?,live_now=?,expires_at=NULL,revision=revision+1,updated_at=?,updated_by=?,mutation_token=? WHERE id=1 AND revision=? RETURNING id', announcementAr, announcementEn, input.announcementEnabled ? 1 : 0, input.liveNow ? 1 : 0, stamp, identity.email, token, input.revision),
     auditStatement(env, identity, 'settings_saved', 'settings', 1, stamp, 'newsroom_settings', 'id', token),
   ]);
   if (!result[0].results?.length) fail('revision_conflict', 409);

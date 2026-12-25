@@ -160,6 +160,8 @@ describe('Newsroom access and administration', () => {
     const view = await open(NewsroomUsers, { session: owner });
     await view.get('#newsroom-member-role').setValue('admin');
     expect(view.get('.newsroom-direct-permissions').text()).toContain('Publish without owner approval');
+    expect(view.get('.newsroom-direct-permissions').text()).toContain('Publish Breaking News banners without owner approval');
+    expect(view.get('.newsroom-direct-permissions').text()).toContain('Publish Breaking News articles without owner approval');
     expect(view.get<HTMLInputElement>('#newsroom-publish-announcements').element.checked).toBe(false);
     expect(view.get<HTMLInputElement>('#newsroom-publish-breaking').element.checked).toBe(false);
     expect(view.get('#newsroom-publish-breaking').attributes('disabled')).toBeDefined();

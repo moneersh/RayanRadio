@@ -197,24 +197,24 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
                 {{ t('Publish without owner approval', 'النشر دون موافقة المالك') }}
               </h3>
               <p class="newsroom-help">
-                {{ t('Choose these permissions explicitly. Admins can always send announcements to the owner for review.', 'امنح هذه الصلاحيات بشكل صريح. يمكن للمسؤولين دائماً إرسال الإعلانات إلى المالك للمراجعة.') }}
+                {{ t('Choose these permissions explicitly. Admins can always send Breaking News banners to the owner for review.', 'امنح هذه الصلاحيات بشكل صريح. يمكن للمسؤولين دائماً إرسال أشرطة الأخبار العاجلة إلى المالك للمراجعة.') }}
               </p>
               <label class="newsroom-check"><input
                 id="newsroom-publish-announcements"
                 v-model="form.canPublishAnnouncements"
                 type="checkbox"
-              >{{ t('Publish announcements without owner approval', 'نشر الإعلانات دون موافقة المالك') }}</label>
+              >{{ t('Publish Breaking News banners without owner approval', 'نشر أشرطة الأخبار العاجلة دون موافقة المالك') }}</label>
               <label class="newsroom-check"><input
                 id="newsroom-publish-breaking"
                 v-model="form.canPublishBreakingNews"
                 type="checkbox"
                 :disabled="!form.canPublish"
-              >{{ t('Publish Breaking News without owner approval', 'نشر الأخبار العاجلة دون موافقة المالك') }}</label>
+              >{{ t('Publish Breaking News articles without owner approval', 'نشر مقالات الأخبار العاجلة دون موافقة المالك') }}</label>
               <p
                 v-if="!form.canPublish"
                 class="newsroom-help"
               >
-                {{ t('Enable direct article publishing above to grant Breaking News publishing.', 'فعّل صلاحية نشر الأخبار مباشرة أعلاه لمنح صلاحية نشر الأخبار العاجلة.') }}
+                {{ t('Enable direct article publishing above to grant Breaking News article publishing.', 'فعّل صلاحية نشر الأخبار مباشرة أعلاه لمنح صلاحية نشر مقالات الأخبار العاجلة.') }}
               </p>
             </section>
             <template v-if="roles.includes(form.role)">

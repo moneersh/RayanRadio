@@ -99,7 +99,7 @@ test('translated HTML and link labels remain text while supported links retain t
   assert.equal(link.textContent, '<img src=x onerror=alert(1)>'); assert.equal(link.dir, 'auto'); assert.ok(link.querySelector('bdi'));
   assert.equal(link.target, '_blank'); assert.equal(link.rel, 'noopener noreferrer');
   assert.ok(body.textContent.includes('[bad](javascript:alert(1))'));
-  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client]):not([data-breaking-news-client])').length, 1);
   const trustedClient = document.querySelectorAll('script[data-news-radio-client]');
   assert.equal(trustedClient.length, 1);
   assert.equal(trustedClient[0].textContent, NEWS_RADIO_CLIENT);

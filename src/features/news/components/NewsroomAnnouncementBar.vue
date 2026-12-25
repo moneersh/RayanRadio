@@ -1,30 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
-import { fetchNewsroomAnnouncement } from '../services/newsroomAnnouncement';
+import { watchNewsroomAnnouncement } from '../services/newsroomAnnouncementWatcher';
+import { renderBreakingNewsText } from '../../../../shared/newsroom-announcement.mjs';
 import type { NewsroomAnnouncement } from '../../../../shared/newsroom-announcement.mjs';
 
 const props = defineProps<{ locale: 'ar' | 'en' }>();
 const announcement = ref<NewsroomAnnouncement | null>(null);
 const text = computed(() => announcement.value?.announcementEnabled
   ? announcement.value[props.locale === 'en' ? 'announcementEn' : 'announcementAr'] : '');
-let active = false, generation = 0;
-let request: AbortController | undefined;
-let interval: number | undefined;
-async function refresh() {
-  if (!active || document.visibilityState === 'hidden') return;
-  request?.abort();
-  const current = ++generation;
-  const controller = new AbortController();
-  request = controller;
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const value = await fetchNewsroomAnnouncement(controller.signal);
-    if (active && current === generation && !controller.signal.aborted) announcement.value = value;
-  } catch { if (active && current === generation) announcement.value = null; }
-  finally { clearTimeout(timer); }
-}
-onMounted(() => { active = true; void refresh(); interval = window.setInterval(() => void refresh(), 60000); document.addEventListener('visibilitychange', refresh); });
-onBeforeUnmount(() => { active = false; generation++; request?.abort(); window.clearInterval(interval); document.removeEventListener('visibilitychange', refresh); });
+let stop: (() => void) | undefined;
+onMounted(() => {
+  // Public routes share the status endpoint, including private recruitment
+  // documents whose policy permits requests only to their own site.
+  const sameOrigin = ['rayanfm.net', 'www.rayanfm.net'].includes(window.location.hostname);
+  stop = watchNewsroomAnnouncement(value => { announcement.value = value; }, null, sameOrigin);
+});
+onBeforeUnmount(() => { stop?.(); });
 </script>
 
 <template>
@@ -32,7 +23,7 @@ onBeforeUnmount(() => { active = false; generation++; request?.abort(); window.c
     v-if="text || announcement?.liveNow"
     class="newsroom-banner"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
-    :aria-label="locale === 'ar' ? 'إعلانات غرفة الأخبار' : 'Newsroom announcements'"
+    :aria-label="locale === 'ar' ? 'الأخبار العاجلة' : 'Breaking News'"
   >
     <div class="newsroom-banner-inner">
       <a
@@ -43,13 +34,14 @@ onBeforeUnmount(() => { active = false; generation++; request?.abort(); window.c
         <span aria-hidden="true" />{{ locale === 'ar' ? 'مباشر الآن' : 'LIVE NOW' }}
       </a>
       <template v-if="text">
-        <span class="newsroom-banner-label">{{ locale === 'ar' ? 'عاجل' : 'BREAKING' }}</span>
+        <span class="newsroom-banner-label">{{ locale === 'ar' ? 'الأخبار العاجلة' : 'Breaking News' }}</span>
+        <!-- eslint-disable vue/no-v-html -- The shared renderer escapes all text and permits only validated HTTP(S) links. -->
         <p
           class="newsroom-banner-copy"
           dir="auto"
-        >
-          {{ text }}
-        </p>
+          v-html="renderBreakingNewsText(text)"
+        />
+        <!-- eslint-enable vue/no-v-html -->
       </template>
     </div>
   </section>

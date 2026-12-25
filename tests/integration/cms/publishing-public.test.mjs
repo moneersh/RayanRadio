@@ -89,7 +89,7 @@ test('News HTML includes the current bilingual announcement and live link as ine
     const response = await renderPublishingPublic(new Request('https://rayanfm.net/news/' + (locale === 'en' ? '?lang=en' : '')), env, center);
     assert.equal(response.status, 200);
     const document = new JSDOM(await response.text()).window.document;
-    const banner = document.querySelector('#main-content > .newsroom-banner');
+    const banner = document.querySelector('#main-content > [data-breaking-news-root] > .newsroom-banner');
     assert.ok(banner);
     assert.equal(banner.dir, locale === 'ar' ? 'rtl' : 'ltr');
     assert.equal(banner.querySelector('script'), null);
@@ -142,7 +142,7 @@ test('article HTML is server-rendered, canonical, indexable and safe for Arabic 
   assert.equal(document.querySelector('link[rel=canonical]').href, 'https://rayanfm.net/news/station-news/');
   assert.equal(document.querySelectorAll('.article-body p').length, 2);
   assert.ok(document.querySelector('.article-body').textContent.includes('<script>alert("x")</script>'));
-  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client]):not([data-breaking-news-client])').length, 1);
   trustedRadioClient(document);
   const structured = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
   assert.equal(structured['@type'], 'Article');
@@ -200,7 +200,7 @@ test('hostile draft-like fields cannot inject HTML, JSON-LD or unsafe media into
   const response = await f.read('/news/station-news/');
   const html = await response.text();
   const document = new JSDOM(html).window.document;
-  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client]):not([data-breaking-news-client])').length, 1);
   trustedRadioClient(document);
   assert.equal(document.querySelectorAll('article img').length, 0);
   assert.deepEqual([...document.querySelectorAll('img')].map(image => image.src), [
@@ -428,7 +428,7 @@ test('Arabic archive and empty state share the station logo, navigation, social 
   assert.equal(document.querySelector('a[href*="aff.php"]'), null);
   assert.ok(document.querySelector('.footer-legal-links a[href="https://rayanfm.net/terms-of-service/"]'));
   assert.equal(document.querySelectorAll('.card').length, 0);
-  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 0);
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client]):not([data-breaking-news-client])').length, 0);
   trustedRadioClient(document);
   assert.equal(document.querySelectorAll('audio,iframe').length, 0);
   assert.ok(document.querySelector('link[rel="stylesheet"]').href.startsWith('https://fonts.googleapis.com/css2?family=Cairo'));
@@ -497,7 +497,7 @@ test('named and automatic article links are escaped, isolated and clickable whil
   assert.deepEqual(links.map(link => link.textContent), ['اقرأ المزيد', 'https://rayanfm.net/contact/', '<img src=x onerror=alert(1)>']);
   assert.ok(links.every(link => link.target === '_blank' && link.rel === 'noopener noreferrer' && link.dir === 'auto' && link.querySelector('bdi')));
   assert.equal(article.querySelectorAll('img,script,[onclick],[onerror]').length, 0);
-  assert.equal(document.querySelectorAll('script:not([data-news-radio-client])').length, 1, 'Only escaped JSON-LD exists outside the fixed trusted radio client');
+  assert.equal(document.querySelectorAll('script:not([data-news-radio-client]):not([data-breaking-news-client])').length, 1, 'Only escaped JSON-LD exists outside the fixed trusted radio client');
   trustedRadioClient(document);
   assert.ok(article.textContent.includes('[Unsafe](javascript:alert(1);https://evil.example/)'));
   assert.ok(article.textContent.includes('![Image](https://example.com/image.jpg)'));
@@ -643,7 +643,7 @@ test('archive and articles expose Smart Share triggers, canonical share URLs and
   assert.ok(dialog.querySelector('[data-news-share-qr]'));
   assert.equal(archive.querySelectorAll('[data-news-share-dialog]').length, 1);
   officialSocialLinks(archive);
-  assert.equal(archive.querySelectorAll('script:not([data-news-radio-client])').length, 1);
+  assert.equal(archive.querySelectorAll('script:not([data-news-radio-client]):not([data-breaking-news-client])').length, 1);
 
   const article = new JSDOM(await (await f.read('/news/station-news/')).text()).window.document;
   officialSocialLinks(article);
