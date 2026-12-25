@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import type { AdminSession } from './types';
 import { newsroomApi, newsroomFailure, platformOwner, translate, type NewsroomCategory, type NewsroomLocale, type NewsroomMember, type NewsroomRole } from './newsroom';
 const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
@@ -14,8 +14,10 @@ const notice = ref('');
 const editing = ref<number | undefined>();
 const revokeEmail = ref('');
 const allCategories = ref(true);
-const form = reactive({ email: '', role: 'editor' as NewsroomRole, active: true, categoryIds: [] as string[], canPublish: false });
+const form = reactive({ email: '', role: 'editor' as NewsroomRole, active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
 const roles: NewsroomRole[] = ['owner', 'admin', 'manager', 'editor'];
+watch(() => form.role, role => { if (role !== 'admin') { form.canPublishAnnouncements = false; form.canPublishBreakingNews = false; } });
+watch(() => form.canPublish, allowed => { if (!allowed) form.canPublishBreakingNews = false; });
 const roleName = (role: NewsroomRole) => ({ owner: t('Newsroom owner', 'مالك غرفة الأخبار'), admin: t('Admin', 'مسؤول'), manager: t('Manager', 'مدير'), editor: t('Editor', 'محرّر') })[role];
 let alive = true;
 let controller: AbortController | undefined;
@@ -30,10 +32,10 @@ async function load() {
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
 }
-function clear() { Object.assign(form, { email: '', role: 'editor', active: true, categoryIds: [], canPublish: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; }
+function clear() { Object.assign(form, { email: '', role: 'editor', active: true, categoryIds: [], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; }
 function edit(member: NewsroomMember) {
   if (member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
-  Object.assign(form, { email: member.email, role: member.role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: member.canPublish });
+  Object.assign(form, { email: member.email, role: member.role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: member.canPublish, canPublishAnnouncements: member.canPublishAnnouncements === true, canPublishBreakingNews: member.canPublishBreakingNews === true });
   allCategories.value = member.categoryIds === null; editing.value = member.revision; notice.value = ''; problem.value = '';
 }
 async function save() {
@@ -44,6 +46,8 @@ async function save() {
     await newsroomApi.saveMember({ email: form.email.trim().toLowerCase(), role: form.role, active: form.active,
       categoryIds: form.role === 'owner' || allCategories.value ? null : [...form.categoryIds],
       canPublish: form.role === 'owner' || form.role === 'admin' && form.canPublish,
+      canPublishAnnouncements: form.role === 'owner' || form.role === 'admin' && form.canPublishAnnouncements,
+      canPublishBreakingNews: form.role === 'owner' || form.role === 'admin' && form.canPublish && form.canPublishBreakingNews,
       ...(editing.value === undefined ? {} : { revision: editing.value }) });
     if (!alive) return;
     clear(); notice.value = t('Role and category access saved.', 'تم حفظ الدور وصلاحيات الأقسام.'); await load();
@@ -157,6 +161,35 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               v-model="form.canPublish"
               type="checkbox"
             >{{ t('Allow direct publishing when owner approval is not required', 'السماح بالنشر المباشر عند عدم اشتراط موافقة المالك') }}</label>
+            <section
+              v-if="form.role === 'admin'"
+              class="newsroom-direct-permissions"
+              aria-labelledby="newsroom-direct-permissions-title"
+            >
+              <h3 id="newsroom-direct-permissions-title">
+                {{ t('Publish without owner approval', 'النشر دون موافقة المالك') }}
+              </h3>
+              <p class="newsroom-help">
+                {{ t('Choose these permissions explicitly. Admins can always send announcements to the owner for review.', 'امنح هذه الصلاحيات بشكل صريح. يمكن للمسؤولين دائماً إرسال الإعلانات إلى المالك للمراجعة.') }}
+              </p>
+              <label class="newsroom-check"><input
+                id="newsroom-publish-announcements"
+                v-model="form.canPublishAnnouncements"
+                type="checkbox"
+              >{{ t('Publish announcements without owner approval', 'نشر الإعلانات دون موافقة المالك') }}</label>
+              <label class="newsroom-check"><input
+                id="newsroom-publish-breaking"
+                v-model="form.canPublishBreakingNews"
+                type="checkbox"
+                :disabled="!form.canPublish"
+              >{{ t('Publish Breaking News without owner approval', 'نشر الأخبار العاجلة دون موافقة المالك') }}</label>
+              <p
+                v-if="!form.canPublish"
+                class="newsroom-help"
+              >
+                {{ t('Enable direct article publishing above to grant Breaking News publishing.', 'فعّل صلاحية نشر الأخبار مباشرة أعلاه لمنح صلاحية نشر الأخبار العاجلة.') }}
+              </p>
+            </section>
             <template v-if="form.role !== 'owner'">
               <label class="newsroom-check"><input
                 v-model="allCategories"
@@ -240,3 +273,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
     </template>
   </section>
 </template>
+
+<style scoped>
+.newsroom-direct-permissions{margin:18px 0;padding:16px;border:2px solid #eaa05d;border-radius:12px;background:#fff8ed}.newsroom-direct-permissions h3{margin:0;color:#8a420c}.newsroom-direct-permissions .newsroom-help{color:#71583f}
+</style>

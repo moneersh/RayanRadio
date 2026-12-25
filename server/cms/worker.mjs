@@ -40,6 +40,7 @@ import { HrStore } from './hr/store.mjs';
 import { authenticateNewsroomAccess, newsroomIdentity, handleNewsroomAdmin, readNewsroomAnnouncement } from './newsroom-access.mjs';
 import { createNewsroomEditorial } from './newsroom-editorial.mjs';
 import { createNewsroomNotifications } from './newsroom-notifications.mjs';
+import { handleNewsroomAnnouncements } from './newsroom-announcements.mjs';
 import { createNewsroomAdmission, NEWSROOM_ADMISSION_EVALUATE_PATH, NEWSROOM_ADMISSION_KEYS_PATH } from './newsroom-admission.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
@@ -427,7 +428,8 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return respond({ email: identity.email, csrfToken: await csrfToken(identity, env), hrRole: hr?.hrRole ?? null,
               hrPermissions: hr ? [...hr.permissions] : [], cmsAccess: Boolean(hr?.cmsAccess || newsroom?.cmsAccess),
               newsroomRole: newsroom?.newsroomRole ?? null, newsroomPermissions: newsroom ? [...newsroom.newsroomPermissions] : [],
-              newsroomCategories: newsroom?.newsroomCategories ?? null, newsroomCanPublish: Boolean(newsroom?.newsroomCanPublish), platformOwner: Boolean(newsroom?.platformOwner) });
+              newsroomCategories: newsroom?.newsroomCategories ?? null, newsroomCanPublish: Boolean(newsroom?.newsroomCanPublish),
+              newsroomCanPublishAnnouncements: Boolean(newsroom?.newsroomCanPublishAnnouncements), newsroomCanPublishBreakingNews: Boolean(newsroom?.newsroomCanPublishBreakingNews), platformOwner: Boolean(newsroom?.platformOwner) });
           }
           if (newsroomRequest) {
             const origin = request.headers.get('Origin');
@@ -437,7 +439,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               await assertMutation(request, access, env);
               await storeFactory(env).consumeWriteRate(identity.email);
             }
-            const response = await handleNewsroomAdmin(request, env, access);
+            const response = await handleNewsroomAnnouncements(request, env, access) ?? await handleNewsroomAdmin(request, env, access);
             if (!['GET', 'HEAD'].includes(request.method)) context?.waitUntil(newsroomNotifications.drain(env, 1));
             return response;
           }

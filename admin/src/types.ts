@@ -29,6 +29,8 @@ export interface AdminSession {
   newsroomPermissions?: string[];
   newsroomCategories?: string[] | null;
   newsroomCanPublish?: boolean;
+  newsroomCanPublishAnnouncements?: boolean;
+  newsroomCanPublishBreakingNews?: boolean;
   platformOwner?: boolean;
 }
 

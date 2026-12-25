@@ -11,7 +11,7 @@ const DRAFT = { title: 'A local news story', slug: 'local-news', summary: 'News 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  for (const name of ['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql', '0024_newsroom.sql']) {
+  for (const name of ['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql', '0024_newsroom.sql', '0025_newsroom_announcements.sql']) {
     sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/' + name, import.meta.url), 'utf8'));
   }
   let at = Date.parse('2026-12-25T12:00:00Z'), failOutbox = false;
@@ -285,4 +285,81 @@ test('published translation refresh preserves receipts, requires authorship or c
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM cms_publishing_deliveries').get().n, count);
   await assert.rejects(f.command(post, admin, 'translate'), forbidden);
   assert.equal(f.notifications().at(-1).recipient, editor.email);
+});
+
+test('an explicitly permitted admin publishes Breaking News with a separate version-bound grant and no owner approval', async t => {
+  const f = fixture(); t.after(f.close);
+  await f.member('direct@example.test', 'admin', ['breaking-news'], true);
+  f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
+  const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
+  let post = await f.create(admin, { categoryId: 'breaking-news' });
+  post = await f.command(post, admin, 'submit');
+  assert.ok(post.newsroom.availableActions.includes('publish'));
+  post = await f.command(post, admin, 'approve');
+  assert.equal(post.newsroom.ownerApprovalPending, false);
+  assert.equal(f.notifications().some(row => row.event === 'owner_approval_requested'), false);
+  post = await f.command(post, admin, 'publish');
+  const grant = f.sqlite.prepare('SELECT owner_approved_revision,breaking_direct_revision,breaking_direct_by FROM newsroom_post_workflow WHERE post_id=?').get(post.id);
+  assert.equal(grant.owner_approved_revision, null, 'Direct permission must not be recorded as owner approval');
+  assert.equal(grant.breaking_direct_revision, post.revision);
+  assert.equal(grant.breaking_direct_by, admin.email);
+  await f.center.tick(f.env);
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM cms_publishing_deliveries WHERE status='published'").get().n, 1);
+});
+
+test('direct Breaking News permission respects explicit owner review and owner gates on other categories', async t => {
+  const f = fixture(); t.after(f.close);
+  await f.member('direct@example.test', 'admin', null, true);
+  f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
+  const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
+  let explicit = await f.create(admin, { categoryId: 'breaking-news', requireOwnerApproval: true });
+  explicit = await f.command(explicit, admin, 'submit');
+  await assert.rejects(f.command(explicit, admin, 'publish'), { code: 'newsroom_owner_approval_required' });
+  explicit = await f.command(explicit, admin, 'request-owner-approval');
+  assert.equal(explicit.newsroom.ownerApprovalPending, true);
+  assert.equal(f.notifications().at(-1).event, 'owner_approval_requested');
+  f.sqlite.prepare("UPDATE newsroom_categories SET owner_approval=1 WHERE id='general'").run();
+  let other = await f.create(admin, { slug: 'other-category' });
+  other = await f.command(other, admin, 'submit');
+  await assert.rejects(f.command(other, admin, 'publish'), { code: 'newsroom_owner_approval_required' });
+  assert.equal(f.calls.length, 0);
+});
+
+test('queued direct grants stop after permission, role activation, publishing or category scope revocation', async t => {
+  for (const change of ['can_publish_breaking_news=0', 'active=0', 'can_publish_breaking_news=0,can_publish=0', `category_ids_json='["general"]'`]) {
+    await t.test(change, async child => {
+      const f = fixture(); child.after(f.close);
+      await f.member('direct@example.test', 'admin', null, true);
+      f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
+      const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
+      let post = await f.create(admin, { categoryId: 'breaking-news' });
+      post = await f.command(post, admin, 'submit');
+      post = await f.command(post, admin, 'publish');
+      f.sqlite.exec(`UPDATE newsroom_memberships SET ${change} WHERE email='direct@example.test'`);
+      assert.deepEqual(await f.center.tick(f.env), { processed: 0 });
+      assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM cms_publishing_deliveries WHERE status='published'").get().n, 0, 'A stale queued grant cannot outlive the admin permission');
+      const owner = await f.owner();
+      post = await f.newsroom.get(f.env, post.id, owner);
+      assert.equal(post.newsroom.ownerApprovalPending, true);
+      post = await f.command(post, owner, 'owner-approve');
+      await f.center.tick(f.env);
+      assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM cms_publishing_deliveries WHERE status='published'").get().n, 1, 'Owner approval can release the original queued delivery');
+      assert.equal(post.deliveries.length, 1);
+    });
+  }
+});
+
+test('returning or editing a directly approved Breaking News version clears its direct grant', async t => {
+  const f = fixture(); t.after(f.close);
+  await f.member('direct@example.test', 'admin', null, true);
+  f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
+  const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
+  let post = await f.create(admin, { categoryId: 'breaking-news' });
+  post = await f.command(post, admin, 'submit');
+  post = await f.command(post, admin, 'approve');
+  post = await f.command(post, admin, 'return', { feedback: 'Update the facts before publication.' });
+  post = await f.update(post, admin, { body: 'A corrected report from the community.' });
+  const grant = f.sqlite.prepare('SELECT breaking_direct_revision,breaking_direct_by FROM newsroom_post_workflow WHERE post_id=?').get(post.id);
+  assert.equal(grant.breaking_direct_revision, null); assert.equal(grant.breaking_direct_by, null);
+  assert.equal(post.state, 'draft'); assert.equal(f.calls.length, 0);
 });

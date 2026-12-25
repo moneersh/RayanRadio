@@ -36,11 +36,31 @@ test('Newsroom templates cover every allowed event with bounded bilingual plain 
     assert.equal(mail.event, event);
     assert.equal(mail.locale, locale);
     assert.ok(mail.subject.startsWith('Rayan FM | '));
-    assert.match(mail.text, /https:\/\/admin\.rayanfm\.net\/#\/publishing/);
+    assert.ok(mail.text.endsWith(event.startsWith('announcement_') ? 'https://admin.rayanfm.net/#/newsroom/announcements' : 'https://admin.rayanfm.net/#/publishing'));
     assert.equal(mail.text.includes('\0'), false);
     assert.ok(mail.text.length <= 12000);
   }
   assert.throws(() => newsroomNotificationEmail({ event: 'arbitrary' }));
+});
+
+test('announcement requests, requested changes and publication notices use the private sender with durable receipts', async () => {
+  const sent = [];
+  const f = fixture(async input => { sent.push(input); return { id: 'announcement-mail-' + sent.length }; });
+  try {
+    const events = ['announcement_submitted', 'announcement_changes_requested', 'announcement_published'];
+    const ids = events.map(event => f.queue(event, 'ar', { announcementAr: 'موجز الريان', announcementEn: 'Rayan update', announcementEnabled: true, liveNow: false, feedback: 'راجع التوقيت', actor: 'admin@example.com' }));
+    assert.equal((await f.jobs.drain(f.env)).processed, 3);
+    assert.equal((await f.jobs.drain(f.env)).processed, 0);
+    assert.deepEqual(sent.map(input => input.event).sort(), [...events].sort());
+    for (const input of sent) {
+      assert.match(input.text, /موجز الريان/); assert.match(input.text, /Rayan update/);
+      assert.ok(input.text.endsWith('https://admin.rayanfm.net/#/newsroom/announcements'));
+    }
+    for (const id of ids) {
+      assert.equal(f.sqlite.prepare('SELECT status FROM newsroom_notifications WHERE id=?').get(id).status, 'sent');
+      assert.equal(f.sqlite.prepare('SELECT status FROM hr_notification_receipts WHERE id=?').get(id).status, 'sent');
+    }
+  } finally { f.sqlite.close(); }
 });
 
 test('a saved event is delivered with one durable receipt and is never sent twice', async () => {

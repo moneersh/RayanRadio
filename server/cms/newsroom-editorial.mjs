@@ -1,6 +1,7 @@
 import { CmsError } from './errors.mjs';
 import { ADMIN_EMAIL } from './auth.mjs';
 import { assertNewsroomCategory, getNewsroomCategory } from './newsroom-access.mjs';
+import { directBreakingApprovalSql, mayPublishBreakingDirectly } from './newsroom-publishing-policy.mjs';
 
 const CORE_FIELDS = ['title', 'slug', 'summary', 'body', 'imageUrl', 'author', 'facebookCaption', 'instagramCaption', 'channels', 'removeAt'];
 const META_FIELDS = ['categoryId', 'reviewerEmail', 'requireOwnerApproval'];
@@ -43,7 +44,8 @@ const safe = async action => {
 export function createNewsroomEditorial({ center, now = Date.now } = {}) {
   if (!center) throw new Error('publishing_center_required');
   const workflow = async (env, id) => {
-    const value = await statement(env, `SELECT w.*,p.approved_revision,c.owner_approval,c.active AS category_active
+    const value = await statement(env, `SELECT w.*,p.approved_revision,c.owner_approval,c.active AS category_active,
+      ${directBreakingApprovalSql('w', 'p')} AS breaking_direct_valid
       FROM newsroom_post_workflow w JOIN cms_publishing_posts p ON p.id=w.post_id
       JOIN newsroom_categories c ON c.id=w.category_id WHERE w.post_id=?`, id).first();
     if (!value) fail('not_found', 404);
@@ -56,7 +58,7 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
   };
   const hasOwnerApproval = meta => meta.approved_revision !== null && meta.owner_approved_revision === meta.approved_revision;
   const ownerRequired = meta => meta.owner_required === 1 || meta.owner_approval === 1;
-  const ownerPending = meta => ownerRequired(meta) && !hasOwnerApproval(meta);
+  const ownerPending = meta => ownerRequired(meta) && !hasOwnerApproval(meta) && meta.breaking_direct_valid !== 1;
   const changeConsent = (identity, meta, revision) => isOwner(identity) && meta.author_email === identity.email
     || meta.author_email === identity.email
     || canReview(identity) && meta.edit_requested_by === identity.email && meta.edit_approved_by === meta.author_email && meta.edit_approved_revision === revision;
@@ -104,7 +106,7 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
       if (value.state === 'review') actions.push('approve', 'request-owner-approval');
       if (value.state === 'review' && meta.author_email !== identity.email) actions.push('request-edit');
       if (isOwner(identity) && ownerPending(meta)) actions.push('owner-approve');
-      if (identity.newsroomCanPublish && ['owner', 'admin'].includes(identity.newsroomRole) && (!ownerPending(meta) || isOwner(identity))) {
+      if (identity.newsroomCanPublish && ['owner', 'admin'].includes(identity.newsroomRole) && (!ownerPending(meta) || isOwner(identity) || mayPublishBreakingDirectly(identity, meta))) {
         actions.push('publish');
         if (value.state === 'approved') actions.push('schedule');
       }
@@ -154,7 +156,7 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
   const recipientsForOwners = async env => [ADMIN_EMAIL, ...(await rows(env,
     "SELECT email FROM newsroom_memberships WHERE active=1 AND role='owner' ORDER BY email")).map(member => member.email)];
   const effects = (env, identity, { metadata, event, feedback = '', changes = [], recipients = [], clearConsent = false,
-    requestEdit = false, approveEdit = false, ownerApproval = false, clearOwnerApproval = false, create = false } = {}) => async context => {
+    requestEdit = false, approveEdit = false, ownerApproval = false, breakingDirectApproval = false, clearOwnerApproval = false, create = false } = {}) => async context => {
     const { id, token, at, revision, current, value } = context;
     const author = metadata.authorEmail ?? metadata.author_email ?? identity.email;
     const category = metadata.categoryId ?? metadata.category_id;
@@ -163,18 +165,20 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
     const approvedRevision = context.action === 'publish' || context.action === 'approve' ? revision : current?.approved_revision ?? null;
     const invalidateOwner = clearOwnerApproval && (context.action !== 'translate' || context.translationChanged !== false);
     const ownerRevision = ownerApproval ? approvedRevision : invalidateOwner ? null : metadata.owner_approved_revision ?? null;
+    const directRevision = breakingDirectApproval ? approvedRevision : invalidateOwner || ownerApproval ? null : metadata.breaking_direct_revision ?? null;
+    const directBy = breakingDirectApproval ? identity.email : invalidateOwner || ownerApproval ? null : metadata.breaking_direct_by ?? null;
     const requested = requestEdit ? identity.email : clearConsent ? null : metadata.edit_requested_by ?? null;
     const approvedBy = approveEdit ? identity.email : clearConsent || requestEdit ? null : metadata.edit_approved_by ?? null;
     const editRevision = approveEdit ? revision : clearConsent || requestEdit ? null : metadata.edit_approved_revision ?? null;
     const lastFeedback = feedback || metadata.last_feedback || '';
     const saved = create ? statement(env, `INSERT INTO newsroom_post_workflow
-      (post_id,category_id,author_email,reviewer_email,owner_required,owner_approved_revision,edit_requested_by,edit_approved_by,edit_approved_revision,last_feedback,mutation_token)
-      SELECT id,?,?,?,?,?,?,?,?,?,? FROM cms_publishing_posts WHERE id=? AND mutation_token=?`,
-    category, author, reviewer, required ? 1 : 0, ownerRevision, requested, approvedBy, editRevision, lastFeedback, token, id, token)
-      : statement(env, `UPDATE newsroom_post_workflow SET category_id=?,reviewer_email=?,owner_required=?,owner_approved_revision=?,
+      (post_id,category_id,author_email,reviewer_email,owner_required,owner_approved_revision,breaking_direct_revision,breaking_direct_by,edit_requested_by,edit_approved_by,edit_approved_revision,last_feedback,mutation_token)
+      SELECT id,?,?,?,?,?,?,?,?,?,?,?,? FROM cms_publishing_posts WHERE id=? AND mutation_token=?`,
+    category, author, reviewer, required ? 1 : 0, ownerRevision, directRevision, directBy, requested, approvedBy, editRevision, lastFeedback, token, id, token)
+      : statement(env, `UPDATE newsroom_post_workflow SET category_id=?,reviewer_email=?,owner_required=?,owner_approved_revision=?,breaking_direct_revision=?,breaking_direct_by=?,
         edit_requested_by=?,edit_approved_by=?,edit_approved_revision=?,last_feedback=?,mutation_token=?
         WHERE post_id=? AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`,
-      category, reviewer, required ? 1 : 0, ownerRevision, requested, approvedBy, editRevision, lastFeedback, token, id, id, token);
+      category, reviewer, required ? 1 : 0, ownerRevision, directRevision, directBy, requested, approvedBy, editRevision, lastFeedback, token, id, id, token);
     const actualChanges = context.action === 'translate' && context.translationChanged === false ? [] : changes;
     const result = [saved, statement(env, `INSERT INTO newsroom_editorial_events(id,post_id,revision,actor,action,feedback,summary_json,at,mutation_token)
       SELECT ?,id,revision,?,?,?,?,?,? FROM cms_publishing_posts WHERE id=? AND mutation_token=?`,
@@ -239,7 +243,8 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
       });
       if (!page.posts.length) return page;
       const ids = JSON.stringify(page.posts.map(item => item.id));
-      const metadata = new Map((await rows(env, `SELECT w.*,p.approved_revision,c.owner_approval,c.active AS category_active
+      const metadata = new Map((await rows(env, `SELECT w.*,p.approved_revision,c.owner_approval,c.active AS category_active,
+        ${directBreakingApprovalSql('w', 'p')} AS breaking_direct_valid
         FROM newsroom_post_workflow w JOIN cms_publishing_posts p ON p.id=w.post_id JOIN newsroom_categories c ON c.id=w.category_id
         WHERE w.post_id IN(SELECT value FROM json_each(?))`, ids)).map(item => [item.post_id, item]));
       const historyRows = await rows(env, `SELECT * FROM (SELECT id,post_id,revision,actor,action,feedback,summary_json,at,
@@ -299,9 +304,9 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
         assertNewsroomCategory(identity, meta.category_id, { publish: true });
         await getNewsroomCategory(env, meta.category_id);
       }
-      if (['publish', 'schedule'].includes(action) && ownerPending(meta) && !isOwner(identity)) fail('owner_approval_required', 403);
+      if (['publish', 'schedule'].includes(action) && ownerPending(meta) && !isOwner(identity) && !mayPublishBreakingDirectly(identity, meta)) fail('owner_approval_required', 403);
       let event, recipients = [], effectiveAction = action;
-      let ownerApproval = false, clearOwnerApproval = false, clearConsent = false;
+      let ownerApproval = false, breakingDirectApproval = false, clearOwnerApproval = false, clearConsent = false;
       const nextMeta = { ...meta };
       if (action === 'request-edit') {
         if (!['draft', 'review', 'scheduled', 'cancelled'].includes(current.state) || current.deletedAt) fail('invalid_transition', 409);
@@ -333,13 +338,16 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
       } else if (action === 'request-owner-approval') {
         effectiveAction = 'approve'; nextMeta.owner_required = 1; event = 'owner_approval_requested'; recipients = await recipientsForOwners(env);
       } else if (action === 'approve') {
-        event = ownerRequired(meta) && !isOwner(identity) ? 'owner_approval_requested' : 'article_approved';
+        breakingDirectApproval = mayPublishBreakingDirectly(identity, meta);
+        event = ownerRequired(meta) && !isOwner(identity) && !breakingDirectApproval ? 'owner_approval_requested' : 'article_approved';
         recipients = event === 'owner_approval_requested' ? await recipientsForOwners(env) : [meta.author_email];
         ownerApproval = isOwner(identity);
       } else if (['publish', 'owner-approve'].includes(action)) {
         effectiveAction = 'publish'; event = 'article_scheduled'; recipients = [meta.author_email, meta.reviewer_email]; ownerApproval = isOwner(identity);
+        breakingDirectApproval = mayPublishBreakingDirectly(identity, meta);
       } else if (action === 'schedule') {
         event = 'article_scheduled'; recipients = [meta.author_email, meta.reviewer_email]; ownerApproval = isOwner(identity);
+        breakingDirectApproval = mayPublishBreakingDirectly(identity, meta);
       } else if (action === 'translate') {
         requireDraftEdit(identity, meta, current.revision);
         event = 'article_edited'; recipients = [...(meta.author_email !== identity.email ? [meta.author_email] : []),
@@ -351,7 +359,7 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
       const coreInput = { revision: input.revision,
         ...(effectiveAction === 'schedule' ? { scheduledAt: input.scheduledAt ?? null } : effectiveAction === 'expiry' ? { removeAt: input.removeAt } : {}) };
       const changed = await center.command(env, id, effectiveAction, coreInput, identity.email, { effects: effects(env, identity, {
-        metadata: nextMeta, event, feedback, recipients, ownerApproval, clearOwnerApproval, clearConsent,
+        metadata: nextMeta, event, feedback, recipients, ownerApproval, breakingDirectApproval, clearOwnerApproval, clearConsent,
         changes: action === 'translate' ? ['translation'] : [],
       }) });
       return get(env, changed.id, identity);

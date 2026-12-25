@@ -18,6 +18,8 @@ export interface NewsroomMember {
   active: boolean;
   categoryIds: string[] | null;
   canPublish: boolean;
+  canPublishAnnouncements?: boolean;
+  canPublishBreakingNews?: boolean;
   revision: number;
 }
 export interface NewsroomReviewer {
@@ -37,6 +39,25 @@ export interface NewsroomSettingsStatus extends NewsroomSettings {
   emailReady?: boolean;
   notifications?: Record<'pending' | 'sending' | 'sent' | 'failed' | 'ambiguous', number>;
 }
+export interface NewsroomAnnouncement extends Omit<NewsroomSettings, 'revision'> {
+  id: string;
+  authorEmail: string;
+  state: 'draft' | 'in_review' | 'published' | 'changes_requested';
+  revision: number;
+  liveRevision: number;
+  feedback: string;
+  createdAt: string;
+  updatedAt: string;
+  submittedAt: string | null;
+  publishedAt: string | null;
+  publishedBy: string | null;
+}
+export interface NewsroomAnnouncementList {
+  announcements: NewsroomAnnouncement[];
+  live: NewsroomSettings & { updatedAt?: string };
+  canPublish: boolean;
+}
+export type NewsroomAnnouncementDraft = Pick<NewsroomSettings, 'announcementAr' | 'announcementEn' | 'announcementEnabled' | 'liveNow'>;
 
 export const PRIMARY_OWNER = 'rayanfm90.2@gmail.com';
 export function platformOwner(session?: AdminSession | null): boolean {
@@ -50,10 +71,17 @@ export function newsroomAccess(session?: AdminSession | null): boolean {
 export function newsroomOwner(session?: AdminSession | null): boolean {
   return platformOwner(session) || session?.newsroomRole === 'owner' && newsroomAccess(session);
 }
+export function announcementAccess(session?: AdminSession | null): boolean {
+  return newsroomOwner(session) || newsroomAccess(session) && session?.newsroomRole === 'admin';
+}
+export function announcementPublish(session?: AdminSession | null): boolean {
+  return newsroomOwner(session) || announcementAccess(session) && session?.newsroomCanPublishAnnouncements === true;
+}
 export const translate = (locale: NewsroomLocale, english: string, arabic: string) => locale === 'ar' ? arabic : english;
 export function newsroomFailure(error: unknown, locale: NewsroomLocale): string {
   const t = (en: string, ar: string) => translate(locale, en, ar);
   if (error instanceof ApiError) {
+    if (error.code === 'newsroom_announcement_translation_required') return t('Add both the Arabic and English announcement before sending or publishing.', 'أضف الإعلان بالعربية والإنجليزية قبل الإرسال أو النشر.');
     if (error.status === 401 || error.code === 'access_denied') return t('Sign in with your authorized Google account to continue.', 'سجّل الدخول بحساب Google المصرّح له للمتابعة.');
     if (error.status === 403) return t('Your role does not allow this action.', 'صلاحيات حسابك لا تسمح بهذا الإجراء.');
     if (error.status === 409) return t('This record changed. Reload the saved version before trying again.', 'تغيّر هذا السجل. أعد تحميل النسخة المحفوظة قبل المحاولة مجدداً.');
@@ -93,5 +121,11 @@ export const newsroomApi = {
   saveCategory: (category: Omit<NewsroomCategory, 'revision' | 'updatedAt'> & { revision?: number }) => mutate('categories', 'PUT', category),
   settings: (signal?: AbortSignal) => read<NewsroomSettingsStatus>('/api/admin/newsroom/settings', signal),
   saveSettings: (settings: NewsroomSettings) => mutate('settings', 'PUT', settings),
+  announcements: (signal?: AbortSignal) => read<NewsroomAnnouncementList>('/api/admin/newsroom/announcements', signal),
+  createAnnouncement: (draft: NewsroomAnnouncementDraft & { liveRevision: number }) => mutate<{ announcement: NewsroomAnnouncement }>('announcements', 'POST', draft),
+  saveAnnouncement: (id: string, draft: NewsroomAnnouncementDraft & { liveRevision: number; revision: number }) => mutate<{ announcement: NewsroomAnnouncement }>(`announcements/${encodeURIComponent(id)}`, 'PUT', draft),
+  submitAnnouncement: (id: string, revision: number) => mutate<{ announcement: NewsroomAnnouncement }>(`announcements/${encodeURIComponent(id)}/submit`, 'POST', { revision }),
+  publishAnnouncement: (id: string, revision: number, liveRevision: number) => mutate<{ announcement: NewsroomAnnouncement; live: NewsroomAnnouncementList['live'] }>(`announcements/${encodeURIComponent(id)}/publish`, 'POST', { revision, liveRevision }),
+  returnAnnouncement: (id: string, revision: number, feedback: string) => mutate<{ announcement: NewsroomAnnouncement }>(`announcements/${encodeURIComponent(id)}/return`, 'POST', { revision, feedback }),
   reviewers: (categoryId: string, signal?: AbortSignal) => read<{ reviewers: NewsroomReviewer[] }>(`/api/admin/newsroom/reviewers?categoryId=${encodeURIComponent(categoryId)}`, signal),
 };
