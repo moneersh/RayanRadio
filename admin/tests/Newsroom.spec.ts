@@ -5,7 +5,7 @@ import NewsroomUsers from '../src/NewsroomUsers.vue';
 import NewsroomSettings from '../src/NewsroomSettings.vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import { ApiError } from '../src/api';
-import { announcementAccess, announcementPublish, newsroomAccess, newsroomOwner, platformOwner, type NewsroomMember } from '../src/newsroom';
+import { announcementAccess, announcementPublish, newsroomAccess, newsroomOwner, platformOwner, type NewsroomMember, type NewsroomRole } from '../src/newsroom';
 import { publishingSession, type PublishingPost } from '../src/publishing';
 import type { AdminSession } from '../src/types';
 
@@ -23,6 +23,12 @@ const newsroom = (overrides = {}) => ({ categoryId: 'breaking-news', authorEmail
 function post(): PublishingPost { return { id: 'post-1', title: 'خبر الريّان', slug: 'rayan-news', summary: 'ملخص الخبر', body: 'نص الخبر من الإذاعة.', author: 'الريّان', imageUrl: '', facebookCaption: '', instagramCaption: '', channels: ['website'], revision: 4, state: 'draft', scheduledAt: null, createdAt: '2026-12-24T10:00:00Z', updatedAt: '2026-12-24T10:00:00Z', deliveries: [], newsroom: newsroom() }; }
 function writes() { return fixtures.request.mock.calls.filter(([, options]) => options?.method); }
 function button(view: VueWrapper, label: string) { const found = view.findAll('button').find(item => item.text() === label); if (!found) throw new Error(`Missing ${label}`); return found; }
+function categoryButton(view: VueWrapper, name: string, label: string) {
+  const row = view.findAll('.newsroom-member-list li').find(item => item.get('strong').text() === name);
+  const found = row?.findAll('button').find(item => item.text() === label);
+  if (!found) throw new Error(`Missing ${label} for ${name}`);
+  return found;
+}
 async function open(component: Parameters<typeof mount>[0], props: Record<string, unknown> = {}) { const view = mount(component, { props }); wrappers.push(view); await flushPromises(); return view; }
 beforeEach(() => {
   session = { ...owner }; currentPost = post();
@@ -37,6 +43,7 @@ beforeEach(() => {
     if (path === '/api/admin/publishing/status') return { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } } };
     if (path === '/api/admin/publishing/posts' && !options?.method) return { posts: [structuredClone(currentPost)] };
     if (path === '/api/admin/publishing/posts/post-1' && !options?.method) return structuredClone(currentPost);
+    if (options?.method === 'DELETE' && path.startsWith('/api/admin/newsroom/categories/')) return { deleted: true, id: decodeURIComponent(path.slice('/api/admin/newsroom/categories/'.length)) };
     if (options?.method && path.startsWith('/api/admin/newsroom/')) return { success: true };
     if (options?.method && path.startsWith('/api/admin/publishing/posts/post-1/')) { currentPost.revision++; return structuredClone(currentPost); }
     throw new Error(`Unexpected request ${path}`);
@@ -143,7 +150,7 @@ describe('Newsroom access and administration', () => {
   it('keeps announcements out of settings and saves category policies with their revision', async () => {
     const view = await open(NewsroomSettings, { session: owner });
     expect(view.find('#newsroom-announcement-ar').exists()).toBe(false);
-    await view.findAll('.newsroom-member-list button')[1].trigger('click');
+    await categoryButton(view, 'Breaking News', 'Edit').trigger('click');
     await view.get('#newsroom-category-en').setValue('Breaking Updates');
     await view.get('form').trigger('submit'); await flushPromises();
     expect(writes()[0][0]).toBe('/api/admin/newsroom/categories');
@@ -173,6 +180,179 @@ describe('Newsroom access and administration', () => {
     fixtures.request.mockImplementation(async (path: string, options?: RequestInit) => { if (path === '/api/admin/session') return owner; if (options?.method) throw new ApiError(409, 'revision_conflict'); return path.endsWith('categories') ? { categories } : { members: [member] }; });
     const view = await open(NewsroomUsers, { session: owner }); await button(view, 'Edit').trigger('click'); await view.get('form').trigger('submit'); await flushPromises();
     expect(writes()).toHaveLength(1); expect(view.get('[role="alert"]').text()).toContain('record changed'); expect(view.get('#newsroom-member-email').element).toHaveProperty('value', member.email);
+  });
+});
+
+describe('Newsroom category deletion', () => {
+  it('names the saved category, requires a second action and allows cancellation without losing an unsaved form', async () => {
+    const view = await open(NewsroomSettings, { session: owner });
+    await view.get('#newsroom-category-id').setValue('new-category');
+    await view.get('#newsroom-category-en').setValue('Unsaved category');
+    await categoryButton(view, 'Breaking News', 'Delete').trigger('click');
+    expect(writes()).toHaveLength(0);
+    expect(view.get('.newsroom-category-delete').text()).toContain('“Breaking News” (breaking-news)');
+    expect(view.get('.newsroom-category-delete').text()).toContain('This cannot be undone.');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', 'Unsaved category');
+    await button(view, 'Cancel').trigger('click');
+    expect(view.find('.newsroom-category-delete').exists()).toBe(false);
+    expect(view.get('#newsroom-category-id').element).toHaveProperty('value', 'new-category');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', 'Unsaved category');
+    expect(writes()).toHaveLength(0);
+  });
+  it('deletes the confirmed saved revision with a fresh CSRF token and clears only the deleted category’s edit form', async () => {
+    const original = fixtures.request.getMockImplementation()!;
+    let deleted = false;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/api/admin/newsroom/categories/breaking-news' && options?.method === 'DELETE') {
+        deleted = true; return Promise.resolve({ deleted: true, id: 'breaking-news' });
+      }
+      if (path === '/api/admin/newsroom/categories' && !options?.method && deleted) return Promise.resolve({ categories: [categories[0]] });
+      return original(path, options);
+    });
+    const view = await open(NewsroomSettings, { session: owner });
+    await categoryButton(view, 'Breaking News', 'Edit').trigger('click');
+    await view.get('#newsroom-category-en').setValue('Unsaved renamed category');
+    await categoryButton(view, 'Breaking News', 'Delete').trigger('click');
+    expect(view.get('.newsroom-category-delete').text()).toContain('“Breaking News”');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', 'Unsaved renamed category');
+    expect(writes()).toHaveLength(0);
+    session.csrfToken = 'fresh-delete-csrf';
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    const deletion = writes()[0];
+    expect(deletion[0]).toBe('/api/admin/newsroom/categories/breaking-news');
+    expect(deletion[1].method).toBe('DELETE');
+    expect(JSON.parse(String(deletion[1].body))).toEqual({ revision: 2 });
+    expect(deletion[1].headers['X-CSRF-Token']).toBe('fresh-delete-csrf');
+    expect(fixtures.request.mock.calls[fixtures.request.mock.calls.indexOf(deletion) - 1][0]).toBe('/api/admin/session');
+    expect(view.get('[role="status"]').text()).toBe('Category deleted permanently.');
+    expect(view.find('.newsroom-category-delete').exists()).toBe(false);
+    expect(view.findAll('.newsroom-member-list li')).toHaveLength(1);
+    expect(view.get('#newsroom-category-id').element).toHaveProperty('value', '');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', '');
+  });
+  it('keeps an unrelated unsaved category form after a successful deletion', async () => {
+    const view = await open(NewsroomSettings, { session: owner });
+    await categoryButton(view, 'General', 'Edit').trigger('click');
+    await view.get('#newsroom-category-en').setValue('Unsaved default name');
+    await categoryButton(view, 'Breaking News', 'Delete').trigger('click');
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    expect(view.get('#newsroom-category-id').element).toHaveProperty('value', 'general');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', 'Unsaved default name');
+  });
+  it.each([undefined, {}, { deleted: false, id: 'breaking-news' }, { deleted: true, id: 'another-category' }])('keeps the form and reports no success when the deletion response is not confirmed: %j', async result => {
+    const original = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => options?.method === 'DELETE' ? Promise.resolve(result) : original(path, options));
+    const view = await open(NewsroomSettings, { session: owner });
+    await categoryButton(view, 'Breaking News', 'Edit').trigger('click');
+    await view.get('#newsroom-category-en').setValue('Keep this unsaved name');
+    await categoryButton(view, 'Breaking News', 'Delete').trigger('click');
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(view.get('[role="alert"]').text()).toContain('The request could not be confirmed.');
+    expect(view.find('[role="status"]').exists()).toBe(false);
+    expect(view.get('#newsroom-category-id').element).toHaveProperty('value', 'breaking-news');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', 'Keep this unsaved name');
+    expect(view.findAll('.newsroom-member-list li')).toHaveLength(2);
+    expect(view.find('.newsroom-category-delete').exists()).toBe(true);
+  });
+  it('removes a confirmed deleted category even when reloading fails and preserves an unrelated unsaved form', async () => {
+    const original = fixtures.request.getMockImplementation()!;
+    let deleted = false;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/api/admin/newsroom/categories/breaking-news' && options?.method === 'DELETE') {
+        deleted = true; return Promise.resolve({ deleted: true, id: 'breaking-news' });
+      }
+      if (path === '/api/admin/newsroom/categories' && !options?.method && deleted) return Promise.reject(new ApiError(503, 'unavailable'));
+      return original(path, options);
+    });
+    const view = await open(NewsroomSettings, { session: owner });
+    await categoryButton(view, 'General', 'Edit').trigger('click');
+    await view.get('#newsroom-category-en').setValue('Unsaved default name');
+    await categoryButton(view, 'Breaking News', 'Delete').trigger('click');
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(view.get('[role="status"]').text()).toBe('Category deleted permanently.');
+    expect(view.get('[role="alert"]').text()).toContain('unavailable');
+    expect(view.findAll('.newsroom-member-list li')).toHaveLength(1);
+    expect(view.get('.newsroom-member-list li strong').text()).toBe('General');
+    expect(view.get('#newsroom-category-id').element).toHaveProperty('value', 'general');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', 'Unsaved default name');
+  });
+  it.each([
+    ['en', 409, 'newsroom_category_in_use', 'Reassign those articles and staff before deleting'],
+    ['ar', 409, 'newsroom_category_in_use', 'أعد تعيين الأخبار والموظفين'],
+    ['en', 400, 'newsroom_general_category_required', 'The default category cannot be deleted.'],
+    ['ar', 400, 'newsroom_general_category_required', 'لا يمكن حذف القسم الافتراضي.'],
+    ['en', 404, 'newsroom_category_not_found', 'This category no longer exists'],
+    ['ar', 404, 'newsroom_category_not_found', 'لم يعد هذا القسم موجوداً'],
+    ['en', 409, 'revision_conflict', 'This record changed'],
+    ['ar', 409, 'revision_conflict', 'تغيّر هذا السجل'],
+  ] as const)('shows the %s explanation for %s %s without retrying or losing the category form', async (locale, status, code, explanation) => {
+    const original = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => options?.method === 'DELETE' ? Promise.reject(new ApiError(status, code)) : original(path, options));
+    const view = await open(NewsroomSettings, { session: owner, locale });
+    const name = locale === 'ar' ? 'أخبار عاجلة' : 'Breaking News';
+    await categoryButton(view, name, locale === 'ar' ? 'تعديل' : 'Edit').trigger('click');
+    await view.get('#newsroom-category-en').setValue('Keep this unsaved name');
+    await categoryButton(view, name, locale === 'ar' ? 'حذف' : 'Delete').trigger('click');
+    await button(view, locale === 'ar' ? 'تأكيد الحذف' : 'Confirm delete').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(view.get('[role="alert"]').text()).toContain(explanation);
+    expect(view.find('[role="status"]').exists()).toBe(false);
+    expect(view.get('#newsroom-category-id').element).toHaveProperty('value', 'breaking-news');
+    expect(view.get('#newsroom-category-en').element).toHaveProperty('value', 'Keep this unsaved name');
+    expect(view.find('.newsroom-category-delete').exists()).toBe(true);
+  });
+  it.each(['en', 'ar'] as const)('protects the default category with a readable reason in %s', async locale => {
+    const view = await open(NewsroomSettings, { session: owner, locale });
+    const deletion = categoryButton(view, locale === 'ar' ? 'عام' : 'General', locale === 'ar' ? 'حذف' : 'Delete');
+    expect(deletion.attributes('disabled')).toBeDefined();
+    expect(deletion.attributes('aria-describedby')).toBe('newsroom-category-default-help');
+    expect(view.get('#newsroom-category-default-help').text()).toBe(locale === 'ar' ? 'لا يمكن حذف القسم الافتراضي.' : 'The default category cannot be deleted.');
+    await deletion.trigger('click');
+    expect(view.find('.newsroom-category-delete').exists()).toBe(false);
+    expect(writes()).toHaveLength(0);
+  });
+  it.each(['admin', 'manager', 'editor', 'owner'] as NewsroomRole[])('keeps category management hidden for a non-platform %s', async role => {
+    const view = await open(NewsroomSettings, { session: { ...editor, newsroomRole: role, platformOwner: true } });
+    expect(view.find('.newsroom-member-list button').exists()).toBe(false);
+    expect(view.find('form').exists()).toBe(false);
+    expect(view.find('.newsroom-category-delete').exists()).toBe(false);
+    expect(view.text()).toContain('Your access is limited to viewing settings.');
+    expect(writes()).toHaveLength(0);
+  });
+  it('cancels the saved confirmation on reload and requires confirmation again for the new revision', async () => {
+    const original = fixtures.request.getMockImplementation()!;
+    let updated = false;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/categories' && !options?.method && updated
+      ? Promise.resolve({ categories: [categories[0], { ...categories[1], nameEn: 'Updated Breaking News', revision: 9 }] }) : original(path, options));
+    const view = await open(NewsroomSettings, { session: owner });
+    await categoryButton(view, 'Breaking News', 'Delete').trigger('click');
+    updated = true;
+    await button(view, 'Reload').trigger('click'); await flushPromises();
+    expect(view.find('.newsroom-category-delete').exists()).toBe(false);
+    expect(writes()).toHaveLength(0);
+    await categoryButton(view, 'Updated Breaking News', 'Delete').trigger('click');
+    expect(view.get('.newsroom-category-delete').text()).toContain('“Updated Breaking News”');
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toEqual({ revision: 9 });
+  });
+  it('locks category actions and the form while a deletion is pending', async () => {
+    const original = fixtures.request.getMockImplementation()!;
+    let finishDeletion!: (value: { deleted: boolean; id: string }) => void;
+    const pending = new Promise(resolve => { finishDeletion = resolve; });
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => options?.method === 'DELETE' ? pending : original(path, options));
+    const view = await open(NewsroomSettings, { session: owner });
+    await categoryButton(view, 'Breaking News', 'Delete').trigger('click');
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(view.findAll('button').every(item => item.attributes('disabled') !== undefined || item.element.closest('fieldset[disabled]'))).toBe(true);
+    expect(view.get('form fieldset').attributes('disabled')).toBeDefined();
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1);
+    finishDeletion({ deleted: true, id: 'breaking-news' }); await flushPromises();
+    expect(button(view, 'Reload').attributes('disabled')).toBeUndefined();
   });
 });
 

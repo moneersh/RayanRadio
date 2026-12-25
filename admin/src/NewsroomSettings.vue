@@ -8,6 +8,7 @@ const canManage = computed(() => newsroomOwner(props.session));
 const categories = ref<NewsroomCategory[]>([]);
 const category = reactive({ id: '', nameAr: '', nameEn: '', ownerApproval: false, active: true });
 const categoryRevision = ref<number | undefined>();
+const pendingDelete = ref<Pick<NewsroomCategory, 'id' | 'revision' | 'nameAr' | 'nameEn'> | null>(null);
 const loading = ref(false);
 const operation = ref('');
 const problem = ref('');
@@ -18,7 +19,7 @@ let alive = true;
 let controller: AbortController | undefined;
 async function load() {
   if (loading.value) return;
-  loading.value = true; problem.value = ''; controller?.abort(); controller = new AbortController();
+  loading.value = true; problem.value = ''; pendingDelete.value = null; controller?.abort(); controller = new AbortController();
   try {
     const [saved, groups] = await Promise.all([newsroomApi.settings(controller.signal), newsroomApi.categories(controller.signal)]);
     if (!alive) return;
@@ -29,10 +30,39 @@ async function load() {
   finally { if (alive) loading.value = false; }
 }
 function clearCategory() { Object.assign(category, { id: '', nameAr: '', nameEn: '', ownerApproval: false, active: true }); categoryRevision.value = undefined; }
-function editCategory(value: NewsroomCategory) { Object.assign(category, value); categoryRevision.value = value.revision; }
+function editCategory(value: NewsroomCategory) {
+  if (!canManage.value || operation.value || loading.value) return;
+  Object.assign(category, value); categoryRevision.value = value.revision; pendingDelete.value = null;
+}
+function requestCategoryDeletion(value: NewsroomCategory) {
+  if (!canManage.value || operation.value || loading.value || value.id === 'general') return;
+  pendingDelete.value = { id: value.id, revision: value.revision, nameAr: value.nameAr, nameEn: value.nameEn };
+  problem.value = ''; notice.value = '';
+}
+async function deleteCategory() {
+  if (!canManage.value || operation.value || loading.value || !pendingDelete.value || pendingDelete.value.id === 'general') return;
+  const target = pendingDelete.value;
+  if (!categories.value.some(value => value.id === target.id && value.revision === target.revision)) {
+    pendingDelete.value = null;
+    problem.value = t('This record changed. Reload the saved version before trying again.', 'تغيّر هذا السجل. أعد تحميل النسخة المحفوظة قبل المحاولة مجدداً.');
+    return;
+  }
+  operation.value = 'delete-category'; problem.value = ''; notice.value = '';
+  try {
+    const result = await newsroomApi.deleteCategory(target.id, target.revision);
+    if (result?.deleted !== true || result.id !== target.id) throw new Error('Category deletion was not confirmed.');
+    if (!alive) return;
+    pendingDelete.value = null;
+    categories.value = categories.value.filter(value => value.id !== target.id);
+    if (categoryRevision.value !== undefined && category.id === target.id) clearCategory();
+    await load();
+    notice.value = t('Category deleted permanently.', 'تم حذف القسم نهائياً.');
+  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+  finally { if (alive) operation.value = ''; }
+}
 async function saveCategory() {
   if (!canManage.value || operation.value || loading.value) return;
-  operation.value = 'category'; problem.value = ''; notice.value = '';
+  operation.value = 'category'; problem.value = ''; notice.value = ''; pendingDelete.value = null;
   try {
     await newsroomApi.saveCategory({ id: category.id.trim(), nameAr: category.nameAr.trim(), nameEn: category.nameEn.trim(), ownerApproval: category.ownerApproval, active: category.active,
       ...(categoryRevision.value === undefined ? {} : { revision: categoryRevision.value }) });
@@ -118,17 +148,67 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
             v-for="item in categories"
             :key="item.id"
           >
-            <div><strong>{{ locale === 'ar' ? item.nameAr : item.nameEn }}</strong><span>{{ item.ownerApproval ? t('Owner approval required', 'موافقة المالك مطلوبة') : t('Authorized admins can publish directly', 'يمكن للمسؤولين المخوّلين النشر مباشرة') }}</span><small v-if="!item.active">{{ t('Inactive category', 'قسم غير مفعّل') }}</small></div><button
+            <div>
+              <strong>{{ locale === 'ar' ? item.nameAr : item.nameEn }}</strong><span>{{ item.ownerApproval ? t('Owner approval required', 'موافقة المالك مطلوبة') : t('Authorized admins can publish directly', 'يمكن للمسؤولين المخوّلين النشر مباشرة') }}</span><small v-if="!item.active">{{ t('Inactive category', 'قسم غير مفعّل') }}</small><small
+                v-if="canManage && item.id === 'general'"
+                id="newsroom-category-default-help"
+              >{{ t('The default category cannot be deleted.', 'لا يمكن حذف القسم الافتراضي.') }}</small>
+            </div><div
               v-if="canManage"
+              class="newsroom-actions"
+            >
+              <button
+                type="button"
+                class="button button-secondary"
+                :disabled="loading || Boolean(operation)"
+                @click="editCategory(item)"
+              >
+                {{ t('Edit', 'تعديل') }}
+              </button><button
+                type="button"
+                class="button button-secondary"
+                :disabled="loading || Boolean(operation) || item.id === 'general'"
+                :aria-describedby="item.id === 'general' ? 'newsroom-category-default-help' : undefined"
+                @click="requestCategoryDeletion(item)"
+              >
+                {{ t('Delete', 'حذف') }}
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p
+          v-if="canManage"
+          class="newsroom-help"
+        >
+          {{ t('To delete a linked category, reassign its articles and staff access first, or make it inactive instead.', 'لحذف قسم مرتبط، أعد تعيين أخباره وصلاحيات موظفيه أولاً، أو اجعله غير مفعّل بدلاً من ذلك.') }}
+        </p>
+        <section
+          v-if="canManage && pendingDelete"
+          class="newsroom-category-delete"
+          aria-labelledby="newsroom-category-delete-title"
+        >
+          <h3 id="newsroom-category-delete-title">
+            {{ t('Delete category permanently?', 'حذف القسم نهائياً؟') }}
+          </h3>
+          <p>{{ t('Permanently delete', 'حذف نهائي للقسم') }} “{{ locale === 'ar' ? pendingDelete.nameAr : pendingDelete.nameEn }}” ({{ pendingDelete.id }})? {{ t('This cannot be undone.', 'لا يمكن التراجع عن هذا الإجراء.') }}</p>
+          <div class="newsroom-actions">
+            <button
+              type="button"
+              class="button button-primary"
+              :disabled="loading || Boolean(operation)"
+              @click="deleteCategory"
+            >
+              {{ t('Confirm delete', 'تأكيد الحذف') }}
+            </button><button
               type="button"
               class="button button-secondary"
               :disabled="loading || Boolean(operation)"
-              @click="editCategory(item)"
+              @click="pendingDelete = null"
             >
-              {{ t('Edit', 'تعديل') }}
+              {{ t('Cancel', 'إلغاء') }}
             </button>
-          </li>
-        </ul>
+          </div>
+        </section>
         <form
           v-if="canManage"
           class="newsroom-category-form"

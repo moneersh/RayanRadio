@@ -94,6 +94,9 @@ export const translate = (locale: NewsroomLocale, english: string, arabic: strin
 export function newsroomFailure(error: unknown, locale: NewsroomLocale): string {
   const t = (en: string, ar: string) => translate(locale, en, ar);
   if (error instanceof ApiError) {
+    if (error.code === 'newsroom_category_in_use') return t('This category is linked to articles or staff access. Reassign those articles and staff before deleting, or make the category inactive instead.', 'هذا القسم مرتبط بأخبار أو بصلاحيات موظفين. أعد تعيين الأخبار والموظفين إلى قسم آخر قبل الحذف، أو اجعل القسم غير مفعّل بدلاً من ذلك.');
+    if (error.code === 'newsroom_general_category_required') return t('The default category cannot be deleted.', 'لا يمكن حذف القسم الافتراضي.');
+    if (error.code === 'newsroom_category_not_found') return t('This category no longer exists. Reload the saved categories.', 'لم يعد هذا القسم موجوداً. أعد تحميل الأقسام المحفوظة.');
     if (error.code === 'newsroom_announcement_translation_required') return t('Save the announcement to prepare both language versions before sending or publishing. If translation failed, save again to retry.', 'احفظ الإعلان لإعداد النسختين قبل الإرسال أو النشر. إذا تعذّرت الترجمة، احفظ مجدداً لإعادة المحاولة.');
     if (error.status === 401 || error.code === 'access_denied') return t('Sign in with your authorized Google account to continue.', 'سجّل الدخول بحساب Google المصرّح له للمتابعة.');
     if (error.status === 403) return t('Your role does not allow this action.', 'صلاحيات حسابك لا تسمح بهذا الإجراء.');
@@ -133,6 +136,7 @@ export const newsroomApi = {
   deleteMember: (email: string, revision: number) => mutate(`members/${encodeURIComponent(email)}`, 'DELETE', { revision }),
   categories: (signal?: AbortSignal) => read<{ categories: NewsroomCategory[] }>('/api/admin/newsroom/categories', signal),
   saveCategory: (category: Omit<NewsroomCategory, 'revision' | 'updatedAt'> & { revision?: number }) => mutate('categories', 'PUT', category),
+  deleteCategory: (id: string, revision: number) => mutate<{ deleted: boolean; id: string }>(`categories/${encodeURIComponent(id)}`, 'DELETE', { revision }),
   settings: (signal?: AbortSignal) => read<NewsroomSettingsStatus>('/api/admin/newsroom/settings', signal),
   saveSettings: (settings: NewsroomSettings) => mutate('settings', 'PUT', settings),
   announcements: (signal?: AbortSignal) => read<NewsroomAnnouncementList>('/api/admin/newsroom/announcements', signal),

@@ -14,19 +14,21 @@ function setup() {
     VALUES('legacy','Legacy post','legacy','Existing article','["website"]',1,1,?,'legacy')`).run(ADMIN_EMAIL);
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0024_newsroom.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0025_newsroom_announcements.sql', import.meta.url), 'utf8'));
-    sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
   const statement = (sql, values = []) => ({
     bind: (...args) => statement(sql, args),
     async first() { return sqlite.prepare(sql).get(...values) || null; },
     async all() { return { success: true, results: sqlite.prepare(sql).all(...values) }; },
     async run() { return { success: true, meta: { changes: sqlite.prepare(sql).run(...values).changes } }; },
   });
+  let beforeBatch;
   const db = { prepare: sql => statement(sql), async batch(operations) {
+    const pending = beforeBatch; beforeBatch = undefined; pending?.();
     sqlite.exec('BEGIN');
     try { const results = []; for (const operation of operations) results.push(await operation.all()); sqlite.exec('COMMIT'); return results; }
     catch (error) { sqlite.exec('ROLLBACK'); throw error; }
   } };
-  return { sqlite, env: { CMS_DB: db } };
+  return { sqlite, env: { CMS_DB: db }, beforeBatch: action => { beforeBatch = action; } };
 }
 const request = (endpoint, method = 'GET', body) => new globalThis.Request('https://admin.rayanfm.net/api/admin/newsroom/' + endpoint, {
   method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -276,4 +278,109 @@ test('optional staff names are validated, preserved on older-client saves and ex
     for (const displayName of ['x'.repeat(121), 'hidden\nname', null, 42]) await assert.rejects(putMember(f.env, primary, 'invalid-name@example.com', { displayName }), { code: 'newsroom_input_invalid' });
     assert.equal(f.sqlite.prepare('SELECT count(*) AS total FROM newsroom_memberships WHERE email=?').get('invalid-name@example.com').total, 0);
   } finally { f.sqlite.close(); }
+});
+
+const categoryInput = (id = 'culture') => ({ id, nameAr: 'ثقافة', nameEn: 'Culture', ownerApproval: true, active: true });
+const deleteCategory = (env, actor, id = 'culture', revision = 1) => handleNewsroomAdmin(request('categories/' + id, 'DELETE', { revision }), env, actor);
+
+test('owner can permanently delete unused active and inactive categories while keeping a single audit entry', async t => {
+  const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
+  for (const active of [true, false]) {
+    const saved = await (await handleNewsroomAdmin(request('categories', 'PUT', { ...categoryInput(), active }), f.env, actor)).json();
+    assert.deepEqual(await (await deleteCategory(f.env, actor, 'culture', saved.category.revision)).json(), { deleted: true, id: 'culture' });
+    assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_categories WHERE id='culture'").get().total, 0);
+    assert.equal((await (await handleNewsroomAdmin(request('categories'), f.env, actor)).json()).categories.some(value => value.id === 'culture'), false);
+  }
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_audit WHERE action='category_deleted' AND entity_id='culture'").get().total, 2);
+  assert.equal(f.sqlite.prepare('SELECT count(*) AS total FROM cms_publishing_posts').get().total, 1);
+  assert.equal(f.sqlite.prepare('SELECT count(*) AS total FROM newsroom_notifications').get().total, 0);
+});
+
+test('permanent category deletion rejects unauthorized, default, invalid, missing and stale requests', async t => {
+  const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
+  await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
+  for (const forged of [{ ...actor, email: 'other@example.com' }, { ...actor, platformOwner: false }, { ...actor, newsroomRole: 'admin' }]) await assert.rejects(deleteCategory(f.env, forged), { code: 'access_denied' });
+  await assert.rejects(deleteCategory(f.env, actor, 'general'), { code: 'newsroom_general_category_required' });
+  await assert.rejects(deleteCategory(f.env, actor, 'missing'), { code: 'newsroom_category_not_found' });
+  await assert.rejects(deleteCategory(f.env, actor, 'invalid%20id'), { code: 'newsroom_category_invalid' });
+  await assert.rejects(deleteCategory(f.env, actor, 'culture', 2), { code: 'revision_conflict' });
+  await assert.rejects(handleNewsroomAdmin(request('categories/culture', 'DELETE', {}), f.env, actor), { code: 'revision_required' });
+  await assert.rejects(handleNewsroomAdmin(request('categories/culture', 'DELETE', { revision: 1, active: false }), f.env, actor), { code: 'newsroom_input_invalid' });
+  await assert.rejects(handleNewsroomAdmin(request('categories/culture', 'PUT', { revision: 1 }), f.env, actor), { code: 'method_not_allowed' });
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_audit WHERE action='category_deleted'").get().total, 0);
+});
+
+test('articles and active or revoked category scopes prevent deletion without reassigning any content or access', async t => {
+  const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
+  await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
+  f.sqlite.prepare("UPDATE newsroom_post_workflow SET category_id='culture' WHERE post_id='legacy'").run();
+  const article = f.sqlite.prepare('SELECT * FROM cms_publishing_posts').get();
+  await assert.rejects(deleteCategory(f.env, actor), { code: 'newsroom_category_in_use' });
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_posts').get(), article);
+  f.sqlite.prepare("UPDATE newsroom_post_workflow SET category_id='general' WHERE post_id='legacy'").run();
+  await putMember(f.env, actor, 'scoped@example.com', { categoryIds: ['culture'] });
+  for (const active of [1, 0]) {
+    f.sqlite.prepare('UPDATE newsroom_memberships SET active=? WHERE email=?').run(active, 'scoped@example.com');
+    const member = f.sqlite.prepare('SELECT * FROM newsroom_memberships WHERE email=?').get('scoped@example.com');
+    await assert.rejects(deleteCategory(f.env, actor), { code: 'newsroom_category_in_use' });
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM newsroom_memberships WHERE email=?').get('scoped@example.com'), member);
+  }
+  f.sqlite.prepare("UPDATE newsroom_memberships SET category_ids_json='[\"general\",\"culture\"]' WHERE email=?").run('scoped@example.com');
+  await assert.rejects(deleteCategory(f.env, actor), { code: 'newsroom_category_in_use' });
+  f.sqlite.prepare('UPDATE newsroom_memberships SET category_ids_json=NULL WHERE email=?').run('scoped@example.com');
+  await deleteCategory(f.env, actor);
+});
+
+test('deletion rechecks category revisions and newly committed staff/article references in its transaction', async t => {
+  const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
+  await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
+  await putMember(f.env, actor, 'inflight@example.com', { categoryIds: ['general'] });
+  f.beforeBatch(() => f.sqlite.prepare("UPDATE newsroom_memberships SET category_ids_json='[\"culture\"]' WHERE email=?").run('inflight@example.com'));
+  await assert.rejects(deleteCategory(f.env, actor), { code: 'newsroom_category_in_use' });
+  f.sqlite.prepare("UPDATE newsroom_memberships SET category_ids_json='[\"general\"]' WHERE email=?").run('inflight@example.com');
+  f.beforeBatch(() => f.sqlite.prepare("UPDATE newsroom_post_workflow SET category_id='culture' WHERE post_id='legacy'").run());
+  await assert.rejects(deleteCategory(f.env, actor), { code: 'newsroom_category_in_use' });
+  f.sqlite.prepare("UPDATE newsroom_post_workflow SET category_id='general' WHERE post_id='legacy'").run();
+  f.beforeBatch(() => f.sqlite.prepare("UPDATE newsroom_categories SET revision=revision+1 WHERE id='culture'").run());
+  await assert.rejects(deleteCategory(f.env, actor), { code: 'revision_conflict' });
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_audit WHERE action='category_deleted'").get().total, 0);
+});
+
+test('membership creation and changes cannot commit a category deleted or disabled after prevalidation', async t => {
+  const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
+  await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
+  f.beforeBatch(() => f.sqlite.prepare("DELETE FROM newsroom_categories WHERE id='culture'").run());
+  await assert.rejects(putMember(f.env, actor, 'new-scope@example.com', { categoryIds: ['culture'] }), { code: 'revision_conflict' });
+  assert.equal(f.sqlite.prepare('SELECT count(*) AS total FROM newsroom_memberships').get().total, 0);
+  await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
+  await putMember(f.env, actor, 'existing@example.com');
+  const existing = f.sqlite.prepare('SELECT * FROM newsroom_memberships WHERE email=?').get('existing@example.com');
+  const notifications = f.sqlite.prepare('SELECT count(*) AS total FROM newsroom_notifications').get().total;
+  f.beforeBatch(() => f.sqlite.prepare("UPDATE newsroom_categories SET active=0 WHERE id='culture'").run());
+  await assert.rejects(putMember(f.env, actor, 'existing@example.com', { revision: 1, categoryIds: ['culture'] }), { code: 'revision_conflict' });
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM newsroom_memberships WHERE email=?').get('existing@example.com'), existing);
+  assert.equal(f.sqlite.prepare('SELECT count(*) AS total FROM newsroom_notifications').get().total, notifications);
+});
+
+test('failed deletion audit rolls back the category deletion and retry does not duplicate success', async t => {
+  const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
+  await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
+  f.sqlite.exec("CREATE TRIGGER reject_category_delete_audit BEFORE INSERT ON newsroom_audit WHEN NEW.action='category_deleted' BEGIN SELECT RAISE(ABORT,'unavailable'); END");
+  await assert.rejects(deleteCategory(f.env, actor));
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_categories WHERE id='culture'").get().total, 1);
+  f.sqlite.exec('DROP TRIGGER reject_category_delete_audit'); await deleteCategory(f.env, actor);
+  await assert.rejects(deleteCategory(f.env, actor), { code: 'newsroom_category_not_found' });
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_audit WHERE action='category_deleted'").get().total, 1);
+});
+
+
+test('reusing a deleted category ID cannot make an old confirmation valid for the replacement', async t => {
+  const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
+  await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
+  await deleteCategory(f.env, actor);
+  const replacement = await (await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor)).json();
+  assert.equal(replacement.category.revision, 2);
+  await assert.rejects(deleteCategory(f.env, actor), { code: 'revision_conflict' });
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_categories WHERE id='culture'").get().total, 1);
+  await deleteCategory(f.env, actor, 'culture', replacement.category.revision);
 });

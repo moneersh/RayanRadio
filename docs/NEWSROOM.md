@@ -40,6 +40,10 @@ The default categories are `general` (no owner gate) and `breaking-news` (owner 
 
 The platform owner can change per-category policy. Moving an article out of an owner-gated category does not let a non-owner discard its required owner review. Saving a draft never requires owner approval. **Save draft** is available at the top of the editor; enabling automatic removal requires a removal date before saving, with validation shown beside that action.
 
+In **Settings → Category policies**, the platform owner can permanently delete an unused category after a named confirmation. The required default category (`general`) cannot be deleted. Categories referenced by any article workflow (including retained publication history) or any active/inactive staff category scope cannot be deleted: reassign those references first, or mark the category inactive. Deletion never moves articles, rewrites scopes or relaxes approval policies. The legacy collection DELETE still disables a category.
+
+The dedicated deletion endpoint requires the saved revision and atomically writes the deletion audit with predicates that recheck all references. Membership saves also recheck scoped-category existence/activation inside their write, so a concurrent category deletion cannot leave a dangling scope. Recreated category IDs start beyond their prior audit revision, invalidating confirmations from the old category. Future audit cleanup must retain that per-category revision high-water mark. No database migration is needed.
+
 ## Announcements
 
 **Announcements** (`#/newsroom/announcements`) is a separate tab for the platform owner and admins. Settings contains category policies and mail status. Each announcement has an internal name and one source message (up to 500 characters). Arabic/English detection uses the shared article-language detector. Saving prepares the other language through the existing Workers AI translation service and preserves the exact original. Unchanged current translations are reused; an unavailable, invalid or overlong translation saves the original as a draft, clears the stale target and blocks a visible banner from submission/publication until a retry succeeds. Review both saved language versions before publishing.
@@ -99,7 +103,7 @@ For a code rollback to a pre-Newsroom CMS version, pause new publishing first an
 - `/api/admin/newsroom/members`: platform-owner-only role assignment and revocation.
 - `DELETE /api/admin/newsroom/members/:email`: permanently removes a membership with revision checking, an audit record and a revocation notification.
 - `/api/admin/newsroom/announcements`: owner/admin draft listing and creation; `/:id` saves a draft and `/:id/submit`, `/:id/publish`, `/:id/return` perform versioned review actions; `/:id/unpublish` requires announcement/live revisions, and `DELETE /:id` requires the announcement revision.
-- `/api/admin/newsroom/categories`: scoped reads; owner-managed category and approval settings.
+- `/api/admin/newsroom/categories`: scoped reads; owner-managed category and approval settings. `DELETE /api/admin/newsroom/categories/:id` permanently deletes an unused non-default category with `{revision}`, returning `{deleted: true, id}`.
 - `/api/admin/newsroom/reviewers?categoryId=...`: permitted reviewer choices for an accessible category.
 - `/api/admin/newsroom/settings`: staff-readable announcement settings; owner writes.
 - `/api/admin/publishing/*`: existing publishing routes now pass through the Newsroom authorization/workflow wrapper.
