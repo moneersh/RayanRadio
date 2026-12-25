@@ -109,7 +109,7 @@ function installStaffIntake() {
         var builder = FormApp.createTextValidation();
         if (key === 'firstName' || key === 'lastName') builder.requireTextLengthLessThanOrEqualTo(120).setHelpText('Use up to 120 characters. | استخدم 120 حرفاً كحد أقصى.');
         else if (key === 'phone') builder.requireTextMatchesPattern('^\\+?[0-9 ()#.,xX-]{1,80}$').setHelpText('Include the country code and use up to 80 characters. | أضف رمز الدولة واستخدم 80 حرفاً كحد أقصى.');
-        else builder.requireTextMatchesPattern('^https://[^\\s<>"`\\\\]{1,2040}$').setHelpText('Use a full HTTPS profile link, up to 2048 characters, or leave blank. | أدخل رابط HTTPS كاملاً أو اتركه فارغاً.');
+        else builder.requireTextMatchesPattern('^https://[^\\s<>"`\\\\]{1,1000}[^\\s<>"`\\\\]{0,1000}[^\\s<>"`\\\\]{0,40}$').setHelpText('Use a full HTTPS profile link, up to 2048 characters, or leave blank. | أدخل رابط HTTPS كاملاً أو اتركه فارغاً.');
         text.setValidation(builder.build());
       }
     });

@@ -4,6 +4,8 @@ The station owns the [staff form](https://docs.google.com/forms/d/1R1niQSe7Ix0fi
 
 The bound [Apps Script project](https://script.google.com/u/0/home/projects/1oy9ZPfnTKLs3ctqxPThMMy3ItAg7Ze9CqjK1J9gJjfz-lVnB0QhmWLR_/edit) uses the reviewed `staff-intake.gs` and `appsscript.json` files. Its five scopes cover the bound form, its triggers, calls to the CMS, and the executing station identity. It requests no Gmail, Google Contacts or Google Drive access: the station's existing private Worker services handle mail and contacts.
 
+Production setup is complete: the Owner authorized the project, both triggers are installed, and the CMS retains the exact Google audience in its Worker configuration. The manifest keeps the Owner's `Asia/Amman` timezone. The steps below also serve as recovery instructions; creating replacement projects requires pinning their own audience. Real submission and inbox delivery remain separate from installation checks.
+
 1. Review the code and explicit manifest scopes in the bound project while signed in as `rayanfm90.2@gmail.com`.
 2. Choose `installStaffIntake` and run it. Google requires a one-time authorization for the new project. Granting it is a separate action from creating the Form/Sheet or deploying the CMS.
 3. Pin this project's Google OAuth client ID as `STAFF_INTAKE_GOOGLE_AUDIENCE` on the existing CMS Worker. It is a public identifier, not a token. The deployment may retain it as a Worker secret/configuration value so subsequent source deployments preserve the connection:
