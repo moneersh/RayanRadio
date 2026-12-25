@@ -335,6 +335,8 @@ test('Newsroom preflight requirements match the additive migration without repla
     const existing = sqlite.prepare('SELECT * FROM cms_publishing_posts').all();
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0024_newsroom.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0025_newsroom_announcements.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0026_announcement_lifecycle.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
     for (const [table, required] of Object.entries(NEWSROOM_COLUMNS)) {
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.deepEqual(new Set(required), new Set(actual), table);

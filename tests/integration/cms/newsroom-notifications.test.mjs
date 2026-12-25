@@ -43,13 +43,13 @@ test('Newsroom templates cover every allowed event with bounded bilingual plain 
   assert.throws(() => newsroomNotificationEmail({ event: 'arbitrary' }));
 });
 
-test('announcement requests, requested changes and publication notices use the private sender with durable receipts', async () => {
+test('announcement review, publication, stop and delete notices use the private sender with durable receipts', async () => {
   const sent = [];
   const f = fixture(async input => { sent.push(input); return { id: 'announcement-mail-' + sent.length }; });
   try {
-    const events = ['announcement_submitted', 'announcement_changes_requested', 'announcement_published'];
+    const events = ['announcement_submitted', 'announcement_changes_requested', 'announcement_published', 'announcement_unpublished', 'announcement_deleted'];
     const ids = events.map(event => f.queue(event, 'ar', { announcementAr: 'موجز الريان', announcementEn: 'Rayan update', announcementEnabled: true, liveNow: false, feedback: 'راجع التوقيت', actor: 'admin@example.com' }));
-    assert.equal((await f.jobs.drain(f.env)).processed, 3);
+    assert.equal((await f.jobs.drain(f.env)).processed, 5);
     assert.equal((await f.jobs.drain(f.env)).processed, 0);
     assert.deepEqual(sent.map(input => input.event).sort(), [...events].sort());
     for (const input of sent) {

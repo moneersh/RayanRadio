@@ -42,9 +42,11 @@ The platform owner can change per-category policy. Moving an article out of an o
 
 ## Announcements
 
-**Announcements** (`#/newsroom/announcements`) is a separate tab for the platform owner and admins. Settings contains category policies and mail status. An admin can save a bilingual banner/LIVE NOW draft and select **Send to owner**; the owner receives a durable email notification and sees the request in the tab. The owner can publish the submitted version or request changes with feedback. An admin with the announcement permission can publish their own draft directly, and can still choose owner review.
+**Announcements** (`#/newsroom/announcements`) is a separate tab for the platform owner and admins. Settings contains category policies and mail status. Each announcement has an internal name and one source message (up to 500 characters). Arabic/English detection uses the shared article-language detector. Saving prepares the other language through the existing Workers AI translation service and preserves the exact original. Unchanged current translations are reused; an unavailable, invalid or overlong translation saves the original as a draft, clears the stale target and blocks a visible banner from submission/publication until a retry succeeds. Review both saved language versions before publishing.
 
-Drafts, submitted requests and requested changes do not alter the public banner. Publishing atomically updates the live announcement, audit and notification outbox. It requires both the saved draft revision and the currently displayed live-banner revision, preventing a stale tab from overwriting a newer announcement. Published versions remain in the saved history. Admins see their own announcement drafts; the platform owner can review all requests. Managers and editors have no announcement-management access.
+An admin can save a banner/LIVE NOW draft and select **Send to owner**; the owner receives a durable email notification and sees the request in the tab. The owner can publish the submitted version or request changes with feedback. Owners never see or use **Send to owner**; the server also rejects owner self-submission. An admin with the announcement permission can publish their own draft directly, and can still choose owner review.
+
+Drafts, submitted requests and requested changes do not alter the public banner. Publishing atomically updates the live announcement, audit and notification outbox. It requires both the saved draft revision and the currently displayed live-banner revision, preventing a stale tab from overwriting a newer announcement. Published versions remain in the saved history. **Unpublish** disables both banner and LIVE NOW only when the selected record still owns the current live settings token and both revisions match. A newer banner cannot be hidden from an older record. The author can edit/resubmit an unpublished record or publish it again with the current permission. **Delete announcement** requires confirmation, hides the record from the library and retains audit/outbox history. A current live record must be unpublished first; deleting historical records never changes the live banner. These lifecycle actions retain current membership checks and transactional audit/email events. Admins see their own announcement drafts; the platform owner can review all requests. Managers and editors have no announcement-management access.
 
 Every write retains optimistic revision checks, same-origin checks, session-bound CSRF, the existing write rate limit and an audit trail. Editorial metadata, state changes and related notification rows commit in the same D1 batch. The new API never accepts an actor or authority from the submitted article body.
 
@@ -72,6 +74,8 @@ Migration `0024_newsroom.sql` adds memberships, categories, settings, workflow m
 
 Migration `0025_newsroom_announcements.sql` adds announcement drafts/review history and the two opt-in admin capabilities, plus version-bound direct Breaking News grants. It preserves existing articles, receipts, live banner values and memberships, with both new admin grants disabled. No notification or announcement is seeded.
 
+Migration `0026_announcement_lifecycle.sql` adds internal names, source/translation metadata and deletion/unpublish timestamps. It backfills names from existing content (or a stable record identifier) and preserves public text, settings, publishing tokens, revisions and history. Migration `0027_newsroom_member_names.sql` adds an optional staff display name without changing any membership or permission. Assigned reviewer choices show the single Platform owner once, followed by eligible category-scoped Admins and Managers labelled with role and name, falling back to email.
+
 The checked-in CMS release helper requires all migration records and all Newsroom table columns before deploying. It performs read-only inspection and deliberately does not auto-apply a remote migration.
 
 After reviewing the change:
@@ -94,7 +98,7 @@ For a code rollback to a pre-Newsroom CMS version, pause new publishing first an
 - `GET /api/access/newsroom/keys`: public verification key for signed admission decisions; never private key material.
 - `/api/admin/newsroom/members`: platform-owner-only role assignment and revocation.
 - `DELETE /api/admin/newsroom/members/:email`: permanently removes a membership with revision checking, an audit record and a revocation notification.
-- `/api/admin/newsroom/announcements`: owner/admin draft listing and creation; `/:id` saves a draft and `/:id/submit`, `/:id/publish`, `/:id/return` perform versioned review actions.
+- `/api/admin/newsroom/announcements`: owner/admin draft listing and creation; `/:id` saves a draft and `/:id/submit`, `/:id/publish`, `/:id/return` perform versioned review actions; `/:id/unpublish` requires announcement/live revisions, and `DELETE /:id` requires the announcement revision.
 - `/api/admin/newsroom/categories`: scoped reads; owner-managed category and approval settings.
 - `/api/admin/newsroom/reviewers?categoryId=...`: permitted reviewer choices for an accessible category.
 - `/api/admin/newsroom/settings`: staff-readable announcement settings; owner writes.
