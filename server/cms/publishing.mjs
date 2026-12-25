@@ -1,4 +1,5 @@
 import { CmsError } from './errors.mjs';
+import { directBreakingApprovalSql } from './newsroom-publishing-policy.mjs';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { translateArticle } from './publishing-translation.mjs';
@@ -180,8 +181,9 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
   const newsroomGate = enforceNewsroom ? ` AND EXISTS(SELECT 1 FROM newsroom_post_workflow nw
     JOIN newsroom_categories nc ON nc.id=nw.category_id WHERE nw.post_id=p.id AND nc.active=1
     AND ((nw.owner_required=0 AND nc.owner_approval=0)
-      OR (p.approved_revision IS NOT NULL AND nw.owner_approved_revision=p.approved_revision)))` : '';
-  const schemaProbe = enforceNewsroom ? SCHEMA_PROBE.replace('SELECT p.id,', 'SELECT nw.post_id,nw.owner_required,nw.owner_approved_revision,nc.owner_approval,nc.active,p.id,')
+      OR (p.approved_revision IS NOT NULL AND nw.owner_approved_revision=p.approved_revision)
+      OR ${directBreakingApprovalSql('nw', 'p')}))` : '';
+  const schemaProbe = enforceNewsroom ? SCHEMA_PROBE.replace('SELECT p.id,', 'SELECT nw.post_id,nw.owner_required,nw.owner_approved_revision,nw.breaking_direct_revision,nw.breaking_direct_by,nc.owner_approval,nc.active,p.id,')
     .replace(' WHERE 0', ' LEFT JOIN newsroom_post_workflow nw ON nw.post_id=p.id LEFT JOIN newsroom_categories nc ON nc.id=nw.category_id WHERE 0') : SCHEMA_PROBE;
   const mutationEffects = async (options, context) => {
     if (!options?.effects) return [];

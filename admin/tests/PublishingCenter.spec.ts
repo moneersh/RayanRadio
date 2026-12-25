@@ -5,6 +5,7 @@ import PublishingCenter from '../src/PublishingCenter.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
+import type { AdminSession } from '../src/types';
 import { publishingImage, publishingPublicLink, publishingCanReopen, publishingCanUnpublish, publishingDateInput, publishingLocalIso, publishingStateLabel, type PublishingPost, type PublishingStatus, type PublishingTranslation } from '../src/publishing';
 
 const fixtures = vi.hoisted(() => ({ request: vi.fn(), prepareImage: vi.fn() }));
@@ -62,6 +63,20 @@ function translation(overrides: Partial<PublishingTranslation> = {}): Publishing
 }
 function generateTranslation(value: PublishingPost) {
   if (translationResult) { value.sourceLanguage = detectArticleLanguage(value); value.translation = structuredClone(translationResult); }
+}
+
+function newsroomAdmin(overrides: Partial<AdminSession> = {}) {
+  const session: AdminSession = { email: 'admin@example.test', csrfToken: 'admin-draft-token', newsroomRole: 'admin',
+    newsroomPermissions: ['newsroom.access', 'newsroom.posts.read', 'newsroom.posts.create', 'newsroom.posts.edit-own'],
+    newsroomCategories: ['breaking-news'], newsroomCanPublish: false, ...overrides };
+  const fallback = fixtures.request.getMockImplementation()!;
+  fixtures.request.mockImplementation(async (path: string, options?: RequestInit) => {
+    if (path === '/api/admin/session') return structuredClone(session);
+    if (path === '/api/admin/newsroom/categories') return { categories: [{ id: 'breaking-news', nameEn: 'Breaking News', nameAr: 'أخبار عاجلة', ownerApproval: true, active: true, revision: 1 }] };
+    if (path.startsWith('/api/admin/newsroom/reviewers?')) return { reviewers: [] };
+    return fallback(path, options);
+  });
+  return session;
 }
 
 beforeEach(() => {
@@ -136,6 +151,81 @@ afterEach(() => {
 });
 
 describe('Publishing Center', () => {
+  it.each(['en', 'ar'] as const)('lets an admin save a Breaking News draft from the visible editor action before owner approval in %s', async locale => {
+    posts = [];
+    const session = newsroomAdmin();
+    const wrapper = mount(PublishingCenter, { props: { session, locale } }); wrappers.push(wrapper); await flushPromises();
+    expect(wrapper.get('#newsroom-post-category').element).toHaveProperty('value', 'breaking-news');
+    const approval = wrapper.get('.newsroom-workflow-fields input[type="checkbox"]');
+    expect(approval.element).toHaveProperty('checked', true); expect(approval.attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain(locale === 'ar' ? 'يمكنك حفظ مسودة قبل طلب الموافقة.' : 'You can save a draft before requesting approval.');
+    await wrapper.get('#publishing-title').setValue('Breaking News draft');
+    await wrapper.get('#publishing-slug').setValue('breaking-draft');
+    await wrapper.get('#publishing-body').setValue('A report awaiting editorial review.');
+    const save = wrapper.get('.publishing-editor-toolbar button');
+    expect(save.text()).toBe(locale === 'ar' ? 'حفظ المسودة' : 'Save draft');
+    expect(save.attributes('disabled')).toBeUndefined();
+    await save.trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1); expect(writes()[0][0]).toBe(`${endpoint}/posts`);
+    const payload = JSON.parse(String(writes()[0][1].body));
+    expect(payload.categoryId).toBe('breaking-news'); expect(payload.channels).toEqual(['website']);
+    expect(posts[0].state).toBe('draft'); expect(posts[0].deliveries).toEqual([]);
+    expect(wrapper.text()).toContain(locale === 'ar' ? 'تم حفظ المسودة. لم يُنشر شيء.' : 'Draft saved. Nothing has been published.');
+  });
+
+  it('explains a missing automatic-removal date beside the top draft action and preserves the unsaved content', async () => {
+    posts = []; const session = newsroomAdmin();
+    const wrapper = mount(PublishingCenter, { props: { session } }); wrappers.push(wrapper); await flushPromises();
+    await wrapper.get('#publishing-title').setValue('Breaking News draft'); await wrapper.get('#publishing-slug').setValue('breaking-draft');
+    await wrapper.get('#publishing-body').setValue('Keep this draft while a date is missing.');
+    await wrapper.get('#publishing-removal-enabled').setValue(true);
+    await wrapper.get('.publishing-editor-toolbar button').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(0);
+    expect(wrapper.get('.publishing-validation-summary[role="alert"]').text()).toContain('Choose an exact future removal date within 365 days, or turn off automatic removal.');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', 'Keep this draft while a date is missing.');
+    await wrapper.get('#publishing-removal-enabled').setValue(false);
+    await wrapper.get('.publishing-editor-toolbar button').trigger('click'); await flushPromises();
+    expect(writes()).toHaveLength(1); expect(JSON.parse(String(writes()[0][1].body)).removeAt).toBeNull();
+    expect(wrapper.find('.publishing-validation-summary').exists()).toBe(false);
+  });
+
+  it('lets a specifically permitted admin choose owner review for a Breaking News article', async () => {
+    posts = []; const session = newsroomAdmin({ newsroomCanPublish: true, newsroomCanPublishBreakingNews: true });
+    const wrapper = mount(PublishingCenter, { props: { session } }); wrappers.push(wrapper); await flushPromises();
+    const approval = wrapper.get('.newsroom-workflow-fields input[type="checkbox"]');
+    expect(approval.element).toHaveProperty('checked', false); expect(approval.attributes('disabled')).toBeUndefined();
+    expect(wrapper.text()).toContain('You can publish Breaking News without owner approval.');
+    await approval.setValue(true);
+    await wrapper.get('#publishing-title').setValue('Send this Breaking News to the owner'); await wrapper.get('#publishing-slug').setValue('owner-reviewed-breaking');
+    await wrapper.get('#publishing-body').setValue('The administrator explicitly requests owner approval.');
+    await wrapper.get('.publishing-editor-toolbar button').trigger('click'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ categoryId: 'breaking-news', requireOwnerApproval: true });
+  });
+
+  it.each([
+    { newsroomRole: 'admin' as const, newsroomCanPublish: false, newsroomCanPublishBreakingNews: true },
+    { newsroomRole: 'admin' as const, newsroomCanPublish: true, newsroomCanPublishBreakingNews: false },
+    { newsroomRole: 'editor' as const, newsroomCanPublish: true, newsroomCanPublishBreakingNews: true },
+  ])('keeps Breaking News owner approval mandatory without both admin publishing privileges: %j', async access => {
+    const session = newsroomAdmin(access);
+    const wrapper = mount(PublishingCenter, { props: { session } }); wrappers.push(wrapper); await flushPromises();
+    const approval = wrapper.get('.newsroom-workflow-fields input[type="checkbox"]');
+    expect(approval.element).toHaveProperty('checked', true); expect(approval.attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).not.toContain('You can publish Breaking News without owner approval.');
+  });
+
+  it('keeps another category owner-gated for an admin with the Breaking News publishing privilege', async () => {
+    const session = newsroomAdmin({ newsroomCategories: null, newsroomCanPublish: true, newsroomCanPublishBreakingNews: true });
+    const fallback = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/categories'
+      ? Promise.resolve({ categories: [{ id: 'investigations', nameEn: 'Investigations', nameAr: 'تحقيقات', ownerApproval: true, active: true, revision: 1 }] })
+      : fallback(path, options));
+    const wrapper = mount(PublishingCenter, { props: { session } }); wrappers.push(wrapper); await flushPromises();
+    const approval = wrapper.get('.newsroom-workflow-fields input[type="checkbox"]');
+    expect(approval.element).toHaveProperty('checked', true); expect(approval.attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).not.toContain('You can publish Breaking News without owner approval.');
+  });
+
   it('opens the independent hash section through the existing authenticated shell', async () => {
     window.history.replaceState(null, '', '/#/publishing');
     const wrapper = await open(App);

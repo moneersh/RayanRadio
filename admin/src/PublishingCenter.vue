@@ -24,7 +24,11 @@ const reviewers = ref<NewsroomReviewer[]>([]);
 const editorialFeedback = ref('');
 const newsroomEnabled = computed(() => Boolean(verifiedSession.value?.newsroomRole));
 const categoryPolicy = computed(() => categories.value.find(value => value.id === draft.categoryId));
-const ownerApprovalChoice = computed({ get: () => Boolean(draft.requireOwnerApproval || categoryPolicy.value?.ownerApproval), set: (value: boolean) => { draft.requireOwnerApproval = value; } });
+const canPublishBreakingNewsDirectly = computed(() => verifiedSession.value?.newsroomRole === 'admin'
+  && verifiedSession.value.newsroomCanPublish === true && verifiedSession.value.newsroomCanPublishBreakingNews === true);
+const categoryRequiresOwnerApproval = computed(() => Boolean(categoryPolicy.value?.ownerApproval
+  && !(categoryPolicy.value.id === 'breaking-news' && canPublishBreakingNewsDirectly.value)));
+const ownerApprovalChoice = computed({ get: () => Boolean(draft.requireOwnerApproval || categoryRequiresOwnerApproval.value), set: (value: boolean) => { draft.requireOwnerApproval = value; } });
 const canAct = (action: string) => !selected.value?.newsroom || selected.value.newsroom.availableActions.includes(action);
 let reviewerController: AbortController | undefined;
 let reviewerVersion = 0;
@@ -90,6 +94,7 @@ const policyLocalTime = computed({ get: () => publishingDateInput(policyRemoveAt
 const busy = computed(() => loading.value || loadingOlder.value || Boolean(operation.value));
 const editable = computed(() => !selected.value || !selected.value.deletedAt && selected.value.state === 'draft' && canAct('update'));
 const editorDisabled = computed(() => !editable.value || busy.value || signedOut.value);
+const draftSaveDisabled = computed(() => editorDisabled.value || conflict.value || status.value?.storage?.ready === false);
 const channelsReady = computed(() => Boolean(status.value && draft.channels.every(channel => status.value!.channels[channel]?.configured)));
 const removalReady = computed(() => Boolean(status.value?.expiry?.enabled && draft.channels.every(channel => status.value?.expiry?.channels[channel]?.configured)));
 const removalSetupMessage = 'Automatic removal is not ready for every selected channel. Complete removal setup or turn off automatic removal before approval and publication.';
@@ -898,10 +903,36 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
             </p><h2 id="publishing-editor-title">
               {{ ui(selected ? 'Edit and review post' : 'Create a draft') }}
             </h2>
-          </div><span
-            class="publishing-state"
-            :class="`state-${selected?.state || 'draft'}`"
-          >{{ ui(selected ? publishingStateLabel(selected, currentTime) : 'Draft') }}{{ ui(dirty ? ' · Unsaved' : '') }}</span>
+          </div><div class="publishing-editor-toolbar">
+            <span
+              class="publishing-state"
+              :class="`state-${selected?.state || 'draft'}`"
+            >{{ ui(selected ? publishingStateLabel(selected, currentTime) : 'Draft') }}{{ ui(dirty ? ' · Unsaved' : '') }}</span>
+            <button
+              v-if="editable"
+              type="button"
+              class="button button-primary"
+              :disabled="draftSaveDisabled"
+              @click="save"
+            >
+              {{ ui(operation === 'save' ? 'Saving…' : 'Save draft') }}
+            </button>
+          </div>
+        </div>
+        <div
+          v-if="editable && Object.keys(fieldErrors).length"
+          class="publishing-validation-summary"
+          role="alert"
+        >
+          <strong>{{ t('Draft not saved. Check these fields:', 'لم تُحفظ المسودة. تحقّق من هذه الحقول:') }}</strong>
+          <ul>
+            <li
+              v-for="(error, field) in fieldErrors"
+              :key="field"
+            >
+              {{ ui(error) }}
+            </li>
+          </ul>
         </div>
         <p
           v-if="!editable"
@@ -1030,12 +1061,18 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
               <label class="newsroom-check"><input
                 v-model="ownerApprovalChoice"
                 type="checkbox"
-                :disabled="categoryPolicy?.ownerApproval"
+                :disabled="categoryRequiresOwnerApproval"
               >{{ t('Request owner approval before publication', 'طلب موافقة المالك قبل النشر') }}</label><p
-                v-if="categoryPolicy?.ownerApproval"
+                v-if="categoryRequiresOwnerApproval"
                 class="newsroom-help"
               >
-                {{ t('This category always requires owner approval.', 'موافقة المالك مطلوبة دائماً لهذا القسم.') }}
+                {{ t('This category always requires owner approval.', 'موافقة المالك مطلوبة دائماً لهذا القسم.') }} {{ t('You can save a draft before requesting approval.', 'يمكنك حفظ مسودة قبل طلب الموافقة.') }}
+              </p>
+              <p
+                v-else-if="categoryPolicy?.id === 'breaking-news' && categoryPolicy.ownerApproval && canPublishBreakingNewsDirectly"
+                class="newsroom-help"
+              >
+                {{ t('You can publish Breaking News without owner approval. Select this option to request owner review for this article. Saving a draft does not publish it.', 'يمكنك نشر الأخبار العاجلة دون موافقة المالك. فعّل هذا الخيار لطلب مراجعته لهذا الخبر. حفظ المسودة لا ينشر الخبر.') }}
               </p>
             </section>
             <div class="publishing-field">
@@ -1394,7 +1431,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
               v-if="editable"
               type="submit"
               class="button button-primary"
-              :disabled="busy || signedOut || conflict || status?.storage?.ready === false"
+              :disabled="draftSaveDisabled"
             >
               {{ ui(operation === 'save' ? 'Saving…' : 'Save draft') }}
             </button><button
@@ -1987,4 +2024,8 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
 .publishing-markdown :deep(a) { color: #25397c; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .publishing-markdown :deep(a:focus-visible) { outline: 2px solid #b3561e; outline-offset: 3px; }
 .publishing-markdown :deep(:last-child) { margin-bottom: 0; }
+.publishing-editor-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+.publishing-validation-summary { margin-bottom: 20px; padding: 15px 18px; border: 1px solid #eccfc9; border-radius: 10px; background: #fff7f5; color: #994b41; font-size: .8125rem; line-height: 1.8; }
+.publishing-validation-summary ul { margin: 8px 0 0; padding-inline-start: 20px; }
+@media (max-width: 520px) { .publishing-editor-toolbar { width: 100%; justify-content: space-between; } }
 </style>

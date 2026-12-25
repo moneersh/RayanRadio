@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { AdminSession } from './types';
-import { newsroomApi, newsroomFailure, newsroomOwner, translate, type NewsroomCategory, type NewsroomLocale, type NewsroomSettings, type NewsroomSettingsStatus } from './newsroom';
+import { newsroomApi, newsroomFailure, newsroomOwner, translate, type NewsroomCategory, type NewsroomLocale, type NewsroomSettingsStatus } from './newsroom';
 const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
 const t = (en: string, ar: string) => translate(props.locale, en, ar);
 const canManage = computed(() => newsroomOwner(props.session));
 const categories = ref<NewsroomCategory[]>([]);
-const form = reactive<NewsroomSettings>({ announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false, revision: 0 });
 const category = reactive({ id: '', nameAr: '', nameEn: '', ownerApproval: false, active: true });
 const categoryRevision = ref<number | undefined>();
 const loading = ref(false);
@@ -25,19 +24,12 @@ async function load() {
     if (!alive) return;
     emailReady.value = saved.emailReady === true;
     notifications.value = saved.notifications;
-    Object.assign(form, { announcementAr: saved.announcementAr, announcementEn: saved.announcementEn, announcementEnabled: saved.announcementEnabled, liveNow: saved.liveNow, revision: saved.revision }); categories.value = groups.categories;
+    categories.value = groups.categories;
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
 }
 function clearCategory() { Object.assign(category, { id: '', nameAr: '', nameEn: '', ownerApproval: false, active: true }); categoryRevision.value = undefined; }
 function editCategory(value: NewsroomCategory) { Object.assign(category, value); categoryRevision.value = value.revision; }
-async function saveSettings() {
-  if (!canManage.value || operation.value || loading.value) return;
-  operation.value = 'settings'; problem.value = ''; notice.value = '';
-  try { await newsroomApi.saveSettings({ ...form }); if (alive) { await load(); notice.value = t('Announcement settings saved.', 'تم حفظ إعدادات الإعلان.'); } }
-  catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
-  finally { if (alive) operation.value = ''; }
-}
 async function saveCategory() {
   if (!canManage.value || operation.value || loading.value) return;
   operation.value = 'category'; problem.value = ''; notice.value = '';
@@ -64,7 +56,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
           {{ t('Rayan FM · Newsroom', 'الريّان · غرفة الأخبار') }}
         </p><h1 id="newsroom-settings-title">
           {{ t('Newsroom settings', 'إعدادات غرفة الأخبار') }}
-        </h1><p>{{ t('Announcements, live status and category approval policies.', 'الإعلانات وحالة البث المباشر وسياسات الموافقة لكل قسم.') }}</p>
+        </h1><p>{{ t('Category approval policies and notification status.', 'سياسات الموافقة لكل قسم وحالة الإشعارات.') }}</p>
       </div><button
         type="button"
         class="button button-secondary"
@@ -119,45 +111,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
         {{ t('A platform owner should review delivery receipts before retrying an uncertain message.', 'على مالك المنصة مراجعة سجلات التسليم قبل إعادة إرسال أي رسالة غير مؤكدة.') }}
       </p>
     </aside>
-    <div class="newsroom-management-grid">
-      <form
-        class="newsroom-card"
-        @submit.prevent="saveSettings"
-      >
-        <h2>{{ t('Public announcement', 'الإعلان العام') }}</h2><fieldset :disabled="!canManage || loading || Boolean(operation)">
-          <label class="newsroom-check"><input
-            v-model="form.announcementEnabled"
-            type="checkbox"
-          >{{ t('Show announcement banner', 'إظهار شريط الإعلان') }}</label>
-          <label for="newsroom-announcement-ar">{{ t('Arabic announcement', 'الإعلان بالعربية') }}</label><textarea
-            id="newsroom-announcement-ar"
-            v-model="form.announcementAr"
-            dir="rtl"
-            maxlength="500"
-            rows="3"
-          />
-          <label for="newsroom-announcement-en">{{ t('English announcement', 'الإعلان بالإنجليزية') }}</label><textarea
-            id="newsroom-announcement-en"
-            v-model="form.announcementEn"
-            dir="ltr"
-            maxlength="500"
-            rows="3"
-          />
-          <label class="newsroom-check"><input
-            v-model="form.liveNow"
-            type="checkbox"
-          >{{ t('Show “LIVE NOW” status', 'إظهار حالة «مباشر الآن»') }}</label>
-          <p class="newsroom-help">
-            {{ t('The public site uses the matching language. Keep both announcement versions up to date.', 'يعرض الموقع الإعلان باللغة المطابقة. احرص على تحديث النسختين العربية والإنجليزية.') }}
-          </p><button
-            v-if="canManage"
-            class="button button-primary"
-            type="submit"
-          >
-            {{ operation === 'settings' ? t('Saving…', 'جارٍ الحفظ…') : t('Save announcement', 'حفظ الإعلان') }}
-          </button>
-        </fieldset>
-      </form>
+    <div class="newsroom-settings-grid">
       <section class="newsroom-card">
         <h2>{{ t('Category policies', 'سياسات الأقسام') }}</h2><ul class="newsroom-member-list">
           <li
@@ -233,3 +187,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
     </div>
   </section>
 </template>
+
+<style scoped>
+.newsroom-settings-grid{margin-top:24px}
+</style>

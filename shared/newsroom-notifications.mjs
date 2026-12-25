@@ -5,6 +5,7 @@ export const NEWSROOM_NOTIFICATION_EVENTS = Object.freeze([
   'owner_approval_requested', 'article_approved', 'article_scheduled', 'article_cancelled',
   'article_published', 'publication_failed',
   'article_restored', 'article_deleted', 'article_unpublished',
+  'announcement_submitted', 'announcement_changes_requested', 'announcement_published',
 ]);
 
 const labels = {
@@ -15,6 +16,7 @@ const labels = {
     owner_approval_requested: 'An article needs owner approval', article_approved: 'Your article was approved', article_scheduled: 'Your article is queued for publication',
     article_cancelled: 'Article publication was cancelled', article_published: 'Your article is published', publication_failed: 'An article needs publication attention',
     article_restored: 'Your article was restored', article_deleted: 'Your article was archived', article_unpublished: 'Your article was withdrawn',
+    announcement_submitted: 'An announcement needs owner approval', announcement_changes_requested: 'Changes requested for your announcement', announcement_published: 'An announcement is published',
   },
   ar: {
     role_assigned: 'مرحباً بك في غرفة أخبار الريان', role_updated: 'تم تحديث دورك في غرفة الأخبار', role_revoked: 'تم تغيير صلاحية دخولك إلى غرفة الأخبار',
@@ -23,6 +25,7 @@ const labels = {
     owner_approval_requested: 'خبر بانتظار موافقة المالك', article_approved: 'تمت الموافقة على خبرك', article_scheduled: 'خبرك في قائمة النشر',
     article_cancelled: 'تم إلغاء نشر الخبر', article_published: 'تم نشر خبرك', publication_failed: 'خبر يحتاج متابعة النشر',
     article_restored: 'تمت استعادة خبرك', article_deleted: 'تمت أرشفة خبرك', article_unpublished: 'تم سحب خبرك من النشر',
+    announcement_submitted: 'إعلان بانتظار موافقة المالك', announcement_changes_requested: 'تعديلات مطلوبة على إعلانك', announcement_published: 'تم نشر الإعلان',
   },
 };
 const clean = (value, max = 2000) => typeof value === 'string'
@@ -36,8 +39,15 @@ export function newsroomNotificationEmail(row) {
   const payload = typeof row.payload_json === 'string' ? JSON.parse(row.payload_json) : row.payload_json;
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('newsroom_notification_invalid');
   const ar = locale === 'ar';
+  const announcement = row.event.startsWith('announcement_');
   const lines = [title];
-  if (payload.title) lines.push(`${ar ? 'الخبر' : 'Article'}: ${clean(payload.title, 720)}`);
+  if (payload.title) lines.push(`${announcement ? ar ? 'الإعلان' : 'Announcement' : ar ? 'الخبر' : 'Article'}: ${clean(payload.title, 720)}`);
+  if (announcement) {
+    if (payload.announcementAr) lines.push(`${ar ? 'الإعلان بالعربية' : 'Arabic announcement'}: ${clean(payload.announcementAr, 500)}`);
+    if (payload.announcementEn) lines.push(`${ar ? 'الإعلان بالإنجليزية' : 'English announcement'}: ${clean(payload.announcementEn, 500)}`);
+    if (typeof payload.announcementEnabled === 'boolean') lines.push(`${ar ? 'شريط الإعلان' : 'Announcement banner'}: ${payload.announcementEnabled ? ar ? 'مفعّل' : 'Enabled' : ar ? 'مخفي' : 'Hidden'}`);
+    if (typeof payload.liveNow === 'boolean') lines.push(`${ar ? 'مباشر الآن' : 'LIVE NOW'}: ${payload.liveNow ? ar ? 'مفعّل' : 'Enabled' : ar ? 'متوقف' : 'Off'}`);
+  }
   if (Number.isSafeInteger(payload.revision) && payload.revision > 0) lines.push(`${ar ? 'النسخة' : 'Revision'}: ${payload.revision}`);
   if (payload.role) lines.push(`${ar ? 'الدور' : 'Role'}: ${clean(payload.role, 30)}`);
   const categories = payload.categoryIds ?? payload.categories;
@@ -58,7 +68,7 @@ export function newsroomNotificationEmail(row) {
   const actor = payload.actor ?? payload.assignedBy;
   if (actor) lines.push(`${ar ? 'بواسطة' : 'By'}: ${clean(actor, 254)}`);
   lines.push(ar ? 'سجّل الدخول باستخدام حساب Google المرتبط بهذا البريد لمراجعة التفاصيل.' : 'Sign in with the Google account for this email address to review the details.');
-  lines.push('https://admin.rayanfm.net/#/publishing');
+  lines.push(announcement ? 'https://admin.rayanfm.net/#/newsroom/announcements' : 'https://admin.rayanfm.net/#/publishing');
   return { notification_id: row.id, event: row.event, to: row.recipient, locale,
     subject: `Rayan FM | ${title}`, text: lines.join('\n\n').slice(0, 11500) };
 }

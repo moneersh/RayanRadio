@@ -16,6 +16,8 @@ Staff enter through **Staff Login** in the public footer, opening `https://admin
 
 `categoryIds: null` means all categories; a nonempty list restricts access. The bootstrap platform owner is immutable. Assigned owners must have all categories. Managers and editors cannot receive publishing privileges. HR memberships remain separate; a Newsroom role does not grant recruitment access, analytics, station settings, staff management or other legacy CMS capabilities.
 
+User management highlights two independent admin permissions: **Publish announcements without owner approval** (`canPublishAnnouncements`) and **Publish Breaking News without owner approval** (`canPublishBreakingNews`). Both default to disabled for existing and new admins. Breaking News also requires the normal article-publishing permission and access to that category. Only the platform owner can grant or revoke these capabilities; changing an admin to manager/editor clears them. Assigned Newsroom owners retain editorial approval authority.
+
 Cloudflare Access uses an [External Evaluation rule](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/external-evaluation/) to check saved active staff membership after Google authentication. Once configured, assigning or disabling a Newsroom member in the CMS controls their next staff sign-in automatically; there is no second email list to maintain. The Worker still checks current membership, roles and categories on every protected request, so revocation blocks Newsroom access even when an earlier Access session remains valid. A Newsroom revocation does not remove a separately assigned HR role.
 
 The existing Access application protects `admin.rayanfm.net/api/admin` and must keep Google as its only identity provider. Retain the separate exact-email platform-owner Allow policy for `rayanfm90.2@gmail.com`, and attach an additional reusable Allow policy whose Include selector is External Evaluation:
@@ -35,13 +37,21 @@ These endpoints sit outside the protected `/api/admin` path so Access can call t
 4. An authorized admin can approve and publish an eligible article directly, or approve then schedule it. Publication continues through the existing durable per-channel delivery queue; the interface shows actual delivery outcomes.
 5. A category or article can require owner approval. Ordinary approval and scheduling cannot bypass it. **Approve & publish** by a Newsroom owner approves the current version and queues publication. For an already queued article blocked by a newly enabled owner policy, approval releases its existing jobs instead of creating duplicate deliveries.
 
-The default categories are `general` (no owner gate) and `breaking-news` (owner approval required). Owners can change the per-category policy. Moving an article out of an owner-gated category does not let a non-owner discard the article's required owner approval. The scheduled delivery claim checks the category and saved owner grant before invoking a publication provider.
+The default categories are `general` (no owner gate) and `breaking-news` (owner approval required). An explicitly permitted admin can publish Breaking News without the inherited category gate; an explicit article request for owner approval still requires the owner. This exception does not apply to owner-gated articles in other categories. Direct grants are stored separately from owner approval, bound to the approved article version, and cleared by revisions. The delivery claim rechecks the granting admin's active role, publishing permission and category scope, so queued work stops if that authority is revoked. An owner can approve and release that same queued delivery.
+
+Owners can change per-category policy. Moving an article out of an owner-gated category does not let a non-owner discard its required owner review. Saving a draft never requires owner approval. **Save draft** is available at the top of the editor; enabling automatic removal requires a removal date before saving, with validation shown beside that action.
+
+## Announcements
+
+**Announcements** (`#/newsroom/announcements`) is a separate tab for owners and admins. Settings contains category policies and mail status. An admin can save a bilingual banner/LIVE NOW draft and select **Send to owner**; the owner receives a durable email notification and sees the request in the tab. The owner can publish the submitted version or request changes with feedback. An admin with the announcement permission can publish their own draft directly, and can still choose owner review.
+
+Drafts, submitted requests and requested changes do not alter the public banner. Publishing atomically updates the live announcement, audit and notification outbox. It requires both the saved draft revision and the currently displayed live-banner revision, preventing a stale tab from overwriting a newer announcement. Published versions remain in the saved history. Admins see their own announcement drafts; owners can review all requests. Managers and editors have no announcement-management access.
 
 Every write retains optimistic revision checks, same-origin checks, session-bound CSRF, the existing write rate limit and an audit trail. Editorial metadata, state changes and related notification rows commit in the same D1 batch. The new API never accepts an actor or authority from the submitted article body.
 
 ## Public news
 
-The Newsroom settings page controls Arabic and English announcement text and the **LIVE NOW** indicator. The public news archive and article pages display this bar above the content. The Vue client refreshes it every minute while visible; an unavailable response hides the bar rather than displaying an unconfirmed live state. The server-rendered News response also includes the current announcement in readable HTML.
+The Announcements tab controls published Arabic and English announcement text and the **LIVE NOW** indicator. The public news archive and article pages display this bar above the content. The Vue client refreshes it every minute while visible; an unavailable response hides the bar rather than displaying an unconfirmed live state. The server-rendered News response also includes the current announcement in readable HTML.
 
 `GET /api/public/newsroom` exposes only `announcementAr`, `announcementEn`, `announcementEnabled` and `liveNow`. It contains no memberships, email addresses, approval state or notification content. The public footer includes Staff Login alongside privacy, advertising privacy, terms and Careers links.
 
@@ -61,12 +71,14 @@ Owners can see aggregate queued, sent and attention-needed notification counts i
 
 Migration `0024_newsroom.sql` adds memberships, categories, settings, workflow metadata, editorial history, audit and notification-outbox tables. It does not replace publication or delivery tables. Existing articles are backfilled into `general` and attributed to the platform owner, preserving the earlier owner-only newsroom.
 
+Migration `0025_newsroom_announcements.sql` adds announcement drafts/review history and the two opt-in admin capabilities, plus version-bound direct Breaking News grants. It preserves existing articles, receipts, live banner values and memberships, with both new admin grants disabled. No notification or announcement is seeded.
+
 The checked-in CMS release helper requires all migration records and all Newsroom table columns before deploying. It performs read-only inspection and deliberately does not auto-apply a remote migration.
 
 After reviewing the change:
 
 1. Verify the intended Cloudflare account, existing CMS/contact resources and recovery procedure. Apply the reviewed CMS migration using `npm run cms:d1:migrate:remote`; inspect pending/applied migrations first. Do not reset or recreate D1.
-2. Confirm the existing contact database has `0004_hr_notification_receipts.sql` and `0005_hr_contact_sync.sql`, and the station Gmail sender is configured. Deploy the contact Worker with `npm run contact:worker:deploy` so `NewsroomEmailService` exists before the CMS binding targets it. No new contact migration is introduced by this change.
+2. Confirm the existing contact database has `0004_hr_notification_receipts.sql` and `0005_hr_contact_sync.sql`, and the station Gmail sender is configured. Deploy the contact Worker with `npm run contact:worker:deploy` before the CMS so the private `NewsroomEmailService` accepts the new announcement events. No new contact migration is introduced by this change.
 3. Provision an RSA signing JWK with a stable `kid` using established key-generation tooling. Store its private JSON as the server-only `CMS_NEWSROOM_ADMISSION_JWK` secret using `npx wrangler secret put CMS_NEWSROOM_ADMISSION_JWK --config deployment/cms/wrangler.jsonc`. Keep the private key out of source control, logs and browser assets. Preserve the same key across ordinary deployments; coordinate key rotation with Access's public-key cache.
 4. Deploy the CMS through `npm run cms:deploy`, then publish the public Vue build through the existing website release process. Confirm the public keys endpoint returns only public key material and unsigned evaluation requests are denied before configuring Access. The configuration continues using existing resources; no new database or Cron schedule is required.
 5. Configure the existing Access application's Google-only identity provider and reusable External Evaluation policy as described above. Preserve the platform-owner exact-email Allow policy and existing application identity. This is a one-time connection; later CMS membership changes need no Cloudflare policy edits or management credentials.
@@ -82,6 +94,7 @@ For a code rollback to a pre-Newsroom CMS version, pause new publishing first an
 - `POST /api/access/newsroom/evaluate`: signed Cloudflare Access staff-admission evaluation; no browser membership lookup.
 - `GET /api/access/newsroom/keys`: public verification key for signed admission decisions; never private key material.
 - `/api/admin/newsroom/members`: platform-owner-only role assignment and revocation.
+- `/api/admin/newsroom/announcements`: owner/admin draft listing and creation; `/:id` saves a draft and `/:id/submit`, `/:id/publish`, `/:id/return` perform versioned review actions.
 - `/api/admin/newsroom/categories`: scoped reads; owner-managed category and approval settings.
 - `/api/admin/newsroom/reviewers?categoryId=...`: permitted reviewer choices for an accessible category.
 - `/api/admin/newsroom/settings`: staff-readable announcement settings; owner writes.
