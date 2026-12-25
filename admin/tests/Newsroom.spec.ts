@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import App from '../src/App.vue';
 import NewsroomUsers from '../src/NewsroomUsers.vue';
+import NewsroomRoles from '../src/NewsroomRoles.vue';
 import NewsroomSettings from '../src/NewsroomSettings.vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import { ApiError } from '../src/api';
@@ -54,6 +55,21 @@ beforeEach(() => {
 afterEach(() => { wrappers.splice(0).forEach(view => view.unmount()); vi.restoreAllMocks(); window.localStorage.removeItem('rayan-newsroom-language'); window.history.replaceState(null, '', '/'); });
 
 describe('Newsroom access and administration', () => {
+  it.each(['en', 'ar'] as const)('opens the actual Owner role catalog from the App route with session and %s locale', async locale => {
+    window.history.replaceState(null, '', `/?lang=${locale}#/newsroom/roles`);
+    const view = await open(App);
+    const catalog = view.findComponent(NewsroomRoles);
+    expect(catalog.exists()).toBe(true);
+    expect(catalog.props('session')).toMatchObject({ email: owner.email, csrfToken: owner.csrfToken });
+    expect(catalog.props('locale')).toBe(locale);
+    expect(view.get('nav a[href="#/newsroom/roles"]').attributes('aria-current')).toBe('page');
+    expect(catalog.get('h1').text()).toBe(locale === 'ar' ? 'الأدوار والصلاحيات' : 'Roles and privileges');
+    expect(catalog.get('.newsroom-owner-lock').text()).toContain(locale === 'ar' ? 'مالك دائم واحد' : 'one permanent Owner');
+    expect(catalog.findAll('.newsroom-member-list li strong').map(value => value.text())).toEqual(locale === 'ar' ? ['كاتب', 'ناشر', 'مذيع', 'مدير'] : ['Writer', 'Publisher', 'Broadcaster', 'Manager']);
+    expect(fixtures.request.mock.calls.filter(([path]) => path === '/api/admin/newsroom/roles')).toHaveLength(1);
+    expect(catalog.find('[role="alert"]').exists()).toBe(false);
+    expect(writes()).toHaveLength(0);
+  });
   it('accepts assigned Google staff for publishing and rejects an unassigned role', async () => {
     session = { ...editor };
     expect((await publishingSession()).email).toBe(editor.email);

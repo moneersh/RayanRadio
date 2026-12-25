@@ -510,7 +510,7 @@ onBeforeUnmount(() => {
       <KeepAlive :key="workspaceKey">
         <component
           :is="currentView"
-          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync'].includes(section) ? { session: workspaceSession } : {}"
+          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'newsroom-roles'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync'].includes(section) ? { session: workspaceSession } : {}"
         />
       </KeepAlive>
     </div>
