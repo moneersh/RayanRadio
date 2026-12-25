@@ -1,0 +1,97 @@
+import { ApiError, request } from './api';
+import type { AdminSession } from './types';
+
+export type NewsroomLocale = 'ar' | 'en';
+export type NewsroomRole = 'owner' | 'admin' | 'manager' | 'editor';
+export interface NewsroomCategory {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  ownerApproval: boolean;
+  active: boolean;
+  revision: number;
+  updatedAt?: string;
+}
+export interface NewsroomMember {
+  email: string;
+  role: NewsroomRole;
+  active: boolean;
+  categoryIds: string[] | null;
+  canPublish: boolean;
+  revision: number;
+}
+export interface NewsroomReviewer {
+  email: string;
+  role: NewsroomRole;
+  categoryIds: string[] | null;
+  canPublish: boolean;
+}
+export interface NewsroomSettings {
+  announcementAr: string;
+  announcementEn: string;
+  announcementEnabled: boolean;
+  liveNow: boolean;
+  revision: number;
+}
+export interface NewsroomSettingsStatus extends NewsroomSettings {
+  emailReady?: boolean;
+  notifications?: Record<'pending' | 'sending' | 'sent' | 'failed' | 'ambiguous', number>;
+}
+
+export const PRIMARY_OWNER = 'rayanfm90.2@gmail.com';
+export function platformOwner(session?: AdminSession | null): boolean {
+  return session?.platformOwner === true || session?.email?.toLowerCase() === PRIMARY_OWNER;
+}
+export function newsroomAccess(session?: AdminSession | null): boolean {
+  return platformOwner(session) || Boolean(session && ['owner', 'admin', 'manager', 'editor'].includes(session.newsroomRole || '')
+    && session.newsroomAccess !== false && Array.isArray(session.newsroomPermissions)
+    && session.newsroomPermissions.every(value => typeof value === 'string') && session.newsroomPermissions.includes('newsroom.access'));
+}
+export function newsroomOwner(session?: AdminSession | null): boolean {
+  return platformOwner(session) || session?.newsroomRole === 'owner' && newsroomAccess(session);
+}
+export const translate = (locale: NewsroomLocale, english: string, arabic: string) => locale === 'ar' ? arabic : english;
+export function newsroomFailure(error: unknown, locale: NewsroomLocale): string {
+  const t = (en: string, ar: string) => translate(locale, en, ar);
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.code === 'access_denied') return t('Sign in with your authorized Google account to continue.', 'سجّل الدخول بحساب Google المصرّح له للمتابعة.');
+    if (error.status === 403) return t('Your role does not allow this action.', 'صلاحيات حسابك لا تسمح بهذا الإجراء.');
+    if (error.status === 409) return t('This record changed. Reload the saved version before trying again.', 'تغيّر هذا السجل. أعد تحميل النسخة المحفوظة قبل المحاولة مجدداً.');
+    if (error.status === 400 || error.status === 422) return t('Check the required fields, category access and email address.', 'تحقّق من الحقول المطلوبة وصلاحيات الأقسام والبريد الإلكتروني.');
+    if (error.status === 503) return t('Newsroom setup or delivery is unavailable. Reload to check the saved result.', 'إعداد غرفة الأخبار أو الإرسال غير متاح. أعد التحميل للتحقق من النتيجة المحفوظة.');
+  }
+  return t('The request could not be confirmed. Reload before trying again.', 'تعذّر تأكيد الطلب. أعد التحميل قبل المحاولة مجدداً.');
+}
+
+export async function newsroomSession(signal?: AbortSignal): Promise<AdminSession> {
+  const session = await request<AdminSession>('/api/admin/session', { signal });
+  if (!newsroomAccess(session) || typeof session.csrfToken !== 'string' || !session.csrfToken.trim()) throw new ApiError(403, 'access_denied');
+  return session;
+}
+async function withDeadline<T>(action: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timeout = setTimeout(abort, 20000);
+  try { return await action(controller.signal); }
+  finally { clearTimeout(timeout); signal?.removeEventListener('abort', abort); }
+}
+const read = <T>(path: string, signal?: AbortSignal) => withDeadline(inner => request<T>(path, { signal: inner }), signal);
+async function mutate<T>(path: string, method: string, body: unknown): Promise<T> {
+  return withDeadline(async signal => {
+    const session = await newsroomSession(signal);
+    return request<T>(`/api/admin/newsroom/${path}`, { method, signal,
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken }, body: JSON.stringify(body) });
+  });
+}
+export const newsroomApi = {
+  members: (signal?: AbortSignal) => read<{ members: NewsroomMember[]; platformOwner: string }>('/api/admin/newsroom/members', signal),
+  saveMember: (member: Omit<NewsroomMember, 'revision'> & { revision?: number }) => mutate('members', 'PUT', member),
+  revokeMember: (email: string, revision: number) => mutate('members', 'DELETE', { email, revision }),
+  categories: (signal?: AbortSignal) => read<{ categories: NewsroomCategory[] }>('/api/admin/newsroom/categories', signal),
+  saveCategory: (category: Omit<NewsroomCategory, 'revision' | 'updatedAt'> & { revision?: number }) => mutate('categories', 'PUT', category),
+  settings: (signal?: AbortSignal) => read<NewsroomSettingsStatus>('/api/admin/newsroom/settings', signal),
+  saveSettings: (settings: NewsroomSettings) => mutate('settings', 'PUT', settings),
+  reviewers: (categoryId: string, signal?: AbortSignal) => read<{ reviewers: NewsroomReviewer[] }>(`/api/admin/newsroom/reviewers?categoryId=${encodeURIComponent(categoryId)}`, signal),
+};

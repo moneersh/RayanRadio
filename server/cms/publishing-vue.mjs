@@ -2,10 +2,12 @@ import { STATION_HERO_STYLES } from '../../shared/station-hero.mjs';
 import { PAGE_NAVIGATION_STYLES } from '../../shared/page-navigation.mjs';
 import { renderPublishingPublic } from './publishing-public.mjs';
 import { readContentShell } from './content-public.mjs';
+import { NEWSROOM_ANNOUNCEMENT_STYLES } from '../../shared/newsroom-announcement.mjs';
 
 const XML = /^\/news\/(?:rss\.xml|sitemap(?:-[1-9]\d{0,4})?\.xml)$/;
 const INDEXABLE = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 const FALLBACK_STYLES = `${PAGE_NAVIGATION_STYLES}
+${NEWSROOM_ANNOUNCEMENT_STYLES}
 .news-vue-fallback{color:#25397c;background:#f5f7fc;min-height:55vh;padding-bottom:48px}
 .news-vue-fallback .container{width:min(1280px,100%);margin-inline:auto;padding-inline:24px}
 

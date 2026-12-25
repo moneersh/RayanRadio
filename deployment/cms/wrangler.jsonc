@@ -42,6 +42,8 @@
     { "pattern": "rayanfm.net/api/radio*", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/api/staff", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/api/public/chairman-message", "zone_name": "rayanfm.net" },
+    { "pattern": "rayanfm.net/api/public/newsroom", "zone_name": "rayanfm.net" },
+    { "pattern": "www.rayanfm.net/api/public/newsroom", "zone_name": "rayanfm.net" },
     { "pattern": "rayanfm.net/media/*", "zone_name": "rayanfm.net" },
     { "pattern": "www.rayanfm.net/programs", "zone_name": "rayanfm.net" },
     { "pattern": "www.rayanfm.net/", "zone_name": "rayanfm.net" },
@@ -85,6 +87,7 @@
   }],
   "r2_buckets": [{ "binding": "HR_FILES", "bucket_name": "rayanfm-hr-private" }],
   "services": [
+    { "binding": "NEWSROOM_EMAIL", "service": "rayan-fm-contact-api", "entrypoint": "NewsroomEmailService" },
     { "binding": "HR_EMAIL", "service": "rayan-fm-contact-api", "entrypoint": "HrEmailService" },
     { "binding": "HR_CONTACTS", "service": "rayan-fm-contact-api", "entrypoint": "HrContactsService" },
     { "binding": "MESSENGER_SERVICE", "service": "rayan-fm-messenger-api" },

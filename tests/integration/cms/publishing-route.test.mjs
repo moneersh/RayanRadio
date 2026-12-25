@@ -16,7 +16,15 @@ async function fixture() {
     calls.push({ method, args: args.slice(1) });
     return method === 'list' || method === 'publicList' ? { posts: [] } : method === 'status' ? { enabled: false } : structuredClone(draft);
   }]));
-  const worker = createCmsWorker({ publishingCenter: center,
+  // This fixture isolates HTTP/session/CSRF behavior. The real editorial
+  // authorization and database effects are exercised by newsroom route tests.
+  const newsroomEditorial = {
+    status: env => center.status(env), list: (env, options) => center.list(env, options), get: (env, id) => center.get(env, id),
+    create: (env, input, access) => center.create(env, input, access.email),
+    update: (env, id, input, access) => center.update(env, id, input, access.email),
+    command: (env, id, action, input, access) => center.command(env, id, action, input, access.email),
+  };
+  const worker = createCmsWorker({ publishingCenter: center, newsroomEditorial,
     authenticate: async () => { if (!signedIn) throw new CmsError('sign_in_required', 401); return identity; },
     storeFactory: () => ({ async consumeWriteRate(actor) { calls.push({ method: 'rate', actor }); if (limited) throw new CmsError('cms_write_rate_limited', 429); } }),
     logger: { error() {} },

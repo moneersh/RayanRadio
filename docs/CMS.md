@@ -1,6 +1,6 @@
 # Rayan FM CMS
 
-The CMS is a separate Vue application in `admin/`, hosted by `server/cms/worker.mjs` at **https://admin.rayanfm.net**. It does not include the public website's player or navigation. Only **rayanfm90.2@gmail.com** is authorized to edit.
+The CMS is a separate Vue application in `admin/`, hosted by `server/cms/worker.mjs` at **https://admin.rayanfm.net**. It does not include the public website's player or navigation. **rayanfm90.2@gmail.com** remains the platform owner and the sole account authorized to assign Newsroom roles. Category-scoped staff use the [Newsroom](NEWSROOM.md); those roles do not grant access to unrelated station or HR modules. See its activation checklist for migration, Google Access and private email-service setup before releasing these extensions.
 
 The [Publishing Center](PUBLISHING_CENTER.md) at `#/publishing` adds drafts, channel previews, editorial review, approval, scheduling, and separate website/Facebook/Instagram delivery records. Its publishing migration and branded public news routes are deployed, with website publishing enabled after editorial approval. Facebook and Instagram still require separately authorized publishing credentials; existing analytics credentials do not grant publishing access. `npm run cms:deploy` verifies the remote migration history and publishing schema before deployment.
 

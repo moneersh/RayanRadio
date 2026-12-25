@@ -8,6 +8,8 @@ import { renderArticleMarkdown, articleMarkdownPlainText } from '../../shared/ar
 import { NEWS_WEBSUB_HUB, NEWS_FEEDS } from '../../shared/news-discovery.mjs';
 import { NEWS_SHARE_COPY } from '../../shared/news-share-copy.mjs';
 import { SHARE_PLATFORMS, SHARE_PLATFORM_LABELS } from '../../shared/share-targets.mjs';
+import { readNewsroomAnnouncement } from './newsroom-access.mjs';
+import { renderNewsroomAnnouncement, NEWSROOM_ANNOUNCEMENT_STYLES } from '../../shared/newsroom-announcement.mjs';
 
 const origin = 'https://rayanfm.net';
 const news = `${origin}/news/`;
@@ -224,14 +226,15 @@ function newsRadio(locale) {
     </div>
   </section>`;
 }
-function layout({ title, description, canonical, content, nonce, structured = null, image = '', imageAlt = '', publishedAt = null, updatedAt = null, contentLanguage = '', alternates = [], locale = 'ar' }) {
+function layout({ title, description, canonical, content, nonce, structured = null, image = '', imageAlt = '', publishedAt = null, updatedAt = null, contentLanguage = '', alternates = [], locale = 'ar', announcement = null }) {
   const t = copy[locale];
+  const pageContent = announcement ? content.replace(/(<main\b[^>]*>)/i, `$1${renderNewsroomAnnouncement(announcement, locale)}`) : content;
   const alternate = new URL(canonical);
   alternate.searchParams.delete('lang');
   if (locale === 'ar') alternate.searchParams.set('lang', 'en');
   const json = structured ? `<script type="application/ld+json" nonce="${nonce}">${JSON.stringify(structured).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')}</script>` : '';
   const metadata = `<meta name="robots" content="max-image-preview:large"><meta property="og:locale" content="${(contentLanguage || locale) === 'ar' ? 'ar_SY' : 'en_US'}"><meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}"><meta name="twitter:title" content="${escape(title)}"><meta name="twitter:description" content="${escape(description)}">${image ? `<meta property="og:image" content="${escape(image)}"><meta property="og:image:alt" content="${escape(imageAlt || title)}"><meta name="twitter:image" content="${escape(image)}"><meta name="twitter:image:alt" content="${escape(imageAlt || title)}">` : ''}${iso(publishedAt) ? `<meta property="article:published_time" content="${iso(publishedAt)}">` : ''}${iso(updatedAt) ? `<meta property="article:modified_time" content="${iso(updatedAt)}">` : ''}`;
-  return `<!doctype html><html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"><meta name="theme-color" content="#25397C"><link rel="manifest" href="${origin}/manifest.json"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Rayan FM"><title>${escape(title)}</title><meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${alternates.map(item => `<link rel="alternate" hreflang="${escape(item.language)}" href="${escape(item.url)}">`).join('') }<link rel="icon" type="image/png" sizes="1254x1254" href="${origin}/assets/logos/rayan-player.png?v=rayan-player"><link rel="apple-touch-icon" sizes="180x180" href="${origin}/assets/logos/rayan-icon-180.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet"><link rel="alternate" type="application/rss+xml" title="Rayan FM News" href="${escape(rssPath(locale))}"><meta property="og:site_name" content="Rayan FM"><meta property="og:type" content="${structured?.['@type'] === 'Article' ? 'article' : 'website'}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${escape(canonical)}">${metadata}<style nonce="${nonce}">${styles}${editorialStyles}${stationStyles}${markdownStyles}${newsRadioStyles}${newsShareStyles}${STATION_HERO_STYLES}${FOOTER_COMMUNITY_STYLES}${footerUtilityStyles}</style>${json}</head><body><a class="skip-link" href="#main-content">${t.skip}</a>${header(locale, alternate.href)}${content}<footer class="site-footer">${renderFooterCommunity(locale)}<div class="footer-inner container"><div class="footer-grid"><section class="footer-about" aria-labelledby="footer-about-title">${brand(locale, true)}<h2 id="footer-about-title">${t.radioTitle}</h2><p class="footer-description">${t.radioText}</p></section><nav aria-labelledby="footer-links-title"><h2 class="footer-title" id="footer-links-title">${t.quick}</h2><ul class="footer-links">${navigation(locale, true)}</ul><a class="footer-feed-link" href="${escape(rssPath(locale))}">${t.rss}</a></nav></div><div class="footer-bottom"><p>© ${new Date().getUTCFullYear()} ${t.rights}</p><nav class="footer-legal-links" aria-label="${locale === 'ar' ? 'روابط تذييل الصفحة' : 'Footer links'}"><a href="${sitePath('/privacy-policy/', locale)}">${t.privacy}</a><a href="${sitePath('/privacy-policy/', locale)}#privacy-advertising">${locale === 'ar' ? 'إعدادات خصوصية الإعلانات' : 'Advertising privacy settings'}</a><a href="${sitePath('/terms-of-service/', locale)}">${t.terms}</a><a href="${sitePath('/careers/', locale)}">${t.careers}</a></nav></div></div></footer>${newsShareDialog(locale)}${newsRadio(locale)}<script nonce="${nonce}" data-news-radio-client>${NEWS_RADIO_CLIENT}</script></body></html>`;
+  return `<!doctype html><html lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"><meta name="theme-color" content="#25397C"><link rel="manifest" href="${origin}/manifest.json"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Rayan FM"><title>${escape(title)}</title><meta name="description" content="${escape(description)}"><link rel="canonical" href="${escape(canonical)}">${alternates.map(item => `<link rel="alternate" hreflang="${escape(item.language)}" href="${escape(item.url)}">`).join('') }<link rel="icon" type="image/png" sizes="1254x1254" href="${origin}/assets/logos/rayan-player.png?v=rayan-player"><link rel="apple-touch-icon" sizes="180x180" href="${origin}/assets/logos/rayan-icon-180.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet"><link rel="alternate" type="application/rss+xml" title="Rayan FM News" href="${escape(rssPath(locale))}"><meta property="og:site_name" content="Rayan FM"><meta property="og:type" content="${structured?.['@type'] === 'Article' ? 'article' : 'website'}"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${escape(canonical)}">${metadata}<style nonce="${nonce}">${styles}${editorialStyles}${stationStyles}${markdownStyles}${newsRadioStyles}${newsShareStyles}${STATION_HERO_STYLES}${FOOTER_COMMUNITY_STYLES}${NEWSROOM_ANNOUNCEMENT_STYLES}${footerUtilityStyles}</style>${json}</head><body><a class="skip-link" href="#main-content">${t.skip}</a>${header(locale, alternate.href)}${pageContent}<footer class="site-footer">${renderFooterCommunity(locale)}<div class="footer-inner container"><div class="footer-grid"><section class="footer-about" aria-labelledby="footer-about-title">${brand(locale, true)}<h2 id="footer-about-title">${t.radioTitle}</h2><p class="footer-description">${t.radioText}</p></section><nav aria-labelledby="footer-links-title"><h2 class="footer-title" id="footer-links-title">${t.quick}</h2><ul class="footer-links">${navigation(locale, true)}</ul><a class="footer-feed-link" href="${escape(rssPath(locale))}">${t.rss}</a></nav></div><div class="footer-bottom"><p>© ${new Date().getUTCFullYear()} ${t.rights}</p><nav class="footer-legal-links" aria-label="${locale === 'ar' ? 'روابط تذييل الصفحة' : 'Footer links'}"><a href="${sitePath('/privacy-policy/', locale)}">${t.privacy}</a><a href="${sitePath('/privacy-policy/', locale)}#privacy-advertising">${locale === 'ar' ? 'إعدادات خصوصية الإعلانات' : 'Advertising privacy settings'}</a><a href="${sitePath('/terms-of-service/', locale)}">${t.terms}</a><a href="${sitePath('/careers/', locale)}">${t.careers}</a><a href="https://admin.rayanfm.net/#/publishing">${locale === 'ar' ? 'دخول الموظفين' : 'Staff Login'}</a></nav></div></div></footer>${newsShareDialog(locale)}${newsRadio(locale)}<script nonce="${nonce}" data-news-radio-client>${NEWS_RADIO_CLIENT}</script></body></html>`;
 }
 
 function emptyArtwork() {
@@ -243,7 +246,7 @@ function radioSidebar(locale) {
   return `<aside class="radio-sidebar" aria-labelledby="radio-sidebar-title">${waveform}<div class="sidebar-copy"><p class="eyebrow">RAYAN FM 90.2</p><h2 id="radio-sidebar-title">${t.radioTitle}</h2><p>${t.radioText}</p></div><div class="sidebar-actions"><a class="news-button news-button-primary" href="${sitePath('/', locale)}#home-listen-title" data-news-radio-toggle><span data-news-radio-label>${t.listen}</span>${arrow}</a><a class="sidebar-programs" href="${sitePath('/programs/', locale)}">${t.explore}${arrow}</a></div></aside>`;
 }
 
-function archive({ posts, nextOffset, offset = 0 }, nonce, locale) {
+function archive({ posts, nextOffset, offset = 0 }, nonce, locale, announcement) {
   const t = copy[locale];
   posts = posts.map(post => localizedArticle(post, locale));
   const featuredLabel = locale === 'ar' ? offset ? 'من الأرشيف' : 'أحدث الأخبار' : offset ? 'From the archive' : 'Latest from Rayan FM';
@@ -269,13 +272,13 @@ function archive({ posts, nextOffset, offset = 0 }, nonce, locale) {
   const structured = posts.length ? { '@context': 'https://schema.org', '@type': 'CollectionPage', name: t.title, description: t.intro,
     url: canonical, inLanguage: locale, mainEntity: { '@type': 'ItemList', itemListOrder: 'https://schema.org/ItemListOrderDescending', numberOfItems: posts.length,
       itemListElement: posts.map((post, index) => ({ '@type': 'ListItem', position: offset + index + 1, name: post.title, url: articleCanonical(post, locale) })) } } : null;
-  return layout({ title: `${t.title} | ${t.name} 90.2`, description: t.intro, canonical, nonce, locale, structured,
+  return layout({ title: `${t.title} | ${t.name} 90.2`, description: t.intro, canonical, nonce, locale, structured, announcement,
     alternates: languageAlternates(language => newsPath(language, page)),
     image: sharePost ? picture(sharePost.imageUrl) : `${origin}/assets/logos/rayan-preview.png`, imageAlt: sharePost ? sharePost.title : `${t.name} 90.2`,
     content: `<main id="main-content"><section class="station-hero news-hero" aria-labelledby="news-title"><div class="station-hero-shade" aria-hidden="true"></div><div class="station-hero-layout"><div class="station-hero-copy"><span class="station-hero-eyebrow">${t.eyebrow}</span><h1 id="news-title">${t.title}</h1><p class="station-hero-description">${t.intro}</p><div class="station-hero-actions"><a class="station-hero-action" href="#news-latest-title">${t.latest}</a>${heroShare}</div></div>${renderStationDial()}</div></section><div class="news-content container">${renderNewsWaveBackdrop()}<div class="section-heading"><h2 id="news-latest-title">${t.latest}</h2>${renderNewsRss(locale)}</div>${posts.length ? `<div class="grid news-grid">${cards}</div>` : empty}${pagination}</div>${renderPageNavigation('contact', locale)}</main>` });
 }
 
-function article(post, nonce, locale) {
+function article(post, nonce, locale, announcement) {
   const t = copy[locale];
   const original = post;
   post = localizedArticle(post, locale);
@@ -299,7 +302,7 @@ function article(post, nonce, locale) {
     ...(post.author ? { author: { '@type': 'Person', name: post.author } } : {}),
     publisher: { '@type': 'Organization', name: 'Rayan FM', url: origin, logo: { '@type': 'ImageObject', url: logo } },
   };
-  return layout({ title: `${post.title} | ${t.name}`, description: post.summary, canonical, nonce, image, imageAlt: post.title, publishedAt: published, updatedAt: updated, contentLanguage, structured, locale,
+  return layout({ title: `${post.title} | ${t.name}`, description: post.summary, canonical, nonce, image, imageAlt: post.title, publishedAt: published, updatedAt: updated, contentLanguage, structured, locale, announcement,
     alternates: bilingual(original) ? languageAlternates(language => articlePath(original, language)) : [],
     content: `<main id="main-content" class="article-wrap container">${renderNewsWaveBackdrop()}<nav class="breadcrumb" aria-label="${locale === 'ar' ? 'مسار الصفحة' : 'Breadcrumb'}"><a href="${sitePath('/', locale)}">${t.home}</a><span aria-hidden="true">/</span><a href="${newsPath(locale)}">${t.all}</a></nav><div class="article-layout"><article class="news-article" lang="${contentLanguage}" dir="${contentLanguage === 'ar' ? 'rtl' : 'ltr'}"><div class="article-head"><p class="eyebrow" lang="${locale}">${t.news} · RAYAN FM</p><h1>${escape(post.title)}</h1><p class="meta">${post.author ? `<span dir="auto">${escape(post.author)}</span>` : ''}<time datetime="${escape(published || '')}">${escape(readableDate(post.publishedAt, locale))}</time></p>${translationNote}${post.summary ? `<p class="lead" dir="auto">${escape(post.summary)}</p>` : ''}<div class="article-share-row">${shareButton}</div></div>${image ? `<figure class="article-visual"><img class="hero" src="${escape(image)}" alt="" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer"></figure>` : ''}<div class="article-body">${renderArticleMarkdown(post.body)}</div><div class="article-end" lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"><a class="read-link" href="${newsPath(locale)}">${t.back}${arrow}</a>${waveform}</div></article>${radioSidebar(locale)}</div></main>` });
 }
@@ -334,7 +337,7 @@ export async function renderPublishingPublic(request, env, center) {
       const offset = (Number(page) - 1) * 100;
       const result = await center.publicList(env, { offset });
       if (offset && !result.posts.length) throw new CmsError('publication_not_found', 404);
-      return respond(archive({ ...result, offset }, nonce, locale));
+      return respond(archive({ ...result, offset }, nonce, locale, await readNewsroomAnnouncement(env).catch(() => null)));
     }
     const sitemapPage = /^\/news\/sitemap-([1-9]\d{0,4})\.xml$/.exec(url.pathname);
     if (['/news/rss.xml', '/news/sitemap.xml'].includes(url.pathname) || sitemapPage) {
@@ -358,7 +361,7 @@ export async function renderPublishingPublic(request, env, center) {
     if (!match || match[1].length > 100) throw new CmsError('publication_not_found', 404);
     const post = await center.publicGet(env, match[1]);
     if (!url.pathname.endsWith('/')) return redirect(`/news/${match[1]}/${url.search}`);
-    return respond(article(post, nonce, locale));
+    return respond(article(post, nonce, locale, await readNewsroomAnnouncement(env).catch(() => null)));
   } catch (error) {
     const status = error instanceof CmsError && [404, 410].includes(error.status) ? error.status : 503;
     headers.set('X-Robots-Tag', 'noindex, nofollow');

@@ -1,0 +1,242 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import type { AdminSession } from './types';
+import { newsroomApi, newsroomFailure, platformOwner, translate, type NewsroomCategory, type NewsroomLocale, type NewsroomMember, type NewsroomRole } from './newsroom';
+const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
+const t = (en: string, ar: string) => translate(props.locale, en, ar);
+const allowed = computed(() => platformOwner(props.session));
+const members = ref<NewsroomMember[]>([]);
+const categories = ref<NewsroomCategory[]>([]);
+const loading = ref(false);
+const saving = ref(false);
+const problem = ref('');
+const notice = ref('');
+const editing = ref<number | undefined>();
+const revokeEmail = ref('');
+const allCategories = ref(true);
+const form = reactive({ email: '', role: 'editor' as NewsroomRole, active: true, categoryIds: [] as string[], canPublish: false });
+const roles: NewsroomRole[] = ['owner', 'admin', 'manager', 'editor'];
+const roleName = (role: NewsroomRole) => ({ owner: t('Newsroom owner', 'مالك غرفة الأخبار'), admin: t('Admin', 'مسؤول'), manager: t('Manager', 'مدير'), editor: t('Editor', 'محرّر') })[role];
+let alive = true;
+let controller: AbortController | undefined;
+async function load() {
+  if (!allowed.value || loading.value) return;
+  loading.value = true; problem.value = '';
+  controller?.abort(); controller = new AbortController();
+  try {
+    const [people, groups] = await Promise.all([newsroomApi.members(controller.signal), newsroomApi.categories(controller.signal)]);
+    if (!alive) return;
+    members.value = people.members; categories.value = groups.categories;
+  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+  finally { if (alive) loading.value = false; }
+}
+function clear() { Object.assign(form, { email: '', role: 'editor', active: true, categoryIds: [], canPublish: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; }
+function edit(member: NewsroomMember) {
+  if (member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
+  Object.assign(form, { email: member.email, role: member.role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: member.canPublish });
+  allCategories.value = member.categoryIds === null; editing.value = member.revision; notice.value = ''; problem.value = '';
+}
+async function save() {
+  if (!allowed.value || saving.value || loading.value) return;
+  if (form.role !== 'owner' && !allCategories.value && !form.categoryIds.length) { problem.value = t('Choose at least one category or allow all categories.', 'اختر قسماً واحداً على الأقل أو اسمح بجميع الأقسام.'); return; }
+  saving.value = true; problem.value = ''; notice.value = '';
+  try {
+    await newsroomApi.saveMember({ email: form.email.trim().toLowerCase(), role: form.role, active: form.active,
+      categoryIds: form.role === 'owner' || allCategories.value ? null : [...form.categoryIds],
+      canPublish: form.role === 'owner' || form.role === 'admin' && form.canPublish,
+      ...(editing.value === undefined ? {} : { revision: editing.value }) });
+    if (!alive) return;
+    clear(); notice.value = t('Role and category access saved.', 'تم حفظ الدور وصلاحيات الأقسام.'); await load();
+  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+  finally { if (alive) saving.value = false; }
+}
+async function revoke(member: NewsroomMember) {
+  if (!allowed.value || saving.value || member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
+  if (revokeEmail.value !== member.email) { revokeEmail.value = member.email; return; }
+  saving.value = true; problem.value = ''; notice.value = '';
+  try {
+    await newsroomApi.revokeMember(member.email, member.revision);
+    if (!alive) return;
+    clear(); notice.value = t('Newsroom access revoked.', 'تم إلغاء الوصول إلى غرفة الأخبار.'); await load();
+  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+  finally { if (alive) saving.value = false; }
+}
+onMounted(() => { void load(); });
+onBeforeUnmount(() => { alive = false; controller?.abort(); });
+</script>
+
+<template>
+  <section
+    class="newsroom-panel"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+    aria-labelledby="newsroom-users-title"
+  >
+    <header class="newsroom-page-heading">
+      <div>
+        <p class="newsroom-eyebrow">
+          {{ t('Rayan FM · Newsroom', 'الريّان · غرفة الأخبار') }}
+        </p><h1 id="newsroom-users-title">
+          {{ t('User management', 'إدارة المستخدمين') }}
+        </h1><p>{{ t('The platform owner assigns roles, publishing rights and category access.', 'يحدّد مالك المنصة الأدوار وصلاحيات النشر والوصول إلى الأقسام.') }}</p>
+      </div>
+      <button
+        class="button button-secondary"
+        type="button"
+        :disabled="loading || saving"
+        @click="load"
+      >
+        {{ t('Reload', 'إعادة التحميل') }}
+      </button>
+    </header>
+    <p
+      v-if="!allowed"
+      class="newsroom-notice"
+      role="alert"
+    >
+      {{ t('Only the platform owner can manage Newsroom users.', 'مالك المنصة وحده يمكنه إدارة مستخدمي غرفة الأخبار.') }}
+    </p>
+    <template v-else>
+      <p
+        v-if="problem"
+        class="newsroom-error"
+        role="alert"
+      >
+        {{ problem }}
+      </p><p
+        v-if="notice"
+        class="newsroom-notice"
+        role="status"
+      >
+        {{ notice }}
+      </p><p
+        v-if="loading"
+        role="status"
+      >
+        {{ t('Loading access records…', 'جارٍ تحميل الصلاحيات…') }}
+      </p>
+      <div class="newsroom-management-grid">
+        <form
+          class="newsroom-card"
+          @submit.prevent="save"
+        >
+          <h2>{{ editing === undefined ? t('Assign a role', 'تعيين دور') : t('Update access', 'تعديل الصلاحيات') }}</h2>
+          <fieldset :disabled="loading || saving">
+            <label for="newsroom-member-email">{{ t('Google email', 'البريد الإلكتروني لحساب Google') }}</label><input
+              id="newsroom-member-email"
+              v-model="form.email"
+              type="email"
+              dir="ltr"
+              required
+              maxlength="254"
+              autocomplete="email"
+              :readonly="editing !== undefined"
+            >
+            <label for="newsroom-member-role">{{ t('Role', 'الدور') }}</label><select
+              id="newsroom-member-role"
+              v-model="form.role"
+            >
+              <option
+                v-for="role in roles"
+                :key="role"
+                :value="role"
+              >
+                {{ roleName(role) }}
+              </option>
+            </select>
+            <p class="newsroom-help">
+              {{ t('A Newsroom owner manages editorial approvals and settings. Full site governance and role assignment remain with the platform owner.', 'يدير مالك غرفة الأخبار الموافقات التحريرية والإعدادات. تبقى حوكمة الموقع وتعيين الأدوار بيد مالك المنصة.') }}
+            </p>
+            <label class="newsroom-check"><input
+              v-model="form.active"
+              type="checkbox"
+            >{{ t('Access enabled', 'تفعيل الوصول') }}</label>
+            <label
+              v-if="form.role === 'admin'"
+              class="newsroom-check"
+            ><input
+              v-model="form.canPublish"
+              type="checkbox"
+            >{{ t('Allow direct publishing when owner approval is not required', 'السماح بالنشر المباشر عند عدم اشتراط موافقة المالك') }}</label>
+            <template v-if="form.role !== 'owner'">
+              <label class="newsroom-check"><input
+                v-model="allCategories"
+                type="checkbox"
+              >{{ t('All categories', 'جميع الأقسام') }}</label>
+              <fieldset
+                v-if="!allCategories"
+                class="newsroom-category-options"
+              >
+                <legend>{{ t('Allowed categories', 'الأقسام المسموح بها') }}</legend><label
+                  v-for="category in categories.filter(value => value.active)"
+                  :key="category.id"
+                  class="newsroom-check"
+                ><input
+                  v-model="form.categoryIds"
+                  type="checkbox"
+                  :value="category.id"
+                >{{ locale === 'ar' ? category.nameAr : category.nameEn }}</label>
+              </fieldset>
+            </template>
+            <div class="newsroom-actions">
+              <button
+                class="button button-primary"
+                type="submit"
+              >
+                {{ saving ? t('Saving…', 'جارٍ الحفظ…') : t('Save access', 'حفظ الصلاحيات') }}
+              </button><button
+                v-if="editing !== undefined"
+                class="button button-secondary"
+                type="button"
+                @click="clear"
+              >
+                {{ t('Cancel editing', 'إلغاء التعديل') }}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+        <section
+          class="newsroom-card"
+          :aria-label="t('Newsroom team', 'فريق غرفة الأخبار')"
+        >
+          <h2>{{ t('Newsroom team', 'فريق غرفة الأخبار') }}</h2><p class="newsroom-help">
+            {{ t('Staff sign in through Google. Access takes effect from the saved role and categories.', 'يسجّل الموظفون الدخول عبر Google، وتُطبَّق الصلاحيات وفق الدور والأقسام المحفوظة.') }}
+          </p>
+          <ul class="newsroom-member-list">
+            <li
+              v-for="member in members"
+              :key="member.email"
+            >
+              <div><strong dir="ltr">{{ member.email }}</strong><span>{{ member.email.toLowerCase() === 'rayanfm90.2@gmail.com' ? t('Platform owner', 'مالك المنصة') : roleName(member.role) }} · {{ member.active ? t('Active', 'مفعّل') : t('Revoked', 'ملغى') }}</span><small>{{ member.categoryIds === null ? t('All categories', 'جميع الأقسام') : member.categoryIds.map(id => { const category = categories.find(value => value.id === id); return category ? locale === 'ar' ? category.nameAr : category.nameEn : id; }).join('، ') }}</small></div><div
+                v-if="member.email.toLowerCase() !== 'rayanfm90.2@gmail.com'"
+                class="newsroom-actions"
+              >
+                <button
+                  class="button button-secondary"
+                  type="button"
+                  :disabled="saving || loading"
+                  @click="edit(member)"
+                >
+                  {{ t('Edit', 'تعديل') }}
+                </button><button
+                  v-if="member.active"
+                  class="button button-secondary"
+                  type="button"
+                  :disabled="saving || loading"
+                  @click="revoke(member)"
+                >
+                  {{ revokeEmail === member.email ? t('Confirm revoke', 'تأكيد الإلغاء') : t('Revoke', 'إلغاء الوصول') }}
+                </button>
+              </div>
+            </li>
+          </ul>
+          <p
+            v-if="!loading && !members.length"
+            class="newsroom-help"
+          >
+            {{ t('No assigned users yet.', 'لم تتم إضافة مستخدمين بعد.') }}
+          </p>
+        </section>
+      </div>
+    </template>
+  </section>
+</template>

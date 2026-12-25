@@ -37,6 +37,9 @@ import { createHrApi } from './hr/api.mjs';
 import { authenticateHrAccess, hrIdentity, handleHrMemberships } from './hr-access.mjs';
 import { renderCareersPublic } from './hr/public.mjs';
 import { HrStore } from './hr/store.mjs';
+import { authenticateNewsroomAccess, newsroomIdentity, handleNewsroomAdmin, readNewsroomAnnouncement } from './newsroom-access.mjs';
+import { createNewsroomEditorial } from './newsroom-editorial.mjs';
+import { createNewsroomNotifications } from './newsroom-notifications.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
@@ -163,6 +166,7 @@ function radioStreamTarget(env) {
 
 export function createCmsWorker({ authenticate = authenticateAccess, storeFactory = env => new CmsStore(env.CMS_DB), logger = console,
   authenticateHr = authenticate === authenticateAccess ? authenticateHrAccess : authenticate,
+  authenticateNewsroom = authenticate === authenticateAccess ? authenticateNewsroomAccess : authenticate,
   hrApi = createHrApi(),
   programsStoreFactory = env => new ProgramsStore(env.CMS_DB), programPlaylists = createProgramPlaylists(),
   websiteAnalytics = createWebsiteAnalytics({ logger }), radioStatus = createRadioStatus({ logger }), radioSourceStatus = createRadioSourceStatus({ logger }),
@@ -179,7 +183,9 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   facebookComments = createFacebookComments({ logger }),
   messengerAdmin = createMessengerAdminProxy(),
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
-  publishingCenter = createPublishingCenter({ provider: createPublishingProvider() }),
+  publishingCenter = createPublishingCenter({ provider: createPublishingProvider(), enforceNewsroom: true }),
+  newsroomEditorial = createNewsroomEditorial({ center: publishingCenter }),
+  newsroomNotifications = createNewsroomNotifications({ logger }),
   publishingPage = renderPublishingVue,
   publishingDiscovery = createPublishingDiscovery({ logger,
     // Same-zone fetch would bypass /news Worker routes. Render the exact public
@@ -343,6 +349,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           return respond(await radioScheduleData(start, end));
         }
         if (path === '/api/staff' || path === '/api/station-programs' || path === '/api/public/chairman-message' || path === '/api/public/facebook-comments'
+          || path === '/api/public/newsroom'
           || /^\/api\/public\/publications(?:\/[a-z0-9-]{1,100})?$/.test(path)) {
           const origin = request.headers.get('Origin');
           headers.set('Vary', 'Origin');
@@ -357,6 +364,10 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           }
           if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
+          if (path === '/api/public/newsroom') {
+            headers.set('Cache-Control', 'no-store');
+            return respond(await readNewsroomAnnouncement(env));
+          }
           if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
           if (path === '/api/station-programs') {
             headers.set('Cache-Control', 'no-cache');
@@ -388,15 +399,42 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (path.startsWith('/api/admin/analytics/')) headers.set('Cache-Control', 'private, no-store');
           const hrRequest = path.startsWith('/api/admin/hr/') || path === '/api/admin/hr';
           const sessionRequest = path === '/api/admin/session';
-          const identity = hrRequest || sessionRequest ? await authenticateHr(request, env) : await authenticate(request, env);
+          const newsroomRequest = path === '/api/admin/newsroom' || path.startsWith('/api/admin/newsroom/');
+          const publishingRequest = path === '/api/admin/publishing' || path.startsWith('/api/admin/publishing/');
+          const mediaRequest = path === '/api/admin/media';
+          const loginRequest = ['/api/admin', '/api/admin/', '/api/admin/login'].includes(path);
+          let identity;
+          if (sessionRequest || loginRequest) {
+            try { identity = await authenticateNewsroom(request, env); }
+            catch (error) { if (authenticateHr === authenticateNewsroom) throw error; identity = await authenticateHr(request, env); }
+          } else identity = hrRequest ? await authenticateHr(request, env)
+            : newsroomRequest || publishingRequest || mediaRequest ? await authenticateNewsroom(request, env) : await authenticate(request, env);
           if (['/api/admin', '/api/admin/', '/api/admin/login'].includes(path)) {
             if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
-            headers.set('Location', '/');
+            headers.set('Location', path === '/api/admin/login' ? '/#/publishing' : '/');
             return new Response(null, { status: 302, headers });
           }
           if (sessionRequest && request.method === 'GET') {
-            const access = await hrIdentity(identity, env);
-            return respond({ email: identity.email, csrfToken: await csrfToken(identity, env), hrRole: access.hrRole, hrPermissions: [...access.permissions], cmsAccess: access.cmsAccess });
+            let hr = null, newsroom = null;
+            try { hr = await hrIdentity(identity, env); } catch (error) { if (!(error instanceof CmsError && error.status === 403) && !/no such table/i.test(String(error?.message))) throw error; }
+            try { newsroom = await newsroomIdentity(identity, env); } catch (error) { if (!hr && !(error instanceof CmsError && error.status === 403)) throw error; }
+            if (!hr && !newsroom) throw new CmsError('access_denied', 403);
+            return respond({ email: identity.email, csrfToken: await csrfToken(identity, env), hrRole: hr?.hrRole ?? null,
+              hrPermissions: hr ? [...hr.permissions] : [], cmsAccess: Boolean(hr?.cmsAccess || newsroom?.cmsAccess),
+              newsroomRole: newsroom?.newsroomRole ?? null, newsroomPermissions: newsroom ? [...newsroom.newsroomPermissions] : [],
+              newsroomCategories: newsroom?.newsroomCategories ?? null, newsroomCanPublish: Boolean(newsroom?.newsroomCanPublish), platformOwner: Boolean(newsroom?.platformOwner) });
+          }
+          if (newsroomRequest) {
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            const access = await newsroomIdentity(identity, env);
+            if (!['GET', 'HEAD'].includes(request.method)) {
+              await assertMutation(request, access, env);
+              await storeFactory(env).consumeWriteRate(identity.email);
+            }
+            const response = await handleNewsroomAdmin(request, env, access);
+            if (!['GET', 'HEAD'].includes(request.method)) context?.waitUntil(newsroomNotifications.drain(env, 1));
+            return response;
           }
           if (hrRequest) {
             headers.set('Cache-Control', 'private, no-store');
@@ -470,23 +508,24 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
             const base = '/api/admin/publishing';
+            const access = await newsroomIdentity(identity, env);
             if (path === `${base}/posts` && request.method === 'GET') {
               const offset = url.searchParams.get('offset') ?? '0';
               const deleted = url.searchParams.has('deleted');
               if ([...url.searchParams.keys()].some(key => !['offset', 'deleted'].includes(key)) || url.searchParams.getAll('offset').length > 1
                 || url.searchParams.getAll('deleted').length > 1 || deleted && url.searchParams.get('deleted') !== '1'
                 || !/^(?:0|[1-9]\d{0,6})$/.test(offset) || Number(offset) > 1000000) throw new CmsError('invalid_query', 400);
-              return respond(await publishingCenter.list(env, { offset: Number(offset), deleted }));
+              return respond(await newsroomEditorial.list(env, { offset: Number(offset), deleted }, access));
             }
             if (url.search) throw new CmsError('invalid_query', 400);
             if (path === `${base}/status`) {
               if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
-              return respond(await publishingCenter.status(env));
+              return respond(await newsroomEditorial.status(env, access));
             }
-            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|cancel|retry|expiry|retry-removal|delete|restore|unpublish|translate))?$/.exec(path);
+            const match = /^\/api\/admin\/publishing\/posts(?:\/([A-Za-z0-9_-]{1,80}))?(?:\/(submit|return|approve|schedule|publish|cancel|retry|expiry|retry-removal|delete|restore|unpublish|translate|request-edit|approve-edit|request-owner-approval|owner-approve))?$/.exec(path);
             if (!match || !match[1] && match[2]) throw new CmsError('not_found', 404);
             const [, id, action] = match;
-            if (request.method === 'GET' && !action) return respond(id ? await publishingCenter.get(env, id) : await publishingCenter.list(env));
+            if (request.method === 'GET' && !action) return respond(id ? await newsroomEditorial.get(env, id, access) : await newsroomEditorial.list(env, {}, access));
             const creating = !id && !action && request.method === 'POST';
             const updating = id && !action && request.method === 'PUT';
             const commanding = id && action && request.method === 'POST';
@@ -495,9 +534,10 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             const input = await bodyJson(request, 256 * 1024);
             if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
             await storeFactory(env).consumeWriteRate(identity.email);
-            const post = creating ? await publishingCenter.create(env, input, identity.email)
-              : updating ? await publishingCenter.update(env, id, input, identity.email)
-                : await publishingCenter.command(env, id, action, input, identity.email);
+            const post = creating ? await newsroomEditorial.create(env, input, access)
+              : updating ? await newsroomEditorial.update(env, id, input, access)
+                : await newsroomEditorial.command(env, id, action, input, access);
+            context?.waitUntil(newsroomNotifications.drain(env, 1));
             return respond(post, creating ? 201 : 200);
           }
           if (path === '/api/admin/messenger' || path.startsWith('/api/admin/messenger/')) {
@@ -729,6 +769,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           if (!['POST', 'PUT', 'DELETE'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
           await assertMutation(request, identity, env);
           if (path === '/api/admin/media' && request.method === 'POST') {
+            await newsroomIdentity(identity, env);
             if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('multipart/form-data;')) throw new CmsError('multipart_required', 415);
             const bytes = await limitedBody(request, MAX_IMAGE + 16384);
             let form;
@@ -795,6 +836,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
     async scheduled(controller, env, context) {
       // Publishing has its own minute cadence; preserve 15-minute reporting/import work.
       if (controller.cron === '* * * * *') {
+        context.waitUntil(newsroomNotifications.drain(env));
         if (env.CMS_HR_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => hrApi.scheduled(env)).catch(() => {
           logger.error(JSON.stringify({ event: 'cms_hr_scheduled_failed' }));
         }));

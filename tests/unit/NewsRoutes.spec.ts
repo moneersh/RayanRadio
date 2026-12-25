@@ -54,10 +54,12 @@ describe('Vue News routes', () => {
       const links = wrapper.findAll('a').filter(link => link.attributes('href') === '/news/?lang=en');
       expect(links).toHaveLength(2);
       expect(links[0].classes()).toContain('is-active');
+      expect(wrapper.get('.footer-legal-links a[href="https://admin.rayanfm.net/#/publishing"]').text()).toBe('Staff Login');
       await wrapper.get('.language-button').trigger('click');
       await flushPromises();
       expect(router.currentRoute.value.fullPath).toBe('/news/station-update/?page=2#article');
       expect(locale.global.locale.value).toBe('ar');
+      expect(wrapper.get('.footer-legal-links a[href="https://admin.rayanfm.net/#/publishing"]').text()).toBe('دخول الموظفين');
       await wrapper.get('.language-button').trigger('click');
       await flushPromises();
       expect(router.currentRoute.value.path).toBe('/news/station-update/');

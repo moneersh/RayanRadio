@@ -4,6 +4,9 @@ import { articleLinkMarkup, articleLinkUrl } from '../../shared/article-links.mj
 import { renderArticleMarkdown, validateArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { ApiError } from './api';
+import { newsroomText, newsroomEventLabel, newsroomChangeLabel } from './newsroom-copy';
+import type { AdminSession } from './types';
+import { newsroomApi, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
 import { preparePublishingImage } from './publishing-media';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
@@ -12,6 +15,25 @@ import {
   type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery, type PublishingLanguage,
 } from './publishing';
 
+const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
+const t = (en: string, ar: string) => translate(props.locale, en, ar);
+const ui = (value: unknown) => newsroomText(value, props.locale);
+const verifiedSession = ref<AdminSession | null>(props.session);
+const categories = ref<NewsroomCategory[]>([]);
+const reviewers = ref<NewsroomReviewer[]>([]);
+const editorialFeedback = ref('');
+const newsroomEnabled = computed(() => Boolean(verifiedSession.value?.newsroomRole));
+const categoryPolicy = computed(() => categories.value.find(value => value.id === draft.categoryId));
+const ownerApprovalChoice = computed({ get: () => Boolean(draft.requireOwnerApproval || categoryPolicy.value?.ownerApproval), set: (value: boolean) => { draft.requireOwnerApproval = value; } });
+const canAct = (action: string) => !selected.value?.newsroom || selected.value.newsroom.availableActions.includes(action);
+let reviewerController: AbortController | undefined;
+let reviewerVersion = 0;
+async function loadReviewers() {
+  if (!newsroomEnabled.value || !draft.categoryId) return;
+  const version = ++reviewerVersion; reviewerController?.abort(); reviewerController = new AbortController();
+  try { const result = await newsroomApi.reviewers(draft.categoryId, reviewerController.signal); if (!destroyed && version === reviewerVersion) reviewers.value = result.reviewers; }
+  catch { if (!destroyed && version === reviewerVersion) reviewers.value = []; }
+}
 const channelNames: Record<PublishingChannel, string> = { website: 'Website', facebook: 'Facebook', instagram: 'Instagram' };
 const markdownTools = [['heading', 'Heading'], ['subheading', 'Subheading'], ['bold', 'Bold'], ['italic', 'Italic'], ['bullets', 'Bullet list'], ['numbered', 'Numbered list'], ['quote', 'Quote']] as const;
 const stateNames = { draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', cancelled: 'Cancelled' };
@@ -66,7 +88,7 @@ const removalLocalTime = computed({ get: () => publishingDateInput(draft.removeA
 const policyEnabled = computed({ get: () => policyRemoveAt.value !== null, set: (value: boolean) => { policyRemoveAt.value = value ? '' : null; } });
 const policyLocalTime = computed({ get: () => publishingDateInput(policyRemoveAt.value), set: (value: string) => { policyRemoveAt.value = publishingLocalIso(value) || value; } });
 const busy = computed(() => loading.value || loadingOlder.value || Boolean(operation.value));
-const editable = computed(() => !selected.value || !selected.value.deletedAt && selected.value.state === 'draft');
+const editable = computed(() => !selected.value || !selected.value.deletedAt && selected.value.state === 'draft' && canAct('update'));
 const editorDisabled = computed(() => !editable.value || busy.value || signedOut.value);
 const channelsReady = computed(() => Boolean(status.value && draft.channels.every(channel => status.value!.channels[channel]?.configured)));
 const removalReady = computed(() => Boolean(status.value?.expiry?.enabled && draft.channels.every(channel => status.value?.expiry?.channels[channel]?.configured)));
@@ -74,7 +96,7 @@ const removalSetupMessage = 'Automatic removal is not ready for every selected c
 const canTransition = computed(() => Boolean(selected.value && !busy.value && !dirty.value && !conflict.value && !signedOut.value && status.value?.storage?.ready !== false));
 const translationBlocksWorkflow = computed(() => Boolean(selected.value && selected.value.translation !== undefined
   && (!selected.value.sourceLanguage || selected.value.translation?.status !== 'current')));
-const canSchedule = computed(() => canTransition.value && !translationBlocksWorkflow.value && selected.value?.state === 'approved' && reviewed.value && status.value?.enabled && channelsReady.value && (draft.removeAt == null || removalReady.value));
+const canSchedule = computed(() => canTransition.value && !translationBlocksWorkflow.value && selected.value?.state === 'approved' && canAct('schedule') && reviewed.value && status.value?.enabled && channelsReady.value && (draft.removeAt == null || removalReady.value));
 const failedCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'failed').length || 0);
 const uncertainCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'uncertain').length || 0);
 const removalFailedCount = computed(() => selected.value?.deliveries.filter(delivery => delivery.removalStatus === 'failed').length || 0);
@@ -82,14 +104,14 @@ const removalRetryReady = computed(() => Boolean(status.value?.expiry?.enabled &
 const policyLocked = computed(() => Boolean(selected.value && (publishingHasExpired(selected.value, currentTime.value)
   || selected.value.deliveries.some(delivery => delivery.status === 'processing' || ['processing', 'removed', 'uncertain'].includes(delivery.removalStatus || '')
     || delivery.removalStatus !== 'cancelled' && delivery.expiresAt && Date.parse(delivery.expiresAt) <= currentTime.value))));
-const canSavePolicy = computed(() => Boolean(selected.value?.state === 'scheduled' && policyDirty.value && !busy.value && !conflict.value && !signedOut.value
+const canSavePolicy = computed(() => Boolean(canAct('expiry') && selected.value?.state === 'scheduled' && policyDirty.value && !busy.value && !conflict.value && !signedOut.value
   && !policyLocked.value && status.value?.storage?.ready !== false && (policyRemoveAt.value === null || removalReady.value)));
-const canCancel = computed(() => selected.value?.state === 'scheduled' && selected.value.deliveries.some(delivery => ['queued', 'waiting', 'failed'].includes(delivery.status))
+const canCancel = computed(() => canAct('cancel') && selected.value?.state === 'scheduled' && selected.value.deliveries.some(delivery => ['queued', 'waiting', 'failed'].includes(delivery.status))
   && !selected.value.deliveries.some(delivery => ['processing', 'uncertain', 'published'].includes(delivery.status)));
 const canReopen = computed(() => Boolean(selected.value && publishingCanReopen(selected.value)));
-const canDelete = canReopen;
+const canDelete = computed(() => canReopen.value && canAct('delete'));
 const hasPublishedEvidence = computed(() => Boolean(selected.value?.deliveries.some(delivery => delivery.status === 'published' || delivery.publishedAt || delivery.externalId)));
-const canUnpublish = computed(() => Boolean(selected.value && publishingCanUnpublish(selected.value)));
+const canUnpublish = computed(() => Boolean(selected.value && canAct('unpublish') && publishingCanUnpublish(selected.value)));
 const withdrawalTargets = computed(() => selected.value?.deliveries.filter(delivery => delivery.status === 'published' && !publishingRemovalConfirmed(delivery)) || []);
 const withdrawalReady = computed(() => Boolean(status.value?.expiry?.enabled && withdrawalTargets.value.every(delivery => status.value?.expiry?.channels[delivery.channel]?.configured)));
 const deleteLabel = computed(() => hasPublishedEvidence.value ? 'Delete post' : 'Delete cancelled post');
@@ -113,15 +135,15 @@ const previewText = computed(() => previewChannel.value === 'website' ? websiteP
 const websiteMarkdown = computed(() => renderArticleMarkdown(websitePreview.value?.body || ''));
 const markdownIssues = computed(() => validateArticleMarkdown(draft.body));
 const translationReady = computed(() => status.value?.translation?.configured === true);
-const canTranslate = computed(() => Boolean(canTransition.value && selected.value && !selected.value.deletedAt && detectedLanguage.value
+const canTranslate = computed(() => Boolean(canAct('translate') && canTransition.value && selected.value && !selected.value.deletedAt && detectedLanguage.value
   && translationReady.value));
 const translationWorking = computed(() => operation.value === 'save' || operation.value === 'translate');
 const socialLengths = computed(() => ({ facebook: publishingCaption(draft, 'facebook').length, instagram: publishingCaption(draft, 'instagram').length }));
 const imageValid = computed(() => publishingImage(draft.imageUrl));
-const selectedChannelNames = computed(() => draft.channels.map(channel => channelNames[channel]).join(', '));
+const selectedChannelNames = computed(() => draft.channels.map(channel => ui(channelNames[channel])).join(', '));
 const date = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
-  ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Not scheduled';
-const day = (value: string) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(value));
+  ? new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : ui('Not scheduled');
+const day = (value: string) => new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { month: 'short', day: 'numeric' }).format(new Date(value));
 
 function defaultTime() {
   const value = new Date(Date.now() + 10 * 60000);
@@ -132,6 +154,7 @@ function applyPost(post: PublishingPost) {
   if (!post || typeof post.id !== 'string' || !Number.isSafeInteger(post.revision) || !Array.isArray(post.channels) || !Array.isArray(post.deliveries)) throw new ApiError(503, 'unexpected_response');
   if (selected.value?.id !== post.id) previewLanguage.value = null;
   selected.value = post;
+  editorialFeedback.value = '';
   Object.assign(draft, publishingDraft(post));
   baseline.value = JSON.stringify(draft);
   policyRemoveAt.value = post.removeAt ?? null;
@@ -165,7 +188,14 @@ async function refresh(automatic = false) {
   loading.value = true;
   if (!automatic) problem.value = '';
   try {
-    await publishingSession(controller.signal);
+    verifiedSession.value = await publishingSession(controller.signal);
+    if (newsroomEnabled.value) {
+      const groups = await newsroomApi.categories(controller.signal);
+      if (!active || destroyed || version !== readVersion) return;
+      categories.value = groups.categories;
+      if (!selected.value && !draft.categoryId) { const unchanged = !dirty.value; draft.categoryId = groups.categories.find(value => value.active)?.id || 'general'; if (unchanged) baseline.value = JSON.stringify(draft); }
+      void loadReviewers();
+    }
     const connection = await publishingApi.status(controller.signal);
     if (!active || destroyed || version !== readVersion) return;
     status.value = connection;
@@ -247,6 +277,7 @@ function newDraft() {
   if (dirty.value) { problem.value = 'Save or discard your unsaved draft before starting another post.'; return; }
   selected.value = null;
   Object.assign(draft, emptyPublishingDraft());
+  if (newsroomEnabled.value) draft.categoryId = categories.value.find(value => value.active)?.id || 'general';
   baseline.value = JSON.stringify(draft);
   policyRemoveAt.value = null;
   policyBaseline.value = null;
@@ -551,7 +582,8 @@ async function save() {
 }
 
 async function command(action: PublishingCommand, now = false) {
-  if (!canTransition.value || !selected.value) return;
+  if (!canTransition.value || !selected.value || !canAct(action)) return;
+  if (selected.value.newsroom && (action === 'request-edit' || action === 'return' && ['review', 'approved'].includes(selected.value.state)) && !editorialFeedback.value.trim()) { problem.value = t('Add feedback before requesting revisions or an edit.', 'أضف ملاحظات قبل طلب التعديلات أو الإذن بالتحرير.'); return; }
   const current = selected.value;
   if (current.deletedAt && action !== 'restore' || !current.deletedAt && action === 'restore') return;
   if (action === 'submit' && current.state !== 'draft' || action === 'approve' && current.state !== 'review'
@@ -590,12 +622,17 @@ async function command(action: PublishingCommand, now = false) {
   readController?.abort();
   const snapshot = editingSnapshot();
   try {
-    const result = await publishingApi.command(current.id, action, current.revision, scheduledAt);
+    const result = await publishingApi.command(current.id, action, current.revision, scheduledAt, current.newsroom ? { ...(editorialFeedback.value.trim() ? { feedback: editorialFeedback.value.trim() } : {}) } : undefined);
     if (destroyed) return;
     if (totalPosts.value !== null && Boolean(current.deletedAt) !== Boolean(result.deletedAt)) totalPosts.value = Math.max(0, totalPosts.value + (Boolean(result.deletedAt) === deletedView.value ? 1 : -1));
     const changed = action === 'translate' && editingSnapshot() !== snapshot;
     remember(result, changed);
-    notice.value = changed ? 'Translation completed for the saved source. Your newer unsaved changes are still here; save again to translate them.'
+    notice.value = ['request-edit', 'approve-edit', 'request-owner-approval', 'owner-approve', 'publish'].includes(action)
+      ? action === 'request-edit' ? t('Edit permission requested from the author.', 'تم إرسال طلب إذن التحرير إلى صاحب المسودة.')
+        : action === 'approve-edit' ? t('Edit permission granted for this saved version.', 'تم منح إذن التحرير لهذه النسخة المحفوظة.')
+          : action === 'request-owner-approval' ? t('Owner approval requested.', 'تم طلب موافقة المالك.')
+            : t('Publication queued. Check delivery results below.', 'تمت جدولة النشر. تحقّق من نتائج الإرسال أدناه.')
+      : changed ? 'Translation completed for the saved source. Your newer unsaved changes are still here; save again to translate them.'
       : action === 'translate' ? result.translation?.status === 'failed' ? 'Automatic translation failed. Your original text is kept; retry when the service is ready.'
         : current.state === 'scheduled' ? 'Website translation updated. Publication deliveries and removal times are kept.'
           : ['review', 'approved'].includes(current.state) ? 'Translation regenerated. This version returned to draft; review both languages before approval.' : 'Translation generated. Review both website language versions before publication.'
@@ -613,6 +650,7 @@ async function command(action: PublishingCommand, now = false) {
 }
 
 watch(() => JSON.stringify(draft), () => { reviewed.value = false; notice.value = ''; }, { flush: 'sync' });
+watch(() => draft.categoryId, () => { void loadReviewers(); });
 watch(localTime, () => { reviewed.value = false; });
 watch(policyRemoveAt, () => { notice.value = ''; });
 function startClock() { currentTime.value = Date.now(); if (!clock) clock = window.setInterval(() => { currentTime.value = Date.now(); if (hasPendingResults.value && !document.hidden && !busy.value && !dirty.value) void refresh(true); }, 30000); }
@@ -621,16 +659,20 @@ function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) { event.preve
 onMounted(() => { localTime.value = defaultTime(); startClock(); window.addEventListener('beforeunload', beforeUnload); void refresh(); });
 onActivated(() => { if (!active) { active = true; startClock(); void refresh(); } });
 onDeactivated(() => { active = false; stopClock(); readVersion++; readController?.abort(); loading.value = false; loadingOlder.value = false; });
-onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersion++; readController?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
+onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; reviewerController?.abort(); stopClock(); readVersion++; readController?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
 </script>
 
 <template>
-  <main class="publishing-page">
+  <main
+    :lang="locale"
+    class="publishing-page"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
+  >
     <header class="publishing-heading">
       <div>
         <p class="publishing-eyebrow">
-          RAYAN FM · EDITORIAL WORKSPACE
-        </p><h1>Publishing Center</h1><p>Write once. Review each channel. Publish with a clear delivery record.</p>
+          {{ ui("RAYAN FM · EDITORIAL WORKSPACE") }}
+        </p><h1>{{ t('Newsroom', 'غرفة الأخبار') }}</h1><p>{{ ui("Write once. Review each channel. Publish with a clear delivery record.") }}</p>
       </div>
       <div class="publishing-heading-actions">
         <button
@@ -638,13 +680,13 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           :disabled="busy"
           @click="refresh()"
         >
-          Reload saved list
+          {{ ui("Reload saved list") }}
         </button><button
           class="button button-primary"
           :disabled="busy"
           @click="newDraft"
         >
-          New draft
+          {{ ui("New draft") }}
         </button>
       </div>
     </header>
@@ -654,31 +696,31 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
       class="publishing-message publishing-error"
       role="alert"
     >
-      {{ problem }}
+      {{ ui(problem) }}
     </p>
     <p
       v-if="notice"
       class="publishing-message publishing-notice"
       role="status"
     >
-      {{ notice }}
+      {{ ui(notice) }}
     </p>
     <p
       v-if="loading"
       class="publishing-loading"
       role="status"
     >
-      Loading the publishing workspace…
+      {{ ui("Loading the publishing workspace…") }}
     </p>
     <a
       v-if="signedOut"
       href="/api/admin/login"
       class="publishing-sign-in"
-    >Sign in with Google</a>
+    >{{ ui("Sign in with Google") }}</a>
 
     <section
       class="publishing-channels"
-      aria-label="Publishing channel status"
+      :aria-label="ui('Publishing channel status')"
     >
       <article
         v-for="channel in PUBLISHING_CHANNELS"
@@ -689,13 +731,13 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           class="publishing-channel-mark"
           aria-hidden="true"
         >{{ channel === 'website' ? 'W' : channel === 'facebook' ? 'f' : '◎' }}</span>
-        <div><h2>{{ channelNames[channel] }}</h2><p>{{ channel === 'website' ? 'Station news and articles' : channel === 'facebook' ? 'Rayan FM Facebook Page' : '@rayanfm.90.2' }}</p></div>
+        <div><h2>{{ ui(channelNames[channel]) }}</h2><p>{{ ui(channel === 'website' ? 'Station news and articles' : channel === 'facebook' ? 'Rayan FM Facebook Page' : '@rayanfm.90.2') }}</p></div>
         <span
           class="publishing-connection"
           :class="{ ready: status?.channels[channel]?.configured }"
-        >{{ !status ? 'Not checked' : status.channels[channel]?.configured ? 'Ready' : 'Setup required' }}</span>
+        >{{ ui(!status ? 'Not checked' : status.channels[channel]?.configured ? 'Ready' : 'Setup required') }}</span>
         <p class="publishing-removal-readiness">
-          Automatic removal: {{ !status ? 'Not checked' : status.expiry?.enabled && status.expiry.channels[channel]?.configured ? 'Available' : 'Setup required' }}
+          {{ ui("Automatic removal:") }} {{ ui(!status ? 'Not checked' : status.expiry?.enabled && status.expiry.channels[channel]?.configured ? 'Available' : 'Setup required') }}
         </p>
       </article>
     </section>
@@ -704,74 +746,74 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
       class="publishing-setup"
       role="status"
     >
-      Publishing is currently disabled. You can prepare and review drafts; scheduling stays locked until publishing is enabled.
+      {{ ui("Publishing is currently disabled. You can prepare and review drafts; scheduling stays locked until publishing is enabled.") }}
     </p>
     <p
       v-if="status && (!status.channels.facebook.configured || !status.channels.instagram.configured)"
       class="publishing-setup"
     >
-      A social channel marked “Setup required” needs its publishing connection completed by the station owner. Analytics access alone does not enable posting.
+      {{ ui("A social channel marked “Setup required” needs its publishing connection completed by the station owner. Analytics access alone does not enable posting.") }}
     </p>
 
     <div class="publishing-layout">
       <aside
         class="publishing-sidebar"
-        aria-label="Saved content"
+        :aria-label="ui('Saved content')"
       >
         <section class="publishing-library">
           <div class="publishing-section-title">
-            <h2>Content library</h2><span>{{ totalPosts === null ? posts.length : `${posts.length} / ${totalPosts}` }}</span>
+            <h2>{{ ui("Content library") }}</h2><span>{{ totalPosts === null ? posts.length : `${posts.length} / ${totalPosts}` }}</span>
           </div>
           <div
             class="publishing-library-tabs"
             role="group"
-            aria-label="Content library view"
+            :aria-label="ui('Content library view')"
           >
             <button
               :aria-pressed="!deletedView"
               :disabled="busy"
               @click="changeLibrary(false)"
             >
-              Active posts
+              {{ ui("Active posts") }}
             </button>
             <button
               :aria-pressed="deletedView"
               :disabled="busy"
               @click="changeLibrary(true)"
             >
-              Deleted
+              {{ ui("Deleted") }}
             </button>
           </div>
           <p
             v-if="deletedView"
             class="publishing-help"
           >
-            Deleted posts are recoverable. Restore one as cancelled before editing or publishing again.
+            {{ ui("Deleted posts are recoverable. Restore one as cancelled before editing or publishing again.") }}
           </p>
           <label
             for="publishing-search"
             class="publishing-sr-only"
-          >Search saved posts</label><input
+          >{{ ui("Search saved posts") }}</label><input
             id="publishing-search"
             v-model="search"
             type="search"
-            placeholder="Search saved posts"
+            :placeholder="ui('Search saved posts')"
           >
           <label
             for="publishing-filter"
             class="publishing-sr-only"
-          >Filter by editorial state</label><select
+          >{{ ui("Filter by editorial state") }}</label><select
             id="publishing-filter"
             v-model="filter"
           >
             <option value="all">
-              All states
+              {{ ui("All states") }}
             </option><option
               v-for="(label, value) in stateNames"
               :key="value"
               :value="value"
             >
-              {{ label }}
+              {{ ui(label) }}
             </option>
           </select>
           <ol
@@ -790,7 +832,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 <span
                   class="publishing-state"
                   :class="`state-${post.state}`"
-                >{{ publishingStateLabel(post, currentTime) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => channelNames[channel]).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
+                >{{ ui(publishingStateLabel(post, currentTime)) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => ui(channelNames[channel])).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
               </button>
               <button
                 v-if="post.deletedAt"
@@ -798,7 +840,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 :disabled="busy || dirty || signedOut || conflict"
                 @click="restorePost(post)"
               >
-                Restore cancelled post
+                {{ ui("Restore cancelled post") }}
               </button>
             </li>
           </ol>
@@ -806,10 +848,10 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             v-else
             class="publishing-empty"
           >
-            {{ posts.length ? 'No posts match this view.' : deletedView ? 'No deleted posts.' : 'Your saved drafts will appear here.' }}
+            {{ ui(posts.length ? 'No posts match this view.' : deletedView ? 'No deleted posts.' : 'Your saved drafts will appear here.') }}
           </p>
           <p class="publishing-help">
-            Search and filters apply to the loaded posts.
+            {{ ui("Search and filters apply to the loaded posts.") }}
           </p>
           <button
             v-if="nextOffset !== null"
@@ -818,7 +860,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             :disabled="busy"
             @click="loadOlderPosts"
           >
-            {{ loadingOlder ? 'Loading older posts…' : 'Load older posts' }}
+            {{ ui(loadingOlder ? 'Loading older posts…' : 'Load older posts') }}
           </button>
         </section>
         <section
@@ -826,7 +868,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           aria-labelledby="publishing-calendar-title"
         >
           <h2 id="publishing-calendar-title">
-            Publication calendar
+            {{ ui("Publication calendar") }}
           </h2><p class="publishing-muted">
             {{ timezone }}
           </p><ol v-if="upcoming.length">
@@ -840,7 +882,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             v-else
             class="publishing-empty"
           >
-            No publications scheduled.
+            {{ ui("No publications scheduled.") }}
           </p>
         </section>
       </aside>
@@ -852,24 +894,27 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
         <div class="publishing-editor-heading">
           <div>
             <p class="publishing-eyebrow">
-              {{ selected ? `REVISION ${selected.revision}` : 'NEW CONTENT' }}
+              {{ selected ? `${t('REVISION', 'النسخة')} ${selected.revision}` : ui('NEW CONTENT') }}
             </p><h2 id="publishing-editor-title">
-              {{ selected ? 'Edit and review post' : 'Create a draft' }}
+              {{ ui(selected ? 'Edit and review post' : 'Create a draft') }}
             </h2>
           </div><span
             class="publishing-state"
             :class="`state-${selected?.state || 'draft'}`"
-          >{{ selected ? publishingStateLabel(selected, currentTime) : 'Draft' }}{{ dirty ? ' · Unsaved' : '' }}</span>
+          >{{ ui(selected ? publishingStateLabel(selected, currentTime) : 'Draft') }}{{ ui(dirty ? ' · Unsaved' : '') }}</span>
         </div>
         <p
           v-if="!editable"
           class="publishing-readonly"
         >
-          <template v-if="selected && ['review', 'approved'].includes(selected.state)">
-            This saved version is {{ publishingStateLabel(selected).toLowerCase() }}. Return it to draft before editing. Approval is cleared when editing resumes.
+          <template v-if="selected?.newsroom && selected.state === 'draft' && !canAct('update')">
+            {{ t('The author must approve your edit of this saved draft. Request permission below before making changes.', 'يجب أن يوافق صاحب المسودة على تحرير هذه النسخة المحفوظة. اطلب الإذن أدناه قبل إجراء التعديلات.') }}
+          </template>
+          <template v-else-if="selected && ['review', 'approved'].includes(selected.state)">
+            {{ ui("This saved version is") }} {{ ui(publishingStateLabel(selected).toLowerCase()) }}{{ ui(". Return it to draft before editing. Approval is cleared when editing resumes.") }}
           </template>
           <template v-else>
-            {{ selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? hasPublishedEvidence ? 'Removal is confirmed for every previously published channel. Return this version to draft for editing and a new review, or move it to Deleted. Nothing is republished automatically.' : 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below. Published content must be unpublished and its removal confirmed before editing or deletion.' }}
+            {{ ui(selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? hasPublishedEvidence ? 'Removal is confirmed for every previously published channel. Return this version to draft for editing and a new review, or move it to Deleted. Nothing is republished automatically.' : 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below. Published content must be unpublished and its removal confirmed before editing or deletion.') }}
           </template>
         </p>
         <section
@@ -878,42 +923,42 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
         >
           <div class="publishing-section-title">
             <h3 id="publishing-language-title">
-              Article languages
-            </h3><span>{{ !status?.translation ? 'Not checked' : translationReady ? 'Automatic translation ready' : 'Translation setup required' }}</span>
+              {{ ui("Article languages") }}
+            </h3><span>{{ ui(!status?.translation ? 'Not checked' : translationReady ? 'Automatic translation ready' : 'Translation setup required') }}</span>
           </div>
           <p
             class="publishing-language-detected"
             aria-live="polite"
           >
-            Detected writing language: <strong>{{ detectedLanguage ? languageNames[detectedLanguage] : 'Not detected yet' }}</strong>
+            {{ ui("Detected writing language:") }} <strong>{{ ui(detectedLanguage ? languageNames[detectedLanguage] : 'Not detected yet') }}</strong>
           </p>
           <p class="publishing-help">
-            {{ detectedLanguage ? `Save keeps your ${languageNames[detectedLanguage]} original and automatically prepares the ${languageNames[detectedLanguage === 'ar' ? 'en' : 'ar']} website version. Review both languages before publication.` : 'Write in Arabic or English to detect the source language and prepare its other website version.' }} Social captions stay as written.
+            {{ detectedLanguage ? t(`Save keeps your ${languageNames[detectedLanguage]} original and automatically prepares the ${languageNames[detectedLanguage === 'ar' ? 'en' : 'ar']} website version. Review both languages before publication.`, 'يحفظ النظام النص الأصلي ويُعدّ النسخة الأخرى للموقع تلقائياً. راجع اللغتين قبل النشر.') : ui('Write in Arabic or English to detect the source language and prepare its other website version.') }} {{ ui("Social captions stay as written.") }}
           </p>
           <p
             v-if="translationWorking"
             class="publishing-translation-progress"
             role="status"
           >
-            {{ operation === 'save' ? 'Saving your original and preparing its translation…' : 'Preparing the other website language…' }} This can take up to three minutes.
+            {{ ui(operation === 'save' ? 'Saving your original and preparing its translation…' : 'Preparing the other website language…') }} {{ ui("This can take up to three minutes.") }}
           </p>
           <p
             v-else-if="selected?.translation?.status === 'failed'"
             class="publishing-field-error"
           >
-            Automatic translation failed. Your original is saved. Retry when the translation service is ready.
+            {{ ui("Automatic translation failed. Your original is saved. Retry when the translation service is ready.") }}
           </p>
           <p
             v-else-if="selected?.translation?.status === 'current'"
             class="publishing-help"
           >
-            {{ sourceTextMatches ? 'The automatic translation is ready. Use the website language tabs to review both versions.' : 'The source text has unsaved changes. Save to generate a translation for this version.' }}
+            {{ ui(sourceTextMatches ? 'The automatic translation is ready. Use the website language tabs to review both versions.' : 'The source text has unsaved changes. Save to generate a translation for this version.') }}
           </p>
           <p
             v-if="status?.translation && !translationReady"
             class="publishing-help"
           >
-            Translation setup is required from the station administrator. You can still save your original text.
+            {{ ui("Translation setup is required from the station administrator. You can still save your original text.") }}
           </p>
           <button
             v-if="selected && !selected.deletedAt && selected.translation?.status !== 'current'"
@@ -922,19 +967,19 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             :disabled="!canTranslate"
             @click="command('translate')"
           >
-            {{ selected.translation?.status === 'failed' ? 'Retry translation' : 'Generate translation' }}
+            {{ ui(selected.translation?.status === 'failed' ? 'Retry translation' : 'Generate translation') }}
           </button>
           <p
             v-if="selected && ['review', 'approved'].includes(selected.state) && selected.translation?.status !== 'current'"
             class="publishing-help"
           >
-            Regenerating the translation returns this version to draft and clears its approval.
+            {{ ui("Regenerating the translation returns this version to draft and clears its approval.") }}
           </p>
           <p
             v-if="translationBlocksWorkflow"
             class="publishing-help"
           >
-            A current Arabic and English version is needed before review, approval and publication.
+            {{ ui("A current Arabic and English version is needed before review, approval and publication.") }}
           </p>
         </section>
         <form
@@ -943,10 +988,58 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
         >
           <fieldset :disabled="editorDisabled">
             <legend class="publishing-sr-only">
-              Post content
+              {{ ui("Post content") }}
             </legend>
+            <section
+              v-if="newsroomEnabled"
+              class="newsroom-workflow-fields"
+              :aria-label="t('Editorial assignment', 'التكليف التحريري')"
+            >
+              <div class="publishing-field-row">
+                <div class="publishing-field">
+                  <label for="newsroom-post-category">{{ t('Category', 'القسم') }}</label><select
+                    id="newsroom-post-category"
+                    v-model="draft.categoryId"
+                  >
+                    <option
+                      v-for="category in categories.filter(value => value.active || value.id === draft.categoryId)"
+                      :key="category.id"
+                      :value="category.id"
+                    >
+                      {{ locale === 'ar' ? category.nameAr : category.nameEn }}
+                    </option>
+                  </select>
+                </div>
+                <div class="publishing-field">
+                  <label for="newsroom-post-reviewer">{{ t('Assigned reviewer', 'المراجع المسؤول') }}</label><select
+                    id="newsroom-post-reviewer"
+                    v-model="draft.reviewerEmail"
+                  >
+                    <option :value="null">
+                      {{ t('Platform owner', 'مالك المنصة') }}
+                    </option><option
+                      v-for="reviewer in reviewers"
+                      :key="reviewer.email"
+                      :value="reviewer.email"
+                    >
+                      {{ reviewer.email }}
+                    </option>
+                  </select>
+                </div>
+              </div>
+              <label class="newsroom-check"><input
+                v-model="ownerApprovalChoice"
+                type="checkbox"
+                :disabled="categoryPolicy?.ownerApproval"
+              >{{ t('Request owner approval before publication', 'طلب موافقة المالك قبل النشر') }}</label><p
+                v-if="categoryPolicy?.ownerApproval"
+                class="newsroom-help"
+              >
+                {{ t('This category always requires owner approval.', 'موافقة المالك مطلوبة دائماً لهذا القسم.') }}
+              </p>
+            </section>
             <div class="publishing-field">
-              <label for="publishing-title">Title <span>{{ draft.title.length }} / 180</span></label><input
+              <label for="publishing-title">{{ ui("Title") }} <span>{{ draft.title.length }} / 180</span></label><input
                 id="publishing-title"
                 v-model="draft.title"
                 dir="auto"
@@ -958,12 +1051,12 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 id="publishing-title-error"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.title }}
+                {{ ui(fieldErrors.title) }}
               </p>
             </div>
             <div class="publishing-field-row">
               <div class="publishing-field">
-                <label for="publishing-slug">Website slug</label><input
+                <label for="publishing-slug">{{ ui("Website slug") }}</label><input
                   id="publishing-slug"
                   v-model="draft.slug"
                   dir="ltr"
@@ -975,15 +1068,15 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                   id="publishing-slug-help"
                   class="publishing-help"
                 >
-                  Lowercase English letters, numbers and hyphens.
+                  {{ ui("Lowercase English letters, numbers and hyphens.") }}
                 </p><p
                   v-if="fieldErrors.slug"
                   class="publishing-field-error"
                 >
-                  {{ fieldErrors.slug }}
+                  {{ ui(fieldErrors.slug) }}
                 </p>
               </div><div class="publishing-field">
-                <label for="publishing-author">Author <span>Optional</span></label><input
+                <label for="publishing-author">{{ ui("Author") }} <span>{{ ui("Optional") }}</span></label><input
                   id="publishing-author"
                   v-model="draft.author"
                   dir="auto"
@@ -992,12 +1085,12 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                   v-if="fieldErrors.author"
                   class="publishing-field-error"
                 >
-                  {{ fieldErrors.author }}
+                  {{ ui(fieldErrors.author) }}
                 </p>
               </div>
             </div>
             <div class="publishing-field">
-              <label for="publishing-summary">Summary <span>{{ draft.summary.length }} / 320</span></label><textarea
+              <label for="publishing-summary">{{ ui("Summary") }} <span>{{ draft.summary.length }} / 320</span></label><textarea
                 id="publishing-summary"
                 v-model="draft.summary"
                 dir="auto"
@@ -1007,15 +1100,15 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 v-if="fieldErrors.summary"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.summary }}
+                {{ ui(fieldErrors.summary) }}
               </p>
             </div>
             <div class="publishing-field">
-              <label for="publishing-body">Article text <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label>
+              <label for="publishing-body">{{ ui("Article text") }} <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label>
               <div
                 class="publishing-markdown-toolbar"
                 role="group"
-                aria-label="Article Markdown formatting"
+                :aria-label="ui('Article Markdown formatting')"
               >
                 <button
                   v-for="tool in markdownTools"
@@ -1025,7 +1118,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                   @mousedown.prevent
                   @click="formatMarkdown(tool[0])"
                 >
-                  {{ tool[1] }}
+                  {{ ui(tool[1]) }}
                 </button>
               </div>
               <textarea
@@ -1043,12 +1136,12 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 v-if="fieldErrors.body"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.body }}
+                {{ ui(fieldErrors.body) }}
               </p><p
                 id="publishing-body-help"
                 class="publishing-help"
               >
-                Paste Markdown or plain text. The website preview updates as you type. Use ## for section headings; the Title field supplies the main page heading. Full http:// and https:// URLs are clickable.
+                {{ ui("Paste Markdown or plain text. The website preview updates as you type. Use ## for section headings; the Title field supplies the main page heading. Full http:// and https:// URLs are clickable.") }}
               </p>
               <div class="publishing-markdown-actions">
                 <button
@@ -1056,25 +1149,25 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                   class="publishing-text-button"
                   @click="previewArticle"
                 >
-                  Preview article
+                  {{ ui("Preview article") }}
                 </button>
                 <button
                   type="button"
                   class="publishing-text-button"
                   @click="markdownChecked = true"
                 >
-                  Check formatting
+                  {{ ui("Check formatting") }}
                 </button>
                 <details class="publishing-markdown-guide">
-                  <summary>Markdown guide</summary>
+                  <summary>{{ ui("Markdown guide") }}</summary>
                   <ul>
-                    <li><code>## Heading</code> and <code>### Subheading</code></li>
-                    <li><code>**Bold**</code>, <code>*italic*</code> and <code>~~strikethrough~~</code></li>
-                    <li><code>- List item</code> or <code>1. Numbered item</code></li>
-                    <li><code>&gt; Quote</code>, <code>`code`</code>, and <code>---</code> for a divider</li>
-                    <li><code>[Link label](https://example.com)</code> or use Add link</li>
+                    <li><code>## Heading</code> {{ ui("and") }} <code>### Subheading</code></li>
+                    <li><code>**Bold**</code>, <code>*italic*</code> {{ ui("and") }} <code>~~strikethrough~~</code></li>
+                    <li><code>- List item</code> {{ ui("or") }} <code>1. Numbered item</code></li>
+                    <li><code>&gt; Quote</code>, <code>`code`</code>{{ ui(", and") }} <code>---</code> {{ ui("for a divider") }}</li>
+                    <li><code>[Link label](https://example.com)</code> {{ ui("or use Add link") }}</li>
                   </ul>
-                  <p>Separate paragraphs with a blank line. Use the image upload field for your article image. Formatting checks are suggestions; your original text is kept.</p>
+                  <p>{{ ui("Separate paragraphs with a blank line. Use the image upload field for your article image. Formatting checks are suggestions; your original text is kept.") }}</p>
                 </details>
               </div>
               <div
@@ -1085,17 +1178,17 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 role="status"
               >
                 <template v-if="markdownIssues.length">
-                  <strong>Review these formatting suggestions:</strong>
+                  <strong>{{ ui("Review these formatting suggestions:") }}</strong>
                   <ul>
                     <li
                       v-for="(issue, index) in markdownIssues"
                       :key="index"
                     >
-                      Line {{ issue.line }}: {{ issue.message }}
+                      {{ ui("Line") }} {{ issue.line }}: {{ issue.message }}
                     </li>
                   </ul>
                 </template>
-                <span v-else>Markdown check passed. Review the website preview before publishing.</span>
+                <span v-else>{{ ui("Markdown check passed. Review the website preview before publishing.") }}</span>
               </div>
               <button
                 type="button"
@@ -1105,31 +1198,31 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 aria-controls="publishing-link-editor"
                 @click="addLink"
               >
-                Add link
+                {{ ui("Add link") }}
               </button>
               <div
                 v-if="linkEditorOpen"
                 id="publishing-link-editor"
                 class="publishing-link-editor"
                 role="group"
-                aria-label="Add an article link"
+                :aria-label="ui('Add an article link')"
               >
                 <p class="publishing-help">
-                  Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.
+                  {{ ui("Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.") }}
                 </p>
                 <div class="publishing-field-row">
                   <div class="publishing-field">
-                    <label for="publishing-link-label">Link label <span>Optional</span></label><input
+                    <label for="publishing-link-label">{{ ui("Link label") }} <span>{{ ui("Optional") }}</span></label><input
                       id="publishing-link-label"
                       ref="linkLabelInput"
                       v-model="linkLabel"
                       dir="auto"
-                      placeholder="Read the full announcement"
+                      :placeholder="ui('Read the full announcement')"
                       @keydown.enter.prevent="insertLink"
                     >
                   </div>
                   <div class="publishing-field">
-                    <label for="publishing-link-url">Link URL</label><input
+                    <label for="publishing-link-url">{{ ui("Link URL") }}</label><input
                       id="publishing-link-url"
                       ref="linkUrlInput"
                       v-model="linkUrl"
@@ -1148,7 +1241,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                   class="publishing-field-error"
                   role="alert"
                 >
-                  {{ linkError }}
+                  {{ ui(linkError) }}
                 </p>
                 <div class="publishing-link-actions">
                   <button
@@ -1157,7 +1250,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                     :disabled="editorDisabled"
                     @click="insertLink"
                   >
-                    Insert link
+                    {{ ui("Insert link") }}
                   </button>
                   <button
                     type="button"
@@ -1165,13 +1258,13 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                     :disabled="busy"
                     @click="cancelLink"
                   >
-                    Cancel link
+                    {{ ui("Cancel link") }}
                   </button>
                 </div>
               </div>
             </div>
             <div class="publishing-field">
-              <label for="publishing-image">Public image URL <span>Optional except Instagram</span></label><input
+              <label for="publishing-image">{{ ui("Public image URL") }} <span>{{ ui("Optional except Instagram") }}</span></label><input
                 id="publishing-image"
                 v-model="draft.imageUrl"
                 type="url"
@@ -1184,17 +1277,17 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 id="publishing-image-help"
                 class="publishing-help"
               >
-                Upload an image below or use an existing public image from the station’s /media/ library. Instagram requires JPEG; PNG and WebP can be used on the website or Facebook.
+                {{ ui("Upload an image below or use an existing public image from the station’s /media/ library. Instagram requires JPEG; PNG and WebP can be used on the website or Facebook.") }}
               </p><p
                 v-if="fieldErrors.imageUrl"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.imageUrl }}
+                {{ ui(fieldErrors.imageUrl) }}
               </p>
               <label
                 class="publishing-upload-label"
                 for="publishing-upload"
-              >Upload publication image</label>
+              >{{ ui("Upload publication image") }}</label>
               <input
                 id="publishing-upload"
                 type="file"
@@ -1202,22 +1295,22 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 @change="uploadImage"
               >
               <p class="publishing-help">
-                Your image is prepared as a JPEG for all three channels. Choose a portrait, square or landscape image with a width of at least 320 pixels.
+                {{ ui("Your image is prepared as a JPEG for all three channels. Choose a portrait, square or landscape image with a width of at least 320 pixels.") }}
               </p>
             </div>
             <fieldset class="publishing-destinations">
-              <legend>Publish to</legend><label
+              <legend>{{ ui("Publish to") }}</legend><label
                 v-for="channel in PUBLISHING_CHANNELS"
                 :key="channel"
               ><input
                 v-model="draft.channels"
                 type="checkbox"
                 :value="channel"
-              ><span>{{ channelNames[channel] }}</span><small v-if="status && !status.channels[channel]?.configured">Setup required</small></label><p
+              ><span>{{ ui(channelNames[channel]) }}</span><small v-if="status && !status.channels[channel]?.configured">{{ ui("Setup required") }}</small></label><p
                 v-if="fieldErrors.channels"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.channels }}
+                {{ ui(fieldErrors.channels) }}
               </p>
             </fieldset>
             <div class="publishing-removal-editor">
@@ -1225,12 +1318,12 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 id="publishing-removal-enabled"
                 v-model="removalEnabled"
                 type="checkbox"
-              ><span>Automatic removal</span></label>
+              ><span>{{ ui("Automatic removal") }}</span></label>
               <div
                 v-if="removalEnabled"
                 class="publishing-field"
               >
-                <label for="publishing-remove-at">Remove on ({{ timezone }})</label><input
+                <label for="publishing-remove-at">{{ ui("Remove on (") }}{{ timezone }})</label><input
                   id="publishing-remove-at"
                   v-model="removalLocalTime"
                   type="datetime-local"
@@ -1242,57 +1335,57 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
                 id="publishing-removal-help"
                 class="publishing-help"
               >
-                {{ removalEnabled ? 'Choose a fixed date and time within 365 days, after publication. It is saved as an exact UTC time. Each channel has its own removal result.' : 'Never expires. This post stays published until you choose a removal date.' }}
+                {{ ui(removalEnabled ? 'Choose a fixed date and time within 365 days, after publication. It is saved as an exact UTC time. Each channel has its own removal result.' : 'Never expires. This post stays published until you choose a removal date.') }}
               </p>
               <p
                 v-if="fieldErrors.removeAt"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.removeAt }}
+                {{ ui(fieldErrors.removeAt) }}
               </p>
               <p
                 v-if="removalEnabled && !removalReady"
                 class="publishing-field-error"
               >
-                {{ removalSetupMessage }} You can still save this draft.
+                {{ ui(removalSetupMessage) }} {{ ui("You can still save this draft.") }}
               </p>
             </div>
             <div
               v-if="draft.channels.includes('facebook')"
               class="publishing-field"
             >
-              <label for="publishing-facebook">Facebook caption <span>{{ socialLengths.facebook }} / 5,000</span></label><textarea
+              <label for="publishing-facebook">{{ ui("Facebook caption") }} <span>{{ socialLengths.facebook }} / 5,000</span></label><textarea
                 id="publishing-facebook"
                 v-model="draft.facebookCaption"
                 dir="auto"
                 maxlength="5000"
                 rows="4"
               /><p class="publishing-help">
-                Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations.
+                {{ ui("Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations.") }}
               </p><p
                 v-if="fieldErrors.facebookCaption"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.facebookCaption }}
+                {{ ui(fieldErrors.facebookCaption) }}
               </p>
             </div>
             <div
               v-if="draft.channels.includes('instagram')"
               class="publishing-field"
             >
-              <label for="publishing-instagram">Instagram caption <span>{{ socialLengths.instagram }} / 2,200</span></label><textarea
+              <label for="publishing-instagram">{{ ui("Instagram caption") }} <span>{{ socialLengths.instagram }} / 2,200</span></label><textarea
                 id="publishing-instagram"
                 v-model="draft.instagramCaption"
                 dir="auto"
                 maxlength="2200"
                 rows="4"
               /><p class="publishing-help">
-                Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations. Caption links are plain text.
+                {{ ui("Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations. Caption links are plain text.") }}
               </p><p
                 v-if="fieldErrors.instagramCaption"
                 class="publishing-field-error"
               >
-                {{ fieldErrors.instagramCaption }}
+                {{ ui(fieldErrors.instagramCaption) }}
               </p>
             </div>
           </fieldset>
@@ -1303,7 +1396,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               class="button button-primary"
               :disabled="busy || signedOut || conflict || status?.storage?.ready === false"
             >
-              {{ operation === 'save' ? 'Saving…' : 'Save draft' }}
+              {{ ui(operation === 'save' ? 'Saving…' : 'Save draft') }}
             </button><button
               v-if="dirty"
               type="button"
@@ -1311,44 +1404,155 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               :disabled="busy"
               @click="discard"
             >
-              Discard unsaved changes
-            </button><span class="publishing-help">{{ dirty ? 'Save your changes before review.' : 'Only saved versions can move through review.' }}</span>
+              {{ ui("Discard unsaved changes") }}
+            </button><span class="publishing-help">{{ ui(dirty ? 'Save your changes before review.' : 'Only saved versions can move through review.') }}</span>
           </div>
         </form>
+        <section
+          v-if="selected?.newsroom"
+          class="newsroom-editorial-trail"
+          :aria-label="t('Review and approvals', 'المراجعة والموافقات')"
+        >
+          <h3>{{ t('Review and approvals', 'المراجعة والموافقات') }}</h3>
+          <p class="newsroom-help">
+            <strong>{{ t('Author:', 'صاحب المسودة:') }}</strong> <bdi>{{ selected.newsroom.authorEmail }}</bdi><br><strong>{{ t('Reviewer:', 'المراجع:') }}</strong> <bdi>{{ selected.newsroom.reviewerEmail || t('Platform owner', 'مالك المنصة') }}</bdi>
+          </p>
+          <p
+            v-if="selected.newsroom.ownerApprovalPending"
+            class="newsroom-notice"
+            role="status"
+          >
+            {{ t('Awaiting owner approval. Direct publishing is locked.', 'بانتظار موافقة المالك. النشر المباشر مقفل.') }}
+          </p>
+          <p
+            v-else-if="selected.newsroom.effectiveOwnerApproval"
+            class="newsroom-help"
+          >
+            {{ t('Owner approval is required for this category or article.', 'موافقة المالك مطلوبة لهذا القسم أو الخبر.') }}
+          </p>
+          <p
+            v-if="selected.newsroom.lastFeedback"
+            class="newsroom-review-feedback"
+          >
+            <strong>{{ t('Latest feedback', 'آخر الملاحظات') }}</strong><span>{{ selected.newsroom.lastFeedback }}</span>
+          </p>
+          <p
+            v-if="selected.newsroom.editRequestedBy"
+            class="newsroom-notice"
+          >
+            {{ t('Edit permission requested by:', 'طلب إذن التحرير من:') }} <bdi>{{ selected.newsroom.editRequestedBy }}</bdi>. {{ t('Approval allows this person to edit the current saved version once.', 'تتيح الموافقة لهذا الشخص تحرير النسخة الحالية مرة واحدة.') }}
+          </p>
+          <div
+            v-if="['return', 'request-edit'].some(action => canAct(action))"
+            class="newsroom-workflow-fields"
+          >
+            <label for="newsroom-review-feedback">{{ t('Feedback for the author', 'ملاحظات لصاحب المسودة') }}</label><textarea
+              id="newsroom-review-feedback"
+              v-model="editorialFeedback"
+              rows="3"
+              maxlength="2000"
+              aria-describedby="newsroom-feedback-count"
+              :disabled="busy"
+              :placeholder="t('Explain the requested changes or why you need permission to edit.', 'وضّح التعديلات المطلوبة أو سبب طلب إذن التحرير.')"
+            />
+            <p
+              id="newsroom-feedback-count"
+              class="newsroom-help"
+            >
+              {{ editorialFeedback.length }} / 2,000 {{ t('characters', 'حرف') }}
+            </p>
+          </div>
+          <div class="newsroom-actions">
+            <button
+              v-if="canAct('request-edit')"
+              class="button button-secondary"
+              :disabled="!canTransition || !editorialFeedback.trim()"
+              @click="command('request-edit')"
+            >
+              {{ t('Request author’s edit approval', 'طلب موافقة صاحب المسودة للتحرير') }}
+            </button>
+            <button
+              v-if="canAct('approve-edit')"
+              class="button button-primary"
+              :disabled="!canTransition"
+              @click="command('approve-edit')"
+            >
+              {{ t('Approve this admin edit', 'الموافقة على تحرير المسؤول') }}
+            </button>
+            <button
+              v-if="canAct('request-owner-approval')"
+              class="button button-secondary"
+              :disabled="!canTransition"
+              @click="command('request-owner-approval')"
+            >
+              {{ t('Request owner approval', 'طلب موافقة المالك') }}
+            </button>
+            <button
+              v-if="canAct('owner-approve')"
+              class="button button-primary"
+              :disabled="!canTransition || translationBlocksWorkflow"
+              @click="command('owner-approve')"
+            >
+              {{ t('Owner approve and publish', 'موافقة المالك والنشر') }}
+            </button>
+          </div>
+          <details
+            v-if="selected.newsroom.history.length"
+            class="newsroom-history"
+          >
+            <summary>{{ t('Revision and approval history', 'سجل النسخ والموافقات') }}</summary><ol>
+              <li
+                v-for="entry in selected.newsroom.history"
+                :key="entry.id"
+              >
+                <strong>{{ newsroomEventLabel(entry.action, locale) }} · {{ t('Revision', 'النسخة') }} {{ entry.revision }}</strong><span><bdi>{{ entry.actor }}</bdi> · {{ date(entry.at) }}</span><p v-if="entry.feedback">
+                  {{ entry.feedback }}
+                </p><ul v-if="entry.summary.length">
+                  <li
+                    v-for="(change, index) in entry.summary"
+                    :key="index"
+                  >
+                    {{ newsroomChangeLabel(change, locale) }}
+                  </li>
+                </ul>
+              </li>
+            </ol>
+          </details>
+        </section>
         <div
           v-if="selected"
           class="publishing-workflow"
-          aria-label="Editorial actions"
+          :aria-label="ui('Editorial actions')"
         >
           <button
-            v-if="selected.state === 'draft'"
+            v-if="selected.state === 'draft' && canAct('submit')"
             class="button button-secondary"
             :disabled="!canTransition || translationBlocksWorkflow"
             @click="command('submit')"
           >
-            Submit for review
+            {{ ui("Submit for review") }}
           </button><button
-            v-if="selected.state === 'review'"
+            v-if="selected.state === 'review' && canAct('approve')"
             class="button button-primary"
             :disabled="!canTransition || translationBlocksWorkflow || draft.removeAt != null && !removalReady"
             @click="command('approve')"
           >
-            Approve saved version
+            {{ ui("Approve saved version") }}
           </button><button
-            v-if="!selected.deletedAt && (['review', 'approved'].includes(selected.state) || canReopen)"
+            v-if="!selected.deletedAt && canAct('return') && (['review', 'approved'].includes(selected.state) || canReopen)"
             class="button button-secondary"
-            :disabled="!canTransition"
+            :disabled="!canTransition || Boolean(selected.newsroom && ['review', 'approved'].includes(selected.state) && !editorialFeedback.trim())"
             @click="command('return')"
           >
-            Return to draft
+            {{ ui("Return to draft") }}
           </button>
           <button
-            v-if="!selected.deletedAt && selected.state === 'scheduled' && withdrawalTargets.length"
+            v-if="!selected.deletedAt && canAct('unpublish') && selected.state === 'scheduled' && withdrawalTargets.length"
             class="button button-secondary"
             :disabled="!canTransition || !canUnpublish || !withdrawalReady"
             @click="confirmUnpublish = true"
           >
-            Unpublish
+            {{ ui("Unpublish") }}
           </button>
           <button
             v-if="canDelete && !confirmDelete"
@@ -1356,7 +1560,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             :disabled="!canTransition"
             @click="confirmDelete = true"
           >
-            {{ deleteLabel }}
+            {{ ui(deleteLabel) }}
           </button>
           <button
             v-if="selected.deletedAt"
@@ -1364,71 +1568,71 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             :disabled="!canTransition"
             @click="command('restore')"
           >
-            Restore cancelled post
+            {{ ui("Restore cancelled post") }}
           </button>
         </div>
         <div
           v-if="confirmUnpublish && canUnpublish"
           class="publishing-unpublish-confirm"
           role="group"
-          aria-label="Confirm unpublishing this post"
+          :aria-label="ui('Confirm unpublishing this post')"
         >
-          <p>Withdraw published channels: <strong>{{ withdrawalTargets.map(delivery => channelNames[delivery.channel]).join(', ') }}</strong>. Unfinished deliveries will be cancelled. The website hides immediately after confirmation; background cleanup confirms each platform’s removal separately.</p>
-          <p>Return to draft and Delete become available after every published channel confirms removal. Nothing is republished automatically.</p>
+          <p>{{ ui("Withdraw published channels:") }} <strong>{{ withdrawalTargets.map(delivery => channelNames[delivery.channel]).join(', ') }}</strong>{{ ui(". Unfinished deliveries will be cancelled. The website hides immediately after confirmation; background cleanup confirms each platform’s removal separately.") }}</p>
+          <p>{{ ui("Return to draft and Delete become available after every published channel confirms removal. Nothing is republished automatically.") }}</p>
           <button
             class="button button-secondary"
             :disabled="!canTransition || !withdrawalReady"
             @click="command('unpublish')"
           >
-            Confirm unpublish
+            {{ ui("Confirm unpublish") }}
           </button>
           <button
             class="button button-secondary"
             :disabled="busy"
             @click="confirmUnpublish = false"
           >
-            Keep published
+            {{ ui("Keep published") }}
           </button>
         </div>
         <p
           v-if="selected && !selected.deletedAt && selected.state === 'scheduled' && withdrawalTargets.length && !withdrawalReady"
           class="publishing-field-error"
         >
-          Unpublish requires verified removal access for every published channel. {{ !status?.expiry?.enabled ? 'The removal service must be enabled.' : `Complete removal setup for ${withdrawalTargets.filter(delivery => !status?.expiry?.channels[delivery.channel]?.configured).map(delivery => channelNames[delivery.channel]).join(', ')}.` }} Check any platform requiring manual action directly; editing and deletion stay locked until removal is confirmed.
+          {{ ui("Unpublish requires verified removal access for every published channel.") }} {{ ui(!status?.expiry?.enabled ? 'The removal service must be enabled.' : `Complete removal setup for ${withdrawalTargets.filter(delivery => !status?.expiry?.channels[delivery.channel]?.configured).map(delivery => channelNames[delivery.channel]).join(', ')}.`) }} {{ ui("Check any platform requiring manual action directly; editing and deletion stay locked until removal is confirmed.") }}
         </p>
         <p
           v-else-if="selected && !selected.deletedAt && selected.state === 'scheduled' && withdrawalTargets.length && !canUnpublish"
           class="publishing-help"
         >
-          A publication or removal is in progress, or its outcome is uncertain. Refresh channel results and check any uncertain platform before another action.
+          {{ ui("A publication or removal is in progress, or its outcome is uncertain. Refresh channel results and check any uncertain platform before another action.") }}
         </p>
         <div
           v-if="confirmDelete && canDelete"
           class="publishing-delete-confirm"
           role="group"
-          aria-label="Confirm moving this post to Deleted"
+          :aria-label="ui('Confirm moving this post to Deleted')"
         >
-          <p>Move this {{ hasPublishedEvidence ? 'unpublished' : 'cancelled' }} post to Deleted? Its saved content is kept and can be restored. This does not publish or permanently erase it.</p>
+          <p>{{ ui("Move this") }} {{ ui(hasPublishedEvidence ? 'unpublished' : 'cancelled') }} {{ ui("post to Deleted? Its saved content is kept and can be restored. This does not publish or permanently erase it.") }}</p>
           <button
             class="button button-secondary"
             :disabled="!canTransition"
             @click="command('delete')"
           >
-            Move to Deleted
+            {{ ui("Move to Deleted") }}
           </button>
           <button
             class="button button-secondary"
             :disabled="busy"
             @click="confirmDelete = false"
           >
-            {{ hasPublishedEvidence ? 'Keep post' : 'Keep cancelled post' }}
+            {{ ui(hasPublishedEvidence ? 'Keep post' : 'Keep cancelled post') }}
           </button>
         </div>
         <p
           v-if="editable && draft.removeAt && Date.parse(draft.removeAt) <= currentTime"
           class="publishing-field-error"
         >
-          The previous removal date has passed. Choose a new date or turn off automatic removal before saving and publishing again.
+          {{ ui("The previous removal date has passed. Choose a new date or turn off automatic removal before saving and publishing again.") }}
         </p>
 
         <section
@@ -1440,20 +1644,20 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               id="publishing-preview-title"
               tabindex="-1"
             >
-              Channel preview
+              {{ ui("Channel preview") }}
             </h3>
             <button
               type="button"
               class="publishing-text-button"
               @click="returnToArticle"
             >
-              Back to article text
+              {{ ui("Back to article text") }}
             </button>
-            <span>{{ dirty ? 'Unsaved preview' : 'Saved version' }}</span>
+            <span>{{ ui(dirty ? 'Unsaved preview' : 'Saved version') }}</span>
           </div><div
             class="publishing-preview-tabs"
             role="group"
-            aria-label="Preview channel"
+            :aria-label="ui('Preview channel')"
           >
             <button
               v-for="channel in PUBLISHING_CHANNELS"
@@ -1461,14 +1665,14 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               :aria-pressed="previewChannel === channel"
               @click="previewChannel = channel"
             >
-              {{ channelNames[channel] }}
+              {{ ui(channelNames[channel]) }}
             </button>
           </div>
           <div
             v-if="previewChannel === 'website'"
             class="publishing-preview-languages"
             role="group"
-            aria-label="Website preview language"
+            :aria-label="ui('Website preview language')"
           >
             <button
               type="button"
@@ -1486,13 +1690,13 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             >
               English
             </button>
-            <span class="publishing-help">{{ languageNames[websiteLanguage] }} · {{ !translatedPreview ? 'Original source' : translationCurrent ? 'Automatic translation' : 'Translation not generated for this source' }}</span>
+            <span class="publishing-help">{{ ui(languageNames[websiteLanguage]) }} · {{ ui(!translatedPreview ? 'Original source' : translationCurrent ? 'Automatic translation' : 'Translation not generated for this source') }}</span>
           </div>
           <p
             v-if="previewChannel === 'website' && translatedPreview && !translationCurrent"
             class="publishing-translation-placeholder"
           >
-            {{ sourceTextMatches && selected?.translation?.status === 'failed' ? 'Translation failed. Your original remains available; retry translation to prepare this language.' : 'This language is not available for the current source text. Save your changes or generate its translation, then review it here.' }}
+            {{ ui(sourceTextMatches && selected?.translation?.status === 'failed' ? 'Translation failed. Your original remains available; retry translation to prepare this language.' : 'This language is not available for the current source text. Save your changes or generate its translation, then review it here.') }}
           </p>
           <article
             class="publishing-preview-card"
@@ -1501,7 +1705,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             :dir="previewChannel === 'website' ? websiteLanguage === 'ar' ? 'rtl' : 'ltr' : undefined"
           >
             <div class="publishing-preview-brand">
-              <span aria-hidden="true">R</span><div><strong>Rayan FM 90.2</strong><small>{{ channelNames[previewChannel] }} preview · Not published</small></div>
+              <span aria-hidden="true">R</span><div><strong>Rayan FM 90.2</strong><small>{{ ui(channelNames[previewChannel]) }} {{ ui("preview · Not published") }}</small></div>
             </div><img
               v-if="imageValid"
               :src="draft.imageUrl"
@@ -1517,7 +1721,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               v-if="previewChannel === 'website'"
               dir="auto"
             >
-              {{ websitePreview?.title || (translatedPreview ? 'Translation not ready' : 'Your article title') }}
+              {{ websitePreview?.title || ui(translatedPreview ? 'Translation not ready' : 'Your article title') }}
             </h4><p
               v-if="previewChannel === 'website' && websitePreview?.summary"
               class="publishing-preview-summary"
@@ -1543,7 +1747,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               v-if="previewChannel !== 'website' && !draft.channels.includes(previewChannel)"
               class="publishing-help"
             >
-              This channel is not selected for publication.
+              {{ ui("This channel is not selected for publication.") }}
             </p>
           </article>
         </section>
@@ -1554,41 +1758,41 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           aria-labelledby="publishing-schedule-title"
         >
           <p class="publishing-eyebrow">
-            FINAL PUBLICATION CHECK
+            {{ ui("FINAL PUBLICATION CHECK") }}
           </p><h3 id="publishing-schedule-title">
-            Choose when this version goes live
-          </h3><p>Selected channels: <strong>{{ selectedChannelNames }}</strong>. Approval alone does not publish this post.</p><p class="publishing-removal-summary">
-            Automatic removal: <strong>{{ selected.removeAt ? `${date(selected.removeAt)} · ${timezone}` : 'Never expires' }}</strong>.
-          </p><label for="publishing-time">Publication time ({{ timezone }})</label><input
+            {{ ui("Choose when this version goes live") }}
+          </h3><p>{{ ui("Selected channels:") }} <strong>{{ selectedChannelNames }}</strong>{{ ui(". Approval alone does not publish this post.") }}</p><p class="publishing-removal-summary">
+            {{ ui("Automatic removal:") }} <strong>{{ ui(selected.removeAt ? `${date(selected.removeAt)} · ${timezone}` : 'Never expires') }}</strong>.
+          </p><label for="publishing-time">{{ ui("Publication time (") }}{{ timezone }})</label><input
             id="publishing-time"
             v-model="localTime"
             type="datetime-local"
             :disabled="busy"
           ><p class="publishing-help">
-            The time above uses {{ timezone }} and is saved as an exact UTC time. Schedule within 180 days.
+            {{ ui("The time above uses") }} {{ timezone }} {{ ui("and is saved as an exact UTC time. Schedule within 180 days.") }}
           </p><label class="publishing-review-check"><input
             v-model="reviewed"
             type="checkbox"
             :disabled="busy"
-          ><span>I reviewed this saved version in Arabic and English, its image and captions, the selected channels, and its removal date.</span></label><div class="publishing-schedule-actions">
+          ><span>{{ ui("I reviewed this saved version in Arabic and English, its image and captions, the selected channels, and its removal date.") }}</span></label><div class="publishing-schedule-actions">
             <button
               class="button button-primary"
               :disabled="!canSchedule"
               @click="command('schedule')"
             >
-              Schedule publication
+              {{ ui("Schedule publication") }}
             </button><button
               class="button button-secondary"
               :disabled="!canSchedule"
               @click="command('schedule', true)"
             >
-              Publish now
+              {{ ui("Publish now") }}
             </button>
           </div><p
             v-if="!channelsReady"
             class="publishing-help"
           >
-            Complete setup for every selected channel, or return to draft to change the selection.
+            {{ ui("Complete setup for every selected channel, or return to draft to change the selection.") }}
           </p>
           <p
             v-if="selected.removeAt && !removalReady"
@@ -1604,39 +1808,39 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
           aria-labelledby="publishing-removal-policy-title"
         >
           <h3 id="publishing-removal-policy-title">
-            Publication removal
+            {{ ui("Publication removal") }}
           </h3>
           <p class="publishing-help">
-            Change only this version’s removal date. This does not edit its content or publish it again.
+            {{ ui("Change only this version’s removal date. This does not edit its content or publish it again.") }}
           </p>
           <fieldset :disabled="busy || signedOut || conflict || policyLocked || status?.storage?.ready === false">
             <legend class="publishing-sr-only">
-              Saved publication removal policy
+              {{ ui("Saved publication removal policy") }}
             </legend>
             <label class="publishing-removal-toggle"><input
               id="publishing-policy-enabled"
               v-model="policyEnabled"
               type="checkbox"
-            ><span>Automatic removal</span></label>
+            ><span>{{ ui("Automatic removal") }}</span></label>
             <div
               v-if="policyEnabled"
               class="publishing-field"
             >
-              <label for="publishing-policy-remove-at">Remove on ({{ timezone }})</label><input
+              <label for="publishing-policy-remove-at">{{ ui("Remove on (") }}{{ timezone }})</label><input
                 id="publishing-policy-remove-at"
                 v-model="policyLocalTime"
                 type="datetime-local"
               >
             </div>
             <p class="publishing-help">
-              {{ policyEnabled ? 'A fixed removal time, saved as UTC. It must be after publication and within 365 days.' : 'Never expires. No automatic removal is requested.' }}
+              {{ ui(policyEnabled ? 'A fixed removal time, saved as UTC. It must be after publication and within 365 days.' : 'Never expires. No automatic removal is requested.') }}
             </p>
           </fieldset>
           <p
             v-if="policyLocked"
             class="publishing-field-error"
           >
-            {{ selected.deliveries.some(delivery => delivery.status === 'processing') ? 'A publication request is in progress. Wait for its result before changing the removal date.' : 'The removal deadline has passed or removal has started. The policy can no longer be changed. Check each channel’s removal result.' }}
+            {{ ui(selected.deliveries.some(delivery => delivery.status === 'processing') ? 'A publication request is in progress. Wait for its result before changing the removal date.' : 'The removal deadline has passed or removal has started. The policy can no longer be changed. Check each channel’s removal result.') }}
           </p>
           <p
             v-else-if="policyEnabled && !removalReady"
@@ -1649,7 +1853,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
             :disabled="!canSavePolicy"
             @click="saveRemovalPolicy"
           >
-            {{ operation === 'expiry' ? 'Saving removal date…' : 'Save removal date' }}
+            {{ ui(operation === 'expiry' ? 'Saving removal date…' : 'Save removal date') }}
           </button>
         </section>
 
@@ -1660,50 +1864,50 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
         >
           <div class="publishing-section-title">
             <h3 id="publishing-deliveries-title">
-              Delivery results
+              {{ ui("Delivery results") }}
             </h3><button
               class="publishing-text-button"
               :disabled="busy"
               @click="refresh()"
             >
-              Refresh results
+              {{ ui("Refresh results") }}
             </button>
           </div><p class="publishing-help">
-            Scheduled for {{ date(selected.scheduledAt) }} · {{ timezone }}. Each channel reports its own result.
+            {{ ui("Scheduled for") }} {{ date(selected.scheduledAt) }} · {{ timezone }}{{ ui(". Each channel reports its own result.") }}
           </p><p
             v-if="resultsCheckedAt"
             class="publishing-help publishing-results-checked"
           >
-            Results last checked {{ date(resultsCheckedAt) }} · {{ timezone }}. {{ hasPendingResults ? 'Results refresh every 30 seconds while this view is active and has no unsaved changes.' : 'Use Refresh results for the latest channel confirmation.' }}
+            {{ ui("Results last checked") }} {{ date(resultsCheckedAt) }} · {{ timezone }}. {{ ui(hasPendingResults ? 'Results refresh every 30 seconds while this view is active and has no unsaved changes.' : 'Use Refresh results for the latest channel confirmation.') }}
           </p><p
             v-if="uncertainCount"
             class="publishing-message publishing-error"
             role="alert"
           >
-            A platform may already have received this post. Check that platform directly. Automatic retry is blocked for uncertain deliveries to prevent duplicates.
+            {{ ui("A platform may already have received this post. Check that platform directly. Automatic retry is blocked for uncertain deliveries to prevent duplicates.") }}
           </p><ul>
             <li
               v-for="delivery in selected.deliveries"
               :key="delivery.id"
             >
               <div>
-                <strong>{{ channelNames[delivery.channel] }}</strong><span
+                <strong>{{ ui(channelNames[delivery.channel]) }}</strong><span
                   class="publishing-delivery-status"
                   :class="`delivery-${delivery.status}`"
-                >{{ delivery.status }}</span>
-              </div><p>{{ delivery.status === 'uncertain' ? 'Check the platform before taking any further action.' : delivery.status === 'waiting' ? 'The platform is preparing the media. Check again shortly.' : delivery.status === 'failed' ? 'This delivery failed. Published channels are kept intact when failed deliveries are retried.' : delivery.status === 'published' ? 'Publication confirmed by the destination.' : delivery.status === 'cancelled' ? 'This queued delivery was cancelled.' : delivery.status === 'processing' ? 'Publication is in progress.' : 'Waiting for its publication time.' }}</p><a
+                >{{ ui(delivery.status) }}</span>
+              </div><p>{{ ui(delivery.status === 'uncertain' ? 'Check the platform before taking any further action.' : delivery.status === 'waiting' ? 'The platform is preparing the media. Check again shortly.' : delivery.status === 'failed' ? 'This delivery failed. Published channels are kept intact when failed deliveries are retried.' : delivery.status === 'published' ? 'Publication confirmed by the destination.' : delivery.status === 'cancelled' ? 'This queued delivery was cancelled.' : delivery.status === 'processing' ? 'Publication is in progress.' : 'Waiting for its publication time.') }}</p><a
                 v-if="publishingCanView(delivery, selected, currentTime) && publishingPublicLink(delivery.publicUrl, delivery.channel)"
                 :href="publishingPublicLink(delivery.publicUrl, delivery.channel)!"
                 target="_blank"
                 rel="noopener noreferrer"
-              >View published post ↗</a><small>Attempts: {{ delivery.attempts }}</small>
+              >{{ ui("View published post ↗") }}</a><small>{{ ui("Attempts:") }} {{ delivery.attempts }}</small>
               <div class="publishing-removal-result">
-                <strong>Removal</strong><span
+                <strong>{{ ui("Removal") }}</strong><span
                   class="publishing-delivery-status"
                   :class="`removal-${delivery.removalStatus || 'none'}`"
-                >{{ removalLabel(delivery) }}</span>
+                >{{ ui(removalLabel(delivery)) }}</span>
               </div>
-              <p>{{ removalDescription(delivery) }}</p><small v-if="delivery.removalAttempts">Removal attempts: {{ delivery.removalAttempts }}</small>
+              <p>{{ ui(removalDescription(delivery)) }}</p><small v-if="delivery.removalAttempts">{{ ui("Removal attempts:") }} {{ delivery.removalAttempts }}</small>
             </li>
           </ul><div class="publishing-delivery-actions">
             <button
@@ -1712,14 +1916,14 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               :disabled="!canTransition || !!uncertainCount || selected.state !== 'scheduled' || publishingHasExpired(selected, currentTime)"
               @click="command('retry')"
             >
-              Retry failed deliveries
+              {{ ui("Retry failed deliveries") }}
             </button><button
-              v-if="canCancel"
+              v-if="canCancel && canAct('cancel')"
               class="button button-secondary"
               :disabled="!canTransition"
               @click="command('cancel')"
             >
-              Cancel remaining deliveries
+              {{ ui("Cancel remaining deliveries") }}
             </button>
             <button
               v-if="removalFailedCount"
@@ -1727,7 +1931,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; stopClock(); readVersi
               :disabled="!canTransition || !removalRetryReady || selected.state !== 'scheduled'"
               @click="command('retry-removal')"
             >
-              Retry failed removals
+              {{ ui("Retry failed removals") }}
             </button>
           </div>
         </section>

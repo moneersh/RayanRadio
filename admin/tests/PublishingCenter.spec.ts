@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { defineComponent, ref } from 'vue';
+import { defineComponent, ref, type Component } from 'vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
@@ -39,7 +39,7 @@ function button(wrapper: VueWrapper, text: string) {
   return result;
 }
 
-async function open(component = PublishingCenter) {
+async function open(component: Component = PublishingCenter) {
   const wrapper = mount(component);
   wrappers.push(wrapper);
   await flushPromises();
@@ -140,7 +140,7 @@ describe('Publishing Center', () => {
     window.history.replaceState(null, '', '/#/publishing');
     const wrapper = await open(App);
     expect(wrapper.get('nav a[href="#/publishing"]').attributes('aria-current')).toBe('page');
-    expect(wrapper.get('.publishing-heading h1').text()).toBe('Publishing Center');
+    expect(wrapper.get('.publishing-heading h1').text()).toBe('Newsroom');
     expect(fixtures.request.mock.calls.some(([path]) => path === '/api/admin/staff')).toBe(false);
     expect(writes()).toHaveLength(0);
   });

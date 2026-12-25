@@ -14,7 +14,7 @@ const endpoint = '/api/admin/publishing/posts';
 const identity = { email: 'rayanfm90.2@gmail.com', sub: 'expiry-test-manager', token: 'expiry-test-session' };
 async function fixture(t) {
   const sqlite = new DatabaseSync(':memory:'); t.after(() => sqlite.close());
-  for (const file of ['0001_cms.sql', '0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql']) {
+  for (const file of ['0001_cms.sql', '0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql', '0024_newsroom.sql']) {
     sqlite.exec(readFileSync(new URL(`../../../deployment/cms/migrations/${file}`, import.meta.url), 'utf8'));
   }
   sqlite.prepare('INSERT INTO cms_media(key,content_type,bytes,created_at,created_by) VALUES(?,?,?,?,?)')
@@ -35,7 +35,7 @@ async function fixture(t) {
     AI: { run() { throw new Error('Use the injected article translator; no external AI calls are allowed'); } },
     CMS_CSRF_SECRET: 'publication-expiry-route-secret-at-least-32-characters' };
   let translationCalls = 0, translationFailure = false;
-  const center = createPublishingCenter({ now: () => at,
+  const center = createPublishingCenter({ now: () => at, enforceNewsroom: true,
     translate: async (_ai, source, language) => {
       translationCalls++;
       if (translationFailure) throw new Error('Fixture translation failure');

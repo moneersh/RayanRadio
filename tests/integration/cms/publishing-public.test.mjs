@@ -34,6 +34,8 @@ function officialSocialLinks(document) {
   const legal = document.querySelector('.site-footer .footer-legal-links');
   assert.ok(community && legal);
   const locale = document.documentElement.lang;
+  assert.equal(legal.querySelector('a[href="https://admin.rayanfm.net/#/publishing"]')?.textContent,
+    locale === 'ar' ? 'دخول الموظفين' : 'Staff Login');
   const sharing = FOOTER_COMMUNITY_COPY[locale].sharing;
   assert.equal(community.dataset.footerLocale, locale);
   assert.ok(links.every(link => community.contains(link)));
@@ -79,6 +81,24 @@ const sample = {
   author: 'Rayan FM', imageUrl: 'https://admin.rayanfm.net/media/news.jpg',
   publishedAt: '2026-12-11T12:00:00.000Z', updatedAt: '2026-12-11T12:00:00.000Z',
 };
+
+test('News HTML includes the current bilingual announcement and live link as inert text before the archive', async () => {
+  const env = { CMS_DB: { prepare: () => ({ async first() { return { announcement_ar: 'خبر عاجل <script>bad</script>', announcement_en: 'Station news <script>bad</script>', announcement_enabled: 1, live_now: 1 }; } }) } };
+  const center = { async publicList() { return { posts: [], total: 0, nextOffset: null }; } };
+  for (const locale of ['ar', 'en']) {
+    const response = await renderPublishingPublic(new Request('https://rayanfm.net/news/' + (locale === 'en' ? '?lang=en' : '')), env, center);
+    assert.equal(response.status, 200);
+    const document = new JSDOM(await response.text()).window.document;
+    const banner = document.querySelector('#main-content > .newsroom-banner');
+    assert.ok(banner);
+    assert.equal(banner.dir, locale === 'ar' ? 'rtl' : 'ltr');
+    assert.equal(banner.querySelector('script'), null);
+    assert.ok(banner.textContent.includes(locale === 'ar' ? 'خبر عاجل' : 'Station news'));
+    assert.equal(banner.querySelector('a').getAttribute('href'), locale === 'ar' ? '/live/' : '/en/live/');
+    assert.ok(banner.textContent.includes(locale === 'ar' ? 'مباشر الآن' : 'LIVE NOW'));
+    assert.ok(document.querySelector('style').textContent.includes('.newsroom-banner'));
+  }
+});
 const fixture = (posts = [sample]) => {
   const calls = [];
   const center = {

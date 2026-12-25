@@ -6,12 +6,12 @@ import path from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
-import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, HR_COLUMNS, RADIO_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
+import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, HR_COLUMNS, RADIO_COLUMNS, NEWSROOM_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const quiet = () => {};
 const reply = results => JSON.stringify([{ success: true, results }]);
-const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS, ...HR_COLUMNS, ...RADIO_COLUMNS };
+const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS, ...HR_COLUMNS, ...RADIO_COLUMNS, ...NEWSROOM_COLUMNS };
 const schemaReads = 3 + Object.keys(schemaColumns).length;
 
 function configurationFixture() {
@@ -65,7 +65,26 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.ok(service.migrations.includes('0019_hr.sql'));
   assert.ok(service.migrations.includes('0020_content_discovery.sql'));
   assert.ok(service.migrations.includes('0023_radio_audience.sql'));
+  assert.ok(service.migrations.includes('0024_newsroom.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
+});
+
+test('Newsroom release requires its checked-in migration and the exact private email service binding', t => {
+  const missing = configurationFixture(); t.after(missing.close);
+  rmSync(path.join(missing.rootDir, 'deployment/cms/migrations/0024_newsroom.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: missing.rootDir, env: {} }), /local Newsroom access and workflow migration/);
+  for (const change of [
+    config => { config.services = config.services.filter(service => service.binding !== 'NEWSROOM_EMAIL'); },
+    config => { config.services.find(service => service.binding === 'NEWSROOM_EMAIL').service = 'different-email-worker'; },
+    config => { config.services.find(service => service.binding === 'NEWSROOM_EMAIL').entrypoint = 'HrEmailService'; },
+    config => { config.services.find(service => service.binding === 'NEWSROOM_EMAIL').environment = 'staging'; },
+    config => { config.services.push({ binding: 'NEWSROOM_EMAIL', service: 'rayan-fm-contact-api', entrypoint: 'NewsroomEmailService' }); },
+  ]) {
+    const f = configurationFixture(); t.after(f.close);
+    const config = ts.parseConfigFileTextToJson(f.configPath, readFileSync(f.configPath, 'utf8')).config;
+    change(config); writeFileSync(f.configPath, JSON.stringify(config));
+    assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /Newsroom email binding identity/);
+  }
 });
 
 test('configuration drift cannot deploy a different account, Worker, database, migration directory or entrypoint', t => {
@@ -97,6 +116,13 @@ test('pending public audience storage blocks deployment without changing provide
   const f = cloudflare({ pending: ['0023_radio_audience.sql'] });
   await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0023_radio_audience.sql/);
   assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply')), false);
+});
+
+test('pending Newsroom storage blocks deployment without applying the migration or sending email', async () => {
+  const f = cloudflare({ pending: ['0024_newsroom.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0024_newsroom.sql/);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply')), false);
+  assert.ok(f.calls.every(args => args[0] === 'd1' && ['info', 'execute'].includes(args[1])));
 });
 
 test('pending discovery storage blocks deployment before any announcement or remote mutation', async () => {
@@ -213,6 +239,16 @@ test('radio preflight blocks deployment when recorded migrations lack the audien
   }
 });
 
+test('Newsroom preflight blocks deployment when recorded migrations lack any authorization or workflow column', async () => {
+  for (const options of Object.entries(NEWSROOM_COLUMNS).flatMap(([table, columns]) => [
+    { missingTable: table }, ...columns.map(name => ({ missingColumn: `${table}.${name}` })),
+  ])) {
+    const f = cloudflare(options);
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Newsroom schema is incomplete/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
+  }
+});
+
 test('CMS assets build and all metadata reads precede the single CMS deployment', async () => {
   const f = cloudflare();
   const result = await releaseCms({ env: {}, run: f.run, build: f.build, log: quiet });
@@ -287,6 +323,26 @@ test('HR schema preflight requirements match the additive recruitment migration'
     }
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM opportunities').get().count, 0);
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM applications').get().count, 0);
+  } finally { sqlite.close(); }
+});
+
+test('Newsroom preflight requirements match the additive migration without replacing legacy publication data', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8'));
+    sqlite.prepare(`INSERT INTO cms_publishing_posts(id,title,slug,body,channels_json,created_at,updated_at,updated_by,mutation_token)
+      VALUES('existing','Existing article','existing-article','Original body','["website"]',1,1,'rayanfm90.2@gmail.com','original')`).run();
+    const existing = sqlite.prepare('SELECT * FROM cms_publishing_posts').all();
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0024_newsroom.sql', import.meta.url), 'utf8'));
+    for (const [table, required] of Object.entries(NEWSROOM_COLUMNS)) {
+      const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
+      assert.deepEqual(new Set(required), new Set(actual), table);
+    }
+    assert.deepEqual(sqlite.prepare('SELECT * FROM cms_publishing_posts').all(), existing);
+    assert.deepEqual({ ...sqlite.prepare('SELECT post_id,category_id,author_email FROM newsroom_post_workflow').get() },
+      { post_id: 'existing', category_id: 'general', author_email: 'rayanfm90.2@gmail.com' });
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_memberships').get().total, 0);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_notifications').get().total, 0);
   } finally { sqlite.close(); }
 });
 
