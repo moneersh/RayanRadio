@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { AdminSession } from './types';
-import { newsroomApi, newsroomFailure, newsroomOwner, translate, type NewsroomCategory, type NewsroomLocale, type NewsroomSettingsStatus } from './newsroom';
+import { newsroomApi, newsroomFailure, newsroomOwner, newsroomPermission, translate, type NewsroomCategory, type NewsroomLocale, type NewsroomSettingsStatus } from './newsroom';
 const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
 const t = (en: string, ar: string) => translate(props.locale, en, ar);
-const canManage = computed(() => newsroomOwner(props.session));
+const owner = computed(() => newsroomOwner(props.session));
+const canManage = computed(() => newsroomPermission(props.session, 'newsroom.categories.manage'));
 const categories = ref<NewsroomCategory[]>([]);
 const category = reactive({ id: '', nameAr: '', nameEn: '', ownerApproval: false, active: true });
 const categoryRevision = ref<number | undefined>();
@@ -21,10 +22,10 @@ async function load() {
   if (loading.value) return;
   loading.value = true; problem.value = ''; pendingDelete.value = null; controller?.abort(); controller = new AbortController();
   try {
-    const [saved, groups] = await Promise.all([newsroomApi.settings(controller.signal), newsroomApi.categories(controller.signal)]);
+    const [saved, groups] = await Promise.all([owner.value || newsroomPermission(props.session, 'newsroom.settings.read') ? newsroomApi.settings(controller.signal) : Promise.resolve(null), newsroomPermission(props.session, 'newsroom.categories.read') ? newsroomApi.categories(controller.signal) : Promise.resolve({ categories: [] })]);
     if (!alive) return;
-    emailReady.value = saved.emailReady === true;
-    notifications.value = saved.notifications;
+    emailReady.value = owner.value && saved ? saved.emailReady === true : null;
+    notifications.value = owner.value ? saved?.notifications : undefined;
     categories.value = groups.categories;
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
@@ -118,10 +119,10 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       v-if="!canManage"
       class="newsroom-help"
     >
-      {{ t('Your access is limited to viewing settings. A Newsroom owner manages these policies.', 'صلاحياتك تتيح عرض الإعدادات فقط. يدير مالك غرفة الأخبار هذه السياسات.') }}
+      {{ t('Your access is limited to viewing settings. Authorized category managers manage these policies.', 'صلاحياتك تتيح عرض الإعدادات فقط. يدير مسؤولو الأقسام المخوّلون هذه السياسات.') }}
     </p>
     <aside
-      v-if="canManage && emailReady !== null"
+      v-if="owner && emailReady !== null"
       class="newsroom-card"
       aria-labelledby="newsroom-mail-title"
     >
@@ -149,7 +150,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
             :key="item.id"
           >
             <div>
-              <strong>{{ locale === 'ar' ? item.nameAr : item.nameEn }}</strong><span>{{ item.ownerApproval ? t('Owner approval required', 'موافقة المالك مطلوبة') : t('Authorized admins can publish directly', 'يمكن للمسؤولين المخوّلين النشر مباشرة') }}</span><small v-if="!item.active">{{ t('Inactive category', 'قسم غير مفعّل') }}</small><small
+              <strong>{{ locale === 'ar' ? item.nameAr : item.nameEn }}</strong><span>{{ item.ownerApproval ? t('Owner approval required', 'موافقة المالك مطلوبة') : t('Authorized accounts can publish directly', 'يمكن للحسابات المخوّلة النشر مباشرة') }}</span><small v-if="!item.active">{{ t('Inactive category', 'قسم غير مفعّل') }}</small><small
                 v-if="canManage && item.id === 'general'"
                 id="newsroom-category-default-help"
               >{{ t('The default category cannot be deleted.', 'لا يمكن حذف القسم الافتراضي.') }}</small>

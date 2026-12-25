@@ -1,84 +1,100 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { defaultMemberGrants, effectiveNewsroomPermissions } from '../../shared/newsroom-roles.mjs';
 import type { AdminSession } from './types';
-import { newsroomApi, newsroomFailure, platformOwner, translate, type NewsroomCategory, type NewsroomLocale, type NewsroomMember, type NewsroomRole } from './newsroom';
+import { PRIMARY_OWNER, newsroomApi, newsroomFailure, newsroomPermission, newsroomRoleName, platformOwner, translate, type NewsroomCapability, type NewsroomCategory, type NewsroomLocale, type NewsroomMember, type NewsroomRoleRecord } from './newsroom';
 const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
 const t = (en: string, ar: string) => translate(props.locale, en, ar);
-const allowed = computed(() => platformOwner(props.session));
+const owner = computed(() => platformOwner(props.session));
+const allowed = computed(() => owner.value || newsroomPermission(props.session, 'newsroom.members.assign-writers'));
 const members = ref<NewsroomMember[]>([]);
 const categories = ref<NewsroomCategory[]>([]);
+const roles = ref<NewsroomRoleRecord[]>([]);
+const capabilities = ref<NewsroomCapability[]>([]);
+const managerScope = ref<string[] | null>([]);
 const loading = ref(false);
 const saving = ref(false);
 const problem = ref('');
 const notice = ref('');
-const editing = ref<number | undefined>();
+const editing = ref<number>();
 const revokeEmail = ref('');
 const deleteEmail = ref('');
 const allCategories = ref(true);
-type AssignableRole = Exclude<NewsroomRole, 'owner'>;
-const form = reactive({ email: '', displayName: '', role: 'editor' as AssignableRole, active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
-const roles: AssignableRole[] = ['admin', 'manager', 'editor'];
-watch(() => form.role, role => { if (role !== 'admin') { form.canPublishAnnouncements = false; form.canPublishBreakingNews = false; } });
-watch(() => form.canPublish, allowed => { if (!allowed) form.canPublishBreakingNews = false; });
-const roleName = (role: NewsroomRole) => ({ owner: t('Unavailable legacy role', 'دور قديم غير متاح'), admin: t('Admin', 'مسؤول'), manager: t('Manager', 'مدير'), editor: t('Editor', 'محرّر') })[role];
+const form = reactive({ email: '', displayName: '', role: 'writer', active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
+const selectedRole = computed(() => roles.value.find(value => value.id === form.role));
+const assignableRoles = computed(() => roles.value.filter(value => value.id !== 'owner' && !value.deletedAt && (value.active || value.id === form.role)));
+const canAssignAll = computed(() => owner.value || managerScope.value === null);
+const roleHas = (key: string) => selectedRole.value?.permissions.includes(key) === true;
+const effective = computed(() => [...effectiveNewsroomPermissions(selectedRole.value, form)]);
+const capabilityName = (id: string) => { const value = capabilities.value.find(item => item.id === id); return value ? props.locale === 'ar' ? value.nameAr : value.nameEn : id; };
+const isOwner = (member: NewsroomMember) => member.email.toLowerCase() === PRIMARY_OWNER;
+const memberRoleName = (member: NewsroomMember) => isOwner(member) ? t('Owner', 'المالك') : newsroomRoleName(member, props.locale);
+const categoryNames = (ids: string[] | null) => ids === null ? t('All categories', 'جميع الأقسام') : ids.map(id => { const category = categories.value.find(value => value.id === id); return category ? props.locale === 'ar' ? category.nameAr : category.nameEn : id; }).join('، ');
 let alive = true;
 let controller: AbortController | undefined;
 async function load() {
   if (!allowed.value || loading.value) return;
-  loading.value = true; problem.value = '';
-  controller?.abort(); controller = new AbortController();
+  loading.value = true; problem.value = ''; controller?.abort(); controller = new AbortController();
   try {
-    const [people, groups] = await Promise.all([newsroomApi.members(controller.signal), newsroomApi.categories(controller.signal)]);
-    if (!alive) return;
-    members.value = people.members; categories.value = groups.categories;
+    if (owner.value) {
+      const [people, groups, catalog] = await Promise.all([newsroomApi.members(controller.signal), newsroomApi.categories(controller.signal), newsroomApi.roles(controller.signal)]);
+      if (!alive) return;
+      if (!Array.isArray(people.members) || !Array.isArray(groups.categories) || !Array.isArray(catalog.roles) || !Array.isArray(catalog.capabilities)) throw new Error('Invalid access records');
+      members.value = people.members; categories.value = groups.categories; roles.value = catalog.roles; capabilities.value = catalog.capabilities;
+    } else {
+      const result = await newsroomApi.writerCategories(controller.signal);
+      if (!alive) return;
+      members.value = result.members; categories.value = result.categories; managerScope.value = result.categoryIds;
+    }
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
 }
-function clear() { Object.assign(form, { email: '', displayName: '', role: 'editor', active: true, categoryIds: [], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; deleteEmail.value = ''; }
+function clear() {
+  Object.assign(form, { email: '', displayName: '', role: 'writer', active: true, categoryIds: [], ...defaultMemberGrants('writer') });
+  allCategories.value = canAssignAll.value; editing.value = undefined; revokeEmail.value = ''; deleteEmail.value = '';
+}
+function roleChanged() {
+  const defaults = defaultMemberGrants(selectedRole.value?.profile || 'writer');
+  Object.assign(form, { canPublish: defaults.canPublish && (roleHas('newsroom.posts.publish') || roleHas('newsroom.posts.publish-unrestricted') || roleHas('newsroom.posts.stop')), canPublishAnnouncements: defaults.canPublishAnnouncements && (roleHas('newsroom.announcements.publish') || roleHas('newsroom.announcements.live')), canPublishBreakingNews: false });
+}
 function edit(member: NewsroomMember) {
-  if (member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
-  const role: AssignableRole = member.role === 'owner' ? 'editor' : member.role;
-  Object.assign(form, { email: member.email, displayName: member.displayName || '', role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: role === 'admin' && member.canPublish, canPublishAnnouncements: role === 'admin' && member.canPublishAnnouncements === true, canPublishBreakingNews: role === 'admin' && member.canPublishBreakingNews === true });
-  allCategories.value = member.categoryIds === null; editing.value = member.revision;
-  notice.value = member.role === 'owner' ? t('This legacy role is no longer available. Choose Admin, Manager or Editor and save.', 'هذا الدور القديم لم يعد متاحاً. اختر مسؤولاً أو مديراً أو محرّراً ثم احفظ.'): ''; problem.value = '';
+  if (!allowed.value || isOwner(member) || saving.value || loading.value) return;
+  Object.assign(form, { email: member.email, displayName: member.displayName || '', role: member.role, active: member.active,
+    categoryIds: [...(member.categoryIds || [])], canPublish: member.canPublish === true, canPublishAnnouncements: member.canPublishAnnouncements === true, canPublishBreakingNews: member.canPublishBreakingNews === true });
+  allCategories.value = member.categoryIds === null; editing.value = member.revision; problem.value = ''; notice.value = '';
 }
 async function save() {
-  if (!allowed.value || saving.value || loading.value) return;
-  if (!roles.includes(form.role)) { problem.value = t('Choose Admin, Manager or Editor.', 'اختر مسؤولاً أو مديراً أو محرّراً.'); return; }
+  if (!allowed.value || saving.value || loading.value || form.email.toLowerCase() === PRIMARY_OWNER) return;
+  if (owner.value && (!selectedRole.value || selectedRole.value.deletedAt || !selectedRole.value.active || form.role === 'owner')) { problem.value = t('Choose an active role from the catalog.', 'اختر دوراً مفعّلاً من قائمة الأدوار.'); return; }
+  if (!owner.value && editing.value === undefined) return;
   if (!allCategories.value && !form.categoryIds.length) { problem.value = t('Choose at least one category or allow all categories.', 'اختر قسماً واحداً على الأقل أو اسمح بجميع الأقسام.'); return; }
+  if (allCategories.value && !canAssignAll.value) return;
   saving.value = true; problem.value = ''; notice.value = '';
   try {
-    await newsroomApi.saveMember({ email: form.email.trim().toLowerCase(), displayName: form.displayName.trim(), role: form.role, active: form.active,
-      categoryIds: allCategories.value ? null : [...form.categoryIds],
-      canPublish: form.role === 'admin' && form.canPublish,
-      canPublishAnnouncements: form.role === 'admin' && form.canPublishAnnouncements,
-      canPublishBreakingNews: form.role === 'admin' && form.canPublish && form.canPublishBreakingNews,
+    const categoryIds = allCategories.value ? null : [...form.categoryIds];
+    if (owner.value) await newsroomApi.saveMember({ email: form.email.trim().toLowerCase(), displayName: form.displayName.trim(), role: form.role, active: form.active,
+      categoryIds, canPublish: form.canPublish, canPublishAnnouncements: form.canPublishAnnouncements, canPublishBreakingNews: form.canPublishBreakingNews,
       ...(editing.value === undefined ? {} : { revision: editing.value }) });
+    else await newsroomApi.saveWriterCategories(form.email, categoryIds, editing.value!);
     if (!alive) return;
-    clear(); notice.value = t('Role and category access saved.', 'تم حفظ الدور وصلاحيات الأقسام.'); await load();
+    clear(); await load(); notice.value = t('Role and category access saved.', 'تم حفظ الدور وصلاحيات الأقسام.');
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) saving.value = false; }
 }
 async function revoke(member: NewsroomMember) {
-  if (!allowed.value || saving.value || member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
+  if (!owner.value || saving.value || isOwner(member)) return;
   if (revokeEmail.value !== member.email) { revokeEmail.value = member.email; deleteEmail.value = ''; return; }
   saving.value = true; problem.value = ''; notice.value = '';
-  try {
-    await newsroomApi.revokeMember(member.email, member.revision);
-    if (!alive) return;
-    clear(); notice.value = t('Newsroom access revoked.', 'تم إلغاء الوصول إلى غرفة الأخبار.'); await load();
-  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+  try { await newsroomApi.revokeMember(member.email, member.revision); if (alive) { clear(); await load(); notice.value = t('Newsroom access revoked.', 'تم إلغاء الوصول إلى غرفة الأخبار.'); } }
+  catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) saving.value = false; }
 }
 async function deleteMember(member: NewsroomMember) {
-  if (!allowed.value || saving.value || member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
+  if (!owner.value || saving.value || isOwner(member)) return;
   if (deleteEmail.value !== member.email) { deleteEmail.value = member.email; revokeEmail.value = ''; return; }
   saving.value = true; problem.value = ''; notice.value = '';
-  try {
-    await newsroomApi.deleteMember(member.email, member.revision);
-    if (!alive) return;
-    clear(); notice.value = t('User deleted permanently.', 'تم حذف المستخدم نهائياً.'); await load();
-  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+  try { await newsroomApi.deleteMember(member.email, member.revision); if (alive) { clear(); await load(); notice.value = t('User deleted permanently.', 'تم حذف المستخدم نهائياً.'); } }
+  catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) saving.value = false; }
 }
 onMounted(() => { void load(); });
@@ -96,10 +112,9 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
         <p class="newsroom-eyebrow">
           {{ t('Rayan FM · Newsroom', 'الريّان · غرفة الأخبار') }}
         </p><h1 id="newsroom-users-title">
-          {{ t('User management', 'إدارة المستخدمين') }}
-        </h1><p>{{ t('The platform owner assigns roles, publishing rights and category access.', 'يحدّد مالك المنصة الأدوار وصلاحيات النشر والوصول إلى الأقسام.') }}</p>
-      </div>
-      <button
+          {{ owner ? t('User management', 'إدارة المستخدمين') : t('Writer category access', 'صلاحيات أقسام الكتّاب') }}
+        </h1><p>{{ owner ? t('The platform owner assigns roles, publishing grants and category access.', 'يحدّد مالك المنصة الأدوار ومنح النشر والوصول إلى الأقسام.') : t('Update eligible Writers within your assigned category scope.', 'حدّث أقسام الكتّاب المؤهلين ضمن نطاق أقسامك المعيّن.') }}</p>
+      </div><button
         class="button button-secondary"
         type="button"
         :disabled="loading || saving"
@@ -113,7 +128,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       class="newsroom-notice"
       role="alert"
     >
-      {{ t('Only the platform owner can manage Newsroom users.', 'مالك المنصة وحده يمكنه إدارة مستخدمي غرفة الأخبار.') }}
+      {{ t('Your account cannot manage Newsroom users.', 'لا يمكن لحسابك إدارة مستخدمي غرفة الأخبار.') }}
     </p>
     <template v-else>
       <p
@@ -136,10 +151,11 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       </p>
       <div class="newsroom-management-grid">
         <form
+          v-if="owner || editing !== undefined"
           class="newsroom-card"
           @submit.prevent="save"
         >
-          <h2>{{ editing === undefined ? t('Assign a role', 'تعيين دور') : t('Update access', 'تعديل الصلاحيات') }}</h2>
+          <h2>{{ owner ? editing === undefined ? t('Assign a role', 'تعيين دور') : t('Update access', 'تعديل الصلاحيات') : t('Update Writer categories', 'تعديل أقسام الكاتب') }}</h2>
           <fieldset :disabled="loading || saving">
             <label for="newsroom-member-email">{{ t('Google email', 'البريد الإلكتروني لحساب Google') }}</label><input
               id="newsroom-member-email"
@@ -149,94 +165,105 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               required
               maxlength="254"
               autocomplete="email"
-              :readonly="editing !== undefined"
+              :readonly="editing !== undefined || !owner"
             >
-            <label for="newsroom-member-name">{{ t('Name (optional)', 'الاسم (اختياري)') }}</label><input
-              id="newsroom-member-name"
-              v-model="form.displayName"
-              type="text"
-              maxlength="120"
-              autocomplete="name"
-              dir="auto"
-            >
-            <p class="newsroom-help">
-              {{ t('Shown with the role in the assigned reviewer list. Email is used when no name is saved.', 'يظهر مع الدور في قائمة المراجعين. يُستخدم البريد الإلكتروني عند عدم حفظ اسم.') }}
-            </p>
-            <label for="newsroom-member-role">{{ t('Role', 'الدور') }}</label><select
-              id="newsroom-member-role"
-              v-model="form.role"
-            >
-              <option
-                v-for="role in roles"
-                :key="role"
-                :value="role"
+            <template v-if="owner">
+              <label for="newsroom-member-name">{{ t('Name (optional)', 'الاسم (اختياري)') }}</label><input
+                id="newsroom-member-name"
+                v-model="form.displayName"
+                maxlength="120"
+                autocomplete="name"
+                dir="auto"
               >
-                {{ roleName(role) }}
-              </option>
-            </select>
-            <p class="newsroom-help">
-              {{ t('The platform has one owner. Assign Admin, Manager or Editor access here; only the platform owner controls roles and owner approvals.', 'للمنصة مالك واحد. عيّن هنا دور مسؤول أو مدير أو محرّر؛ وحده مالك المنصة يتحكم بالأدوار وموافقات المالك.') }}
-            </p>
-            <label class="newsroom-check"><input
-              v-model="form.active"
-              type="checkbox"
-            >{{ t('Access enabled', 'تفعيل الوصول') }}</label>
+              <p class="newsroom-help">
+                {{ t('Shown with the role in the assigned reviewer list. Email is used when no name is saved.', 'يظهر مع الدور في قائمة المراجعين. يُستخدم البريد الإلكتروني عند عدم حفظ اسم.') }}
+              </p>
+              <label for="newsroom-member-role">{{ t('Role', 'الدور') }}</label><select
+                id="newsroom-member-role"
+                v-model="form.role"
+                @change="roleChanged"
+              >
+                <option
+                  v-if="!assignableRoles.some(value => value.id === form.role)"
+                  :value="form.role"
+                  disabled
+                >
+                  {{ form.role }} · {{ t('Unavailable', 'غير متاح') }}
+                </option><option
+                  v-for="role in assignableRoles"
+                  :key="role.id"
+                  :value="role.id"
+                >
+                  {{ locale === 'ar' ? role.nameAr : role.nameEn }}
+                </option>
+              </select>
+              <p class="newsroom-help">
+                {{ t('The platform has one Owner. Roles and privileges are managed in Roles and privileges. Changing a role applies that profile’s default publishing grants.', 'للمنصة مالك واحد. تُدار الأدوار والصلاحيات في صفحة الأدوار والصلاحيات. يطبّق تغيير الدور منح النشر الافتراضية لنمطه.') }}
+              </p>
+              <label class="newsroom-check"><input
+                v-model="form.active"
+                type="checkbox"
+              >{{ t('Access enabled', 'تفعيل الوصول') }}</label>
+              <section
+                class="newsroom-direct-permissions"
+                aria-labelledby="newsroom-direct-permissions-title"
+              >
+                <h3 id="newsroom-direct-permissions-title">
+                  {{ t('Account publishing grants', 'منح النشر للحساب') }}
+                </h3><p class="newsroom-help">
+                  {{ t('A grant works only when the role also includes its matching privilege. Existing grants are preserved when editing the same role.', 'تعمل المنحة فقط عندما يتضمن الدور الصلاحية المطابقة. تُحفظ المنح الحالية عند تعديل الدور نفسه.') }}
+                </p>
+                <label class="newsroom-check"><input
+                  id="newsroom-publish-articles"
+                  v-model="form.canPublish"
+                  type="checkbox"
+                  :disabled="!roleHas('newsroom.posts.publish') && !roleHas('newsroom.posts.publish-unrestricted') && !roleHas('newsroom.posts.stop')"
+                >{{ t('Allow article publication actions within the role’s limits', 'السماح بإجراءات نشر الأخبار ضمن حدود الدور') }}</label>
+                <label class="newsroom-check"><input
+                  id="newsroom-publish-announcements"
+                  v-model="form.canPublishAnnouncements"
+                  type="checkbox"
+                  :disabled="!roleHas('newsroom.announcements.publish') && !roleHas('newsroom.announcements.live')"
+                >{{ t('Publish Announcements with the role’s privileges', 'نشر الإعلانات وفق صلاحيات الدور') }}</label>
+                <label class="newsroom-check"><input
+                  id="newsroom-publish-breaking"
+                  v-model="form.canPublishBreakingNews"
+                  type="checkbox"
+                  :disabled="!form.canPublish || !roleHas('newsroom.posts.breaking-direct')"
+                >{{ t('Publish Breaking News articles without owner approval', 'نشر مقالات الأخبار العاجلة دون موافقة المالك') }}</label>
+              </section>
+              <details class="newsroom-effective-permissions">
+                <summary>{{ t('Effective privileges for this account', 'الصلاحيات الفعلية لهذا الحساب') }}</summary><ul>
+                  <li
+                    v-for="id in effective"
+                    :key="id"
+                  >
+                    {{ capabilityName(id) }}
+                  </li>
+                </ul>
+              </details>
+            </template>
             <label
-              v-if="form.role === 'admin'"
+              v-if="canAssignAll"
               class="newsroom-check"
             ><input
-              v-model="form.canPublish"
+              v-model="allCategories"
               type="checkbox"
-            >{{ t('Allow direct publishing when owner approval is not required', 'السماح بالنشر المباشر عند عدم اشتراط موافقة المالك') }}</label>
-            <section
-              v-if="form.role === 'admin'"
-              class="newsroom-direct-permissions"
-              aria-labelledby="newsroom-direct-permissions-title"
+            >{{ t('All categories', 'جميع الأقسام') }}</label>
+            <fieldset
+              v-if="!allCategories || !canAssignAll"
+              class="newsroom-category-options"
             >
-              <h3 id="newsroom-direct-permissions-title">
-                {{ t('Publish without owner approval', 'النشر دون موافقة المالك') }}
-              </h3>
-              <p class="newsroom-help">
-                {{ t('Choose these permissions explicitly. Admins can always send Breaking News banners to the owner for review.', 'امنح هذه الصلاحيات بشكل صريح. يمكن للمسؤولين دائماً إرسال أشرطة الأخبار العاجلة إلى المالك للمراجعة.') }}
-              </p>
-              <label class="newsroom-check"><input
-                id="newsroom-publish-announcements"
-                v-model="form.canPublishAnnouncements"
+              <legend>{{ t('Allowed categories', 'الأقسام المسموح بها') }}</legend><label
+                v-for="category in categories.filter(value => value.active || form.categoryIds.includes(value.id))"
+                :key="category.id"
+                class="newsroom-check"
+              ><input
+                v-model="form.categoryIds"
                 type="checkbox"
-              >{{ t('Publish Breaking News banners without owner approval', 'نشر أشرطة الأخبار العاجلة دون موافقة المالك') }}</label>
-              <label class="newsroom-check"><input
-                id="newsroom-publish-breaking"
-                v-model="form.canPublishBreakingNews"
-                type="checkbox"
-                :disabled="!form.canPublish"
-              >{{ t('Publish Breaking News articles without owner approval', 'نشر مقالات الأخبار العاجلة دون موافقة المالك') }}</label>
-              <p
-                v-if="!form.canPublish"
-                class="newsroom-help"
-              >
-                {{ t('Enable direct article publishing above to grant Breaking News article publishing.', 'فعّل صلاحية نشر الأخبار مباشرة أعلاه لمنح صلاحية نشر مقالات الأخبار العاجلة.') }}
-              </p>
-            </section>
-            <template v-if="roles.includes(form.role)">
-              <label class="newsroom-check"><input
-                v-model="allCategories"
-                type="checkbox"
-              >{{ t('All categories', 'جميع الأقسام') }}</label>
-              <fieldset
-                v-if="!allCategories"
-                class="newsroom-category-options"
-              >
-                <legend>{{ t('Allowed categories', 'الأقسام المسموح بها') }}</legend><label
-                  v-for="category in categories.filter(value => value.active)"
-                  :key="category.id"
-                  class="newsroom-check"
-                ><input
-                  v-model="form.categoryIds"
-                  type="checkbox"
-                  :value="category.id"
-                >{{ locale === 'ar' ? category.nameAr : category.nameEn }}</label>
-              </fieldset>
-            </template>
+                :value="category.id"
+              >{{ locale === 'ar' ? category.nameAr : category.nameEn }}{{ !category.active ? t(' · Inactive', ' · غير مفعّل') : '' }}</label>
+            </fieldset>
             <div class="newsroom-actions">
               <button
                 class="button button-primary"
@@ -258,8 +285,8 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
           class="newsroom-card"
           :aria-label="t('Newsroom team', 'فريق غرفة الأخبار')"
         >
-          <h2>{{ t('Newsroom team', 'فريق غرفة الأخبار') }}</h2><p class="newsroom-help">
-            {{ t('Active staff sign in with their saved Google email. Roles and category access apply automatically. Revoking access blocks the Newsroom immediately. Delete permanently removes a user assignment.', 'يسجّل الموظفون المفعّلون الدخول بحساب Google المرتبط بالبريد المحفوظ. تُطبَّق الأدوار وصلاحيات الأقسام تلقائياً، ويُمنع الوصول إلى غرفة الأخبار فور إلغاء الصلاحية. يحذف خيار الحذف تعيين المستخدم نهائياً.') }}
+          <h2>{{ owner ? t('Newsroom team', 'فريق غرفة الأخبار') : t('Eligible Writers', 'الكتّاب المؤهلون') }}</h2><p class="newsroom-help">
+            {{ owner ? t('Active staff sign in with their saved Google email. Revoking access blocks the Newsroom immediately. Delete permanently removes a user assignment.', 'يسجّل الموظفون المفعّلون الدخول بحساب Google المرتبط بالبريد المحفوظ. يُمنع الوصول فور إلغاء الصلاحية. يحذف خيار الحذف تعيين المستخدم نهائياً.') : t('Only Writers whose current categories fit your scope appear here. Role and publishing grants are controlled by the Owner.', 'يظهر فقط الكتّاب الذين تقع أقسامهم الحالية ضمن نطاقك. يتحكم المالك بالأدوار ومنح النشر.') }}
           </p>
           <ul class="newsroom-member-list">
             <li
@@ -270,9 +297,9 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
                 <strong dir="auto">{{ member.displayName || member.email }}</strong><small
                   v-if="member.displayName"
                   dir="ltr"
-                >{{ member.email }}</small><span>{{ member.email.toLowerCase() === 'rayanfm90.2@gmail.com' ? t('Platform owner', 'مالك المنصة') : roleName(member.role) }} · {{ member.active ? t('Active', 'مفعّل') : t('Revoked', 'ملغى') }}</span><small>{{ member.categoryIds === null ? t('All categories', 'جميع الأقسام') : member.categoryIds.map(id => { const category = categories.find(value => value.id === id); return category ? locale === 'ar' ? category.nameAr : category.nameEn : id; }).join('، ') }}</small>
+                >{{ member.email }}</small><span>{{ memberRoleName(member) }} · {{ member.active ? t('Active', 'مفعّل') : t('Revoked', 'ملغى') }}</span><small>{{ categoryNames(member.categoryIds) }}</small><small v-if="isOwner(member)">{{ t('Permanent Owner · access cannot be changed', 'المالك الدائم · لا يمكن تغيير الوصول') }}</small>
               </div><div
-                v-if="member.email.toLowerCase() !== 'rayanfm90.2@gmail.com'"
+                v-if="!isOwner(member)"
                 class="newsroom-actions"
               >
                 <button
@@ -283,7 +310,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
                 >
                   {{ t('Edit', 'تعديل') }}
                 </button><button
-                  v-if="member.active"
+                  v-if="owner && member.active"
                   class="button button-secondary"
                   type="button"
                   :disabled="saving || loading"
@@ -291,6 +318,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
                 >
                   {{ revokeEmail === member.email ? t('Confirm revoke', 'تأكيد الإلغاء') : t('Revoke', 'إلغاء الوصول') }}
                 </button><button
+                  v-if="owner"
                   class="button button-secondary"
                   type="button"
                   :disabled="saving || loading"
@@ -305,7 +333,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
             v-if="!loading && !members.length"
             class="newsroom-help"
           >
-            {{ t('No assigned users yet.', 'لم تتم إضافة مستخدمين بعد.') }}
+            {{ t('No assigned users available.', 'لا يوجد مستخدمون معيّنون متاحون.') }}
           </p>
         </section>
       </div>
@@ -314,5 +342,5 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
 </template>
 
 <style scoped>
-.newsroom-direct-permissions{margin:18px 0;padding:16px;border:2px solid #eaa05d;border-radius:12px;background:#fff8ed}.newsroom-direct-permissions h3{margin:0;color:#8a420c}.newsroom-direct-permissions .newsroom-help{color:#71583f}
+.newsroom-direct-permissions{margin:18px 0;padding:16px;border:2px solid #eaa05d;border-radius:12px;background:#fff8ed}.newsroom-direct-permissions h3{margin:0;color:#8a420c}.newsroom-direct-permissions .newsroom-help{color:#71583f}.newsroom-effective-permissions{margin-block:16px}
 </style>

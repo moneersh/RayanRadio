@@ -25,7 +25,11 @@ export interface AdminSession {
   hrPermissions?: string[];
   cmsAccess?: boolean;
   newsroomAccess?: boolean;
-  newsroomRole?: 'owner' | 'admin' | 'manager' | 'editor' | null;
+  newsroomRole?: string | null;
+  newsroomRoleNameAr?: string;
+  newsroomRoleNameEn?: string;
+  newsroomRoleProfile?: 'writer' | 'publisher' | 'broadcaster' | 'manager' | null;
+  newsroomRoleRevision?: number;
   newsroomPermissions?: string[];
   newsroomCategories?: string[] | null;
   newsroomCanPublish?: boolean;

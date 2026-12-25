@@ -24,7 +24,7 @@ test('public HTML receives one safe localized initial banner and exact fixed cli
     assert.equal(document.querySelectorAll('[data-breaking-news-root]').length, 1);
     assert.equal(document.querySelectorAll('.newsroom-banner').length, 1);
     assert.equal(document.querySelector('.newsroom-banner').dir, english ? 'ltr' : 'rtl');
-    assert.equal(document.querySelector('.newsroom-banner').getAttribute('aria-label'), english ? 'Breaking News' : 'الأخبار العاجلة');
+    assert.equal(document.querySelector('.newsroom-banner').getAttribute('aria-label'), english ? 'Announcements' : 'الإعلانات');
     assert.equal(document.querySelectorAll('.newsroom-banner-copy a').length, 1);
     assert.equal(document.querySelector('.newsroom-banner-copy img'), null);
     assert.equal(document.querySelectorAll('[data-breaking-news-client]').length, 1);

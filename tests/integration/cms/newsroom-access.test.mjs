@@ -16,6 +16,7 @@ function setup() {
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0025_newsroom_announcements.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0028_breaking_news_expiry.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0029_newsroom_role_catalog.sql', import.meta.url), 'utf8'));
   const statement = (sql, values = []) => ({
     bind: (...args) => statement(sql, args),
     async first() { return sqlite.prepare(sql).get(...values) || null; },
@@ -35,7 +36,7 @@ const request = (endpoint, method = 'GET', body) => new globalThis.Request('http
   method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
 });
 const owner = env => newsroomIdentity({ email: ADMIN_EMAIL, sub: 'platform-owner', token: 'access-session' }, env);
-const membership = (email, overrides = {}) => ({ email, role: 'editor', active: true, categoryIds: ['general'], canPublish: false, ...overrides });
+const membership = (email, overrides = {}) => ({ email, role: 'writer', active: true, categoryIds: ['general'], canPublish: false, canPublishAnnouncements:false, canPublishBreakingNews:false, ...overrides });
 const putMember = (env, identity, email, overrides) => handleNewsroomAdmin(request('members', 'PUT', membership(email, overrides)), env, identity);
 
 test('migration preserves existing articles and immutable bootstrap owner needs no role grant', async () => {
@@ -85,13 +86,13 @@ test('only the platform owner assigns roles with immediate revocation, optimisti
     assert.equal(response.status, 200);
     assert.equal((await response.json()).notification, 'queued');
     const editor = await newsroomIdentity({ email: 'editor@example.com' }, f.env);
-    assert.equal(editor.newsroomRole, 'editor'); assert.equal(editor.cmsAccess, false);
+    assert.equal(editor.newsroomRole, 'writer'); assert.equal(editor.cmsAccess, false);
     assert.equal(editor.newsroomCanPublish, false); assert.equal(editor.platformOwner, false);
     await assert.rejects(putMember(f.env, editor, 'other@example.com'), { code: 'access_denied' });
-    await assert.rejects(putMember(f.env, identity, ADMIN_EMAIL, { role: 'admin' }), { code: 'platform_owner_immutable' });
+    await assert.rejects(putMember(f.env, identity, ADMIN_EMAIL, { role: 'manager' }), { code: 'platform_owner_immutable' });
     await assert.rejects(putMember(f.env, identity, 'editor@example.com', { revision: 9 }), { code: 'revision_conflict' });
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_notifications').get().total, 1);
-    await putMember(f.env, identity, 'editor@example.com', { role: 'admin', canPublish: true, revision: 1 });
+    await putMember(f.env, identity, 'editor@example.com', { role: 'manager', canPublish: true, revision: 1 });
     const administrator = await newsroomIdentity({ email: 'editor@example.com' }, f.env);
     assert.equal(administrator.newsroomCanPublish, true);
     assert.ok(administrator.newsroomPermissions.has('newsroom.posts.publish'));
@@ -100,7 +101,7 @@ test('only the platform owner assigns roles with immediate revocation, optimisti
     await assert.rejects(newsroomIdentity({ email: 'editor@example.com' }, f.env), { code: 'access_denied' });
     assert.deepEqual(f.sqlite.prepare('SELECT event FROM newsroom_notifications ORDER BY rowid').all().map(row => row.event), ['role_assigned', 'role_updated', 'role_revoked']);
     assert.deepEqual(f.sqlite.prepare('SELECT action FROM newsroom_audit ORDER BY rowid').all().map(row => row.action), ['role_assigned', 'role_updated', 'role_revoked']);
-    assert.deepEqual(JSON.parse(f.sqlite.prepare('SELECT payload_json FROM newsroom_notifications ORDER BY rowid LIMIT 1').get().payload_json), { role: 'editor', categoryIds: ['general'], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false, assignedBy: ADMIN_EMAIL });
+    assert.deepEqual(JSON.parse(f.sqlite.prepare('SELECT payload_json FROM newsroom_notifications ORDER BY rowid LIMIT 1').get().payload_json), { role: 'writer',roleNameAr:'كاتب',roleNameEn:'Writer', categoryIds: ['general'], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false, assignedBy: ADMIN_EMAIL });
   } finally { f.sqlite.close(); }
 });
 
@@ -110,8 +111,8 @@ test('membership changes roll back if the notification cannot be queued', async 
     const identity = await owner(f.env);
     await putMember(f.env, identity, 'staff@example.com');
     f.sqlite.exec("CREATE TRIGGER reject_notifications BEFORE INSERT ON newsroom_notifications BEGIN SELECT RAISE(ABORT,'outbox unavailable'); END;");
-    await assert.rejects(putMember(f.env, identity, 'staff@example.com', { role: 'admin', canPublish: true, revision: 1 }), /outbox unavailable/);
-    assert.equal(f.sqlite.prepare("SELECT role FROM newsroom_memberships WHERE email='staff@example.com'").get().role, 'editor');
+    await assert.rejects(putMember(f.env, identity, 'staff@example.com', { role: 'manager', canPublish: true, revision: 1 }), /outbox unavailable/);
+    assert.equal(f.sqlite.prepare("SELECT role FROM newsroom_memberships WHERE email='staff@example.com'").get().role, 'writer');
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_audit').get().total, 1);
   } finally { f.sqlite.close(); }
 });
@@ -123,13 +124,13 @@ test('the platform owner is the only owner and owner assignments cannot be creat
     await assert.rejects(putMember(f.env, identity, 'owner@example.com', { role: 'owner', categoryIds: null, canPublish: true }), { code: 'newsroom_member_invalid' });
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_memberships').get().total, 0);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_notifications').get().total, 0);
-    await putMember(f.env, identity, 'admin@example.com', { role: 'admin', canPublish: true });
+    await putMember(f.env, identity, 'admin@example.com', { role: 'manager', canPublish: true });
     const snapshot = f.sqlite.prepare('SELECT * FROM newsroom_memberships').all();
     await assert.rejects(putMember(f.env, identity, 'admin@example.com', { role: 'owner', categoryIds: null, canPublish: true, revision: 1 }), { code: 'newsroom_member_invalid' });
     assert.deepEqual(f.sqlite.prepare('SELECT * FROM newsroom_memberships').all(), snapshot);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_audit').get().total, 1);
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_notifications').get().total, 1);
-    await assert.rejects(putMember(f.env, identity, 'manager@example.com', { role: 'manager', canPublish: true }), { code: 'newsroom_member_invalid' });
+    await assert.rejects(putMember(f.env, identity, 'manager@example.com', { role: 'writer', canPublish: true }), { code: 'newsroom_member_invalid' });
     assert.equal(newsroomPermissions('owner').size, 0);
     assert.ok(newsroomPermissions('owner', { platformOwner: true }).has('newsroom.settings.manage'));
     assert.equal(newsroomPermissions('unknown').size, 0);
@@ -140,7 +141,7 @@ test('legacy owner rows confer no authority and remain available for reassignmen
   const f = setup();
   try {
     f.sqlite.prepare(`INSERT INTO newsroom_memberships(email,role,category_ids_json,can_publish,updated_at,updated_by,mutation_token)
-      VALUES('legacy-owner@example.com','owner',NULL,1,1,?,'legacy-owner')`).run(ADMIN_EMAIL);
+      VALUES('legacy-owner@example.com','legacy-owner',NULL,1,1,?,'legacy-owner')`).run(ADMIN_EMAIL);
     await assert.rejects(newsroomIdentity({ email: 'legacy-owner@example.com' }, f.env), { code: 'access_denied' });
     const legacy = { email: 'legacy-owner@example.com', newsroomRole: 'owner', platformOwner: false, newsroomCategories: null, newsroomCanPublish: true };
     for (const endpoint of ['categories', 'settings', 'members']) await assert.rejects(handleNewsroomAdmin(request(endpoint), f.env, legacy), { code: 'access_denied' });
@@ -149,10 +150,10 @@ test('legacy owner rows confer no authority and remain available for reassignmen
     assert.deepEqual(reviewers.reviewers.map(value => value.email), [ADMIN_EMAIL]);
     const people = await (await handleNewsroomAdmin(request('members'), f.env, primary)).json();
     const retained = people.members.find(value => value.email === legacy.email);
-    assert.equal(retained.active, false); assert.equal(retained.canPublish, false);
-    await putMember(f.env, primary, legacy.email, { role: 'editor', canPublish: false, revision: 1 });
+    assert.equal(retained.active, false); assert.equal(retained.effectivePermissions.includes('newsroom.posts.publish'), false);
+    await putMember(f.env, primary, legacy.email, { role: 'writer', canPublish: false, revision: 1 });
     const reassigned = await newsroomIdentity({ email: legacy.email }, f.env);
-    assert.equal(reassigned.newsroomRole, 'editor'); assert.equal(reassigned.platformOwner, false);
+    assert.equal(reassigned.newsroomRole, 'writer'); assert.equal(reassigned.platformOwner, false);
   } finally { f.sqlite.close(); }
 });
 
@@ -161,8 +162,8 @@ test('category scopes are enforced for reading, reviewing and publishing', async
   try {
     const identity = await owner(f.env);
     await putMember(f.env, identity, 'breaking-editor@example.com', { categoryIds: ['breaking-news'] });
-    await putMember(f.env, identity, 'breaking-admin@example.com', { role: 'admin', categoryIds: ['breaking-news'], canPublish: true });
-    await putMember(f.env, identity, 'general-admin@example.com', { role: 'admin' });
+    await putMember(f.env, identity, 'breaking-admin@example.com', { role: 'manager', categoryIds: ['breaking-news'], canPublish: true });
+    await putMember(f.env, identity, 'general-admin@example.com', { role: 'manager' });
     const editor = await newsroomIdentity({ email: 'breaking-editor@example.com' }, f.env);
     const administrator = await newsroomIdentity({ email: 'breaking-admin@example.com' }, f.env);
     assertNewsroomCategory(editor, 'breaking-news');
@@ -184,12 +185,12 @@ test('only the platform owner grants independent announcement and direct Breakin
   const f = setup();
   try {
     const primary = await owner(f.env);
-    await putMember(f.env, primary, 'publisher@example.com', { role: 'admin', canPublish: true });
+    await putMember(f.env, primary, 'publisher@example.com', { role: 'manager', canPublish: true });
     let admin = await newsroomIdentity({ email: 'publisher@example.com' }, f.env);
     assert.equal(admin.newsroomCanPublishAnnouncements, false);
     assert.equal(admin.newsroomCanPublishBreakingNews, false);
     assert.equal(admin.newsroomPermissions.has('newsroom.posts.breaking-direct'), false);
-    await putMember(f.env, primary, 'publisher@example.com', { role: 'admin', canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true, revision: 1 });
+    await putMember(f.env, primary, 'publisher@example.com', { role: 'manager', canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true, revision: 1 });
     admin = await newsroomIdentity({ email: 'publisher@example.com' }, f.env);
     assert.equal(admin.newsroomCanPublishAnnouncements, true);
     assert.equal(admin.newsroomCanPublishBreakingNews, true);
@@ -197,14 +198,14 @@ test('only the platform owner grants independent announcement and direct Breakin
     assert.equal(admin.newsroomPermissions.has('newsroom.announcements.publish'), true);
     assert.equal(admin.newsroomPermissions.has('newsroom.posts.breaking-direct'), true);
     assert.equal(admin.newsroomPermissions.has('newsroom.members.manage'), false);
-    await assert.rejects(putMember(f.env, admin, 'self-granted@example.com', { role: 'admin', canPublish: true, canPublishBreakingNews: true }), { code: 'access_denied' });
-    await assert.rejects(putMember(f.env, primary, 'invalid@example.com', { role: 'editor', canPublishAnnouncements: true }), { code: 'newsroom_member_invalid' });
-    await assert.rejects(putMember(f.env, primary, 'invalid@example.com', { role: 'admin', canPublishBreakingNews: true }), { code: 'newsroom_member_invalid' });
-    await assert.rejects(putMember(f.env, primary, 'invalid@example.com', { role: 'admin', canPublishAnnouncements: 'yes' }), { code: 'newsroom_member_invalid' });
-    await putMember(f.env, primary, 'banner-only@example.com', { role: 'admin', canPublishAnnouncements: true });
+    await assert.rejects(putMember(f.env, admin, 'self-granted@example.com', { role: 'manager', canPublish: true, canPublishBreakingNews: true }), { code: 'access_denied' });
+    await assert.rejects(putMember(f.env, primary, 'invalid@example.com', { role: 'writer', canPublishAnnouncements: true }), { code: 'newsroom_member_invalid' });
+    await assert.rejects(putMember(f.env, primary, 'invalid@example.com', { role: 'manager', canPublishBreakingNews: true }), { code: 'newsroom_member_invalid' });
+    await assert.rejects(putMember(f.env, primary, 'invalid@example.com', { role: 'manager', canPublishAnnouncements: 'yes' }), { code: 'newsroom_member_invalid' });
+    await putMember(f.env, primary, 'banner-only@example.com', { role: 'manager', canPublishAnnouncements: true });
     const banner = await newsroomIdentity({ email: 'banner-only@example.com' }, f.env);
     assert.equal(banner.newsroomCanPublishAnnouncements, true); assert.equal(banner.newsroomCanPublish, false);
-    await putMember(f.env, primary, 'publisher@example.com', { role: 'editor', canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false, revision: 2 });
+    await putMember(f.env, primary, 'publisher@example.com', { role: 'writer', canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false, revision: 2 });
     const downgraded = await newsroomIdentity({ email: 'publisher@example.com' }, f.env);
     assert.equal(downgraded.newsroomCanPublishAnnouncements, false); assert.equal(downgraded.newsroomCanPublishBreakingNews, false);
     assert.equal(downgraded.newsroomPermissions.has('newsroom.announcements.create'), false);
@@ -213,14 +214,14 @@ test('only the platform owner grants independent announcement and direct Breakin
   } finally { f.sqlite.close(); }
 });
 
-test('category configuration is owner-only, revisioned, audited and keeps general available', async () => {
+test('category configuration is scope-limited, revisioned, audited and keeps general available', async () => {
   const f = setup();
   try {
     const identity = await owner(f.env);
-    await putMember(f.env, identity, 'admin@example.com', { role: 'admin', canPublish: true });
+    await putMember(f.env, identity, 'admin@example.com', { role: 'manager', canPublish: true });
     const administrator = await newsroomIdentity({ email: 'admin@example.com' }, f.env);
     const value = { id: 'culture', nameAr: 'ثقافة', nameEn: 'Culture', ownerApproval: true, active: true };
-    await assert.rejects(handleNewsroomAdmin(request('categories', 'PUT', value), f.env, administrator), { code: 'access_denied' });
+    await assert.rejects(handleNewsroomAdmin(request('categories', 'PUT', value), f.env, administrator), { code: 'newsroom_category_forbidden' });
     await handleNewsroomAdmin(request('categories', 'PUT', value), f.env, identity);
     assert.equal((await getNewsroomCategory(f.env, 'culture')).ownerApproval, true);
     await assert.rejects(handleNewsroomAdmin(request('categories', 'PUT', { ...value, revision: 2 }), f.env, identity), { code: 'revision_conflict' });
@@ -288,12 +289,12 @@ test('optional staff names are validated, preserved on older-client saves and ex
   const f = setup();
   try {
     const primary = await owner(f.env);
-    await putMember(f.env, primary, 'manager@example.com', { role: 'manager', displayName: '  سارة حسن  ' });
-    await putMember(f.env, primary, 'admin@example.com', { role: 'admin', displayName: 'Rayan Admin' });
+    await putMember(f.env, primary, 'manager@example.com', { role: 'publisher', displayName: '  سارة حسن  ' });
+    await putMember(f.env, primary, 'admin@example.com', { role: 'manager', displayName: 'Rayan Admin' });
     await putMember(f.env, primary, 'editor@example.com', { displayName: 'Editor Name' });
     let result = await (await handleNewsroomAdmin(request('reviewers?categoryId=general'), f.env, primary)).json();
-    assert.deepEqual(result.reviewers.map(value => [value.role, value.displayName || '']), [['owner', ''], ['admin', 'Rayan Admin'], ['manager', 'سارة حسن']]);
-    await putMember(f.env, primary, 'manager@example.com', { role: 'manager', revision: 1 });
+    assert.deepEqual(result.reviewers.map(value => [value.role, value.displayName || '']), [['owner', ''], ['manager', 'Rayan Admin'], ['publisher', 'سارة حسن']]);
+    await putMember(f.env, primary, 'manager@example.com', { role: 'publisher', revision: 1 });
     result = await (await handleNewsroomAdmin(request('members'), f.env, primary)).json();
     assert.equal(result.members.find(value => value.email === 'manager@example.com').displayName, 'سارة حسن');
     for (const displayName of ['x'.repeat(121), 'hidden\nname', null, 42]) await assert.rejects(putMember(f.env, primary, 'invalid-name@example.com', { displayName }), { code: 'newsroom_input_invalid' });
@@ -320,7 +321,7 @@ test('owner can permanently delete unused active and inactive categories while k
 test('permanent category deletion rejects unauthorized, default, invalid, missing and stale requests', async t => {
   const f = setup(); t.after(() => f.sqlite.close()); const actor = await owner(f.env);
   await handleNewsroomAdmin(request('categories', 'PUT', categoryInput()), f.env, actor);
-  for (const forged of [{ ...actor, email: 'other@example.com' }, { ...actor, platformOwner: false }, { ...actor, newsroomRole: 'admin' }]) await assert.rejects(deleteCategory(f.env, forged), { code: 'access_denied' });
+  for (const forged of [{ ...actor, email: 'other@example.com' }, { ...actor, platformOwner: false }, { ...actor, newsroomRole: 'manager' }]) await assert.rejects(deleteCategory(f.env, forged), { code: 'access_denied' });
   await assert.rejects(deleteCategory(f.env, actor, 'general'), { code: 'newsroom_general_category_required' });
   await assert.rejects(deleteCategory(f.env, actor, 'missing'), { code: 'newsroom_category_not_found' });
   await assert.rejects(deleteCategory(f.env, actor, 'invalid%20id'), { code: 'newsroom_category_invalid' });

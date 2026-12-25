@@ -13,7 +13,8 @@ import PublishingCenter from './PublishingCenter.vue';
 import NewsroomSettings from './NewsroomSettings.vue';
 import NewsroomAnnouncements from './NewsroomAnnouncements.vue';
 import NewsroomUsers from './NewsroomUsers.vue';
-import { announcementAccess, newsroomAccess as hasNewsroomAccess, platformOwner, translate, type NewsroomLocale } from './newsroom';
+import NewsroomRoles from './NewsroomRoles.vue';
+import { announcementAccess, newsroomAccess as hasNewsroomAccess, platformOwner, newsroomPermission, translate, type NewsroomLocale } from './newsroom';
 import WebsiteAnalytics from './analytics/WebsiteAnalytics.vue';
 import LiveRadioAnalytics from './analytics/LiveRadioAnalytics.vue';
 import YouTubeAnalytics from './analytics/YouTubeAnalytics.vue';
@@ -22,7 +23,7 @@ import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 import stationLogo from '../../src/assets/logos/logo.png';
 
-type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'newsroom-announcements' | 'newsroom-settings' | 'newsroom-users' | 'website' | 'radio' | 'youtube' | 'youtube-sync' | 'facebook' | 'instagram';
+type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'newsroom-announcements' | 'newsroom-settings' | 'newsroom-users' | 'newsroom-roles' | 'website' | 'radio' | 'youtube' | 'youtube-sync' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
   : window.location.hash === '#/youtube-sync' ? 'youtube-sync'
   : window.location.hash === '#/programs' ? 'programs'
@@ -33,6 +34,7 @@ const readSection = (): Section => window.location.hash === '#/chairman-message'
   : window.location.hash === '#/newsroom/settings' ? 'newsroom-settings'
   : window.location.hash === '#/newsroom/announcements' ? 'newsroom-announcements'
   : window.location.hash === '#/newsroom/users' ? 'newsroom-users'
+  : window.location.hash === '#/newsroom/roles' ? 'newsroom-roles'
   : window.location.hash === '#/analytics/instagram' ? 'instagram'
   : window.location.hash === '#/analytics/facebook' ? 'facebook'
   : window.location.hash === '#/analytics/youtube' ? 'youtube'
@@ -48,18 +50,23 @@ const cmsAccess = computed(() => workspaceSession.value?.email.toLowerCase() ===
 const newsroomAccess = computed(() => hasNewsroomAccess(workspaceSession.value));
 const isPlatformOwner = computed(() => platformOwner(workspaceSession.value));
 const announcementsAccess = computed(() => announcementAccess(workspaceSession.value));
+const articlesAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.posts.read'));
+const settingsAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.settings.read') || newsroomPermission(workspaceSession.value, 'newsroom.categories.manage'));
+const usersAccess = computed(() => isPlatformOwner.value || newsroomPermission(workspaceSession.value, 'newsroom.members.assign-writers'));
 const hrAccess = computed(() => permission(workspaceSession.value, 'hr.access'));
-const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions, workspaceSession.value?.newsroomRole, workspaceSession.value?.newsroomPermissions, workspaceSession.value?.newsroomCategories, workspaceSession.value?.newsroomCanPublish, workspaceSession.value?.newsroomCanPublishAnnouncements, workspaceSession.value?.newsroomCanPublishBreakingNews]));
-const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, 'newsroom-announcements': NewsroomAnnouncements, 'newsroom-settings': NewsroomSettings, 'newsroom-users': NewsroomUsers, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, 'youtube-sync': YouTubeSynchronization, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
+const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions, workspaceSession.value?.newsroomRole, workspaceSession.value?.newsroomRoleRevision, workspaceSession.value?.newsroomRoleNameAr, workspaceSession.value?.newsroomRoleNameEn, workspaceSession.value?.newsroomPermissions, workspaceSession.value?.newsroomCategories, workspaceSession.value?.newsroomCanPublish, workspaceSession.value?.newsroomCanPublishAnnouncements, workspaceSession.value?.newsroomCanPublishBreakingNews]));
+const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, 'newsroom-announcements': NewsroomAnnouncements, 'newsroom-settings': NewsroomSettings, 'newsroom-users': NewsroomUsers, 'newsroom-roles': NewsroomRoles, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, 'youtube-sync': YouTubeSynchronization, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
 const currentView = computed(() => views[section.value]);
 function sectionAllowed(next: Section): boolean {
   if (next === 'opportunities') return hrAccess.value;
-  if (next === 'publishing' || next === 'newsroom-settings') return newsroomAccess.value;
+  if (next === 'publishing') return articlesAccess.value;
+  if (next === 'newsroom-settings') return settingsAccess.value;
   if (next === 'newsroom-announcements') return announcementsAccess.value;
-  if (next === 'newsroom-users') return isPlatformOwner.value;
+  if (next === 'newsroom-users') return usersAccess.value;
+  if (next === 'newsroom-roles') return isPlatformOwner.value;
   return cmsAccess.value;
 }
-const homeSection = computed<Section>(() => newsroomAccess.value && !cmsAccess.value ? 'publishing' : cmsAccess.value ? 'employees' : 'opportunities');
+const homeSection = computed<Section>(() => (cmsAccess.value ? ['employees', 'publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities'] : ['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities']).find(value => sectionAllowed(value as Section)) as Section || 'publishing');
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
 let active = true;
@@ -95,6 +102,7 @@ function verifySession(initial = false): Promise<void> {
       workspaceSession.value = session;
       if (!sectionAllowed(section.value)) {
         const destination = homeSection.value;
+        if (!sectionAllowed(destination)) throw new ApiError(403, 'access_denied');
         window.history.replaceState(null, '', sectionHash(destination));
         activateSection(destination);
       }
@@ -152,7 +160,7 @@ function readOAuthOutcome() {
   url.searchParams.delete('reason');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
-const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, opportunities: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, 'newsroom-announcements': 0, 'newsroom-settings': 0, 'newsroom-users': 0, website: 0, radio: 0, youtube: 0, 'youtube-sync': 0, facebook: 0, instagram: 0 };
+const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, opportunities: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, 'newsroom-announcements': 0, 'newsroom-settings': 0, 'newsroom-users': 0, 'newsroom-roles': 0, website: 0, radio: 0, youtube: 0, 'youtube-sync': 0, facebook: 0, instagram: 0 };
 const shell = ref<HTMLElement | null>(null);
 const navigation = ref<HTMLElement | null>(null);
 let navigationObserver: InstanceType<typeof window.ResizeObserver> | undefined;
@@ -191,7 +199,7 @@ function activateSection(next: Section) {
 const syncSection = () => activateSection(readSection());
 
 function sectionHash(next: Section): string {
-  return next === 'newsroom-announcements' ? '#/newsroom/announcements' : next === 'newsroom-settings' ? '#/newsroom/settings' : next === 'newsroom-users' ? '#/newsroom/users' : next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'youtube-sync' ? '#/youtube-sync' : next === 'opportunities' ? '#/opportunities' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
+  return next === 'newsroom-announcements' ? '#/newsroom/announcements' : next === 'newsroom-settings' ? '#/newsroom/settings' : next === 'newsroom-users' ? '#/newsroom/users' : next === 'newsroom-roles' ? '#/newsroom/roles' : next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'youtube-sync' ? '#/youtube-sync' : next === 'opportunities' ? '#/opportunities' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
 }
 
 function navigate(next: Section, event: MouseEvent) {
@@ -367,7 +375,7 @@ onBeforeUnmount(() => {
           class="cms-nav-label"
         >{{ t('Newsroom', 'غرفة الأخبار') }}</span>
         <a
-          v-if="newsroomAccess"
+          v-if="articlesAccess"
           href="#/publishing"
           :aria-current="section === 'publishing' ? 'page' : undefined"
           @click="navigate('publishing', $event)"
@@ -377,19 +385,25 @@ onBeforeUnmount(() => {
           href="#/newsroom/announcements"
           :aria-current="section === 'newsroom-announcements' ? 'page' : undefined"
           @click="navigate('newsroom-announcements', $event)"
-        >{{ t('Breaking News', 'الأخبار العاجلة') }}</a>
+        >{{ t('Announcements', 'الإعلانات') }}</a>
         <a
-          v-if="newsroomAccess"
+          v-if="settingsAccess"
           href="#/newsroom/settings"
           :aria-current="section === 'newsroom-settings' ? 'page' : undefined"
           @click="navigate('newsroom-settings', $event)"
         >{{ t('Settings', 'الإعدادات') }}</a>
         <a
-          v-if="isPlatformOwner"
+          v-if="usersAccess"
           href="#/newsroom/users"
           :aria-current="section === 'newsroom-users' ? 'page' : undefined"
           @click="navigate('newsroom-users', $event)"
-        >{{ t('User management', 'إدارة المستخدمين') }}</a>
+        >{{ isPlatformOwner ? t('User management', 'إدارة المستخدمين') : t('Writer categories', 'أقسام الكتّاب') }}</a>
+        <a
+          v-if="isPlatformOwner"
+          href="#/newsroom/roles"
+          :aria-current="section === 'newsroom-roles' ? 'page' : undefined"
+          @click="navigate('newsroom-roles', $event)"
+        >{{ t('Roles and privileges', 'الأدوار والصلاحيات') }}</a>
         <span
           v-if="cmsAccess"
           class="cms-nav-label"

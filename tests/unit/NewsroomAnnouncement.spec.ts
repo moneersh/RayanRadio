@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import NewsroomAnnouncementBar from '../../src/features/news/components/NewsroomAnnouncementBar.vue';
 import { parseNewsroomAnnouncement } from '../../src/features/news/services/newsroomAnnouncement';
-import { renderBreakingNewsText, renderNewsroomAnnouncement } from '../../shared/newsroom-announcement.mjs';
+import { liveStreamAnnouncementText, renderBreakingNewsText, renderNewsroomAnnouncement } from '../../shared/newsroom-announcement.mjs';
 import { MAX_ANNOUNCEMENT_TIMER_DELAY, watchNewsroomAnnouncement } from '../../src/features/news/services/newsroomAnnouncementWatcher';
 import { installBreakingNews } from '../../src/features/news/services/breaking-news-client';
 import { createPinia } from 'pinia';
@@ -20,6 +20,13 @@ function stubPageUrl(url: string) {
 }
 
 describe('public Newsroom announcements', () => {
+  it('builds fixed bilingual livestream text from a safe bounded URL', () => {
+    const stream = liveStreamAnnouncementText('HTTPS://EXAMPLE.TEST/live');
+    expect(stream?.streamUrl).toBe('https://example.test/live');
+    expect(stream?.announcementEn).toBe('Our live broadcast is available now at https://example.test/live');
+    expect(stream?.announcementAr).toContain('https://example.test/live');
+    for (const unsafe of [null, '', 'javascript:alert(1)', 'https://user:pass@example.test/', 'https://example.test/' + 'a'.repeat(400)]) expect(liveStreamAnnouncementText(unsafe)).toBeNull();
+  });
   it('accepts only the bounded public projection and drops private metadata', () => {
     expect(parseNewsroomAnnouncement({ ...value, recipient: 'private@example.com' })).toEqual({ ...value, expiresAt: null });
     expect(parseNewsroomAnnouncement({ ...value, expiresAt: '2027-01-01T12:30:00.000Z' }).expiresAt).toBe('2027-01-01T12:30:00.000Z');
@@ -34,11 +41,11 @@ describe('public Newsroom announcements', () => {
       expect(wrapper.text()).toContain(value.announcementAr);
       expect(wrapper.text()).toContain('مباشر الآن');
       expect(wrapper.attributes('dir')).toBe('rtl');
-      expect(wrapper.attributes('aria-label')).toBe('الأخبار العاجلة');
+      expect(wrapper.attributes('aria-label')).toBe('الإعلانات');
       await wrapper.setProps({ locale: 'en' });
       expect(wrapper.text()).toContain(value.announcementEn);
       expect(wrapper.get('a').attributes('href')).toBe('/en/live/');
-      expect(wrapper.attributes('aria-label')).toBe('Breaking News');
+      expect(wrapper.attributes('aria-label')).toBe('Announcements');
       expect(renderNewsroomAnnouncement({ ...value, announcementEn: '<script>bad</script>' }, 'en')).toContain('&lt;script&gt;');
     } finally { wrapper.unmount(); }
   });

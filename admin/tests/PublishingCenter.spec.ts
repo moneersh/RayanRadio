@@ -66,8 +66,8 @@ function generateTranslation(value: PublishingPost) {
 }
 
 function newsroomAdmin(overrides: Partial<AdminSession> = {}) {
-  const session: AdminSession = { email: 'admin@example.test', csrfToken: 'admin-draft-token', newsroomRole: 'admin',
-    newsroomPermissions: ['newsroom.access', 'newsroom.posts.read', 'newsroom.posts.create', 'newsroom.posts.edit-own'],
+  const session: AdminSession = { email: 'admin@example.test', csrfToken: 'admin-draft-token', newsroomRole: 'manager',
+    newsroomPermissions: ['newsroom.access', 'newsroom.posts.read', 'newsroom.posts.create', 'newsroom.posts.edit-own', 'newsroom.posts.breaking-direct'],
     newsroomCategories: ['breaking-news'], newsroomCanPublish: false, ...overrides };
   const fallback = fixtures.request.getMockImplementation()!;
   fixtures.request.mockImplementation(async (path: string, options?: RequestInit) => {
@@ -205,8 +205,8 @@ describe('Publishing Center', () => {
   it.each([
     { newsroomRole: 'admin' as const, newsroomCanPublish: false, newsroomCanPublishBreakingNews: true },
     { newsroomRole: 'admin' as const, newsroomCanPublish: true, newsroomCanPublishBreakingNews: false },
-    { newsroomRole: 'editor' as const, newsroomCanPublish: true, newsroomCanPublishBreakingNews: true },
-  ])('keeps Breaking News owner approval mandatory without both admin publishing privileges: %j', async access => {
+    { newsroomRole: 'writer' as const, newsroomPermissions: ['newsroom.access', 'newsroom.posts.read', 'newsroom.posts.create'], newsroomCanPublish: true, newsroomCanPublishBreakingNews: true },
+  ])('keeps Breaking News owner approval mandatory without the capability and both publishing grants: %j', async access => {
     const session = newsroomAdmin(access);
     const wrapper = mount(PublishingCenter, { props: { session } }); wrappers.push(wrapper); await flushPromises();
     const approval = wrapper.get('.newsroom-workflow-fields input[type="checkbox"]');
