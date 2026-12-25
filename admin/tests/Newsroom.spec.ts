@@ -42,6 +42,7 @@ beforeEach(() => {
     if (path === '/api/admin/newsroom/categories' && !options?.method) return { categories: structuredClone(categories) };
     if (path.startsWith('/api/admin/newsroom/reviewers?')) return { reviewers: [{ email: owner.email, role: 'owner', categoryIds: null, canPublish: true }] };
     if (path === '/api/admin/newsroom/members' && !options?.method) return { members: [structuredClone(member)], platformOwner: owner.email };
+    if (path === '/api/admin/newsroom/staff/intake' && !options?.method) return { submissions: [], integration: { formUrl: null, responseSheetUrl: null, folderUrl: null } };
     if (path === '/api/admin/newsroom/settings' && !options?.method) return { ...defaults, emailReady: true };
     if (path === '/api/admin/publishing/status') return { enabled: true, channels: { website: { configured: true }, facebook: { configured: true }, instagram: { configured: true } } };
     if (path === '/api/admin/publishing/posts' && !options?.method) return { posts: [structuredClone(currentPost)] };

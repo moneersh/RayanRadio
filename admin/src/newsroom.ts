@@ -34,6 +34,45 @@ export interface NewsroomMember {
   canPublishAnnouncements?: boolean;
   canPublishBreakingNews?: boolean;
   revision: number;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  socialLinks?: Record<string, string>;
+  profileRevision?: number | null;
+  contactSync?: StaffContactSync;
+}
+export interface StaffContactSync {
+  status: 'not_ready' | 'pending' | 'syncing' | 'synced' | 'failed' | 'ambiguous';
+  lastError: string | null;
+  syncedAt: string | null;
+}
+export interface NewsroomStaffProfile {
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  socialLinks: Record<string, string>;
+  revision: number;
+  updatedAt?: string;
+  contactSync: StaffContactSync;
+}
+export interface StaffIntakeSubmission {
+  submissionId: string;
+  formId: string;
+  submittedAt: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  socialLinks: Record<string, string>;
+  state: 'pending' | 'accepted' | 'dismissed';
+  revision: number;
+  currentProfile: NewsroomStaffProfile | null;
+  profileRevision: number | null;
+}
+export interface StaffIntakeList {
+  submissions: StaffIntakeSubmission[];
+  integration: { formUrl: string | null; responseSheetUrl: string | null; folderUrl: string | null; intakeEnabled?: boolean };
 }
 export interface NewsroomReviewer {
   email: string;
@@ -122,6 +161,10 @@ export function newsroomRoleName(value: { role: string; roleNameAr?: string; rol
   return (locale === 'ar' ? value.roleNameAr : value.roleNameEn) || value.role;
 }
 export const translate = (locale: NewsroomLocale, english: string, arabic: string) => locale === 'ar' ? arabic : english;
+export function staffContactSyncLabel(sync: StaffContactSync | undefined, locale: NewsroomLocale): string {
+  const t = (en: string, ar: string) => translate(locale, en, ar);
+  return ({ not_ready: t('Add contact details to sync', 'أضف بيانات الاتصال للمزامنة'), pending: t('Google Contacts · Queued', 'جهات اتصال Google · في قائمة الانتظار'), syncing: t('Google Contacts · Syncing', 'جهات اتصال Google · جارٍ المزامنة'), synced: t('Google Contacts · Saved as Staff', 'جهات اتصال Google · محفوظ ضمن Staff'), failed: t('Google Contacts · Needs attention', 'جهات اتصال Google · تحتاج متابعة'), ambiguous: t('Google Contacts · Review required', 'جهات اتصال Google · تتطلب المراجعة') })[sync?.status || 'not_ready'];
+}
 export function newsroomFailure(error: unknown, locale: NewsroomLocale): string {
   const t = (en: string, ar: string) => translate(locale, en, ar);
   if (error instanceof ApiError) {
@@ -163,6 +206,12 @@ async function mutate<T>(path: string, method: string, body: unknown): Promise<T
   });
 }
 export const newsroomApi = {
+  staffProfiles: (signal?: AbortSignal) => read<{ profiles: NewsroomStaffProfile[] }>('/api/admin/newsroom/staff/profiles', signal),
+  saveStaffProfile: (profile: Pick<NewsroomStaffProfile, 'email' | 'firstName' | 'lastName' | 'phone' | 'socialLinks'> & { revision: number | null }) => mutate<{ profile: NewsroomStaffProfile }>('staff/profiles', 'PUT', profile),
+  retryStaffContact: (email: string, revision: number) => mutate(`staff/profiles/${encodeURIComponent(email)}/retry`, 'POST', { revision }),
+  staffIntake: (signal?: AbortSignal) => read<StaffIntakeList>('/api/admin/newsroom/staff/intake', signal),
+  acceptStaffIntake: (submissionId: string, revision: number, profileRevision: number | null) => mutate(`staff/intake/${encodeURIComponent(submissionId)}/accept`, 'POST', { revision, profileRevision }),
+  dismissStaffIntake: (submissionId: string, revision: number) => mutate(`staff/intake/${encodeURIComponent(submissionId)}/dismiss`, 'POST', { revision }),
   roles: (signal?: AbortSignal) => read<NewsroomRoleCatalog>('/api/admin/newsroom/roles', signal),
   saveRole: (role: Pick<NewsroomRoleRecord, 'id' | 'nameAr' | 'nameEn' | 'profile' | 'permissions' | 'active'> & { revision?: number }) => mutate('roles', 'PUT', role),
   deleteRole: (id: string, revision: number) => mutate<{ deleted: boolean; id: string; assignedCount: number }>(`roles/${encodeURIComponent(id)}`, 'DELETE', { revision }),

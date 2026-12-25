@@ -280,7 +280,7 @@ test('membership endpoints reject unexpected input, unbounded JSON and unsupport
     await assert.rejects(putMember(f.env, identity, 'editor@example.com', { unexpected: true }), { code: 'newsroom_input_invalid' });
     await assert.rejects(handleNewsroomAdmin(request('members?all=1'), f.env, identity), { code: 'invalid_query' });
     await assert.rejects(handleNewsroomAdmin(request('members', 'POST', {}), f.env, identity), { code: 'method_not_allowed' });
-    await assert.rejects(handleNewsroomAdmin(new globalThis.Request('https://admin.rayanfm.net/api/admin/newsroom/members', { method: 'PUT', body: 'x'.repeat(9000), headers: { 'Content-Type': 'application/json' } }), f.env, identity), { code: 'request_too_large' });
+    await assert.rejects(handleNewsroomAdmin(new globalThis.Request('https://admin.rayanfm.net/api/admin/newsroom/members', { method: 'PUT', body: 'x'.repeat(32769), headers: { 'Content-Type': 'application/json' } }), f.env, identity), { code: 'request_too_large' });
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_memberships').get().total, 0);
   } finally { f.sqlite.close(); }
 });

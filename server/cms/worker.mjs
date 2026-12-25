@@ -41,6 +41,8 @@ import { authenticateNewsroomAccess, newsroomIdentity, handleNewsroomAdmin, read
 import { createNewsroomEditorial } from './newsroom-editorial.mjs';
 import { createNewsroomNotifications } from './newsroom-notifications.mjs';
 import { handleNewsroomAnnouncements } from './newsroom-announcements.mjs';
+import { createStaffIntakeWebhook, STAFF_INTAKE_PATH } from './staff-intake-webhook.mjs';
+import { createStaffDirectoryJobs } from './staff-directory-jobs.mjs';
 import { createNewsroomAdmission, NEWSROOM_ADMISSION_EVALUATE_PATH, NEWSROOM_ADMISSION_KEYS_PATH } from './newsroom-admission.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
@@ -189,6 +191,8 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   newsroomEditorial = createNewsroomEditorial({ center: publishingCenter }),
   newsroomNotifications = createNewsroomNotifications({ logger }),
   newsroomAdmission = createNewsroomAdmission(),
+  staffIntakeWebhook = createStaffIntakeWebhook(),
+  staffDirectoryJobs = createStaffDirectoryJobs({ logger }),
   publishingPage = renderPublishingVue,
   publishingDiscovery = createPublishingDiscovery({ logger,
     // Same-zone fetch would bypass /news Worker routes. Render the exact public
@@ -221,6 +225,11 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === STAFF_INTAKE_PATH) {
+          const response = await staffIntakeWebhook.handle(request, env);
+          context?.waitUntil(staffDirectoryJobs.drain(env, 1));
+          return response;
+        }
         if (path === NEWSROOM_ADMISSION_EVALUATE_PATH || path === NEWSROOM_ADMISSION_KEYS_PATH) {
           return await newsroomAdmission.handle(request, env);
         }
@@ -441,6 +450,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             }
             const response = await handleNewsroomAnnouncements(request, env, access) ?? await handleNewsroomAdmin(request, env, access);
             if (!['GET', 'HEAD'].includes(request.method)) context?.waitUntil(newsroomNotifications.drain(env, 1));
+            if (!['GET', 'HEAD'].includes(request.method) && path.startsWith('/api/admin/newsroom/')) context?.waitUntil(staffDirectoryJobs.drain(env, 1));
             return response;
           }
           if (hrRequest) {
@@ -844,6 +854,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
       // Publishing has its own minute cadence; preserve 15-minute reporting/import work.
       if (controller.cron === '* * * * *') {
         context.waitUntil(newsroomNotifications.drain(env));
+        context.waitUntil(staffDirectoryJobs.drain(env));
         if (env.CMS_HR_ENABLED === 'true') context.waitUntil(Promise.resolve().then(() => hrApi.scheduled(env)).catch(() => {
           logger.error(JSON.stringify({ event: 'cms_hr_scheduled_failed' }));
         }));

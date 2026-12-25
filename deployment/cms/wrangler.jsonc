@@ -87,6 +87,7 @@
   }],
   "r2_buckets": [{ "binding": "HR_FILES", "bucket_name": "rayanfm-hr-private" }],
   "services": [
+    { "binding": "STAFF_DIRECTORY", "service": "rayan-fm-contact-api", "entrypoint": "StaffDirectoryService" },
     { "binding": "NEWSROOM_EMAIL", "service": "rayan-fm-contact-api", "entrypoint": "NewsroomEmailService" },
     { "binding": "HR_EMAIL", "service": "rayan-fm-contact-api", "entrypoint": "HrEmailService" },
     { "binding": "HR_CONTACTS", "service": "rayan-fm-contact-api", "entrypoint": "HrContactsService" },
@@ -112,6 +113,10 @@
     "META_DELETION_APPROVED": "false",
     "INSTAGRAM_DELETION_APPROVED": "false",
     "CMS_ADMIN_EMAIL": "rayanfm90.2@gmail.com",
+    "STAFF_INTAKE_FORM_ID": "1R1niQSe7Ix0fistPN6seDAbhiPAdAt2D5zhah8hk8ZE",
+    "STAFF_INTAKE_FORM_URL": "https://docs.google.com/forms/d/e/1FAIpQLScF3qOKZDBFwvKBviqlfRxJBJbVnBCP55Cb2WUI-9whWA-Geg/viewform?usp=header",
+    "STAFF_INTAKE_RESPONSE_SHEET_URL": "https://docs.google.com/spreadsheets/d/15AAYDtdYgRdjtZQaXQJOhXtNiN1Sz9ZsHUwY0oyDc2o/edit",
+    "STAFF_INTAKE_FOLDER_URL": "https://drive.google.com/drive/folders/1AVB193M6yBuEDKH3qGmtvPbUnUXszYA-",
     "CMS_PUBLIC_ORIGINS": "https://rayanfm.net,https://www.rayanfm.net",
     "RADIO_STREAM_URL": "https://broadcast.shoutstream.co.uk/stream/8078",
     "CMS_ACCESS_TEAM_DOMAIN": "https://wild-truth-d022.cloudflareaccess.com",

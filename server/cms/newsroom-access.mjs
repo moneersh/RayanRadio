@@ -2,6 +2,7 @@ import { ADMIN_EMAIL, createAccessAuthenticator } from './auth.mjs';
 import { CmsError } from './errors.mjs';
 import { DEFAULT_NEWSROOM_ROLES, NEWSROOM_CAPABILITY_IDS, defaultMemberGrants, effectiveNewsroomPermissions, isWriterOnlyRole, rolePermissions } from '../../shared/newsroom-roles.mjs';
 import { getNewsroomRole, hasNewsroomCapability, roleCapabilitySql, currentMemberCapabilitySql, handleNewsroomRoles } from './newsroom-roles.mjs';
+import { attachStaffMemberProfiles, handleStaffDirectory, prepareStaffMemberProfile } from './newsroom-staff.mjs';
 
 export const NEWSROOM_ROLES = Object.freeze(['owner', 'writer', 'publisher', 'broadcaster', 'manager']);
 export const ASSIGNABLE_NEWSROOM_ROLES = Object.freeze(['writer', 'publisher', 'broadcaster', 'manager']);
@@ -107,7 +108,7 @@ export async function readNewsroomAnnouncement(env, { now = Date.now } = {}) {
     liveNow: row.live_now === 1 && !expired(row, at), expiresAt: row.expires_at == null ? null : new Date(row.expires_at).toISOString() };
 }
 
-async function inputJson(request) {
+async function inputJson(request,maximum=8192) {
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json' || request.headers.has('Content-Encoding')) fail('json_required', 415);
   const reader = request.body?.getReader();
   if (!reader) fail('invalid_json', 400);
@@ -118,7 +119,7 @@ async function inputJson(request) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 8192) fail('request_too_large', 413);
+      if (size > maximum) fail('request_too_large', 413);
       chunks.push(value);
     }
   } finally { await reader.cancel().catch(() => {}); }
@@ -136,8 +137,8 @@ function auditStatement(env, identity, action, type, id, stamp, table, key, toke
 
 async function saveMember(request, env, identity) {
   if (!isNewsroomOwner(identity)) fail();
-  const input = await inputJson(request);
-  fields(input, ['email', 'displayName', 'role', 'active', 'categoryIds', 'canPublish', 'canPublishAnnouncements', 'canPublishBreakingNews', 'revision']);
+  const input = await inputJson(request,32768);
+  fields(input, ['email', 'displayName', 'firstName','lastName','phone','socialLinks','profileRevision','role', 'active', 'categoryIds', 'canPublish', 'canPublishAnnouncements', 'canPublishBreakingNews', 'revision']);
   if (typeof input.email !== 'string' || input.email.length > 254 || !emailPattern.test(input.email)) fail('newsroom_member_invalid', 400);
   const email = input.email.toLowerCase();
   if (email === ADMIN_EMAIL) fail('platform_owner_immutable');
@@ -145,7 +146,8 @@ async function saveMember(request, env, identity) {
   if (current) { revisionRequired(input.revision); if (input.revision !== current.revision) fail('revision_conflict', 409); }
   else if (request.method === 'DELETE') fail('newsroom_member_not_found', 404);
   else if (input.revision !== undefined) fail('revision_conflict', 409);
-  const displayName = input.displayName === undefined ? current?.display_name || '' : cleanText(input.displayName, 120);
+  let displayName = input.displayName === undefined ? current?.display_name || '' : cleanText(input.displayName, 120);
+  let profileChange=null;
   let role = current?.role, active = false, categoryIds = current ? scopes(current.category_ids_json) : null, canPublish = false;
   let canPublishAnnouncements = current?.can_publish_announcements === 1, canPublishBreakingNews = current?.can_publish_breaking_news === 1;
   let roleDefinition;
@@ -165,12 +167,15 @@ async function saveMember(request, env, identity) {
     const preserved=key=>current?.role===role&&current[key]===1;
     if(canPublish&&!articleEligible&&!preserved('can_publish')||canPublishAnnouncements&&!announcementEligible&&!preserved('can_publish_announcements')||canPublishBreakingNews&&(!canPublish||(!roleDefinition.permissions.includes('newsroom.posts.breaking-direct')||!roleDefinition.permissions.includes('newsroom.posts.publish'))&&!preserved('can_publish_breaking_news')))fail('newsroom_member_invalid',400);
     for (const id of categoryIds || []) await getNewsroomCategory(env, id);
+    profileChange=await prepareStaffMemberProfile(env,input,{email,actor:identity.email,currentDisplayName:displayName,inheritDisplayName:input.displayName===undefined});
+    displayName=profileChange.displayName;
   }
   const stamp = Date.now(), token = globalThis.crypto.randomUUID();
   const categoryGuard = request.method === 'PUT' && categoryIds !== null
     ? { sql: 'NOT EXISTS(SELECT 1 FROM json_each(?) AS scope WHERE NOT EXISTS(SELECT 1 FROM newsroom_categories WHERE id=scope.value AND active=1))', args: [JSON.stringify(categoryIds)] }
     : { sql: '1', args: [] };
   if(request.method==='PUT'){categoryGuard.sql+=` AND EXISTS(SELECT 1 FROM newsroom_roles WHERE id=? AND active=1 AND deleted_at IS NULL AND revision=?)`;categoryGuard.args.push(role,roleDefinition.revision);}
+  if(profileChange){categoryGuard.sql+=` AND (${profileChange.guard.sql})`;categoryGuard.args.push(...profileChange.guard.args);}
   const operation = current
     ? query(env, `UPDATE newsroom_memberships SET display_name=?,role=?,active=?,category_ids_json=?,can_publish=?,can_publish_announcements=?,can_publish_breaking_news=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=? WHERE email=? AND revision=? AND ${categoryGuard.sql} RETURNING email`, displayName, role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), request.method === 'DELETE' ? current.can_publish : canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token, email, input.revision, ...categoryGuard.args)
     : query(env, `INSERT INTO newsroom_memberships(email,display_name,role,active,category_ids_json,can_publish,can_publish_announcements,can_publish_breaking_news,updated_at,updated_by,mutation_token) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${categoryGuard.sql} RETURNING email`, email, displayName, role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token, ...categoryGuard.args);
@@ -179,9 +184,9 @@ async function saveMember(request, env, identity) {
   const notification = query(env, `INSERT INTO newsroom_notifications(id,dedupe_key,recipient,event,payload_json,locale,next_attempt_at,created_at,updated_at)
     SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM newsroom_memberships WHERE email=? AND mutation_token=?)`,
   globalThis.crypto.randomUUID(), `membership:${email}:${token}`, email, event, JSON.stringify({ role,roleNameAr:notificationRole?.nameAr||role,roleNameEn:notificationRole?.nameEn||role, categoryIds, canPublish: request.method === 'DELETE' ? current.can_publish === 1 : canPublish, canPublishAnnouncements, canPublishBreakingNews, assignedBy: identity.email }), 'ar', stamp, stamp, stamp, email, token);
-  const result = await atomic(env, [operation, auditStatement(env, identity, event, 'membership', email, stamp, 'newsroom_memberships', 'email', token), notification]);
+  const result = await atomic(env, [operation, auditStatement(env, identity, event, 'membership', email, stamp, 'newsroom_memberships', 'email', token), notification,...(profileChange?.statements({token,at:stamp})||[])]);
   if (!result[0].results?.length) fail('revision_conflict', 409);
-  return respond({ member: member(await memberRow(env,email)), notification: 'queued' });
+  return respond({ member: (await attachStaffMemberProfiles(env,[member(await memberRow(env,email))]))[0], notification: 'queued' });
 }
 
 async function deleteMember(request, env, identity, rawEmail) {
@@ -322,6 +327,7 @@ async function writerCategories(request,env,identity) {
 export async function handleNewsroomAdmin(request,env,identity) {
   if(!hasNewsroomCapability(identity,'newsroom.access'))fail();
   const url=new URL(request.url),endpoint=url.pathname.replace(/\/$/,'');
+  const staff=await handleStaffDirectory(request,env,identity);if(staff)return staff;
   if(endpoint==='/api/admin/newsroom/roles'||endpoint.startsWith('/api/admin/newsroom/roles/'))return handleNewsroomRoles(request,env,identity);
   const reviewers=endpoint==='/api/admin/newsroom/reviewers';
   if(url.search&&(!reviewers||[...url.searchParams.keys()].some(key=>key!=='categoryId')||url.searchParams.getAll('categoryId').length!==1))fail('invalid_query',400);
@@ -339,7 +345,8 @@ export async function handleNewsroomAdmin(request,env,identity) {
     if(!isNewsroomOwner(identity))fail();
     if(request.method==='GET'){
       const {results}=await query(env,`${joinedMembers} ORDER BY m.email`).all();
-      return respond({members:[{email:ADMIN_EMAIL,role:'owner',roleNameAr:'المالك',roleNameEn:'Owner',roleProfile:null,permissions:ownerPermissions,effectivePermissions:ownerPermissions,active:true,categoryIds:null,canPublish:true,canPublishAnnouncements:true,canPublishBreakingNews:true,revision:0,updatedAt:null,platformOwner:true},...results.filter(row=>row.email!==ADMIN_EMAIL).map(member)],platformOwner:ADMIN_EMAIL});
+      const members=[{email:ADMIN_EMAIL,role:'owner',roleNameAr:'المالك',roleNameEn:'Owner',roleProfile:null,permissions:ownerPermissions,effectivePermissions:ownerPermissions,active:true,categoryIds:null,canPublish:true,canPublishAnnouncements:true,canPublishBreakingNews:true,revision:0,updatedAt:null,platformOwner:true},...results.filter(row=>row.email!==ADMIN_EMAIL).map(member)];
+      return respond({members:await attachStaffMemberProfiles(env,members),platformOwner:ADMIN_EMAIL});
     }
     if(!['PUT','DELETE'].includes(request.method))fail('method_not_allowed',405);return saveMember(request,env,identity);
   }
