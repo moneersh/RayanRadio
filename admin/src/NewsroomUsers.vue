@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { defaultMemberGrants, effectiveNewsroomPermissions, NEWSROOM_CAPABILITIES } from '../../shared/newsroom-roles.mjs';
 import { STAFF_PROFILE_SOCIAL_LABELS, STAFF_PROFILE_SOCIAL_PLATFORMS, emptyStaffProfileSocialLinks, normalizeStaffProfile } from '../../shared/newsroom-staff.mjs';
 import type { AdminSession } from './types';
@@ -24,7 +24,17 @@ const deleteEmail = ref('');
 const allCategories = ref(true);
 const profileOnly = ref(false);
 const profileRevision = ref<number | null>(null);
+const importedProfileEmail = ref('');
+const pendingAccessProfile = ref<NewsroomStaffProfile | null>(null);
+const accessForm = ref<HTMLFormElement>();
+const roleSelect = ref<HTMLElement>();
+const useProfileButton = ref<HTMLElement>();
+const staffIntake = ref<InstanceType<typeof StaffIntake>>();
 const form = reactive({ email: '', displayName: '', firstName: '', lastName: '', phone: '', socialLinks: emptyStaffProfileSocialLinks(), role: 'writer', active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
+const formSnapshot = () => JSON.stringify({ ...form, allCategories: allCategories.value, profileOnly: profileOnly.value, profileRevision: profileRevision.value, editing: editing.value });
+const pristineForm = ref(formSnapshot());
+const formDirty = computed(() => formSnapshot() !== pristineForm.value);
+const assignedEmails = computed(() => members.value.map(member => member.email));
 const hasProfileInput = computed(() => Boolean(form.firstName.trim() || form.lastName.trim() || form.phone.trim() || Object.values(form.socialLinks).some(value => value.trim())));
 const savesProfile = computed(() => profileOnly.value || profileRevision.value !== null || hasProfileInput.value);
 const reviewerName = computed(() => [form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(' '));
@@ -60,6 +70,7 @@ function clear() {
   Object.assign(form, { email: '', displayName: '', firstName: '', lastName: '', phone: '', socialLinks: emptyStaffProfileSocialLinks(), role: 'writer', active: true, categoryIds: [], ...defaultMemberGrants('writer') });
   profileOnly.value = false; profileRevision.value = null;
   allCategories.value = canAssignAll.value; editing.value = undefined; revokeEmail.value = ''; deleteEmail.value = '';
+  importedProfileEmail.value = ''; pendingAccessProfile.value = null; problem.value = ''; notice.value = ''; pristineForm.value = formSnapshot();
 }
 function roleChanged() {
   const defaults = defaultMemberGrants(selectedRole.value?.profile || 'writer');
@@ -70,6 +81,7 @@ function edit(member: NewsroomMember) {
   Object.assign(form, { email: member.email, displayName: member.displayName || '', firstName: member.firstName || '', lastName: member.lastName || '', phone: member.phone || '', socialLinks: { ...emptyStaffProfileSocialLinks(), ...member.socialLinks }, role: member.role, active: member.active,
     categoryIds: [...(member.categoryIds || [])], canPublish: member.canPublish === true, canPublishAnnouncements: member.canPublishAnnouncements === true, canPublishBreakingNews: member.canPublishBreakingNews === true });
   allCategories.value = member.categoryIds === null; editing.value = member.revision; profileRevision.value = member.profileRevision ?? null; profileOnly.value = false; problem.value = ''; notice.value = '';
+  importedProfileEmail.value = ''; pendingAccessProfile.value = null; pristineForm.value = formSnapshot();
 }
 function editProfile(profile: NewsroomStaffProfile | NewsroomMember) {
   if (!owner.value || saving.value || loading.value) return;
@@ -77,6 +89,35 @@ function editProfile(profile: NewsroomStaffProfile | NewsroomMember) {
   Object.assign(form, { email: profile.email, firstName: profile.firstName || '', lastName: profile.lastName || '', phone: profile.phone || '', socialLinks: { ...emptyStaffProfileSocialLinks(), ...profile.socialLinks } });
   profileRevision.value = 'role' in profile ? profile.profileRevision ?? null : profile.revision;
   profileOnly.value = true; problem.value = ''; notice.value = '';
+  pristineForm.value = formSnapshot();
+}
+async function focusAccessForm() {
+  await nextTick();
+  if (!alive) return;
+  const target = pendingAccessProfile.value ? useProfileButton.value : roleSelect.value;
+  (target || accessForm.value)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  target?.focus({ preventScroll: true });
+}
+function applyAccessProfile(profile: NewsroomStaffProfile) {
+  if (!owner.value || saving.value || loading.value) return;
+  if (profile.email.toLowerCase() === PRIMARY_OWNER) { editProfile(profile); return; }
+  const member = members.value.find(value => value.email.toLowerCase() === profile.email.toLowerCase());
+  const contact = member && member.profileRevision && member.profileRevision > profile.revision && member.firstName && member.lastName ? member : profile;
+  clear();
+  if (member) edit(member);
+  else form.role = '';
+  Object.assign(form, { email: profile.email, firstName: contact.firstName, lastName: contact.lastName, phone: contact.phone || '', socialLinks: { ...emptyStaffProfileSocialLinks(), ...contact.socialLinks } });
+  profileRevision.value = 'role' in contact ? contact.profileRevision ?? null : contact.revision; profileOnly.value = false; importedProfileEmail.value = profile.email;
+  pristineForm.value = formSnapshot();
+  notice.value = member
+    ? t('Saved contact details loaded. Review this account’s role and access, then choose Save access.', 'تم تحميل بيانات الاتصال المحفوظة. راجع دور الحساب وصلاحياته ثم اختر حفظ الصلاحيات.')
+    : t('Saved contact details loaded. Choose a role, review access and select Save access to add this person to the Newsroom team.', 'تم تحميل بيانات الاتصال المحفوظة. اختر دوراً وراجع الصلاحيات ثم اختر حفظ الصلاحيات لإضافة الموظف إلى فريق غرفة الأخبار.');
+  void focusAccessForm();
+}
+function assignAccess(profile: NewsroomStaffProfile) {
+  if (!owner.value || saving.value || loading.value) return;
+  if (formDirty.value) { pendingAccessProfile.value = profile; void focusAccessForm(); return; }
+  applyAccessProfile(profile);
 }
 async function save() {
   if (!allowed.value || saving.value || loading.value || !profileOnly.value && form.email.toLowerCase() === PRIMARY_OWNER) return;
@@ -96,7 +137,7 @@ async function save() {
       ...(editing.value === undefined ? {} : { revision: editing.value }) });
     else await newsroomApi.saveWriterCategories(form.email, categoryIds, editing.value!);
     if (!alive) return;
-    clear(); await load(); notice.value = onlyContact ? t('Staff contact details saved. Google Contacts synchronization is queued.', 'تم حفظ بيانات اتصال الموظف وإضافتها إلى قائمة المزامنة مع جهات اتصال Google.') : t('Role and category access saved.', 'تم حفظ الدور وصلاحيات الأقسام.');
+    clear(); await load(); await staffIntake.value?.reload(); notice.value = onlyContact ? t('Staff contact details saved. Google Contacts synchronization is queued.', 'تم حفظ بيانات اتصال الموظف وإضافتها إلى قائمة المزامنة مع جهات اتصال Google.') : t('Role and category access saved.', 'تم حفظ الدور وصلاحيات الأقسام.');
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) saving.value = false; }
 }
@@ -178,10 +219,36 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       <div class="newsroom-management-grid">
         <form
           v-if="owner || editing !== undefined"
+          ref="accessForm"
           class="newsroom-card"
           @submit.prevent="save"
         >
           <h2>{{ profileOnly ? t('Edit contact details', 'تعديل بيانات الاتصال') : owner ? editing === undefined ? t('Assign a role', 'تعيين دور') : t('Update access', 'تعديل الصلاحيات') : t('Update Writer categories', 'تعديل أقسام الكاتب') }}</h2>
+          <div
+            v-if="pendingAccessProfile"
+            class="staff-access-confirmation"
+            role="status"
+          >
+            <p>{{ t('Your current form has unsaved changes. Replace them with the saved contact details for', 'تحتوي الاستمارة الحالية على تعديلات غير محفوظة. هل تريد استبدالها ببيانات الاتصال المحفوظة للموظف') }} <strong dir="auto">{{ pendingAccessProfile.firstName }} {{ pendingAccessProfile.lastName }}</strong>{{ locale === 'ar' ? '؟' : '?' }}</p>
+            <div class="newsroom-actions">
+              <button
+                ref="useProfileButton"
+                type="button"
+                class="button button-primary"
+                :disabled="loading || saving"
+                @click="applyAccessProfile(pendingAccessProfile)"
+              >
+                {{ t('Use this staff profile', 'استخدام ملف الموظف') }}
+              </button><button
+                type="button"
+                class="button button-secondary"
+                :disabled="loading || saving"
+                @click="pendingAccessProfile = null"
+              >
+                {{ t('Keep editing', 'متابعة التعديل') }}
+              </button>
+            </div>
+          </div>
           <fieldset :disabled="loading || saving">
             <label for="newsroom-member-email">{{ t('Google email', 'البريد الإلكتروني لحساب Google') }}</label><input
               id="newsroom-member-email"
@@ -191,7 +258,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               required
               maxlength="254"
               autocomplete="email"
-              :readonly="editing !== undefined || profileOnly || !owner"
+              :readonly="editing !== undefined || profileOnly || Boolean(importedProfileEmail) || !owner"
             >
             <template v-if="owner">
               <section
@@ -273,11 +340,19 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               <template v-if="!profileOnly">
                 <label for="newsroom-member-role">{{ t('Role', 'الدور') }}</label><select
                   id="newsroom-member-role"
+                  ref="roleSelect"
                   v-model="form.role"
+                  required
                   @change="roleChanged"
                 >
                   <option
-                    v-if="!assignableRoles.some(value => value.id === form.role)"
+                    v-if="!form.role"
+                    value=""
+                    disabled
+                  >
+                    {{ t('Choose a role', 'اختر دوراً') }}
+                  </option><option
+                    v-if="form.role && !assignableRoles.some(value => value.id === form.role)"
                     :value="form.role"
                     disabled
                   >
@@ -290,6 +365,12 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
                     {{ locale === 'ar' ? role.nameAr : role.nameEn }}
                   </option>
                 </select>
+                <p
+                  v-if="importedProfileEmail"
+                  class="newsroom-help"
+                >
+                  {{ editing === undefined ? t('Choose the role for this staff member, then select Save access to add them to the Newsroom team.', 'اختر دور الموظف ثم اختر حفظ الصلاحيات لإضافته إلى فريق غرفة الأخبار.') : t('Review the role and permissions, then select Save access to save the contact details and access together.', 'راجع الدور والصلاحيات ثم اختر حفظ الصلاحيات لحفظ بيانات الاتصال والصلاحيات معاً.') }}
+                </p>
                 <p class="newsroom-help">
                   {{ t('The platform has one Owner. Roles and privileges are managed in Roles and privileges. Changing a role applies that profile’s default publishing grants.', 'للمنصة مالك واحد. تُدار الأدوار والصلاحيات في صفحة الأدوار والصلاحيات. يطبّق تغيير الدور منح النشر الافتراضية لنمطه.') }}
                 </p>
@@ -365,7 +446,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               >
                 {{ saving ? t('Saving…', 'جارٍ الحفظ…') : profileOnly ? t('Save contact details', 'حفظ بيانات الاتصال') : t('Save access', 'حفظ الصلاحيات') }}
               </button><button
-                v-if="editing !== undefined || profileOnly"
+                v-if="editing !== undefined || profileOnly || importedProfileEmail"
                 class="button button-secondary"
                 type="button"
                 @click="clear"
@@ -457,15 +538,19 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       </div>
       <StaffIntake
         v-if="owner"
+        ref="staffIntake"
         :session="session"
         :locale="locale"
+        :assigned-emails="assignedEmails"
+        :access-busy="loading || saving"
         @saved="load"
         @edit-profile="editProfile"
+        @assign-access="assignAccess"
       />
     </template>
   </section>
 </template>
 
 <style scoped>
-.newsroom-direct-permissions{margin:18px 0;padding:16px;border:2px solid #eaa05d;border-radius:12px;background:#fff8ed}.newsroom-direct-permissions h3{margin:0;color:#8a420c}.newsroom-direct-permissions .newsroom-help{color:#71583f}.newsroom-effective-permissions{margin-block:16px}.newsroom-effective-permissions li{color:#293c60;line-height:1.8;overflow-wrap:anywhere}.staff-contact-fields{margin-block:20px;padding-block:4px 16px;border-block-end:1px solid #e5eaf3}.staff-name-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.staff-social-fields{margin-top:18px}.staff-social-fields summary{font-weight:650;cursor:pointer;font-size:.875rem;line-height:1.8}.staff-reviewer-name strong{overflow-wrap:anywhere}.newsroom-member-list .newsroom-actions{max-width:52%;flex-wrap:wrap}@media(max-width:700px){.staff-name-grid{grid-template-columns:minmax(0,1fr);gap:0}.newsroom-member-list .newsroom-actions{max-width:100%}}
+.newsroom-direct-permissions{margin:18px 0;padding:16px;border:2px solid #eaa05d;border-radius:12px;background:#fff8ed}.newsroom-direct-permissions h3{margin:0;color:#8a420c}.newsroom-direct-permissions .newsroom-help{color:#71583f}.newsroom-effective-permissions{margin-block:16px}.newsroom-effective-permissions li{color:#293c60;line-height:1.8;overflow-wrap:anywhere}.staff-contact-fields{margin-block:20px;padding-block:4px 16px;border-block-end:1px solid #e5eaf3}.staff-name-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.staff-social-fields{margin-top:18px}.staff-social-fields summary{font-weight:650;cursor:pointer;font-size:.875rem;line-height:1.8}.staff-reviewer-name strong{overflow-wrap:anywhere}.staff-access-confirmation{margin-block:16px;padding:12px 16px;border:1px solid #e6b98d;border-radius:8px;background:#fff8ed;line-height:1.8}.staff-access-confirmation p{margin-block:0 12px}.newsroom-member-list .newsroom-actions{max-width:52%;flex-wrap:wrap}@media(max-width:700px){.staff-name-grid{grid-template-columns:minmax(0,1fr);gap:0}.newsroom-member-list .newsroom-actions{max-width:100%}}
 </style>
