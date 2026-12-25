@@ -1,6 +1,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { createHrEmailHandler } from './hr-email.mjs';
 import { createHrContactsHandler } from './hr-contacts.mjs';
+import { createNewsroomEmailHandler } from './newsroom-email.mjs';
 export { default } from './worker.mjs';
 
 // Only account-owned service bindings can select this entrypoint. Public HTTP
@@ -11,4 +12,8 @@ export class HrEmailService extends WorkerEntrypoint {
 
 export class HrContactsService extends WorkerEntrypoint {
   async fetch(request) { return createHrContactsHandler()(request, this.env); }
+}
+
+export class NewsroomEmailService extends WorkerEntrypoint {
+  async fetch(request) { return createNewsroomEmailHandler()(request, this.env); }
 }

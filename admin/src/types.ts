@@ -24,6 +24,12 @@ export interface AdminSession {
   hrRole?: 'super_admin' | 'hr_manager' | 'hr_reviewer';
   hrPermissions?: string[];
   cmsAccess?: boolean;
+  newsroomAccess?: boolean;
+  newsroomRole?: 'owner' | 'admin' | 'manager' | 'editor' | null;
+  newsroomPermissions?: string[];
+  newsroomCategories?: string[] | null;
+  newsroomCanPublish?: boolean;
+  platformOwner?: boolean;
 }
 
 export interface StaffDraft {

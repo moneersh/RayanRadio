@@ -3,7 +3,7 @@ import { deliveryErrorCode, providerDeliveryCode } from '../../shared/hr-deliver
 const EVENTS = new Set(['application_received', 'new_application', 'application_assigned', 'interview_scheduled', 'offer_sent', 'rejected', 'deadline_approaching']);
 const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' };
 const result = (status, success = false, code = null) => Response.json(success ? { success: true } : { error: 'hr_notification_unavailable' }, { status, headers: { ...headers, ...(status === 503 ? { 'Retry-After': '60' } : {}), ...(code ? { 'X-HR-Error-Code': deliveryErrorCode(code) } : {}) } });
-async function notificationInput(request) {
+async function notificationInput(request, events = EVENTS) {
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/' || new URL(request.url).search
         || request.headers.get('Content-Type')?.split(';')[0] !== 'application/json' || request.headers.has('Content-Encoding'))
         throw Error('invalid_request');
@@ -34,7 +34,7 @@ async function notificationInput(request) {
     }
     const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!value || Array.isArray(value) || Object.keys(value).some(key => !['notification_id', 'event', 'to', 'locale', 'subject', 'text'].includes(key))
-        || !/^[0-9a-f-]{36}$/i.test(value.notification_id || '') || !EVENTS.has(value.event) || !['ar', 'en'].includes(value.locale)
+        || !/^[0-9a-f-]{36}$/i.test(value.notification_id || '') || !events.has(value.event) || !['ar', 'en'].includes(value.locale)
         || typeof value.to !== 'string' || value.to.length > 254 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value.to)
         || typeof value.subject !== 'string' || !value.subject || value.subject.length > 300 || /[\r\n\0]/.test(value.subject)
         || typeof value.text !== 'string' || !value.text || value.text.length > 12000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value.text))
@@ -42,12 +42,12 @@ async function notificationInput(request) {
     return value;
 }
 /** Invoked only by the named, private service entrypoint, never public HTTP. */
-export function createHrEmailHandler({ now = Date.now, mailerFactory = env => createGoogleClient({ env,
+export function createHrEmailHandler({ now = Date.now, events = EVENTS, mailerFactory = env => createGoogleClient({ env,
     fetchImpl: (url, init) => fetch(url, { ...init, redirect: 'manual' }), timeoutMs: 12000 }) } = {}) {
     return async (request, env) => {
         let input;
         try {
-            input = await notificationInput(request);
+            input = await notificationInput(request, events);
         }
         catch {
             return result(400);

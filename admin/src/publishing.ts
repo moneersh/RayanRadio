@@ -1,12 +1,13 @@
 import { ApiError, request } from './api';
 import type { AdminSession } from './types';
+import { newsroomSession } from './newsroom';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 
 export const PUBLISHING_CHANNELS = ['website', 'facebook', 'instagram'] as const;
 export type PublishingChannel = typeof PUBLISHING_CHANNELS[number];
 export type PublishingState = 'draft' | 'review' | 'approved' | 'scheduled' | 'cancelled';
 export type DeliveryStatus = 'queued' | 'processing' | 'waiting' | 'published' | 'failed' | 'uncertain' | 'cancelled';
-export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal' | 'delete' | 'restore' | 'unpublish' | 'translate';
+export type PublishingCommand = 'submit' | 'return' | 'approve' | 'schedule' | 'cancel' | 'retry' | 'expiry' | 'retry-removal' | 'delete' | 'restore' | 'unpublish' | 'translate' | 'request-edit' | 'approve-edit' | 'request-owner-approval' | 'owner-approve' | 'publish';
 export type RemovalStatus = 'none' | 'pending' | 'processing' | 'removed' | 'failed' | 'uncertain' | 'manual_required' | 'cancelled';
 export type PublishingLanguage = 'ar' | 'en';
 export interface PublishingTranslation {
@@ -41,6 +42,9 @@ export interface PublishingDraft {
   instagramCaption: string;
   channels: PublishingChannel[];
   removeAt?: string | null;
+  categoryId?: string;
+  reviewerEmail?: string | null;
+  requireOwnerApproval?: boolean;
 }
 export interface PublishingDelivery {
   id: string;
@@ -58,7 +62,13 @@ export interface PublishingDelivery {
   removalAttempts?: number;
   removalError?: string | null;
 }
+export interface NewsroomPostDetails {
+  categoryId: string; authorEmail: string; reviewerEmail: string | null; requireOwnerApproval: boolean; effectiveOwnerApproval: boolean; ownerApprovalPending: boolean;
+  editRequestedBy: string | null; editApprovedBy: string | null; editApprovedRevision: number | null; lastFeedback: string; availableActions: string[];
+  history: { id: string; revision: number; actor: string; action: string; feedback: string; summary: string[]; at: string }[];
+}
 export interface PublishingPost extends PublishingDraft {
+  newsroom?: NewsroomPostDetails;
   id: string;
   revision: number;
   state: PublishingState;
@@ -76,10 +86,7 @@ const translationDeadlineMs = 210000;
 const idPath = (id: string) => encodeURIComponent(id);
 
 export async function publishingSession(signal?: AbortSignal): Promise<AdminSession> {
-  const session = await request<AdminSession>('/api/admin/session', { signal });
-  if (session?.email?.toLowerCase() !== 'rayanfm90.2@gmail.com'
-    || typeof session.csrfToken !== 'string' || !session.csrfToken.trim()) throw new ApiError(403, 'access_denied');
-  return session;
+  return newsroomSession(signal);
 }
 
 async function mutate<T>(path: string, method: string, body: unknown, timeoutMs = 20000): Promise<T> {
@@ -109,9 +116,9 @@ export const publishingApi = {
   get: (id: string, signal?: AbortSignal) => request<PublishingPost>(`${endpoint}/posts/${idPath(id)}`, { signal }),
   create: (draft: PublishingDraft) => mutate<PublishingPost>('/posts', 'POST', draft, translationDeadlineMs),
   update: (id: string, revision: number, draft: PublishingDraft) => mutate<PublishingPost>(`/posts/${idPath(id)}`, 'PUT', { ...draft, revision }, translationDeadlineMs),
-  command: (id: string, action: PublishingCommand, revision: number, when?: string | null) =>
+  command: (id: string, action: PublishingCommand, revision: number, when?: string | null, editorial?: { feedback?: string; reviewerEmail?: string | null }) =>
     mutate<PublishingPost>(`/posts/${idPath(id)}/${action}`, 'POST', {
-      revision, ...(action === 'schedule' ? { scheduledAt: when ?? null } : action === 'expiry' ? { removeAt: when ?? null } : {}),
+      revision, ...(editorial || {}), ...(action === 'schedule' ? { scheduledAt: when ?? null } : action === 'expiry' ? { removeAt: when ?? null } : {}),
     }, action === 'translate' ? translationDeadlineMs : 20000),
   async upload(file: File) {
     return withDeadline(async signal => {
@@ -128,7 +135,7 @@ export const publishingApi = {
 };
 
 export function emptyPublishingDraft(): PublishingDraft {
-  return { title: '', slug: '', summary: '', body: '', imageUrl: '', author: '', facebookCaption: '', instagramCaption: '', channels: ['website'], removeAt: null };
+  return { title: '', slug: '', summary: '', body: '', imageUrl: '', author: '', facebookCaption: '', instagramCaption: '', channels: ['website'], removeAt: null, categoryId: undefined, reviewerEmail: undefined, requireOwnerApproval: undefined };
 }
 
 export function publishingDraft(post: PublishingDraft): PublishingDraft {
@@ -136,6 +143,9 @@ export function publishingDraft(post: PublishingDraft): PublishingDraft {
     title: post.title, slug: post.slug, summary: post.summary, body: post.body,
     imageUrl: post.imageUrl, author: post.author, facebookCaption: post.facebookCaption,
     instagramCaption: post.instagramCaption, channels: [...post.channels], removeAt: post.removeAt ?? null,
+    ...(post.categoryId !== undefined ? { categoryId: post.categoryId } : 'newsroom' in post && (post as PublishingPost).newsroom ? { categoryId: (post as PublishingPost).newsroom!.categoryId } : {}),
+    ...(post.reviewerEmail !== undefined ? { reviewerEmail: post.reviewerEmail } : 'newsroom' in post && (post as PublishingPost).newsroom ? { reviewerEmail: (post as PublishingPost).newsroom!.reviewerEmail } : {}),
+    ...(post.requireOwnerApproval !== undefined ? { requireOwnerApproval: post.requireOwnerApproval } : 'newsroom' in post && (post as PublishingPost).newsroom ? { requireOwnerApproval: (post as PublishingPost).newsroom!.requireOwnerApproval } : {}),
   };
 }
 
@@ -227,6 +237,10 @@ export function publishingPublicLink(value: string | null | undefined, channel: 
 
 export function publishingFailure(cause: unknown): string {
   if (cause instanceof ApiError) {
+    if (cause.code === 'newsroom_feedback_required') return 'Add feedback before requesting revisions or an edit.';
+    if (cause.code === 'newsroom_owner_approval_required') return 'This category or article requires owner approval before publication.';
+    if (['newsroom_edit_approval_required', 'newsroom_editor_approval_required'].includes(cause.code)) return 'Ask the original author to approve your edit of this saved version.';
+    if (cause.code.startsWith('newsroom_') && cause.status === 403) return 'Your role or category scope does not allow this action. Reload your permissions.';
     if (cause.code === 'publishing_translation_required') return 'Save or regenerate the other language, then review both versions before continuing. Your source text is kept.';
     if (cause.code === 'publishing_language_required') return 'The writing language could not be identified as Arabic or English. Review the source text before translation and publication.';
     if (cause.code === 'publishing_expiry_locked') return 'The removal deadline has passed or removal has already started. This removal date can no longer be changed. Reload the channel results.';

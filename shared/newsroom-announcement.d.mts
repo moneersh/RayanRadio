@@ -1,0 +1,8 @@
+export interface NewsroomAnnouncement {
+  announcementAr: string;
+  announcementEn: string;
+  announcementEnabled: boolean;
+  liveNow: boolean;
+}
+export declare const NEWSROOM_ANNOUNCEMENT_STYLES: string;
+export declare function renderNewsroomAnnouncement(value: NewsroomAnnouncement, locale?: string): string;

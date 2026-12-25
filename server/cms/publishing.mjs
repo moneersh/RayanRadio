@@ -72,6 +72,7 @@ function missingPublishingSchema(cause, schemaProbe = false) {
     const message = String(cause.message || '');
     if (/\bno such table:\s*(?:main\.)?(?:["`]|\[)?cms_publishing_(?:posts|deliveries|audit|removals|delivery_history)\b/i.test(message)
       || /\btable\s+(?:["`]|\[)?cms_publishing_(?:posts|deliveries|audit|removals|delivery_history)["`\]]?\s+has no column named\b/i.test(message)
+      || /\bno such table:\s*(?:main\.)?newsroom_(?:post_workflow|categories)\b/i.test(message)
       || schemaProbe && /\bno such column:/i.test(message)) return true;
   }
   return false;
@@ -173,7 +174,21 @@ const publicPost = async row => ({
 });
 
 /** Revision-bound editorial approval and durable, independently tracked deliveries. */
-export function createPublishingCenter({ now = Date.now, provider, translate = translateArticle } = {}) {
+export function createPublishingCenter({ now = Date.now, provider, translate = translateArticle, enforceNewsroom = false } = {}) {
+  // The worker enables this once Newsroom is installed. Tests and maintenance
+  // clients can still use the standalone delivery center without its UI layer.
+  const newsroomGate = enforceNewsroom ? ` AND EXISTS(SELECT 1 FROM newsroom_post_workflow nw
+    JOIN newsroom_categories nc ON nc.id=nw.category_id WHERE nw.post_id=p.id AND nc.active=1
+    AND ((nw.owner_required=0 AND nc.owner_approval=0)
+      OR (p.approved_revision IS NOT NULL AND nw.owner_approved_revision=p.approved_revision)))` : '';
+  const schemaProbe = enforceNewsroom ? SCHEMA_PROBE.replace('SELECT p.id,', 'SELECT nw.post_id,nw.owner_required,nw.owner_approved_revision,nc.owner_approval,nc.active,p.id,')
+    .replace(' WHERE 0', ' LEFT JOIN newsroom_post_workflow nw ON nw.post_id=p.id LEFT JOIN newsroom_categories nc ON nc.id=nw.category_id WHERE 0') : SCHEMA_PROBE;
+  const mutationEffects = async (options, context) => {
+    if (!options?.effects) return [];
+    const result = await options.effects(context);
+    if (!Array.isArray(result)) throw new Error('invalid_editorial_effects');
+    return result;
+  };
   const database = env => {
     if (typeof env?.CMS_DB?.prepare !== 'function' || typeof env.CMS_DB.batch !== 'function') fail('not_configured', 503);
     return env.CMS_DB;
@@ -192,7 +207,7 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     }
     let timer;
     try {
-      const operation = Promise.resolve().then(() => database(env).prepare(SCHEMA_PROBE).first());
+      const operation = Promise.resolve().then(() => database(env).prepare(schemaProbe).first());
       const deadline = new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error('publishing_schema_probe_timeout')), SCHEMA_PROBE_MS);
       });
@@ -274,7 +289,7 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     ON CONFLICT(delivery_id) DO UPDATE SET due_at=excluded.due_at,status='pending',attempts=${preserveAttempts ? 'cms_publishing_removals.attempts' : '0'},next_attempt_at=excluded.next_attempt_at,
       lease_token=NULL,lease_until=NULL,error_code=NULL,removed_at=NULL,updated_at=excluded.updated_at,mutation_token=excluded.mutation_token
     WHERE cms_publishing_removals.status IN ('pending','failed','manual_required','cancelled')`, at, at, token, ...values);
-  const create = (env, input, actor) => safe(async () => {
+  const create = (env, input, actor, options) => safe(async () => {
     const value = content(input, false), id = crypto.randomUUID(), token = crypto.randomUUID(), at = now();
     const removeAt = removalTime(input.removeAt, at);
     const translated = await prepareTranslation(env, value);
@@ -282,10 +297,11 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
       (id,title,slug,summary,body,image_url,author,facebook_caption,instagram_caption,channels_json,created_at,updated_at,updated_by,mutation_token,remove_at,
        source_language,translation_language,translated_title,translated_summary,translated_body,translated_author,translation_status,translation_source_hash)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, id, value.title, value.slug, value.summary, value.body, value.imageUrl,
-    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, at, actor, token, removeAt, ...translationValues(translated)), audit(env, token, actor, 'create', at)]);
+    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, at, actor, token, removeAt, ...translationValues(translated)), audit(env, token, actor, 'create', at),
+    ...await mutationEffects(options, { id, token, at, revision: 1, current: null, action: 'create', value })]);
     return get(env, id);
   });
-  const update = (env, id, input, actor) => safe(async () => {
+  const update = (env, id, input, actor, options) => safe(async () => {
     const value = content(input, true), token = crypto.randomUUID(), at = now();
     const current = await raw(env, id);
     if (current.revision !== input.revision) fail('revision_conflict', 409);
@@ -296,20 +312,22 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     await mutate(env, [statement(env, `UPDATE cms_publishing_posts SET title=?,slug=?,summary=?,body=?,image_url=?,author=?,
       facebook_caption=?,instagram_caption=?,channels_json=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?,remove_at=?,${TRANSLATION_COLUMNS}
       WHERE id=? AND revision=? AND state='draft' AND deleted_at IS NULL RETURNING id`, value.title, value.slug, value.summary, value.body, value.imageUrl,
-    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, actor, token, removeAt, ...translationValues(translated), id, input.revision), audit(env, token, actor, 'update', at)]);
+    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, actor, token, removeAt, ...translationValues(translated), id, input.revision), audit(env, token, actor, 'update', at),
+    ...await mutationEffects(options, { id, token, at, revision: input.revision + 1, current, action: 'update', value })]);
     return get(env, id);
   });
-  const command = (env, id, action, input, actor) => safe(async () => {
-    if (!['submit', 'return', 'approve', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish', 'translate'].includes(action)) fail('invalid_action');
+  const command = (env, id, action, input, actor, options) => safe(async () => {
+    if (!['submit', 'return', 'approve', 'publish', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'restore', 'unpublish', 'translate'].includes(action)) fail('invalid_action');
     only(input, action === 'schedule' ? ['revision', 'scheduledAt'] : action === 'expiry' ? ['revision', 'removeAt'] : ['revision']);
     const expected = revision(input.revision), current = await raw(env, id), token = crypto.randomUUID(), at = now();
     if (current.revision !== expected) fail('revision_conflict', 409);
     if (current.deleted_at !== null && action !== 'restore') fail('deleted', 409);
-    let next, extra = '', args = [], guard = '', guardArgs = [];
+    let next, extra = '', args = [], guard = '', guardArgs = [], translationChanged;
     const after = [];
     if (action === 'translate') {
       const translated = await prepareTranslation(env, current, null, true);
-      if (JSON.stringify(translationContent(await currentTranslation(current))) !== JSON.stringify(translationContent(translated))) {
+      translationChanged = JSON.stringify(translationContent(await currentTranslation(current))) !== JSON.stringify(translationContent(translated));
+      if (translationChanged) {
         // Only a real change to an already-visible translation changes search
         // freshness. Internal approvals, retries and identical translations do not.
         after.push(statement(env, `INSERT INTO cms_publishing_audit(id,post_id,revision,actor,action,at)
@@ -348,11 +366,12 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     } else if (action === 'approve' && current.state === 'review') {
       await requireTranslation(current);
       next = 'approved'; extra = ',approved_revision=revision+1,approved_at=?,approved_by=?'; args = [at, actor];
-    } else if (action === 'schedule' && current.state === 'approved') {
-      if (current.approved_revision !== current.revision) fail('approval_required', 409);
+    } else if (action === 'schedule' && current.state === 'approved'
+      || action === 'publish' && ['review', 'approved'].includes(current.state)) {
+      if (action === 'schedule' && current.approved_revision !== current.revision) fail('approval_required', 409);
       effectiveCaptions(current);
       await requireTranslation(current);
-      const scheduledAt = scheduleTime(input.scheduledAt, at), readiness = await status(env);
+      const scheduledAt = action === 'publish' ? at : scheduleTime(input.scheduledAt, at), readiness = await status(env);
       if (!readiness.enabled) fail('disabled', 409);
       const channels = JSON.parse(current.channels_json);
       if (channels.some(channel => !readiness.channels[channel].configured)) fail('channel_not_configured', 409);
@@ -360,7 +379,10 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
         if (current.remove_at <= scheduledAt) fail('invalid_expiry');
         await requireRemovalReady(env, channels);
       }
-      next = 'scheduled'; extra = ',scheduled_at=?'; args = [scheduledAt]; guard = ' AND approved_revision=revision';
+      next = 'scheduled'; extra = ',scheduled_at=?'; args = [scheduledAt];
+      if (action === 'publish') {
+        extra += ',approved_revision=revision+1,approved_at=?,approved_by=?'; args.push(at, actor);
+      } else guard = ' AND approved_revision=revision';
       for (const channel of channels) after.push(statement(env, `INSERT INTO cms_publishing_deliveries
         (id,post_id,channel,next_attempt_at,created_at,updated_at,mutation_token)
         SELECT ?,id,?,?,?,?,? FROM cms_publishing_posts WHERE mutation_token=?`,
@@ -435,7 +457,8 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     } else fail('invalid_transition', 409);
     await mutate(env, [statement(env, `UPDATE cms_publishing_posts SET state=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?${extra}
       WHERE id=? AND revision=? AND state=? AND deleted_at IS ${action === 'restore' ? 'NOT ' : ''}NULL${guard} RETURNING id`, next, at, actor, token, ...args, id, expected, current.state, ...guardArgs),
-    audit(env, token, actor, action, at), ...after]);
+    audit(env, token, actor, action, at), ...after,
+    ...await mutationEffects(options, { id, token, at, revision: expected + 1, current, action, value: null, translationChanged })]);
     return get(env, id);
   });
   const finish = async (env, row, values) => {
@@ -478,7 +501,7 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     for (let iteration = 0; iteration < JOBS_PER_RUN; iteration++) {
       const item = await statement(env, `SELECT d.id FROM cms_publishing_deliveries d JOIN cms_publishing_posts p ON p.id=d.post_id
         WHERE p.state='scheduled' AND p.deleted_at IS NULL AND p.scheduled_at<=? AND d.status IN ('queued','waiting') AND d.next_attempt_at<=?
-        AND (p.remove_at IS NULL OR p.remove_at>?)
+        AND (p.remove_at IS NULL OR p.remove_at>?)${newsroomGate}
         AND (d.channel<>'facebook' OR NOT EXISTS(SELECT 1 FROM json_each(p.channels_json) WHERE value='website')
           OR EXISTS(SELECT 1 FROM cms_publishing_deliveries w WHERE w.post_id=p.id AND w.channel='website' AND w.status='published'))
         ORDER BY CASE d.channel WHEN 'website' THEN 0 WHEN 'facebook' THEN 1 ELSE 2 END,p.scheduled_at,d.id LIMIT 1`, now(), now(), now()).first();
@@ -486,7 +509,7 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
       const token = crypto.randomUUID(), at = now();
       const row = await statement(env, `UPDATE cms_publishing_deliveries SET status='processing',attempts=attempts+1,lease_token=?,lease_until=?,updated_at=?
         WHERE id=? AND status IN ('queued','waiting') AND next_attempt_at<=?
-        AND EXISTS(SELECT 1 FROM cms_publishing_posts p WHERE p.id=post_id AND p.state='scheduled' AND p.deleted_at IS NULL AND p.scheduled_at<=? AND (p.remove_at IS NULL OR p.remove_at>?)
+        AND EXISTS(SELECT 1 FROM cms_publishing_posts p WHERE p.id=post_id AND p.state='scheduled' AND p.deleted_at IS NULL AND p.scheduled_at<=? AND (p.remove_at IS NULL OR p.remove_at>?)${newsroomGate}
           AND (channel<>'facebook' OR NOT EXISTS(SELECT 1 FROM json_each(p.channels_json) WHERE value='website')
             OR EXISTS(SELECT 1 FROM cms_publishing_deliveries w WHERE w.post_id=p.id AND w.channel='website' AND w.status='published'))) RETURNING *`,
       token, at + LEASE_MS, at, item.id, at, at, at).first();
@@ -587,12 +610,15 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
   });
   return {
     status, get, create, update, command, tick, expire,
-    list: (env, { offset = 0, deleted = false } = {}) => safe(async () => {
+    list: (env, { offset = 0, deleted = false } = {}, options = {}) => safe(async () => {
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) fail('invalid_offset');
       if (typeof deleted !== 'boolean') fail('invalid_deleted_filter');
       const archived = deleted ? 'IS NOT NULL' : 'IS NULL';
-      const total = (await statement(env, `SELECT COUNT(*) AS total FROM cms_publishing_posts WHERE deleted_at ${archived}`).first()).total;
-      const page = await rows(env, `SELECT * FROM cms_publishing_posts WHERE deleted_at ${archived} ORDER BY updated_at DESC,id LIMIT 100 OFFSET ?`, offset);
+      // SQL fragments are supplied only by the server-side Newsroom wrapper.
+      const scope = options.where ? ` AND (${options.where})` : '';
+      const scopeArgs = options.parameters || [];
+      const total = (await statement(env, `SELECT COUNT(*) AS total FROM cms_publishing_posts WHERE deleted_at ${archived}${scope}`, ...scopeArgs).first()).total;
+      const page = await rows(env, `SELECT * FROM cms_publishing_posts WHERE deleted_at ${archived}${scope} ORDER BY updated_at DESC,id LIMIT 100 OFFSET ?`, ...scopeArgs, offset);
       // Freeze this page's IDs before reading its deliveries: a concurrent edit
       // can reorder the next page query, but must not attach another post's jobs.
       const jobs = page.length ? await rows(env, `SELECT d.*,${REMOVAL_SELECT} FROM cms_publishing_deliveries d

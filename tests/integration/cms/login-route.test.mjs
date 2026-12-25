@@ -29,7 +29,7 @@ test('authenticated Access landing paths return to the CMS without requiring dat
     for (const method of ['GET', 'HEAD']) {
       const response = await context.request(path, method);
       assert.equal(response.status, 302);
-      assert.equal(response.headers.get('Location'), '/');
+      assert.equal(response.headers.get('Location'), path === '/api/admin/login' ? '/#/publishing' : '/');
       assert.equal(response.headers.get('Cache-Control'), 'no-store');
       assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
       assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
@@ -44,7 +44,7 @@ test('Access landing redirects discard logout messages and untrusted return dest
   for (const path of landingPaths) {
     const response = await context.request(path + '?__cf_access_message=logged_out&returnTo=https%3A%2F%2Fevil.example%2F');
     assert.equal(response.status, 302);
-    assert.equal(response.headers.get('Location'), '/');
+    assert.equal(response.headers.get('Location'), path === '/api/admin/login' ? '/#/publishing' : '/');
   }
 });
 

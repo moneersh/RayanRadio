@@ -2,6 +2,8 @@
 
 Implementation and operator runbook — December 11, 2026.
 
+The [Newsroom extension](NEWSROOM.md) makes `#/publishing` the bilingual staff portal with category-scoped roles, editor consent, revision feedback, owner approval and email notifications. Its access model supersedes the owner-only publishing examples below after migration `0024_newsroom.sql` and the documented activation steps. Existing delivery, expiry, translation and duplicate-prevention rules below remain in force.
+
 ## Scope and release status
 
 The first phase extends the existing Vue 3 administration dashboard at `admin.rayanfm.net/#/publishing`. It provides an editor, saved drafts, channel previews, editorial review, revision-bound approval, a schedule list, and separate delivery results for the website, Facebook Page, and Instagram professional account.

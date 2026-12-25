@@ -2,8 +2,11 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import { FOOTER_COMMUNITY_STYLES } from '../../shared/footer-community.mjs';
+import { NEWSROOM_ANNOUNCEMENT_STYLES } from '../../shared/newsroom-announcement.mjs';
 
 const root = new URL('../../', import.meta.url);
+writeFileSync(new URL('src/assets/styles/newsroom-announcement.css', root),
+  `/* Generated from shared/newsroom-announcement.mjs. */\n${NEWSROOM_ANNOUNCEMENT_STYLES.trim()}\n`);
 writeFileSync(new URL('src/assets/styles/footer-community.css', root),
   `/* Generated from shared/footer-community.mjs; edit FOOTER_COMMUNITY_STYLES there. */\n${FOOTER_COMMUNITY_STYLES.trim()}\n`);
 const result = await build({

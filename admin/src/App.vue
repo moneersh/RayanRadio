@@ -10,6 +10,9 @@ import ChairmanMessage from './ChairmanMessage.vue';
 import FacebookComments from './FacebookComments.vue';
 import MessengerManagement from './MessengerManagement.vue';
 import PublishingCenter from './PublishingCenter.vue';
+import NewsroomSettings from './NewsroomSettings.vue';
+import NewsroomUsers from './NewsroomUsers.vue';
+import { newsroomAccess as hasNewsroomAccess, platformOwner, translate, type NewsroomLocale } from './newsroom';
 import WebsiteAnalytics from './analytics/WebsiteAnalytics.vue';
 import LiveRadioAnalytics from './analytics/LiveRadioAnalytics.vue';
 import YouTubeAnalytics from './analytics/YouTubeAnalytics.vue';
@@ -18,26 +21,41 @@ import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 import stationLogo from '../../src/assets/logos/logo.png';
 
-type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'website' | 'radio' | 'youtube' | 'youtube-sync' | 'facebook' | 'instagram';
+type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'newsroom-settings' | 'newsroom-users' | 'website' | 'radio' | 'youtube' | 'youtube-sync' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
   : window.location.hash === '#/youtube-sync' ? 'youtube-sync'
   : window.location.hash === '#/programs' ? 'programs'
   : /^#\/opportunities(?:\/|$)/.test(window.location.hash) ? 'opportunities'
   : window.location.hash === '#/facebook-comments' ? 'comments'
   : window.location.hash === '#/messenger' ? 'messenger'
-  : window.location.hash === '#/publishing' ? 'publishing'
+  : window.location.hash === '#/publishing' || window.location.hash === '#/newsroom' ? 'publishing'
+  : window.location.hash === '#/newsroom/settings' ? 'newsroom-settings'
+  : window.location.hash === '#/newsroom/users' ? 'newsroom-users'
   : window.location.hash === '#/analytics/instagram' ? 'instagram'
   : window.location.hash === '#/analytics/facebook' ? 'facebook'
   : window.location.hash === '#/analytics/youtube' ? 'youtube'
   : window.location.hash === '#/analytics/radio' ? 'radio'
   : window.location.hash === '#/analytics/website' ? 'website' : 'employees';
 const section = ref<Section>(readSection());
+const navigationOpen = ref(false);
+const locale = ref<NewsroomLocale>((() => { try { return new window.URLSearchParams(window.location.search).get('lang') === 'ar' || window.localStorage.getItem('rayan-newsroom-language') === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } })());
+const t = (en: string, ar: string) => translate(locale.value, en, ar);
+watch(locale, value => { try { window.localStorage.setItem('rayan-newsroom-language', value); } catch { /* Preference persistence is optional. */ } });
 const workspaceSession = ref<AdminSession | null>(null);
 const cmsAccess = computed(() => workspaceSession.value?.email.toLowerCase() === 'rayanfm90.2@gmail.com' && workspaceSession.value.cmsAccess !== false);
+const newsroomAccess = computed(() => hasNewsroomAccess(workspaceSession.value));
+const isPlatformOwner = computed(() => platformOwner(workspaceSession.value));
 const hrAccess = computed(() => permission(workspaceSession.value, 'hr.access'));
-const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions]));
-const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, 'youtube-sync': YouTubeSynchronization, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
-const currentView = computed(() => views[cmsAccess.value ? section.value : 'opportunities']);
+const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions, workspaceSession.value?.newsroomRole, workspaceSession.value?.newsroomPermissions, workspaceSession.value?.newsroomCategories, workspaceSession.value?.newsroomCanPublish]));
+const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, 'newsroom-settings': NewsroomSettings, 'newsroom-users': NewsroomUsers, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, 'youtube-sync': YouTubeSynchronization, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
+const currentView = computed(() => views[section.value]);
+function sectionAllowed(next: Section): boolean {
+  if (next === 'opportunities') return hrAccess.value;
+  if (next === 'publishing' || next === 'newsroom-settings') return newsroomAccess.value;
+  if (next === 'newsroom-users') return isPlatformOwner.value;
+  return cmsAccess.value;
+}
+const homeSection = computed<Section>(() => newsroomAccess.value && !cmsAccess.value ? 'publishing' : cmsAccess.value ? 'employees' : 'opportunities');
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
 let active = true;
@@ -68,15 +86,14 @@ function verifySession(initial = false): Promise<void> {
       const hrMember = typeof session?.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(session.email)
         && ['hr_manager', 'hr_reviewer'].includes(session.hrRole || '') && session.cmsAccess === false
         && Array.isArray(session.hrPermissions) && session.hrPermissions.every(item => typeof item === 'string') && session.hrPermissions.includes('hr.access');
-      if ((!mainAdministrator && !hrMember) || typeof session.csrfToken !== 'string' || !session.csrfToken.trim()) throw new ApiError(403, 'access_denied');
+      const newsroomMember = typeof session?.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(session.email) && hasNewsroomAccess(session);
+      if ((!mainAdministrator && !hrMember && !newsroomMember) || typeof session.csrfToken !== 'string' || !session.csrfToken.trim()) throw new ApiError(403, 'access_denied');
       workspaceSession.value = session;
-      if (!cmsAccess.value) {
-        if (!hrAccess.value) throw new ApiError(403, 'access_denied');
-        if (section.value !== 'opportunities') {
-          window.history.replaceState(null, '', '#/opportunities');
-          activateSection('opportunities');
-        }
-      } else if (section.value === 'opportunities' && !hrAccess.value) activateSection('employees');
+      if (!sectionAllowed(section.value)) {
+        const destination = homeSection.value;
+        window.history.replaceState(null, '', sectionHash(destination));
+        activateSection(destination);
+      }
       authPhase.value = 'ready';
     } catch (error) {
       if (!active || version !== authVersion) return;
@@ -131,13 +148,13 @@ function readOAuthOutcome() {
   url.searchParams.delete('reason');
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
-const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, opportunities: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, website: 0, radio: 0, youtube: 0, 'youtube-sync': 0, facebook: 0, instagram: 0 };
+const scrollPositions: Record<Section, number> = { employees: 0, programs: 0, opportunities: 0, chairman: 0, comments: 0, messenger: 0, publishing: 0, 'newsroom-settings': 0, 'newsroom-users': 0, website: 0, radio: 0, youtube: 0, 'youtube-sync': 0, facebook: 0, instagram: 0 };
 const shell = ref<HTMLElement | null>(null);
 const navigation = ref<HTMLElement | null>(null);
 let navigationObserver: InstanceType<typeof window.ResizeObserver> | undefined;
 function updateNavigationHeight() {
   const height = navigation.value?.getBoundingClientRect().height;
-  if (height && shell.value) shell.value.style.setProperty('--cms-navigation-height', `${Math.ceil(height)}px`);
+  if (height && shell.value) shell.value.style.setProperty('--cms-navigation-height', window.innerWidth > 900 ? '0px' : `${Math.ceil(height)}px`);
   const menu = navigation.value?.querySelector('nav');
   const current = menu?.querySelector<HTMLElement>('a[aria-current="page"]');
   if (window.innerWidth <= 760 && menu && current && menu.scrollWidth > menu.clientWidth) {
@@ -156,10 +173,11 @@ watch(navigation, element => {
 let navigationVersion = 0;
 
 function activateSection(next: Section) {
-  if (authPhase.value === 'ready' && ((!cmsAccess.value && next !== 'opportunities') || (next === 'opportunities' && !hrAccess.value))) return;
+  if (authPhase.value === 'ready' && !sectionAllowed(next)) return;
   if (section.value === next) return;
   scrollPositions[section.value] = window.scrollY;
   section.value = next;
+  navigationOpen.value = false;
   const version = ++navigationVersion;
   void nextTick(() => {
     if (version === navigationVersion) window.scrollTo({ top: scrollPositions[next], left: 0, behavior: 'auto' });
@@ -168,10 +186,14 @@ function activateSection(next: Section) {
 
 const syncSection = () => activateSection(readSection());
 
+function sectionHash(next: Section): string {
+  return next === 'newsroom-settings' ? '#/newsroom/settings' : next === 'newsroom-users' ? '#/newsroom/users' : next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'youtube-sync' ? '#/youtube-sync' : next === 'opportunities' ? '#/opportunities' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
+}
+
 function navigate(next: Section, event: MouseEvent) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
-  const hash = next === 'employees' ? '#/employees' : next === 'programs' ? '#/programs' : next === 'youtube-sync' ? '#/youtube-sync' : next === 'opportunities' ? '#/opportunities' : next === 'chairman' ? '#/chairman-message' : next === 'comments' ? '#/facebook-comments' : next === 'messenger' ? '#/messenger' : next === 'publishing' ? '#/publishing' : `#/analytics/${next}`;
+  const hash = sectionHash(next);
   if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   activateSection(next);
 }
@@ -209,6 +231,8 @@ onBeforeUnmount(() => {
   <main
     v-if="authPhase !== 'ready'"
     class="cms-login"
+    :lang="locale"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
     aria-labelledby="cms-login-title"
     aria-describedby="cms-login-description"
   >
@@ -221,23 +245,23 @@ onBeforeUnmount(() => {
         height="120"
       >
       <p class="cms-login-eyebrow">
-        Rayan FM 90.2 · Team workspace
+        {{ t('Rayan FM 90.2 · Team workspace', 'الريّان FM 90.2 · مساحة الفريق') }}
       </p>
       <h1 id="cms-login-title">
-        Sign in to Rayan FM CMS
+        {{ t('Sign in to Rayan FM CMS', 'تسجيل الدخول إلى إدارة الريّان') }}
       </h1>
       <p
         id="cms-login-description"
         class="cms-login-description"
       >
-        Manage the station’s content and analytics. Sign in with your authorized Google account to continue.
+        {{ t('Manage the station’s content and analytics. Sign in with your authorized Google account to continue.', 'إدارة أخبار الإذاعة ومحتواها. سجّل الدخول بحساب Google المصرّح له للمتابعة.') }}
       </p>
       <p
         v-if="authPhase === 'checking'"
         class="cms-login-status"
         role="status"
       >
-        Checking your sign-in…
+        {{ t('Checking your sign-in…', 'جارٍ التحقق من تسجيل الدخول…') }}
       </p>
       <div
         v-else
@@ -247,13 +271,13 @@ onBeforeUnmount(() => {
           v-if="authPhase === 'error'"
           role="alert"
         >
-          Your sign-in could not be checked. Please try again.
+          {{ t('Your sign-in could not be checked. Please try again.', 'تعذّر التحقق من تسجيل الدخول. حاول مجدداً.') }}
         </p>
         <p
           v-if="authPhase === 'forbidden'"
           role="alert"
         >
-          Use an authorized Google account to continue.
+          {{ t('Use an authorized Google account to continue.', 'استخدم حساب Google المصرّح له للمتابعة.') }}
         </p>
         <button
           v-if="authPhase === 'error'"
@@ -261,17 +285,17 @@ onBeforeUnmount(() => {
           class="button button-secondary"
           @click="verifySession(true)"
         >
-          Try again
+          {{ t('Try again', 'المحاولة مجدداً') }}
         </button>
         <a
           href="/api/admin/login"
           class="button button-primary"
-        >Continue with Google</a>
+        >{{ t('Continue with Google', 'المتابعة باستخدام Google') }}</a>
         <a
           v-if="authPhase === 'forbidden'"
           href="/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fadmin.rayanfm.net%2F"
           class="text-link"
-        >Use another account</a>
+        >{{ t('Use another account', 'استخدام حساب آخر') }}</a>
       </div>
     </div>
   </main>
@@ -279,38 +303,87 @@ onBeforeUnmount(() => {
     v-else
     ref="shell"
     class="cms-shell"
+    :lang="locale"
+    :dir="locale === 'ar' ? 'rtl' : 'ltr'"
   >
     <header
       ref="navigation"
       class="cms-navigation"
+      :class="{ 'is-open': navigationOpen }"
     >
       <div class="cms-navigation-heading">
         <a
           class="cms-home"
-          :href="cmsAccess ? '#/employees' : '#/opportunities'"
+          :href="sectionHash(homeSection)"
           aria-label="Rayan FM CMS home"
-          @click="navigate(cmsAccess ? 'employees' : 'opportunities', $event)"
+          @click="navigate(homeSection, $event)"
         >
           <span
             class="cms-home-mark"
             aria-hidden="true"
           >R</span>
-          <span>Rayan FM <strong>CMS</strong></span>
+          <span>Rayan FM <strong>{{ t('Newsroom', 'غرفة الأخبار') }}</strong></span>
         </a>
         <div class="cms-account-actions">
+          <button
+            class="cms-language-toggle"
+            type="button"
+            :aria-label="t('Switch to Arabic', 'التبديل إلى الإنجليزية')"
+            @click="locale = locale === 'ar' ? 'en' : 'ar'"
+          >
+            {{ locale === 'ar' ? 'English' : 'العربية' }}
+          </button>
           <a
             href="https://rayanfm.net/about/"
             target="_blank"
             rel="noopener noreferrer"
-          >View website</a>
+          >{{ t('View website', 'عرض الموقع') }}</a>
           <a
             href="/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fadmin.rayanfm.net%2F"
             class="cms-sign-out"
             @click="hideWorkspace()"
-          >Sign out</a>
+          >{{ t('Sign out', 'تسجيل الخروج') }}</a>
         </div>
       </div>
-      <nav aria-label="CMS sections">
+      <button
+        class="cms-menu-toggle"
+        type="button"
+        :aria-expanded="navigationOpen"
+        aria-controls="cms-sections-navigation"
+        @click="navigationOpen = !navigationOpen"
+      >
+        {{ t('Sections', 'الأقسام') }}
+      </button>
+      <nav
+        id="cms-sections-navigation"
+        aria-label="CMS sections"
+      >
+        <span
+          v-if="newsroomAccess"
+          class="cms-nav-label"
+        >{{ t('Newsroom', 'غرفة الأخبار') }}</span>
+        <a
+          v-if="newsroomAccess"
+          href="#/publishing"
+          :aria-current="section === 'publishing' ? 'page' : undefined"
+          @click="navigate('publishing', $event)"
+        >{{ t('Publishing', 'النشر') }}</a>
+        <a
+          v-if="newsroomAccess"
+          href="#/newsroom/settings"
+          :aria-current="section === 'newsroom-settings' ? 'page' : undefined"
+          @click="navigate('newsroom-settings', $event)"
+        >{{ t('Settings', 'الإعدادات') }}</a>
+        <a
+          v-if="isPlatformOwner"
+          href="#/newsroom/users"
+          :aria-current="section === 'newsroom-users' ? 'page' : undefined"
+          @click="navigate('newsroom-users', $event)"
+        >{{ t('User management', 'إدارة المستخدمين') }}</a>
+        <span
+          v-if="cmsAccess"
+          class="cms-nav-label"
+        >{{ t('Station management', 'إدارة الإذاعة') }}</span>
         <a
           v-if="cmsAccess"
           href="#/employees"
@@ -353,12 +426,6 @@ onBeforeUnmount(() => {
           :aria-current="section === 'messenger' ? 'page' : undefined"
           @click="navigate('messenger', $event)"
         >Messenger</a>
-        <a
-          v-if="cmsAccess"
-          href="#/publishing"
-          :aria-current="section === 'publishing' ? 'page' : undefined"
-          @click="navigate('publishing', $event)"
-        >Publishing Center</a>
         <div
           v-if="cmsAccess"
           class="cms-analytics-navigation"
@@ -419,7 +486,7 @@ onBeforeUnmount(() => {
       <KeepAlive :key="workspaceKey">
         <component
           :is="currentView"
-          v-bind="['opportunities', 'youtube-sync'].includes(section) ? { session: workspaceSession } : {}"
+          v-bind="['publishing', 'newsroom-settings', 'newsroom-users'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync'].includes(section) ? { session: workspaceSession } : {}"
         />
       </KeepAlive>
     </div>
@@ -492,4 +559,10 @@ onBeforeUnmount(() => {
   .cms-analytics-navigation > span { max-width: 65px; font-size: .75rem; line-height: 1.3; }
   .cms-navigation nav a { padding-inline: 8px; font-size: .8125rem; }
 }
+
+/* A persistent vertical navigation keeps Newsroom and station tools distinct. */
+.cms-shell{display:grid;grid-template-columns:250px minmax(0,1fr);--cms-navigation-height:0px}.cms-navigation{align-self:start;position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;gap:18px;padding:22px 16px;border-inline-end:1px solid #dce3ef;border-bottom:0}.cms-navigation-heading{align-items:flex-start;gap:20px}.cms-home{width:100%}.cms-home strong{display:block;margin:3px 0 0;font-weight:600}.cms-account-actions{justify-content:flex-start;flex-wrap:wrap;gap:4px;margin:0}.cms-account-actions a,.cms-language-toggle{padding:8px 9px;font-size:.75rem}.cms-language-toggle{min-height:44px;border:1px solid #d7ddea;border-radius:8px;color:#25397c;background:#fff;font-family:inherit;font-weight:600;cursor:pointer}.cms-navigation nav{flex-direction:column;align-items:stretch;justify-content:flex-start;flex-wrap:nowrap;gap:4px;overflow:visible}.cms-navigation nav a{white-space:normal;padding:11px 13px}.cms-navigation nav a[aria-current="page"]{box-shadow:inset 3px 0 #f57e20}.cms-shell[dir=rtl] .cms-navigation nav a[aria-current="page"]{box-shadow:inset -3px 0 #f57e20}.cms-nav-label{margin:17px 12px 7px;color:#7a869b;font-size:.6875rem;font-weight:700;letter-spacing:.04em}.cms-analytics-navigation{flex-direction:column;align-items:stretch;border:0;padding:0;gap:3px}.cms-analytics-navigation>span{display:block;margin:14px 12px 5px;font-size:.6875rem}.cms-menu-toggle{display:none}.cms-section.analytics-section{max-width:none;padding:32px clamp(18px,3vw,42px) 48px}.cms-section :deep(.workspace),.cms-section :deep(.entry-page){min-height:100vh;min-height:100dvh}.cms-language-toggle:focus-visible,.cms-menu-toggle:focus-visible,.cms-navigation a:focus-visible{outline:3px solid #f57e20;outline-offset:3px}
+@media(max-width:900px){.cms-shell{display:block}.cms-navigation{height:auto;max-height:100dvh;gap:10px;padding:12px 16px;border-inline-end:0;border-bottom:1px solid #dce3ef}.cms-navigation-heading{flex-direction:row;align-items:center;flex-wrap:nowrap;gap:10px}.cms-home{width:auto}.cms-account-actions{margin-inline-start:auto;justify-content:flex-end}.cms-account-actions>a:first-of-type{display:none}.cms-menu-toggle{display:block;align-self:stretch;min-height:44px;border:1px solid #dce3ef;border-radius:8px;color:#25397c;background:#f5f8fe;font-family:inherit;font-size:.875rem;text-align:start;padding:8px 13px}.cms-navigation nav{display:none;max-height:60vh;overflow-y:auto;gap:3px}.cms-navigation.is-open nav{display:flex}.cms-nav-label{margin-top:9px}.cms-analytics-navigation{display:flex;flex-direction:column}.cms-analytics-navigation>span{display:block}.cms-section.analytics-section{padding:22px 16px 36px}.cms-section :deep(.workspace),.cms-section :deep(.entry-page){min-height:calc(100dvh - var(--cms-navigation-height))}.cms-section :deep(.directory-panel){top:auto;height:auto}}
+@media(max-width:420px){.cms-home{font-size:.875rem}.cms-home strong{font-size:.75rem}.cms-home-mark{width:30px;height:36px}.cms-account-actions a,.cms-language-toggle{font-size:.6875rem;padding:7px 8px}.cms-navigation{padding-inline:10px}}
+
 </style>

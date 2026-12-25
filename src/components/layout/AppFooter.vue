@@ -178,6 +178,9 @@
           <router-link :to="localizedPath('/careers', locale)">
             {{ t('nav.careers') }}
           </router-link>
+          <a href="https://admin.rayanfm.net/#/publishing">
+            {{ locale === 'ar' ? 'دخول الموظفين' : 'Staff Login' }}
+          </a>
         </nav>
       </div>
     </div>

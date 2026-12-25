@@ -2,6 +2,8 @@
 
 The public website is one Vue application. Route pages compose feature modules; the application shell owns navigation, the shared header/footer, and the persistent radio player. The CMS frontend and backend services retain their separate entry points under `admin/` and `server/`.
 
+The [Newsroom](NEWSROOM.md) adds a category-scoped authorization and editorial layer around the existing publishing engine. `newsroom-access.mjs` resolves current D1 memberships and owner-managed policies; `newsroom-editorial.mjs` appends workflow/history/outbox effects to the same publication batch. `newsroom-notifications.mjs` drains durable events through the private contact Worker's `NewsroomEmailService`. Legacy station and HR APIs retain their own access checks. Public announcement data is an explicit four-field projection shared by Vue News pages and their readable server fallback.
+
 ## Ownership
 
 | Location | Responsibility |

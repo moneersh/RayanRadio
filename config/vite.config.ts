@@ -74,6 +74,7 @@ export default defineConfig(({ command, mode }) => {
         "/api/staff": publicCmsProxy,
         "/api/station-programs": publicCmsProxy,
         "/api/public/chairman-message": publicCmsProxy,
+        "/api/public/newsroom": publicCmsProxy,
         "/media": publicCmsProxy,
         "/api/programs": siteCorsProxy(youtubeDevApiTarget),
         "/api/videos": siteCorsProxy(youtubeDevApiTarget),

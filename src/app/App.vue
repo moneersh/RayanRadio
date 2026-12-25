@@ -9,6 +9,7 @@ import AppFooter from "../components/layout/AppFooter.vue";
 import ShoutstreamPlayer from "../features/radio/components/ShoutstreamPlayer.vue";
 import { isPrivateRecruitmentPath } from "../features/careers/utils/recruitmentPrivacy";
 import { isNewsPath, newsRouteLocale } from "../features/news/utils/newsRoutes";
+import NewsroomAnnouncementBar from "../features/news/components/NewsroomAnnouncementBar.vue";
 
 const siteStore = useSiteStore();
 const { setLanguage } = useRtl();
@@ -60,6 +61,10 @@ onUnmounted(() => {
     >
       <AppHeader />
       <main class="min-h-screen">
+        <NewsroomAnnouncementBar
+          v-if="isNewsPath(route.path)"
+          :locale="newsRouteLocale(route.path, route.query.lang)"
+        />
         <RouterView />
       </main>
       <AppFooter />
