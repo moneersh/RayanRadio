@@ -252,3 +252,17 @@ test('public announcement API exposes exactly four safe fields with bounded CORS
   assert.equal((await f.call('/api/public/newsroom', { email: null, method: 'POST', body: {} })).status, 405);
   assert.equal(f.authCalls.length, before);
 });
+
+test('category deletion is owner-only, same-origin and CSRF protected through the actual Worker', async t => {
+  const f = await fixture(); t.after(f.close);
+  const category = { id: 'culture', nameAr: 'ثقافة', nameEn: 'Culture', active: true, ownerApproval: true };
+  await json(await f.call('/api/admin/newsroom/categories', { email: ADMIN_EMAIL, method: 'PUT', body: category }));
+  const path = '/api/admin/newsroom/categories/culture';
+  for (const email of [EDITOR, ADMIN, DELEGATE_OWNER]) assert.equal((await f.call(path, { email, method: 'DELETE', body: { revision: 1 } })).status, 403);
+  for (const options of [{ csrf: false }, { csrf: 'invalid' }, { headers: { Origin: 'https://untrusted.example' } }, { headers: { 'Sec-Fetch-Site': 'cross-site' } }]) assert.equal((await f.call(path, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 1 }, ...options })).status, 403);
+  assert.equal((await f.call(path, { email: null, method: 'DELETE', body: { revision: 1 } })).status, 401);
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_categories WHERE id='culture'").get().total, 1);
+  assert.deepEqual(await json(await f.call(path, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 1 } })), { deleted: true, id: 'culture' });
+  assert.equal((await f.call(path, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 1 } })).status, 404);
+  assert.equal(f.sqlite.prepare("SELECT count(*) AS total FROM newsroom_audit WHERE action='category_deleted'").get().total, 1);
+});

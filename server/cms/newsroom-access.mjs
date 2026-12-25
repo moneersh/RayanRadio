@@ -162,9 +162,12 @@ async function saveMember(request, env, identity) {
     for (const id of categoryIds || []) await getNewsroomCategory(env, id);
   }
   const stamp = Date.now(), token = globalThis.crypto.randomUUID();
+  const categoryGuard = request.method === 'PUT' && categoryIds !== null
+    ? { sql: 'NOT EXISTS(SELECT 1 FROM json_each(?) AS scope WHERE NOT EXISTS(SELECT 1 FROM newsroom_categories WHERE id=scope.value AND active=1))', args: [JSON.stringify(categoryIds)] }
+    : { sql: '1', args: [] };
   const operation = current
-    ? query(env, 'UPDATE newsroom_memberships SET display_name=?,role=?,active=?,category_ids_json=?,can_publish=?,can_publish_announcements=?,can_publish_breaking_news=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=? WHERE email=? AND revision=? RETURNING email', displayName, role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), request.method === 'DELETE' ? current.can_publish : canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token, email, input.revision)
-    : query(env, 'INSERT INTO newsroom_memberships(email,display_name,role,active,category_ids_json,can_publish,can_publish_announcements,can_publish_breaking_news,updated_at,updated_by,mutation_token) VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING email', email, displayName, role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token);
+    ? query(env, `UPDATE newsroom_memberships SET display_name=?,role=?,active=?,category_ids_json=?,can_publish=?,can_publish_announcements=?,can_publish_breaking_news=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=? WHERE email=? AND revision=? AND ${categoryGuard.sql} RETURNING email`, displayName, role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), request.method === 'DELETE' ? current.can_publish : canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token, email, input.revision, ...categoryGuard.args)
+    : query(env, `INSERT INTO newsroom_memberships(email,display_name,role,active,category_ids_json,can_publish,can_publish_announcements,can_publish_breaking_news,updated_at,updated_by,mutation_token) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ${categoryGuard.sql} RETURNING email`, email, displayName, role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token, ...categoryGuard.args);
   const event = !active ? 'role_revoked' : current ? 'role_updated' : 'role_assigned';
   const notification = query(env, `INSERT INTO newsroom_notifications(id,dedupe_key,recipient,event,payload_json,locale,next_attempt_at,created_at,updated_at)
     SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM newsroom_memberships WHERE email=? AND mutation_token=?)`,
@@ -222,10 +225,41 @@ async function saveCategory(request, env, identity) {
   const stamp = Date.now(), token = globalThis.crypto.randomUUID();
   const operation = current
     ? query(env, 'UPDATE newsroom_categories SET name_ar=?,name_en=?,owner_approval=?,active=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=? WHERE id=? AND revision=? RETURNING id', nameAr, nameEn, ownerApproval ? 1 : 0, active ? 1 : 0, stamp, identity.email, token, input.id, input.revision)
-    : query(env, 'INSERT INTO newsroom_categories(id,name_ar,name_en,owner_approval,active,updated_at,updated_by,mutation_token) VALUES(?,?,?,?,?,?,?,?) RETURNING id', input.id, nameAr, nameEn, ownerApproval ? 1 : 0, active ? 1 : 0, stamp, identity.email, token);
+    // Retain the last category audit revision if audit retention changes: it
+    // prevents an old confirmation from matching a recreated category ID.
+    : query(env, `INSERT INTO newsroom_categories(id,name_ar,name_en,owner_approval,active,updated_at,updated_by,mutation_token,revision)
+      VALUES(?,?,?,?,?,?,?,?,(SELECT COALESCE(MAX(revision),0)+1 FROM newsroom_audit WHERE entity_type='category' AND entity_id=?)) RETURNING id`, input.id, nameAr, nameEn, ownerApproval ? 1 : 0, active ? 1 : 0, stamp, identity.email, token, input.id);
   const result = await atomic(env, [operation, auditStatement(env, identity, active ? 'category_saved' : 'category_disabled', 'category', input.id, stamp, 'newsroom_categories', 'id', token)]);
   if (!result[0].results?.length) fail('revision_conflict', 409);
   return respond({ category: category(await query(env, 'SELECT * FROM newsroom_categories WHERE id=?', input.id).first()) });
+}
+
+async function deleteCategory(request, env, identity, id) {
+  if (!isNewsroomOwner(identity)) fail();
+  if (!validCategoryId(id)) fail('newsroom_category_invalid', 400);
+  const input = await inputJson(request);
+  fields(input, ['revision']); revisionRequired(input.revision);
+  if (id === 'general') fail('newsroom_general_category_required', 400);
+  const current = await query(env, 'SELECT revision FROM newsroom_categories WHERE id=?', id).first();
+  if (!current) fail('newsroom_category_not_found', 404);
+  if (current.revision !== input.revision) fail('revision_conflict', 409);
+  const unused = `NOT EXISTS(SELECT 1 FROM newsroom_post_workflow WHERE category_id=?)
+    AND NOT EXISTS(SELECT 1 FROM newsroom_memberships,json_each(category_ids_json) AS scope WHERE scope.value=?)`;
+  const isUnused = async () => (await query(env, `SELECT ${unused} AS unused`, id, id).first()).unused === 1;
+  if (!await isUnused()) fail('newsroom_category_in_use', 409);
+  const stamp = Date.now();
+  const result = await atomic(env, [
+    query(env, `INSERT INTO newsroom_audit(id,actor,action,entity_type,entity_id,revision,at)
+      SELECT ?,?,'category_deleted','category',id,revision,? FROM newsroom_categories WHERE id=? AND revision=? AND ${unused}`,
+    globalThis.crypto.randomUUID(), identity.email, stamp, id, input.revision, id, id),
+    query(env, `DELETE FROM newsroom_categories WHERE id=? AND revision=? AND ${unused} RETURNING id`, id, input.revision, id, id),
+  ]);
+  if (!result[1].results?.length) {
+    const latest = await query(env, 'SELECT revision FROM newsroom_categories WHERE id=?', id).first();
+    if (latest?.revision === input.revision && !await isUnused()) fail('newsroom_category_in_use', 409);
+    fail('revision_conflict', 409);
+  }
+  return respond({ deleted: true, id });
 }
 
 async function saveSettings(request, env, identity) {
@@ -281,6 +315,11 @@ export async function handleNewsroomAdmin(request, env, identity) {
     }
     if (!['PUT', 'DELETE'].includes(request.method)) fail('method_not_allowed', 405);
     return saveCategory(request, env, identity);
+  }
+  const categoryDelete = endpoint.match(/^\/api\/admin\/newsroom\/categories\/([^/]+)$/);
+  if (categoryDelete) {
+    if (request.method !== 'DELETE') fail('method_not_allowed', 405);
+    return deleteCategory(request, env, identity, categoryDelete[1]);
   }
   if (endpoint === '/api/admin/newsroom/settings') {
     if (request.method === 'GET') {
