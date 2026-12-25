@@ -124,6 +124,7 @@
     "META_PAGE_ID": "160133870515753",
     "INSTAGRAM_ACCOUNT_ID": "17841471030277687"
   }
-  // Google-only Cloudflare Access protects /api/admin. CMS_CSRF_SECRET is stored
-  // with Wrangler secret put. Missing authentication settings fail closed.
+  // Google-only Cloudflare Access protects /api/admin. The signed External
+  // Evaluation rule reads active CMS staff roles at sign-in. CMS_CSRF_SECRET and
+  // CMS_NEWSROOM_ADMISSION_JWK are server-only Wrangler secrets; missing keys fail closed.
 }

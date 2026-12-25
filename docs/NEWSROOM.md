@@ -16,7 +16,16 @@ Staff enter through **Staff Login** in the public footer, opening `https://admin
 
 `categoryIds: null` means all categories; a nonempty list restricts access. The bootstrap platform owner is immutable. Assigned owners must have all categories. Managers and editors cannot receive publishing privileges. HR memberships remain separate; a Newsroom role does not grant recruitment access, analytics, station settings, staff management or other legacy CMS capabilities.
 
-Cloudflare Access deployment must admit the assigned Google identities to the protected API application. Either maintain an exact-email staff allow policy or allow the Google identity provider through Access and let the Worker enforce the active D1 membership. Keep other identity providers and bypass policies disabled for this staff application. Use the existing issuer/audience values, validate tokens at the Worker, and preserve the legacy owner checks on unrelated APIs. See [Cloudflare JWT validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
+Cloudflare Access uses an [External Evaluation rule](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/external-evaluation/) to check saved active staff membership after Google authentication. Once configured, assigning or disabling a Newsroom member in the CMS controls their next staff sign-in automatically; there is no second email list to maintain. The Worker still checks current membership, roles and categories on every protected request, so revocation blocks Newsroom access even when an earlier Access session remains valid. A Newsroom revocation does not remove a separately assigned HR role.
+
+The existing Access application protects `admin.rayanfm.net/api/admin` and must keep Google as its only identity provider. Retain the separate exact-email platform-owner Allow policy for `rayanfm90.2@gmail.com`, and attach an additional reusable Allow policy whose Include selector is External Evaluation:
+
+| Setting | URL |
+| --- | --- |
+| Evaluate URL | `https://admin.rayanfm.net/api/access/newsroom/evaluate` |
+| Keys URL | `https://admin.rayanfm.net/api/access/newsroom/keys` |
+
+These endpoints sit outside the protected `/api/admin` path so Access can call them. The evaluation endpoint accepts only signed requests from the configured Access team and returns a short-lived signed decision bound to the request nonce. The keys endpoint exposes only the public signing key. Keep other identity providers, broad Google admission and bypass policies disabled. Existing issuer/audience validation and legacy owner checks on unrelated APIs remain in force. No Cloudflare management API token is needed for staff invitations.
 
 ## Editorial workflow
 
@@ -58,9 +67,10 @@ After reviewing the change:
 
 1. Verify the intended Cloudflare account, existing CMS/contact resources and recovery procedure. Apply the reviewed CMS migration using `npm run cms:d1:migrate:remote`; inspect pending/applied migrations first. Do not reset or recreate D1.
 2. Confirm the existing contact database has `0004_hr_notification_receipts.sql` and `0005_hr_contact_sync.sql`, and the station Gmail sender is configured. Deploy the contact Worker with `npm run contact:worker:deploy` so `NewsroomEmailService` exists before the CMS binding targets it. No new contact migration is introduced by this change.
-3. Configure the Access application's Google identity provider and staff admission policy as described above. Do not add Cloudflare management credentials or Google secrets to the browser application.
-4. Deploy the CMS through `npm run cms:deploy`, then publish the public Vue build through the existing website release process. The CMS configuration adds the public announcement route and the private email binding to existing resources; no new database or Cron schedule is required.
-5. Use the platform-owner account to assign initial memberships and category scopes. Verify one authorized onboarding email and role-specific sign-in, then exercise draft/review/owner-approval scenarios with controlled content before granting wider staff access.
+3. Provision an RSA signing JWK with a stable `kid` using established key-generation tooling. Store its private JSON as the server-only `CMS_NEWSROOM_ADMISSION_JWK` secret using `npx wrangler secret put CMS_NEWSROOM_ADMISSION_JWK --config deployment/cms/wrangler.jsonc`. Keep the private key out of source control, logs and browser assets. Preserve the same key across ordinary deployments; coordinate key rotation with Access's public-key cache.
+4. Deploy the CMS through `npm run cms:deploy`, then publish the public Vue build through the existing website release process. Confirm the public keys endpoint returns only public key material and unsigned evaluation requests are denied before configuring Access. The configuration continues using existing resources; no new database or Cron schedule is required.
+5. Configure the existing Access application's Google-only identity provider and reusable External Evaluation policy as described above. Preserve the platform-owner exact-email Allow policy and existing application identity. This is a one-time connection; later CMS membership changes need no Cloudflare policy edits or management credentials.
+6. Use the platform-owner account to assign memberships and category scopes. Verify an active invited account reaches its permitted dashboard, an unassigned Google account is denied, and revocation blocks protected Newsroom requests and subsequent sign-in. Verify one authorized onboarding email, then exercise draft/review/owner-approval scenarios with controlled content before granting wider staff access. A successful role save confirms the membership record; it does not independently verify the live Access policy or inbox delivery.
 
 These activation operations are separate from local validation. Local tests mock delivery providers and do not send production emails, grant real staff access, modify live Access policies or apply remote migrations.
 
@@ -69,6 +79,8 @@ For a code rollback to a pre-Newsroom CMS version, pause new publishing first an
 ## Verification and API map
 
 - `GET /api/admin/session`: common identity, CSRF, legacy CMS/HR capabilities and Newsroom role/scopes.
+- `POST /api/access/newsroom/evaluate`: signed Cloudflare Access staff-admission evaluation; no browser membership lookup.
+- `GET /api/access/newsroom/keys`: public verification key for signed admission decisions; never private key material.
 - `/api/admin/newsroom/members`: platform-owner-only role assignment and revocation.
 - `/api/admin/newsroom/categories`: scoped reads; owner-managed category and approval settings.
 - `/api/admin/newsroom/reviewers?categoryId=...`: permitted reviewer choices for an accessible category.
