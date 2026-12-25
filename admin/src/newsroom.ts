@@ -117,6 +117,7 @@ export const newsroomApi = {
   members: (signal?: AbortSignal) => read<{ members: NewsroomMember[]; platformOwner: string }>('/api/admin/newsroom/members', signal),
   saveMember: (member: Omit<NewsroomMember, 'revision'> & { revision?: number }) => mutate('members', 'PUT', member),
   revokeMember: (email: string, revision: number) => mutate('members', 'DELETE', { email, revision }),
+  deleteMember: (email: string, revision: number) => mutate(`members/${encodeURIComponent(email)}`, 'DELETE', { revision }),
   categories: (signal?: AbortSignal) => read<{ categories: NewsroomCategory[] }>('/api/admin/newsroom/categories', signal),
   saveCategory: (category: Omit<NewsroomCategory, 'revision' | 'updatedAt'> & { revision?: number }) => mutate('categories', 'PUT', category),
   settings: (signal?: AbortSignal) => read<NewsroomSettingsStatus>('/api/admin/newsroom/settings', signal),

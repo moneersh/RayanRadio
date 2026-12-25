@@ -173,6 +173,34 @@ async function saveMember(request, env, identity) {
   return respond({ member: member(await query(env, 'SELECT * FROM newsroom_memberships WHERE email=?', email).first()), notification: 'queued' });
 }
 
+async function deleteMember(request, env, identity, rawEmail) {
+  if (!identity.platformOwner || identity.email !== ADMIN_EMAIL) fail();
+  let email;
+  try { email = decodeURIComponent(rawEmail).toLowerCase(); } catch { fail('newsroom_member_invalid', 400); }
+  if (email === ADMIN_EMAIL || !emailPattern.test(email)) fail('newsroom_member_invalid', 400);
+  const input = await inputJson(request);
+  fields(input, ['revision']);
+  revisionRequired(input.revision);
+  const current = await query(env, 'SELECT * FROM newsroom_memberships WHERE email=?', email).first();
+  if (!current) fail('newsroom_member_not_found', 404);
+  if (input.revision !== current.revision) fail('revision_conflict', 409);
+  const stamp = Date.now();
+  const result = await atomic(env, [
+    query(env, `INSERT INTO newsroom_audit(id,actor,action,entity_type,entity_id,revision,at)
+      SELECT ?,?,'membership_deleted','membership',email,revision,? FROM newsroom_memberships WHERE email=? AND revision=?`,
+    globalThis.crypto.randomUUID(), identity.email, stamp, email, input.revision),
+    query(env, `INSERT INTO newsroom_notifications(id,dedupe_key,recipient,event,payload_json,locale,next_attempt_at,created_at,updated_at)
+      SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM newsroom_memberships WHERE email=? AND revision=?)`,
+    globalThis.crypto.randomUUID(), `membership:${email}:deleted:${input.revision}`, email, 'role_revoked',
+    JSON.stringify({ role: current.role, categoryIds: scopes(current.category_ids_json), canPublish: current.can_publish === 1,
+      canPublishAnnouncements: current.can_publish_announcements === 1, canPublishBreakingNews: current.can_publish_breaking_news === 1, assignedBy: identity.email }),
+    'ar', stamp, stamp, stamp, email, input.revision),
+    query(env, 'DELETE FROM newsroom_memberships WHERE email=? AND revision=? RETURNING email', email, input.revision),
+  ]);
+  if (!result[2].results?.length) fail('revision_conflict', 409);
+  return respond({ deleted: true, email });
+}
+
 async function saveCategory(request, env, identity) {
   if (identity.newsroomRole !== 'owner') fail();
   const input = await inputJson(request);
@@ -239,6 +267,11 @@ export async function handleNewsroomAdmin(request, env, identity) {
     }
     if (!['PUT', 'DELETE'].includes(request.method)) fail('method_not_allowed', 405);
     return saveMember(request, env, identity);
+  }
+  const memberDelete = endpoint.match(/^\/api\/admin\/newsroom\/members\/([^/]+)$/);
+  if (memberDelete) {
+    if (request.method !== 'DELETE') fail('method_not_allowed', 405);
+    return deleteMember(request, env, identity, memberDelete[1]);
   }
   if (endpoint === '/api/admin/newsroom/categories') {
     if (request.method === 'GET') {

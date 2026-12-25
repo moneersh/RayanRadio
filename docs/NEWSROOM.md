@@ -94,6 +94,7 @@ For a code rollback to a pre-Newsroom CMS version, pause new publishing first an
 - `POST /api/access/newsroom/evaluate`: signed Cloudflare Access staff-admission evaluation; no browser membership lookup.
 - `GET /api/access/newsroom/keys`: public verification key for signed admission decisions; never private key material.
 - `/api/admin/newsroom/members`: platform-owner-only role assignment and revocation.
+- `DELETE /api/admin/newsroom/members/:email`: permanently removes a membership with revision checking, an audit record and a revocation notification.
 - `/api/admin/newsroom/announcements`: owner/admin draft listing and creation; `/:id` saves a draft and `/:id/submit`, `/:id/publish`, `/:id/return` perform versioned review actions.
 - `/api/admin/newsroom/categories`: scoped reads; owner-managed category and approval settings.
 - `/api/admin/newsroom/reviewers?categoryId=...`: permitted reviewer choices for an accessible category.

@@ -13,6 +13,7 @@ const problem = ref('');
 const notice = ref('');
 const editing = ref<number | undefined>();
 const revokeEmail = ref('');
+const deleteEmail = ref('');
 const allCategories = ref(true);
 const form = reactive({ email: '', role: 'editor' as NewsroomRole, active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
 const roles: NewsroomRole[] = ['owner', 'admin', 'manager', 'editor'];
@@ -32,7 +33,7 @@ async function load() {
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
 }
-function clear() { Object.assign(form, { email: '', role: 'editor', active: true, categoryIds: [], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; }
+function clear() { Object.assign(form, { email: '', role: 'editor', active: true, categoryIds: [], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; deleteEmail.value = ''; }
 function edit(member: NewsroomMember) {
   if (member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
   Object.assign(form, { email: member.email, role: member.role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: member.canPublish, canPublishAnnouncements: member.canPublishAnnouncements === true, canPublishBreakingNews: member.canPublishBreakingNews === true });
@@ -56,12 +57,23 @@ async function save() {
 }
 async function revoke(member: NewsroomMember) {
   if (!allowed.value || saving.value || member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
-  if (revokeEmail.value !== member.email) { revokeEmail.value = member.email; return; }
+  if (revokeEmail.value !== member.email) { revokeEmail.value = member.email; deleteEmail.value = ''; return; }
   saving.value = true; problem.value = ''; notice.value = '';
   try {
     await newsroomApi.revokeMember(member.email, member.revision);
     if (!alive) return;
     clear(); notice.value = t('Newsroom access revoked.', 'تم إلغاء الوصول إلى غرفة الأخبار.'); await load();
+  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+  finally { if (alive) saving.value = false; }
+}
+async function deleteMember(member: NewsroomMember) {
+  if (!allowed.value || saving.value || member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
+  if (deleteEmail.value !== member.email) { deleteEmail.value = member.email; revokeEmail.value = ''; return; }
+  saving.value = true; problem.value = ''; notice.value = '';
+  try {
+    await newsroomApi.deleteMember(member.email, member.revision);
+    if (!alive) return;
+    clear(); notice.value = t('User deleted permanently.', 'تم حذف المستخدم نهائياً.'); await load();
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) saving.value = false; }
 }
@@ -232,7 +244,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
           :aria-label="t('Newsroom team', 'فريق غرفة الأخبار')"
         >
           <h2>{{ t('Newsroom team', 'فريق غرفة الأخبار') }}</h2><p class="newsroom-help">
-            {{ t('Active staff sign in with their saved Google email. Roles and category access apply automatically. Revoking access blocks the Newsroom immediately.', 'يسجّل الموظفون المفعّلون الدخول بحساب Google المرتبط بالبريد المحفوظ. تُطبَّق الأدوار وصلاحيات الأقسام تلقائياً، ويُمنع الوصول إلى غرفة الأخبار فور إلغاء الصلاحية.') }}
+            {{ t('Active staff sign in with their saved Google email. Roles and category access apply automatically. Revoking access blocks the Newsroom immediately. Delete permanently removes a user assignment.', 'يسجّل الموظفون المفعّلون الدخول بحساب Google المرتبط بالبريد المحفوظ. تُطبَّق الأدوار وصلاحيات الأقسام تلقائياً، ويُمنع الوصول إلى غرفة الأخبار فور إلغاء الصلاحية. يحذف خيار الحذف تعيين المستخدم نهائياً.') }}
           </p>
           <ul class="newsroom-member-list">
             <li
@@ -258,6 +270,13 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
                   @click="revoke(member)"
                 >
                   {{ revokeEmail === member.email ? t('Confirm revoke', 'تأكيد الإلغاء') : t('Revoke', 'إلغاء الوصول') }}
+                </button><button
+                  class="button button-secondary"
+                  type="button"
+                  :disabled="saving || loading"
+                  @click="deleteMember(member)"
+                >
+                  {{ deleteEmail === member.email ? t('Confirm delete', 'تأكيد الحذف') : t('Delete user', 'حذف المستخدم') }}
                 </button>
               </div>
             </li>

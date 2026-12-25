@@ -168,6 +168,22 @@ test('only the platform owner assigns roles, queues welcome mail and revokes acc
   assert.deepEqual(f.sqlite.prepare('SELECT event FROM newsroom_notifications WHERE recipient=? ORDER BY rowid').all(input.email).map(row => row.event), ['role_assigned', 'role_revoked']);
 });
 
+test('permanent membership deletion is owner-only, revisioned, audited and prevents future access', async t => {
+  const f = await fixture(); t.after(f.close);
+  const path = `/api/admin/newsroom/members/${encodeURIComponent(EDITOR)}`;
+  assert.equal((await f.call(path, { email: EDITOR, method: 'DELETE', body: { revision: 1 } })).status, 403);
+  assert.equal((await f.call(`/api/admin/newsroom/members/${encodeURIComponent(ADMIN_EMAIL)}`, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 0 } })).status, 400);
+  assert.equal((await f.call(path, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 2 } })).status, 409);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_memberships WHERE email=?').get(EDITOR).total, 1);
+  const response = await f.call(path, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 1 } });
+  assert.deepEqual(await json(response), { deleted: true, email: EDITOR });
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_memberships WHERE email=?').get(EDITOR).total, 0);
+  assert.equal(f.sqlite.prepare("SELECT action FROM newsroom_audit WHERE entity_type='membership' AND entity_id=?").get(EDITOR).action, 'membership_deleted');
+  assert.deepEqual(f.sqlite.prepare('SELECT event FROM newsroom_notifications WHERE recipient=?').all(EDITOR).map(row => row.event), ['role_revoked']);
+  assert.equal((await f.call('/api/admin/session', { email: EDITOR })).status, 403);
+  assert.equal((await f.call(path, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 1 } })).status, 404);
+});
+
 test('HTTP editorial commands cannot bypass an article owner gate and owner approval queues one publication', async t => {
   const f = await fixture(); t.after(f.close);
   let post = await json(await f.call(BASE, { method: 'POST', body: draft({ requireOwnerApproval: true, reviewerEmail: ADMIN }) }), 201);

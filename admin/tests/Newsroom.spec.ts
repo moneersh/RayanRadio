@@ -90,6 +90,16 @@ describe('Newsroom access and administration', () => {
     await button(view, 'Confirm revoke').trigger('click'); await flushPromises();
     expect(JSON.parse(String(writes()[0][1].body))).toEqual({ email: member.email, revision: 3 });
   });
+  it('requires confirmation before permanently deleting a user and submits the saved revision', async () => {
+    const view = await open(NewsroomUsers, { session: owner });
+    await button(view, 'Delete user').trigger('click'); expect(writes()).toHaveLength(0);
+    await button(view, 'Confirm delete').trigger('click'); await flushPromises();
+    const deletion = writes()[0];
+    expect(deletion[0]).toBe(`/api/admin/newsroom/members/${encodeURIComponent(member.email)}`);
+    expect(deletion[1].method).toBe('DELETE');
+    expect(JSON.parse(String(deletion[1].body))).toEqual({ revision: member.revision });
+    expect(view.get('[role="status"]').text()).toContain('User deleted permanently.');
+  });
   it('makes settings read-only for an editor and localizes the screen in Arabic', async () => {
     const view = await open(NewsroomSettings, { session: editor, locale: 'ar' });
     expect(view.attributes('dir')).toBe('rtl'); expect(view.get('h1').text()).toBe('إعدادات غرفة الأخبار');
