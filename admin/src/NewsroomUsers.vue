@@ -199,7 +199,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
           :aria-label="t('Newsroom team', 'فريق غرفة الأخبار')"
         >
           <h2>{{ t('Newsroom team', 'فريق غرفة الأخبار') }}</h2><p class="newsroom-help">
-            {{ t('Staff sign in through Google. Access takes effect from the saved role and categories.', 'يسجّل الموظفون الدخول عبر Google، وتُطبَّق الصلاحيات وفق الدور والأقسام المحفوظة.') }}
+            {{ t('Active staff sign in with their saved Google email. Roles and category access apply automatically. Revoking access blocks the Newsroom immediately.', 'يسجّل الموظفون المفعّلون الدخول بحساب Google المرتبط بالبريد المحفوظ. تُطبَّق الأدوار وصلاحيات الأقسام تلقائياً، ويُمنع الوصول إلى غرفة الأخبار فور إلغاء الصلاحية.') }}
           </p>
           <ul class="newsroom-member-list">
             <li

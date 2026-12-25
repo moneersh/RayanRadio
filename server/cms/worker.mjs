@@ -40,6 +40,7 @@ import { HrStore } from './hr/store.mjs';
 import { authenticateNewsroomAccess, newsroomIdentity, handleNewsroomAdmin, readNewsroomAnnouncement } from './newsroom-access.mjs';
 import { createNewsroomEditorial } from './newsroom-editorial.mjs';
 import { createNewsroomNotifications } from './newsroom-notifications.mjs';
+import { createNewsroomAdmission, NEWSROOM_ADMISSION_EVALUATE_PATH, NEWSROOM_ADMISSION_KEYS_PATH } from './newsroom-admission.mjs';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
@@ -186,6 +187,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   publishingCenter = createPublishingCenter({ provider: createPublishingProvider(), enforceNewsroom: true }),
   newsroomEditorial = createNewsroomEditorial({ center: publishingCenter }),
   newsroomNotifications = createNewsroomNotifications({ logger }),
+  newsroomAdmission = createNewsroomAdmission(),
   publishingPage = renderPublishingVue,
   publishingDiscovery = createPublishingDiscovery({ logger,
     // Same-zone fetch would bypass /news Worker routes. Render the exact public
@@ -218,6 +220,9 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
         return new Response(status === 204 ? null : JSON.stringify(data), { status, headers });
       };
       try {
+        if (path === NEWSROOM_ADMISSION_EVALUATE_PATH || path === NEWSROOM_ADMISSION_KEYS_PATH) {
+          return await newsroomAdmission.handle(request, env);
+        }
         if (path === '/stream') {
           if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
           if (url.search) throw new CmsError('invalid_query', 400);
