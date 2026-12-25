@@ -107,6 +107,35 @@ Stable notification IDs, bounded requests/responses and backoff limit delivery t
 
 Outbox event/recipient metadata supports delivery; contact receipts retain fingerprints/status without message bodies. Apply the organization's audit/history/outbox retention policy before prolonged operation. Owner sees aggregate queued/sent/attention-needed counts in Settings. The connection indicator confirms a binding, not Google credential validity or inbox delivery.
 
+## Private staff directory and Google intake
+
+**User management** now separates private staff contact information from website access. Owner can save first name, last name, Google email, phone and optional Facebook, Instagram, YouTube, TikTok, WhatsApp, LinkedIn, X/Twitter, Telegram, Snapchat, Threads, GitHub and personal website links. Both names are required once contact information is supplied; phone is optional for an Owner's direct entry. A bare role assignment still works without a new profile. Existing display names are retained rather than guessed into first/last names. Saving structured names also updates the reviewer display name.
+
+Private profiles are keyed by email in `newsroom_staff_profiles`, independently of memberships. Owner may edit the permanent Owner's contact information through **Edit contact** without changing Owner authority. Profile writes and profile-related membership display changes use optimistic revisions and transactional audit/queue effects. An access save cannot silently overwrite a concurrently changed contact profile. Reviewers and Managers' Writer-category screens receive no private phone/social data; public staff biographies and the public Newsroom endpoint remain separate.
+
+The prepared Google resources belong in the requested private folder:
+
+| Resource | Link or identifier |
+| --- | --- |
+| Form editor | [Rayan FM staff information form](https://docs.google.com/forms/d/1R1niQSe7Ix0fistPN6seDAbhiPAdAt2D5zhah8hk8ZE/edit) |
+| Response spreadsheet | [Staff form responses](https://docs.google.com/spreadsheets/d/15AAYDtdYgRdjtZQaXQJOhXtNiN1Sz9ZsHUwY0oyDc2o/edit) |
+| Private folder | [Staff information folder](https://drive.google.com/drive/folders/1AVB193M6yBuEDKH3qGmtvPbUnUXszYA-) |
+| Bound Apps Script project | `1oy9ZPfnTKLs3ctqxPThMMy3ItAg7Ze9CqjK1J9gJjfz-lVnB0QhmWLR_` |
+
+The form collects a **verified Google respondent email**, required first/last names, required phone, the twelve optional social links and required consent. It has no free-text email question: automation uses `FormResponse.getRespondentEmail()`. Response editing and respondent access to the results summary are disabled. Do not publish the response spreadsheet or broaden folder sharing when enabling the form.
+
+**Google automation activation is pending one-time Owner authorization.** The form and linked spreadsheet being present does not mean submission ingestion or notifications are active. Reviewed source lives in `automation/google-forms/staff-intake.gs` with manifest `automation/google-forms/appsscript.json`. The Owner must authorize the bound project and install its submission/retry triggers. Read back only the project's expected Google OIDC audience, then configure `STAFF_INTAKE_GOOGLE_AUDIENCE` on the CMS together with the exact `STAFF_INTAKE_FORM_ID`. Keep full bearer tokens out of source, logs and browser assets. Without the configured audience, the integration endpoint fails closed with setup-required status rather than accepting submissions.
+
+`POST /api/integrations/staff-intake` accepts only the configured form's bounded submission envelope authenticated by Google's signed identity token: Google issuer, pinned audience, verified email and the single Owner email must match. The Google identity is the trigger's executing Owner; the separately collected verified respondent email identifies the staff profile and confirmation recipient. A form submission ID is immutable/idempotent; replaying identical content returns the saved result, while different content under that ID conflicts. No form input can supply an access role, publishing grant or CMS actor.
+
+Accepted ingestion stores a **pending review** response in `newsroom_staff_intake` and atomically queues two email receipts: a short acknowledgment to the verified respondent and a review notice to `rayanfm90.2@gmail.com`. The acknowledgment confirms receipt only. The Owner notice links to User management and contains the submitted contact details; full links remain available in the private CMS. These emails do not claim a role or sign-in privilege has been granted.
+
+Owner reviews pending responses in User management. **Accept contact details** saves the private profile and queues Google Contacts synchronization; an existing profile needs a named replacement confirmation and its current profile revision. **Dismiss** retains the reviewed response without changing the saved profile. Neither operation creates a membership or changes a role, activation, publishing grant or category scope. Role assignment remains a separate deliberate Owner operation. New names may update an existing membership's display name/revision while retaining its access settings.
+
+Private binding `STAFF_DIRECTORY` targets the existing `rayan-fm-contact-api` entrypoint `StaffDirectoryService`. Its `/contact` handler resolves the canonical email in the station's Google account, updates the structured name and staff-managed phone/URLs, and adds the exact user label **Staff**, creating that label if necessary. Unrelated labels, email addresses, notes, phones and URLs are preserved. Multiple exact contact matches or uncertain creation stop for review rather than selecting an arbitrary person or blindly creating a duplicate. This path shares canonical-email ownership with recruitment and serializes Google mutations; it does not create a second OAuth account or grant recruitment access.
+
+`newsroom_staff_jobs` retains stable job IDs across retries for contact synchronization and the two submission emails. The private sender owns durable provider receipts; contact migration `0006_staff_directory.sql` adds hash/resource/version/lock metadata, without copying private profile text into receipt rows. Outdated pending contact jobs are superseded by the current profile version. Queues use bounded retries/backoff; ambiguous outcomes require reconciliation in Google Contacts or the existing email receipts. UI retries are allowed only for pending/failed contact jobs at the saved profile revision, never for an ambiguous result. **Queued** is not a delivery confirmation; **Saved as Staff** appears only after the synchronization receipt completes.
+
 ## Migration and activation
 
 | Migration | Purpose and preservation |
@@ -117,6 +146,7 @@ Outbox event/recipient metadata supports delivery; contact receipts retain finge
 | `0027_newsroom_member_names.sql` | Optional display names without changing authority. |
 | `0028_breaking_news_expiry.sql` | Nullable announcement duration/deadlines and live deadline; preserves existing visibility/permissions. |
 | `0029_newsroom_role_catalog.sql` | Editable lower-role catalog, general/livestream kinds and publication requester; preserves old member grants/scopes/activation/versions/tokens and existing content/receipts/live settings/history. |
+| `0030_staff_directory.sql` | Adds private staff profiles, pending/reviewed form intake and durable contact/email jobs. Does not seed contacts, send mail, assign roles or change existing staff grants/content. |
 
 Migration 29 maps `editor → writer`, `admin → manager`, and old review-only `manager → publisher`. **Old Manager `canPublish=0` stays zero**: the new name does not activate publishing. Nonprimary old `owner` rows become inert `legacy-owner`; pinned Owner stays intrinsic/unassignable. Existing announcements become `general` without content/token changes. Approved/queued publication authority comes from the latest publish/schedule audit actor, falling back to the post updater. Existing opted-in direct Breaking News grants remain effective when the migrated member still meets current requirements.
 
@@ -125,11 +155,12 @@ The release helper requires applied migration records and required schema column
 Activation is separate from local development:
 
 1. Verify the intended Cloudflare account, existing CMS/contact resources and recovery procedure. Inspect migrations, then apply reviewed CMS migrations with `npm run cms:d1:migrate:remote`. Do not reset/recreate D1.
-2. Confirm contact migrations `0004_hr_notification_receipts.sql` and `0005_hr_contact_sync.sql` and existing station Gmail configuration. Deploy contact using `npm run contact:worker:deploy` before CMS when updated notification handling is needed. This change adds no contact migration.
+2. Confirm contact migrations `0004_hr_notification_receipts.sql`, `0005_hr_contact_sync.sql` and `0006_staff_directory.sql` and the existing station Gmail/People configuration. Apply the reviewed contact migration and deploy contact using `npm run contact:worker:deploy` before CMS so `StaffDirectoryService` is available. Preserve existing OAuth credentials and all receipts.
 3. If admission signing is not already configured, provision an RSA signing JWK with stable `kid` using established tooling. Store private JSON only in server secret `CMS_NEWSROOM_ADMISSION_JWK` using `npx wrangler secret put CMS_NEWSROOM_ADMISSION_JWK --config deployment/cms/wrangler.jsonc`. Keep it out of source/logs/browser assets, preserve it across normal releases and coordinate rotation with Access's public-key cache.
 4. Deploy through `npm run cms:deploy`, then release the public Vue build through the existing site process. Verify public-only key material and rejection of unsigned evaluation requests before configuring Access. Existing databases/Cron schedules remain.
 5. Configure Google-only Access and External Evaluation above, preserving the Owner exact-email policy and application identity. Later membership changes need no Cloudflare policy edits or management credentials.
 6. As Owner, review the migrated catalog/preserved grants and assign roles/scopes. Verify active admission, unassigned-account rejection and revoked-request/sign-in rejection. With controlled content, check direct Publisher edits, restricted Publisher denials, Manager/Owner approvals, livestream slot isolation and one authorized onboarding email. Membership save does not independently verify Access policy/inbox delivery.
+7. For staff intake, verify the private Form/Sheet folder locations and settings above. Obtain the Owner's one-time Google authorization, install the reviewed bound-script triggers, then configure the exact OIDC audience. `STAFF_INTAKE_FORM_URL`, `STAFF_INTAKE_RESPONSE_SHEET_URL` and `STAFF_INTAKE_FOLDER_URL` supply the Owner's resource links. Verify one controlled real submission and its two delivery receipts only when authorized; local tests never submit a live staff response or send test mail.
 
 Local tests mock providers; they do not send production mail, grant real access, change Access policy or apply remote migrations. Worker rollback does not roll back D1. Before returning to code predating these checks, pause new publishing and reconcile/cancel pending work: older code does not enforce catalog/owner gates. Preserve additive schema, articles, delivery receipts and audit/mail history.
 
@@ -146,6 +177,12 @@ Protected writes retain same-origin checks, session CSRF, write limits, optimist
 | `PUT /api/admin/newsroom/roles` or `/:id` | Owner saves `{id,nameAr,nameEn,profile,permissions,active,revision?}`. Existing roles require revision; new roles omit it. Reserved IDs and unknown/inconsistent capabilities are rejected. |
 | `DELETE /api/admin/newsroom/roles/:id` | Owner retires using `{revision}`; keeps assignments/history, disables authority and queues affected-member notices. |
 | `/api/admin/newsroom/members` | Owner lists/assigns/updates/disables roles/grants. A Manager-capable GET returns its permitted Writer assignment view. Collection DELETE disables with `{email,revision}`. |
+| `GET/PUT /api/admin/newsroom/staff/profiles` | Owner-only private profiles; PUT uses `{email,firstName,lastName,phone,socialLinks,revision}` with `null` for a new profile. No role/access assignment. |
+| `POST /api/admin/newsroom/staff/profiles/:email/retry` | Owner retries a pending/failed contact job using the current `{revision}`; ambiguous outcomes require manual reconciliation. |
+| `GET /api/admin/newsroom/staff/intake` | Owner-only submitted profiles/current-profile revisions and the configured form/spreadsheet/folder links. |
+| `POST /api/admin/newsroom/staff/intake/:submissionId/accept` | Owner accepts using `{revision,profileRevision}`; saves the profile and contact job without granting membership. |
+| `POST /api/admin/newsroom/staff/intake/:submissionId/dismiss` | Owner dismisses using `{revision}` without changing profile or access. |
+| `POST /api/integrations/staff-intake` | Google OIDC-authenticated submission from the pinned Form/Owner/audience; stores pending review and queues submitter/Owner acknowledgments. Not a browser sign-in endpoint. |
 | `DELETE /api/admin/newsroom/members/:email` | Owner permanently removes with `{revision}`, audit and revocation notice; pinned Owner is immutable. |
 | `GET/PUT /api/admin/newsroom/writer-categories` | Lists eligible Writers/categories or saves `{email,categoryIds,revision}` with current target/actor scope checks; cannot change roles/activation/grants. |
 | `/api/admin/newsroom/categories` | Scoped GET and capability-governed policy PUT with revision for existing entries; collection DELETE disables. |

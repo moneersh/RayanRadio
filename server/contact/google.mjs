@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { normalizeStaffProfile } from '../../shared/newsroom-staff.mjs';
 
 export const CONTACT_SENDER = 'rayanfm90.2@gmail.com';
 export const CONTACT_RECIPIENT = 'inquiries@rayanfm.net';
@@ -17,6 +18,11 @@ const contactResource = /^people\/[A-Za-z0-9_-]+$/;
 const contactPropagationMs = 30000;
 const contactFields = 'names,emailAddresses,metadata,biographies,birthdays';
 const applicantContactFields = 'names,emailAddresses,phoneNumbers,metadata';
+const staffContactFields = 'names,emailAddresses,phoneNumbers,urls,metadata';
+const staffPhoneType = 'Rayan FM Staff';
+const staffUrlPrefix = 'Rayan FM Staff · ';
+const staffNameExtras = ['honorificPrefix', 'middleName', 'honorificSuffix', 'phoneticFullName', 'phoneticGivenName', 'phoneticFamilyName',
+  'phoneticMiddleName', 'phoneticHonorificPrefix', 'phoneticHonorificSuffix'];
 const contactGroupResource = /^contactGroups\/[A-Za-z0-9_-]{1,100}$/;
 
 function referenceNote(reference) {
@@ -456,7 +462,151 @@ export function createGoogleClient({ env = process.env, fetchImpl = globalThis.f
     return saved;
   }
 
+  function staffPerson(value, expectedResourceName = null) {
+    const person = applicantPerson(value, expectedResourceName);
+    if (person.urls !== undefined && (!Array.isArray(person.urls) || person.urls.some(url => !url || typeof url !== 'object' || typeof url.value !== 'string'))
+      || person.names !== undefined && (!Array.isArray(person.names) || person.names.some(name => !name || typeof name !== 'object' || Array.isArray(name)))) {
+      throw new GoogleApiError('google_invalid_contact_response', { retryable: true });
+    }
+    return person;
+  }
+
+  const staffGroup = group => {
+    if (!group || typeof group !== 'object' || !contactGroupResource.test(group.resourceName || '')
+      || group.name !== 'Staff' || group.groupType !== 'USER_CONTACT_GROUP') throw new GoogleApiError('google_staff_group_mismatch');
+    return { resourceName: group.resourceName };
+  };
+  async function findStaffGroup() {
+    const matches = new Map(), pages = new Set();
+    let pageToken;
+    do {
+      const url = new URL('https://people.googleapis.com/v1/contactGroups');
+      url.searchParams.set('pageSize', '1000'); url.searchParams.set('groupFields', 'name,groupType');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const response = await api(url.toString());
+      if (!response || typeof response !== 'object' || Array.isArray(response)
+        || response.contactGroups !== undefined && !Array.isArray(response.contactGroups)
+        || response.nextPageToken !== undefined && typeof response.nextPageToken !== 'string') throw new GoogleApiError('google_invalid_contact_response', { retryable: true });
+      for (const group of response.contactGroups || []) if (group?.name === 'Staff') {
+        const valid = staffGroup(group); matches.set(valid.resourceName, valid);
+      }
+      pageToken = response.nextPageToken;
+      if (pageToken && (pages.has(pageToken) || pages.size >= 49)) throw new GoogleApiError('google_contact_lookup_limit', { retryable: true });
+      if (pageToken) pages.add(pageToken);
+    } while (pageToken);
+    if (matches.size > 1) throw new GoogleApiError('google_staff_group_mismatch');
+    return [...matches.values()][0] || null;
+  }
+  async function ensureStaffGroup(knownResourceName = null) {
+    if (knownResourceName !== null) {
+      if (!contactGroupResource.test(knownResourceName)) throw new GoogleApiError('google_invalid_contact_group');
+      const known = await api(`https://people.googleapis.com/v1/${knownResourceName}?groupFields=name,groupType`, {}, { allowNotFound: true });
+      if (known !== undefined) return staffGroup(known);
+    }
+    const found = await findStaffGroup();
+    if (found) return found;
+    try {
+      return staffGroup(await api('https://people.googleapis.com/v1/contactGroups', {
+        method: 'POST', body: JSON.stringify({ contactGroup: { name: 'Staff' }, readGroupFields: 'name,groupType' }),
+      }));
+    } catch (error) {
+      // Google enforces unique group names. A concurrent creator or lost
+      // create response is reconciled through a fresh exact-name lookup.
+      if (error.status !== 409) throw error;
+      const raced = await findStaffGroup();
+      if (!raced) throw new GoogleApiError('google_contact_pending', { retryable: true });
+      return raced;
+    }
+  }
+  function staffValues(profile, person = null) {
+    const oldName = person?.names?.[0] || {};
+    // Retain unrelated writable name details. A stale unstructuredName is an
+    // alternative full-name representation, so the saved structured name wins.
+    const retainedName = Object.fromEntries(staffNameExtras.filter(key => typeof oldName[key] === 'string').map(key => [key, oldName[key]]));
+    const names = [{ ...retainedName, givenName: profile.firstName, familyName: profile.lastName }];
+    const phoneNumbers = (person?.phoneNumbers || []).filter(phone => phone.type !== staffPhoneType)
+      .map(phone => ({ value: phone.value, ...(typeof phone.type === 'string' ? { type: phone.type } : {}) }));
+    if (profile.phone && !phoneNumbers.some(phone => phone.value.trim() === profile.phone)) phoneNumbers.push({ value: profile.phone, type: staffPhoneType });
+    const urls = (person?.urls || []).filter(url => typeof url.type !== 'string' || !url.type.startsWith(staffUrlPrefix))
+      .map(url => ({ value: url.value, ...(typeof url.type === 'string' ? { type: url.type } : {}) }));
+    for (const [platform, value] of Object.entries(profile.socialLinks)) if (value && !urls.some(url => url.value === value)) urls.push({ value, type: staffUrlPrefix + platform });
+    return { names, phoneNumbers, urls };
+  }
+  async function saveStaffPerson(person, profile) {
+    const values = staffValues(profile, person);
+    const strip = (items, fields) => (items || []).map(item => Object.fromEntries(fields.filter(key => typeof item[key] === 'string').map(key => [key, item[key]])));
+    const previous = { names: strip(person.names, [...staffNameExtras, 'givenName', 'familyName']),
+      phoneNumbers: strip(person.phoneNumbers, ['value', 'type']), urls: strip(person.urls, ['value', 'type']) };
+    const fields = Object.keys(values).filter(key => JSON.stringify(values[key]) !== JSON.stringify(previous[key]));
+    if (fields.length) {
+      const sources = person.metadata?.sources;
+      if (!Array.isArray(sources) || !sources.some(source => source?.type === 'CONTACT' && typeof source.id === 'string' && source.id
+        && typeof source.etag === 'string' && source.etag)) throw new GoogleApiError('google_missing_contact_etag', { retryable: true });
+      const url = new URL(`https://people.googleapis.com/v1/${person.resourceName}:updateContact`);
+      url.searchParams.set('updatePersonFields', fields.join(',')); url.searchParams.set('personFields', staffContactFields); url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
+      const updated = staffPerson(await api(url.toString(), { method: 'PATCH', body: JSON.stringify({ resourceName: person.resourceName,
+        metadata: { sources }, ...Object.fromEntries(fields.map(key => [key, values[key]])) }) }), person.resourceName);
+      if (!matchesEmail(updated, profile.email)) throw new GoogleApiError('google_contact_email_mismatch');
+    }
+    return rememberContact(profile.email, person.resourceName);
+  }
+  async function resolveStaffContact(value, knownResourceName = null) {
+    const profile = normalizeStaffProfile(value);
+    if (!profile) throw new GoogleApiError('google_invalid_staff_contact');
+    if (knownResourceName !== null && !contactResource.test(knownResourceName)) throw new GoogleApiError('google_invalid_contact_id');
+    const known = knownResourceName || recentContacts.get(profile.email)?.resourceName;
+    if (known) {
+      const result = await api(`https://people.googleapis.com/v1/${known}?personFields=${staffContactFields}&sources=READ_SOURCE_TYPE_CONTACT`, {}, { allowNotFound: true });
+      if (result === undefined || result?.metadata?.deleted === true) throw new GoogleApiError('google_contact_pending', { retryable: true });
+      const person = staffPerson(result, known);
+      if (!matchesEmail(person, profile.email)) throw new GoogleApiError('google_contact_email_mismatch');
+      return saveStaffPerson(person, profile);
+    }
+    const matches = new Map(), pages = new Set();
+    let pageToken;
+    do {
+      const url = new URL('https://people.googleapis.com/v1/people/me/connections');
+      url.searchParams.set('personFields', staffContactFields); url.searchParams.set('pageSize', '1000'); url.searchParams.set('sources', 'READ_SOURCE_TYPE_CONTACT');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const result = await api(url.toString());
+      if (!result || typeof result !== 'object' || Array.isArray(result) || result.connections !== undefined && !Array.isArray(result.connections)
+        || result.nextPageToken !== undefined && typeof result.nextPageToken !== 'string') throw new GoogleApiError('google_invalid_contacts_response', { retryable: true });
+      for (const raw of result.connections || []) { const person = staffPerson(raw); if (matchesEmail(person, profile.email)) matches.set(person.resourceName, person); }
+      if (matches.size > 1) throw new GoogleApiError('google_multiple_contact_matches', { ambiguous: true });
+      pageToken = result.nextPageToken;
+      if (pageToken && (pages.has(pageToken) || pages.size >= 49)) throw new GoogleApiError('google_contact_lookup_limit', { retryable: true });
+      if (pageToken) pages.add(pageToken);
+    } while (pageToken);
+    const found = [...matches.values()][0];
+    if (found) return saveStaffPerson(found, profile);
+    const result = await api(`https://people.googleapis.com/v1/people:createContact?personFields=${staffContactFields}`, {
+      method: 'POST', body: JSON.stringify({ ...staffValues(profile), emailAddresses: [{ value: profile.email }] }),
+    }, { mail: true });
+    try {
+      const person = staffPerson(result);
+      if (!matchesEmail(person, profile.email)) throw new GoogleApiError('google_contact_email_mismatch');
+      return rememberContact(profile.email, person.resourceName, now());
+    } catch (error) { error.ambiguous = true; throw error; }
+  }
+  const serializedContact = operation => {
+    const task = contactQueue.then(operation); contactQueue = task.catch(() => {}); return task;
+  };
+
   return {
+    ensureStaffGroup(resourceName = null) { return serializedContact(() => ensureStaffGroup(resourceName)); },
+    resolveStaffContact(profile, resourceName = null) { return serializedContact(() => resolveStaffContact(profile, resourceName)); },
+    labelStaffContact(resourceName, groupResourceName) {
+      return serializedContact(async () => {
+        if (!contactResource.test(resourceName || '') || !contactGroupResource.test(groupResourceName || '')) throw new GoogleApiError('google_invalid_contact_id');
+        const result = await api(`https://people.googleapis.com/v1/${groupResourceName}/members:modify`, { method: 'POST', body: JSON.stringify({ resourceNamesToAdd: [resourceName] }) });
+        if (!result || typeof result !== 'object' || Array.isArray(result)
+          || Object.keys(result).some(key => !['notFoundResourceNames', 'canNotRemoveLastContactGroupResourceNames'].includes(key))
+          || ['notFoundResourceNames', 'canNotRemoveLastContactGroupResourceNames'].some(key => result[key] !== undefined && (!Array.isArray(result[key]) || result[key].length))) {
+          throw new GoogleApiError('google_contact_membership_failed', { retryable: true });
+        }
+        return { resourceName };
+      });
+    },
     async validateApplicantGroup(resourceName) {
       if (typeof resourceName !== 'string' || !contactGroupResource.test(resourceName)) throw new GoogleApiError('google_invalid_contact_group');
       const group = await api(`https://people.googleapis.com/v1/${resourceName}?groupFields=name,groupType`);

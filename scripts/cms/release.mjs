@@ -32,6 +32,9 @@ export const RADIO_COLUMNS = Object.freeze({
   cms_radio_audience: ['id', 'revision', 'snapshot_json', 'updated_at'],
 });
 export const NEWSROOM_COLUMNS = Object.freeze({
+  newsroom_staff_profiles: ['email', 'first_name', 'last_name', 'phone', 'social_links_json', 'revision', 'source', 'source_submission_id', 'created_at', 'updated_at', 'updated_by', 'mutation_token'],
+  newsroom_staff_intake: ['submission_id', 'form_id', 'fingerprint', 'submitted_at', 'email', 'first_name', 'last_name', 'phone', 'social_links_json', 'consent', 'state', 'revision', 'reviewed_at', 'reviewed_by', 'created_at', 'updated_at', 'mutation_token'],
+  newsroom_staff_jobs: ['id', 'kind', 'entity_id', 'email', 'profile_revision', 'payload_json', 'dedupe_key', 'status', 'attempts', 'next_attempt_at', 'lease_token', 'lease_until', 'last_error', 'created_at', 'updated_at', 'completed_at', 'mutation_token'],
   newsroom_roles: ['id','name_ar','name_en','profile','permissions_json','active','built_in','revision','updated_at','updated_by','mutation_token','deleted_at'],
   newsroom_memberships: ['email', 'display_name', 'role', 'active', 'category_ids_json', 'can_publish', 'can_publish_announcements', 'can_publish_breaking_news', 'revision', 'updated_at', 'updated_by', 'mutation_token'],
   newsroom_categories: ['id', 'name_ar', 'name_en', 'owner_approval', 'active', 'revision', 'updated_at', 'updated_by', 'mutation_token'],
@@ -91,10 +94,16 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   if (!migrations.includes('0026_announcement_lifecycle.sql')) throw new Error('CMS release requires the local named announcement, translation and lifecycle migration.');
   if (!migrations.includes('0028_breaking_news_expiry.sql')) throw new Error('CMS release requires the local Breaking News duration and expiry migration.');
   if (!migrations.includes('0029_newsroom_role_catalog.sql')) throw new Error('CMS release requires the local Newsroom role catalog migration.');
+  if (!migrations.includes('0030_staff_directory.sql')) throw new Error('CMS release requires the local staff directory migration.');
   const emailBindings = Array.isArray(config.services) ? config.services.filter(service => service?.binding === 'NEWSROOM_EMAIL') : [];
   if (emailBindings.length !== 1 || emailBindings[0].service !== 'rayan-fm-contact-api'
     || emailBindings[0].entrypoint !== 'NewsroomEmailService' || emailBindings[0].environment !== undefined) {
     throw new Error('CMS release Newsroom email binding identity does not match the reviewed private contact service entrypoint.');
+  }
+  const staffBindings = Array.isArray(config.services) ? config.services.filter(service => service?.binding === 'STAFF_DIRECTORY') : [];
+  if (staffBindings.length !== 1 || staffBindings[0].service !== 'rayan-fm-contact-api'
+    || staffBindings[0].entrypoint !== 'StaffDirectoryService' || staffBindings[0].environment !== undefined) {
+    throw new Error('CMS release staff directory binding identity does not match the reviewed private contact service entrypoint.');
   }
   return { ...CMS_RELEASE, configPath, migrations };
 }

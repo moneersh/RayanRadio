@@ -66,6 +66,7 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.ok(service.migrations.includes('0020_content_discovery.sql'));
   assert.ok(service.migrations.includes('0023_radio_audience.sql'));
   assert.ok(service.migrations.includes('0024_newsroom.sql'));
+  assert.ok(service.migrations.includes('0030_staff_directory.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -84,6 +85,21 @@ test('Newsroom release requires its checked-in migration and the exact private e
     const config = ts.parseConfigFileTextToJson(f.configPath, readFileSync(f.configPath, 'utf8')).config;
     change(config); writeFileSync(f.configPath, JSON.stringify(config));
     assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /Newsroom email binding identity/);
+  }
+});
+
+test('staff directory release requires the exact private station contact service binding', t => {
+  for (const change of [
+    config => { config.services = config.services.filter(service => service.binding !== 'STAFF_DIRECTORY'); },
+    config => { config.services.find(service => service.binding === 'STAFF_DIRECTORY').service = 'different-contact-worker'; },
+    config => { config.services.find(service => service.binding === 'STAFF_DIRECTORY').entrypoint = 'HrContactsService'; },
+    config => { config.services.find(service => service.binding === 'STAFF_DIRECTORY').environment = 'staging'; },
+    config => { config.services.push({ binding: 'STAFF_DIRECTORY', service: 'rayan-fm-contact-api', entrypoint: 'StaffDirectoryService' }); },
+  ]) {
+    const f = configurationFixture(); t.after(f.close);
+    const config = ts.parseConfigFileTextToJson(f.configPath, readFileSync(f.configPath, 'utf8')).config;
+    change(config); writeFileSync(f.configPath, JSON.stringify(config));
+    assert.throws(() => loadCmsRelease({ rootDir: f.rootDir, env: {} }), /staff directory binding identity/);
   }
 });
 
@@ -132,6 +148,16 @@ test('the role catalog migration must be reviewed and applied before a CMS relea
   const missing = configurationFixture(); t.after(missing.close);
   rmSync(path.join(missing.rootDir, 'deployment/cms/migrations/0029_newsroom_role_catalog.sql'));
   assert.throws(() => loadCmsRelease({ rootDir: missing.rootDir, env: {} }), /local Newsroom role catalog migration/);
+});
+
+test('staff directory migration is required locally and pending remote storage blocks release without writes', async t => {
+  const f = cloudflare({ pending: ['0030_staff_directory.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0030_staff_directory.sql/);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply') || args.includes('secret')), false);
+  assert.ok(f.calls.every(args => args[0] === 'd1' && ['info', 'execute'].includes(args[1])));
+  const missing = configurationFixture(); t.after(missing.close);
+  rmSync(path.join(missing.rootDir, 'deployment/cms/migrations/0030_staff_directory.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: missing.rootDir, env: {} }), /local staff directory migration/);
 });
 
 test('pending discovery storage blocks deployment before any announcement or remote mutation', async () => {
@@ -348,6 +374,7 @@ test('Newsroom preflight requirements match the additive migration without repla
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0028_breaking_news_expiry.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0029_newsroom_role_catalog.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0030_staff_directory.sql', import.meta.url), 'utf8'));
     for (const [table, required] of Object.entries(NEWSROOM_COLUMNS)) {
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.deepEqual(new Set(required), new Set(actual), table);
