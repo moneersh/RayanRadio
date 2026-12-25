@@ -5,7 +5,7 @@ import NewsroomUsers from '../src/NewsroomUsers.vue';
 import NewsroomSettings from '../src/NewsroomSettings.vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import { ApiError } from '../src/api';
-import { newsroomAccess, type NewsroomMember } from '../src/newsroom';
+import { announcementAccess, announcementPublish, newsroomAccess, newsroomOwner, platformOwner, type NewsroomMember } from '../src/newsroom';
 import { publishingSession, type PublishingPost } from '../src/publishing';
 import type { AdminSession } from '../src/types';
 
@@ -65,10 +65,45 @@ describe('Newsroom access and administration', () => {
     session = { ...editor, newsroomPermissions: [] }; window.dispatchEvent(new Event('focus')); await flushPromises();
     expect(view.find('.cms-section').exists()).toBe(false);
   });
-  it('never loads or exposes user management for an assigned Newsroom owner', async () => {
-    const limitedOwner = { ...editor, newsroomRole: 'owner' as const, newsroomCategories: null, newsroomCanPublish: true };
+  it('rejects a legacy delegated-owner role even when an old session claims owner privileges', async () => {
+    const limitedOwner = { ...editor, newsroomRole: 'owner' as const, newsroomCategories: null, newsroomCanPublish: true, newsroomCanPublishAnnouncements: true, platformOwner: true };
+    expect(platformOwner(limitedOwner)).toBe(false); expect(newsroomOwner(limitedOwner)).toBe(false); expect(newsroomAccess(limitedOwner)).toBe(false);
+    expect(announcementAccess(limitedOwner)).toBe(false); expect(announcementPublish(limitedOwner)).toBe(false);
+    expect(platformOwner({ ...owner, email: 'RAYANFM90.2@GMAIL.COM', platformOwner: false })).toBe(true);
     const view = await open(NewsroomUsers, { session: limitedOwner });
     expect(view.text()).toContain('Only the platform owner'); expect(fixtures.request).not.toHaveBeenCalled();
+  });
+  it.each(['ar', 'en'] as const)('offers only the three staff roles in %s', async locale => {
+    const view = await open(NewsroomUsers, { session: owner, locale });
+    const options = view.findAll('#newsroom-member-role option');
+    expect(options.map(option => option.attributes('value'))).toEqual(['admin', 'manager', 'editor']);
+    expect(options.map(option => option.text())).toEqual(locale === 'ar' ? ['مسؤول', 'مدير', 'محرّر'] : ['Admin', 'Manager', 'Editor']);
+    expect(view.text()).toContain(locale === 'ar' ? 'للمنصة مالك واحد' : 'The platform has one owner.');
+  });
+  it('does not open the workspace for another account with a delegated-owner session', async () => {
+    session = { ...editor, newsroomRole: 'owner', platformOwner: true, newsroomPermissions: ['newsroom.access', 'newsroom.settings.manage', 'newsroom.members.manage'] };
+    window.history.replaceState(null, '', '/#/newsroom/users');
+    const view = await open(App);
+    expect(view.find('nav[aria-label="CMS sections"]').exists()).toBe(false);
+    expect(view.text()).toContain('Use an authorized Google account');
+  });
+  it('requires replacing a legacy owner membership with a supported role and clears inherited grants', async () => {
+    const original = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/members' && !options?.method
+      ? Promise.resolve({ members: [{ ...member, role: 'owner', categoryIds: null, canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true }], platformOwner: owner.email }) : original(path, options));
+    const view = await open(NewsroomUsers, { session: owner }); await button(view, 'Edit').trigger('click');
+    expect(view.get('#newsroom-member-role').element).toHaveProperty('value', 'editor');
+    expect(view.get('[role="status"]').text()).toContain('legacy role is no longer available');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ role: 'editor', canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false, revision: member.revision });
+  });
+  it('keeps the form intact when the server rejects a staff-role assignment', async () => {
+    const original = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => options?.method ? Promise.reject(new ApiError(400, 'newsroom_member_invalid')) : original(path, options));
+    const view = await open(NewsroomUsers, { session: owner }); await view.get('#newsroom-member-email').setValue('staff@example.com');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(1); expect(view.get('[role="alert"]').text()).toContain('Check the required fields');
+    expect(view.get('#newsroom-member-email').element).toHaveProperty('value', 'staff@example.com'); expect(view.find('[role="status"]').exists()).toBe(false);
   });
   it('saves a category-scoped admin grant with a fresh CSRF token and explicit publishing permission', async () => {
     const view = await open(NewsroomUsers, { session: owner });

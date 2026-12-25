@@ -2,6 +2,9 @@ import { ADMIN_EMAIL, createAccessAuthenticator } from './auth.mjs';
 import { CmsError } from './errors.mjs';
 
 export const NEWSROOM_ROLES = Object.freeze(['owner', 'admin', 'manager', 'editor']);
+export const ASSIGNABLE_NEWSROOM_ROLES = Object.freeze(['admin', 'manager', 'editor']);
+export const isNewsroomOwner = identity => identity?.email === ADMIN_EMAIL
+  && identity?.platformOwner === true && identity?.newsroomRole === 'owner';
 const categoryPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 const readPermissions = ['newsroom.access', 'newsroom.posts.read', 'newsroom.posts.create', 'newsroom.posts.edit-own', 'newsroom.categories.read', 'newsroom.settings.read', 'newsroom.reviewers.read'];
@@ -41,14 +44,14 @@ const scopes = raw => {
 export function createNewsroomAuthenticator({ resolveKeys, now } = {}) {
   return createAccessAuthenticator({ resolveKeys, now, authorizeEmail: async (email, env) => {
     if (email === ADMIN_EMAIL) return true;
-    try { return Boolean(await query(env, 'SELECT email FROM newsroom_memberships WHERE email=? AND active=1', email).first()); }
+    try { return Boolean(await query(env, "SELECT email FROM newsroom_memberships WHERE email=? AND active=1 AND role IN ('admin','manager','editor')", email).first()); }
     catch { return false; }
   } });
 }
 export const authenticateNewsroomAccess = createNewsroomAuthenticator();
 
 export function newsroomPermissions(role, { canPublish = false, canPublishAnnouncements = false, canPublishBreakingNews = false, platformOwner = false } = {}) {
-  if (!NEWSROOM_ROLES.includes(role)) return new Set();
+  if (!NEWSROOM_ROLES.includes(role) || role === 'owner' && !platformOwner) return new Set();
   const permissions = [...readPermissions];
   if (role !== 'editor') permissions.push('newsroom.posts.manage', 'newsroom.posts.review', 'newsroom.posts.approve', 'newsroom.posts.edit-request');
   if (role === 'owner' || role === 'admin' && canPublish) permissions.push('newsroom.posts.publish', 'newsroom.posts.schedule');
@@ -65,17 +68,16 @@ export async function newsroomIdentity(identity, env) {
   const platformOwner = identity?.email === ADMIN_EMAIL;
   if (platformOwner) return { ...identity, newsroomAccess: true, newsroomRole: 'owner', newsroomPermissions: newsroomPermissions('owner', { platformOwner: true }), newsroomCategories: null, newsroomCanPublish: true, newsroomCanPublishAnnouncements: true, newsroomCanPublishBreakingNews: true, cmsAccess: true, platformOwner: true };
   const row = await query(env, 'SELECT role,category_ids_json,can_publish,can_publish_announcements,can_publish_breaking_news FROM newsroom_memberships WHERE email=? AND active=1', identity?.email || '').first();
-  if (!row || !NEWSROOM_ROLES.includes(row.role)) fail();
+  if (!row || !ASSIGNABLE_NEWSROOM_ROLES.includes(row.role)) fail();
   const categoryIds = scopes(row.category_ids_json);
-  const canPublish = row.role === 'owner' || row.role === 'admin' && row.can_publish === 1;
-  const canPublishAnnouncements = row.role === 'owner' || row.role === 'admin' && row.can_publish_announcements === 1;
-  const canPublishBreakingNews = row.role === 'owner' || row.role === 'admin' && canPublish && row.can_publish_breaking_news === 1;
-  if (row.role === 'owner' && categoryIds !== null) fail();
+  const canPublish = row.role === 'admin' && row.can_publish === 1;
+  const canPublishAnnouncements = row.role === 'admin' && row.can_publish_announcements === 1;
+  const canPublishBreakingNews = row.role === 'admin' && canPublish && row.can_publish_breaking_news === 1;
   return { ...identity, newsroomAccess: true, newsroomRole: row.role, newsroomPermissions: newsroomPermissions(row.role, { canPublish, canPublishAnnouncements, canPublishBreakingNews }), newsroomCategories: categoryIds, newsroomCanPublish: canPublish, newsroomCanPublishAnnouncements: canPublishAnnouncements, newsroomCanPublishBreakingNews: canPublishBreakingNews, cmsAccess: false, platformOwner: false };
 }
 
 export function assertNewsroomCategory(identity, categoryId, { publish = false, manage = false } = {}) {
-  if (!NEWSROOM_ROLES.includes(identity?.newsroomRole) || !validCategoryId(categoryId)
+  if (!NEWSROOM_ROLES.includes(identity?.newsroomRole) || identity.newsroomRole === 'owner' && !isNewsroomOwner(identity) || !validCategoryId(categoryId)
     || identity.newsroomCategories !== null && (!Array.isArray(identity.newsroomCategories) || !identity.newsroomCategories.includes(categoryId))) fail('newsroom_category_forbidden');
   if (manage && !['owner', 'admin', 'manager'].includes(identity.newsroomRole)) fail();
   if (publish && (!identity.newsroomCanPublish || !['owner', 'admin'].includes(identity.newsroomRole))) fail('newsroom_publish_forbidden');
@@ -88,7 +90,7 @@ export async function getNewsroomCategory(env, id) {
   if (!row) fail('newsroom_category_invalid');
   return category(row);
 }
-const member = row => ({ email: row.email, role: row.role, active: row.active === 1, categoryIds: scopes(row.category_ids_json), canPublish: row.role === 'owner' || row.role === 'admin' && row.can_publish === 1, canPublishAnnouncements: row.role === 'owner' || row.role === 'admin' && row.can_publish_announcements === 1, canPublishBreakingNews: row.role === 'owner' || row.role === 'admin' && row.can_publish === 1 && row.can_publish_breaking_news === 1, revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
+const member = row => ({ email: row.email, role: row.role, active: row.active === 1 && ASSIGNABLE_NEWSROOM_ROLES.includes(row.role), categoryIds: scopes(row.category_ids_json), canPublish: row.role === 'admin' && row.can_publish === 1, canPublishAnnouncements: row.role === 'admin' && row.can_publish_announcements === 1, canPublishBreakingNews: row.role === 'admin' && row.can_publish === 1 && row.can_publish_breaking_news === 1, revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
 const settings = row => ({ announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1, liveNow: row.live_now === 1, revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
 
 /** Announcement projection deliberately excludes all staff and operational data. */
@@ -146,17 +148,16 @@ async function saveMember(request, env, identity) {
   let role = current?.role, active = false, categoryIds = current ? scopes(current.category_ids_json) : null, canPublish = false;
   let canPublishAnnouncements = current?.can_publish_announcements === 1, canPublishBreakingNews = current?.can_publish_breaking_news === 1;
   if (request.method === 'PUT') {
-    if (!NEWSROOM_ROLES.includes(input.role) || typeof input.active !== 'boolean' || typeof input.canPublish !== 'boolean') fail('newsroom_member_invalid', 400);
+    if (!ASSIGNABLE_NEWSROOM_ROLES.includes(input.role) || typeof input.active !== 'boolean' || typeof input.canPublish !== 'boolean') fail('newsroom_member_invalid', 400);
     if (input.categoryIds !== null && (!Array.isArray(input.categoryIds) || input.categoryIds.length < 1 || input.categoryIds.length > 50
       || input.categoryIds.some(id => !validCategoryId(id)) || new Set(input.categoryIds).size !== input.categoryIds.length)) fail('newsroom_member_invalid', 400);
     role = input.role; active = input.active; categoryIds = scopes(input.categoryIds); canPublish = input.canPublish;
     for (const key of ['canPublishAnnouncements', 'canPublishBreakingNews']) if (input[key] !== undefined && typeof input[key] !== 'boolean') fail('newsroom_member_invalid', 400);
     canPublishAnnouncements = input.canPublishAnnouncements ?? canPublishAnnouncements;
     canPublishBreakingNews = input.canPublishBreakingNews ?? canPublishBreakingNews;
-    if (role === 'owner') { canPublishAnnouncements = true; canPublishBreakingNews = true; }
     if (['manager', 'editor'].includes(role) && (canPublishAnnouncements || canPublishBreakingNews)
       || role === 'admin' && canPublishBreakingNews && !canPublish) fail('newsroom_member_invalid', 400);
-    if (role === 'owner' && (categoryIds !== null || !canPublish) || ['manager', 'editor'].includes(role) && canPublish) fail('newsroom_member_invalid', 400);
+    if (['manager', 'editor'].includes(role) && canPublish) fail('newsroom_member_invalid', 400);
     for (const id of categoryIds || []) await getNewsroomCategory(env, id);
   }
   const stamp = Date.now(), token = globalThis.crypto.randomUUID();
@@ -201,7 +202,7 @@ async function deleteMember(request, env, identity, rawEmail) {
 }
 
 async function saveCategory(request, env, identity) {
-  if (identity.newsroomRole !== 'owner') fail();
+  if (!isNewsroomOwner(identity)) fail();
   const input = await inputJson(request);
   fields(input, ['id', 'nameAr', 'nameEn', 'ownerApproval', 'active', 'revision']);
   if (!validCategoryId(input.id)) fail('newsroom_category_invalid', 400);
@@ -227,7 +228,7 @@ async function saveCategory(request, env, identity) {
 }
 
 async function saveSettings(request, env, identity) {
-  if (identity.newsroomRole !== 'owner') fail();
+  if (!isNewsroomOwner(identity)) fail();
   const input = await inputJson(request);
   fields(input, ['announcementAr', 'announcementEn', 'announcementEnabled', 'liveNow', 'revision']);
   revisionRequired(input.revision);
@@ -244,7 +245,7 @@ async function saveSettings(request, env, identity) {
 
 /** The Worker must authenticate and enforce same-origin CSRF before mutations. */
 export async function handleNewsroomAdmin(request, env, identity) {
-  if (!NEWSROOM_ROLES.includes(identity?.newsroomRole)) fail();
+  if (!NEWSROOM_ROLES.includes(identity?.newsroomRole) || identity.newsroomRole === 'owner' && !isNewsroomOwner(identity)) fail();
   const url = new globalThis.URL(request.url), endpoint = url.pathname.replace(/\/$/, '');
   const reviewers = endpoint === '/api/admin/newsroom/reviewers';
   if (url.search && (!reviewers || [...url.searchParams.keys()].some(key => key !== 'categoryId') || url.searchParams.getAll('categoryId').length !== 1)) fail('invalid_query', 400);
@@ -252,7 +253,7 @@ export async function handleNewsroomAdmin(request, env, identity) {
     if (request.method !== 'GET') fail('method_not_allowed', 405);
     const categoryId = url.searchParams.get('categoryId');
     if (categoryId) { assertNewsroomCategory(identity, categoryId); await getNewsroomCategory(env, categoryId); }
-    const { results } = await query(env, "SELECT * FROM newsroom_memberships WHERE active=1 AND role IN ('owner','admin','manager') ORDER BY email").all();
+    const { results } = await query(env, "SELECT * FROM newsroom_memberships WHERE active=1 AND role IN ('admin','manager') ORDER BY email").all();
     const visible = results.map(member).filter(value => categoryId
       ? value.categoryIds === null || value.categoryIds.includes(categoryId)
       : identity.newsroomCategories === null || value.categoryIds === null || value.categoryIds.some(id => identity.newsroomCategories.includes(id)));

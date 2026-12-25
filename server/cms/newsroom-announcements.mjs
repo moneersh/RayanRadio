@@ -1,5 +1,6 @@
 import { ADMIN_EMAIL } from './auth.mjs';
 import { CmsError } from './errors.mjs';
+import { isNewsroomOwner } from './newsroom-access.mjs';
 
 const base = '/api/admin/newsroom/announcements';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -71,7 +72,8 @@ export function createNewsroomAnnouncements({ now = Date.now } = {}) {
       if (!env.CMS_DB?.prepare || !env.CMS_DB?.batch) fail('newsroom_setup_required', 503);
       const db = env.CMS_DB;
       const query = (sql, ...values) => db.prepare(sql).bind(...values);
-      const isOwner = identity.newsroomRole === 'owner';
+      const isOwner = isNewsroomOwner(identity);
+      if (identity.newsroomRole === 'owner' && !isOwner) fail('access_denied', 403);
       const primaryOwner = isOwner && identity.email === ADMIN_EMAIL;
       const current = primaryOwner ? null : await query('SELECT role,active,can_publish_announcements FROM newsroom_memberships WHERE email=?', identity.email).first();
       if (!primaryOwner && (!current || current.active !== 1 || current.role !== identity.newsroomRole)) fail('access_denied', 403);
@@ -93,7 +95,7 @@ export function createNewsroomAnnouncements({ now = Date.now } = {}) {
       const audit = (id, token, action, at) => query(`INSERT INTO newsroom_audit(id,actor,action,entity_type,entity_id,revision,at)
         SELECT ?,?,?,'announcement',id,revision,? FROM newsroom_announcements WHERE id=? AND mutation_token=?`,
       crypto.randomUUID(), identity.email, action, at, id, token);
-      const owners = async () => [ADMIN_EMAIL, ...(await query("SELECT email FROM newsroom_memberships WHERE role='owner' AND active=1").all()).results.map(row => row.email)];
+      const owners = async () => [ADMIN_EMAIL];
       const notifications = (row, token, event, recipients, at, feedback = '') => [...new Set(recipients)].map(recipient => query(`INSERT INTO newsroom_notifications
         (id,dedupe_key,recipient,event,payload_json,locale,next_attempt_at,created_at,updated_at)
         SELECT ?,?,?,?,?,?,?,?,? FROM newsroom_announcements WHERE id=? AND mutation_token=? ON CONFLICT(dedupe_key) DO NOTHING`,

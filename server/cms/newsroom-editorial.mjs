@@ -1,6 +1,6 @@
 import { CmsError } from './errors.mjs';
 import { ADMIN_EMAIL } from './auth.mjs';
-import { assertNewsroomCategory, getNewsroomCategory } from './newsroom-access.mjs';
+import { assertNewsroomCategory, getNewsroomCategory, isNewsroomOwner } from './newsroom-access.mjs';
 import { directBreakingApprovalSql, mayPublishBreakingDirectly } from './newsroom-publishing-policy.mjs';
 
 const CORE_FIELDS = ['title', 'slug', 'summary', 'body', 'imageUrl', 'author', 'facebookCaption', 'instagramCaption', 'channels', 'removeAt'];
@@ -13,10 +13,11 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 const statement = (env, sql, ...args) => env.CMS_DB.prepare(sql).bind(...args);
 const rows = async (env, sql, ...args) => (await statement(env, sql, ...args).all()).results || [];
 const checkRevision = value => { if (!Number.isSafeInteger(value) || value < 1) fail('revision_required'); };
-const isOwner = identity => identity.newsroomRole === 'owner';
+const isOwner = isNewsroomOwner;
 const canReview = identity => REVIEW_ROLES.includes(identity.newsroomRole);
 const actorEmail = identity => {
   if (!identity || !['owner', 'admin', 'manager', 'editor'].includes(identity.newsroomRole)
+    || identity.newsroomRole === 'owner' && !isOwner(identity)
     || typeof identity.email !== 'string' || !emailPattern.test(identity.email)) fail('access_denied', 403);
   return identity.email.toLowerCase();
 };
@@ -71,10 +72,10 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
     const value = email.toLowerCase().trim();
     if (value === ADMIN_EMAIL) return value;
     const member = await statement(env, 'SELECT role,active,category_ids_json FROM newsroom_memberships WHERE email=?', value).first();
-    if (!member || member.active !== 1 || !REVIEW_ROLES.includes(member.role)) fail('reviewer_invalid');
+    if (!member || member.active !== 1 || !['admin', 'manager'].includes(member.role)) fail('reviewer_invalid');
     let categories;
     try { categories = member.category_ids_json === null ? null : JSON.parse(member.category_ids_json); } catch { fail('reviewer_invalid'); }
-    if (member.role !== 'owner' && categories !== null && (!Array.isArray(categories) || !categories.includes(categoryId))) fail('reviewer_invalid');
+    if (categories !== null && (!Array.isArray(categories) || !categories.includes(categoryId))) fail('reviewer_invalid');
     return value;
   };
   const metadataInput = async (env, identity, input, current = null) => {
@@ -153,8 +154,7 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
         feedback: item.feedback, summary: JSON.parse(item.summary_json), at: new Date(item.at).toISOString() })),
     } };
   };
-  const recipientsForOwners = async env => [ADMIN_EMAIL, ...(await rows(env,
-    "SELECT email FROM newsroom_memberships WHERE active=1 AND role='owner' ORDER BY email")).map(member => member.email)];
+  const recipientsForOwners = async () => [ADMIN_EMAIL];
   const effects = (env, identity, { metadata, event, feedback = '', changes = [], recipients = [], clearConsent = false,
     requestEdit = false, approveEdit = false, ownerApproval = false, breakingDirectApproval = false, clearOwnerApproval = false, create = false } = {}) => async context => {
     const { id, token, at, revision, current, value } = context;

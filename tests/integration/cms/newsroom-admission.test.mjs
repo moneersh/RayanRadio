@@ -61,12 +61,13 @@ test('admission exposes only the public signing key, including when the secret c
   assert.equal(head.status, 200); assert.equal(await head.text(), '');
 });
 
-test('signed callbacks admit the bootstrap owner, all active Newsroom roles and valid active HR roles only', async t => {
+test('signed callbacks admit the single bootstrap owner, three active staff roles and valid independent HR roles only', async t => {
   const f = fixture(); t.after(() => f.sqlite.close());
   assert.equal(await f.decision({ identity: { email: ADMIN_EMAIL } }), true);
-  for (const role of ['owner', 'admin', 'manager', 'editor']) {
+  for (const role of ['admin', 'manager', 'editor']) {
     f.member('editor@example.test', role); assert.equal(await f.decision(), true);
   }
+  f.member('editor@example.test', 'owner'); assert.equal(await f.decision(), false);
   f.member('editor@example.test', 'unknown'); assert.equal(await f.decision(), false);
   f.member('editor@example.test', 'admin', 0); assert.equal(await f.decision(), false);
   for (const role of ['hr_manager', 'hr_reviewer']) {
@@ -200,11 +201,14 @@ test('Worker admission routes preserve protected API authorization and reject ot
   const worker = createCmsWorker({ newsroomAdmission: f.admission,
     authenticate: createAccessAuthenticator({ resolveKeys: tenant.publicKey, now: () => now }),
     authenticateNewsroom: createNewsroomAuthenticator({ resolveKeys: tenant.publicKey, now: () => now }), logger: { error() {} } });
-  const unassignedSession = await new SignJWT({ email: 'unassigned@example.test', type: 'app' }).setProtectedHeader({ alg: 'RS256' })
-    .setSubject('verified-google-unassigned').setIssuer(f.env.CMS_ACCESS_TEAM_DOMAIN).setAudience(f.env.CMS_ACCESS_AUD).setIssuedAt(seconds).setExpirationTime(seconds + 120).sign(tenant.privateKey);
-  for (const path of ['/api/admin/session', '/api/admin/staff', '/api/admin/newsroom/members', '/api/admin/login']) {
-    const result = await worker.fetch(new Request(NEWSROOM_ADMISSION_ORIGIN + path, { headers: { 'Cf-Access-Jwt-Assertion': unassignedSession } }), f.env);
-    assert.equal(result.status, 403); assert.deepEqual(await result.json(), { error: 'access_denied' });
+  f.member('legacy-owner@example.test', 'owner');
+  for (const email of ['unassigned@example.test', 'legacy-owner@example.test']) {
+    const session = await new SignJWT({ email, type: 'app' }).setProtectedHeader({ alg: 'RS256' })
+      .setSubject('verified-google-' + email).setIssuer(f.env.CMS_ACCESS_TEAM_DOMAIN).setAudience(f.env.CMS_ACCESS_AUD).setIssuedAt(seconds).setExpirationTime(seconds + 120).sign(tenant.privateKey);
+    for (const path of ['/api/admin/session', '/api/admin/staff', '/api/admin/newsroom/members', '/api/admin/login']) {
+      const result = await worker.fetch(new Request(NEWSROOM_ADMISSION_ORIGIN + path, { headers: { 'Cf-Access-Jwt-Assertion': session } }), f.env);
+      assert.equal(result.status, 403); assert.deepEqual(await result.json(), { error: 'access_denied' });
+    }
   }
   for (const [url, method, status] of [
     ['https://other.example' + NEWSROOM_ADMISSION_KEYS_PATH, 'GET', 404],

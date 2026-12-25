@@ -15,11 +15,12 @@ const editing = ref<number | undefined>();
 const revokeEmail = ref('');
 const deleteEmail = ref('');
 const allCategories = ref(true);
-const form = reactive({ email: '', role: 'editor' as NewsroomRole, active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
-const roles: NewsroomRole[] = ['owner', 'admin', 'manager', 'editor'];
+type AssignableRole = Exclude<NewsroomRole, 'owner'>;
+const form = reactive({ email: '', role: 'editor' as AssignableRole, active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
+const roles: AssignableRole[] = ['admin', 'manager', 'editor'];
 watch(() => form.role, role => { if (role !== 'admin') { form.canPublishAnnouncements = false; form.canPublishBreakingNews = false; } });
 watch(() => form.canPublish, allowed => { if (!allowed) form.canPublishBreakingNews = false; });
-const roleName = (role: NewsroomRole) => ({ owner: t('Newsroom owner', 'مالك غرفة الأخبار'), admin: t('Admin', 'مسؤول'), manager: t('Manager', 'مدير'), editor: t('Editor', 'محرّر') })[role];
+const roleName = (role: NewsroomRole) => ({ owner: t('Unavailable legacy role', 'دور قديم غير متاح'), admin: t('Admin', 'مسؤول'), manager: t('Manager', 'مدير'), editor: t('Editor', 'محرّر') })[role];
 let alive = true;
 let controller: AbortController | undefined;
 async function load() {
@@ -36,19 +37,22 @@ async function load() {
 function clear() { Object.assign(form, { email: '', role: 'editor', active: true, categoryIds: [], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; deleteEmail.value = ''; }
 function edit(member: NewsroomMember) {
   if (member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
-  Object.assign(form, { email: member.email, role: member.role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: member.canPublish, canPublishAnnouncements: member.canPublishAnnouncements === true, canPublishBreakingNews: member.canPublishBreakingNews === true });
-  allCategories.value = member.categoryIds === null; editing.value = member.revision; notice.value = ''; problem.value = '';
+  const role: AssignableRole = member.role === 'owner' ? 'editor' : member.role;
+  Object.assign(form, { email: member.email, role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: role === 'admin' && member.canPublish, canPublishAnnouncements: role === 'admin' && member.canPublishAnnouncements === true, canPublishBreakingNews: role === 'admin' && member.canPublishBreakingNews === true });
+  allCategories.value = member.categoryIds === null; editing.value = member.revision;
+  notice.value = member.role === 'owner' ? t('This legacy role is no longer available. Choose Admin, Manager or Editor and save.', 'هذا الدور القديم لم يعد متاحاً. اختر مسؤولاً أو مديراً أو محرّراً ثم احفظ.'): ''; problem.value = '';
 }
 async function save() {
   if (!allowed.value || saving.value || loading.value) return;
-  if (form.role !== 'owner' && !allCategories.value && !form.categoryIds.length) { problem.value = t('Choose at least one category or allow all categories.', 'اختر قسماً واحداً على الأقل أو اسمح بجميع الأقسام.'); return; }
+  if (!roles.includes(form.role)) { problem.value = t('Choose Admin, Manager or Editor.', 'اختر مسؤولاً أو مديراً أو محرّراً.'); return; }
+  if (!allCategories.value && !form.categoryIds.length) { problem.value = t('Choose at least one category or allow all categories.', 'اختر قسماً واحداً على الأقل أو اسمح بجميع الأقسام.'); return; }
   saving.value = true; problem.value = ''; notice.value = '';
   try {
     await newsroomApi.saveMember({ email: form.email.trim().toLowerCase(), role: form.role, active: form.active,
-      categoryIds: form.role === 'owner' || allCategories.value ? null : [...form.categoryIds],
-      canPublish: form.role === 'owner' || form.role === 'admin' && form.canPublish,
-      canPublishAnnouncements: form.role === 'owner' || form.role === 'admin' && form.canPublishAnnouncements,
-      canPublishBreakingNews: form.role === 'owner' || form.role === 'admin' && form.canPublish && form.canPublishBreakingNews,
+      categoryIds: allCategories.value ? null : [...form.categoryIds],
+      canPublish: form.role === 'admin' && form.canPublish,
+      canPublishAnnouncements: form.role === 'admin' && form.canPublishAnnouncements,
+      canPublishBreakingNews: form.role === 'admin' && form.canPublish && form.canPublishBreakingNews,
       ...(editing.value === undefined ? {} : { revision: editing.value }) });
     if (!alive) return;
     clear(); notice.value = t('Role and category access saved.', 'تم حفظ الدور وصلاحيات الأقسام.'); await load();
@@ -160,7 +164,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               </option>
             </select>
             <p class="newsroom-help">
-              {{ t('A Newsroom owner manages editorial approvals and settings. Full site governance and role assignment remain with the platform owner.', 'يدير مالك غرفة الأخبار الموافقات التحريرية والإعدادات. تبقى حوكمة الموقع وتعيين الأدوار بيد مالك المنصة.') }}
+              {{ t('The platform has one owner. Assign Admin, Manager or Editor access here; only the platform owner controls roles and owner approvals.', 'للمنصة مالك واحد. عيّن هنا دور مسؤول أو مدير أو محرّر؛ وحده مالك المنصة يتحكم بالأدوار وموافقات المالك.') }}
             </p>
             <label class="newsroom-check"><input
               v-model="form.active"
@@ -202,7 +206,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
                 {{ t('Enable direct article publishing above to grant Breaking News publishing.', 'فعّل صلاحية نشر الأخبار مباشرة أعلاه لمنح صلاحية نشر الأخبار العاجلة.') }}
               </p>
             </section>
-            <template v-if="form.role !== 'owner'">
+            <template v-if="roles.includes(form.role)">
               <label class="newsroom-check"><input
                 v-model="allCategories"
                 type="checkbox"

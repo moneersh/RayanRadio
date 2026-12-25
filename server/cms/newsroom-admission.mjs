@@ -58,7 +58,7 @@ async function permitted(email, env) {
   // take effect without maintaining a second allowlist in Cloudflare Access.
   const db = typeof env.CMS_DB.withSession === 'function' ? env.CMS_DB.withSession('first-primary') : env.CMS_DB;
   const row = await db.prepare(`SELECT 1 AS permitted FROM newsroom_memberships
-    WHERE email=? AND active=1 AND role IN ('owner','admin','manager','editor')
+    WHERE email=? AND active=1 AND role IN ('admin','manager','editor')
     UNION ALL SELECT 1 AS permitted FROM hr_memberships
     WHERE email=? AND active=1 AND role IN ('hr_manager','hr_reviewer') LIMIT 1`).bind(email, email).first();
   return row?.permitted === 1;

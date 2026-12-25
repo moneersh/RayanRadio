@@ -112,18 +112,43 @@ test('membership changes roll back if the notification cannot be queued', async 
   } finally { f.sqlite.close(); }
 });
 
-test('dynamic owners govern only the Newsroom and cannot assign memberships', async () => {
+test('the platform owner is the only owner and owner assignments cannot be created or granted to existing staff', async () => {
   const f = setup();
   try {
     const identity = await owner(f.env);
-    await putMember(f.env, identity, 'owner@example.com', { role: 'owner', categoryIds: null, canPublish: true });
-    const delegated = await newsroomIdentity({ email: 'owner@example.com' }, f.env);
-    assert.equal(delegated.newsroomRole, 'owner'); assert.equal(delegated.cmsAccess, false); assert.equal(delegated.platformOwner, false);
-    assert.ok(delegated.newsroomPermissions.has('newsroom.settings.manage'));
-    await assert.rejects(handleNewsroomAdmin(request('members'), f.env, delegated), { code: 'access_denied' });
-    await assert.rejects(putMember(f.env, identity, 'restricted-owner@example.com', { role: 'owner', canPublish: true }), { code: 'newsroom_member_invalid' });
+    await assert.rejects(putMember(f.env, identity, 'owner@example.com', { role: 'owner', categoryIds: null, canPublish: true }), { code: 'newsroom_member_invalid' });
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_memberships').get().total, 0);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_notifications').get().total, 0);
+    await putMember(f.env, identity, 'admin@example.com', { role: 'admin', canPublish: true });
+    const snapshot = f.sqlite.prepare('SELECT * FROM newsroom_memberships').all();
+    await assert.rejects(putMember(f.env, identity, 'admin@example.com', { role: 'owner', categoryIds: null, canPublish: true, revision: 1 }), { code: 'newsroom_member_invalid' });
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM newsroom_memberships').all(), snapshot);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_audit').get().total, 1);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_notifications').get().total, 1);
     await assert.rejects(putMember(f.env, identity, 'manager@example.com', { role: 'manager', canPublish: true }), { code: 'newsroom_member_invalid' });
+    assert.equal(newsroomPermissions('owner').size, 0);
+    assert.ok(newsroomPermissions('owner', { platformOwner: true }).has('newsroom.settings.manage'));
     assert.equal(newsroomPermissions('unknown').size, 0);
+  } finally { f.sqlite.close(); }
+});
+
+test('legacy owner rows confer no authority and remain available for reassignment by the platform owner', async () => {
+  const f = setup();
+  try {
+    f.sqlite.prepare(`INSERT INTO newsroom_memberships(email,role,category_ids_json,can_publish,updated_at,updated_by,mutation_token)
+      VALUES('legacy-owner@example.com','owner',NULL,1,1,?,'legacy-owner')`).run(ADMIN_EMAIL);
+    await assert.rejects(newsroomIdentity({ email: 'legacy-owner@example.com' }, f.env), { code: 'access_denied' });
+    const legacy = { email: 'legacy-owner@example.com', newsroomRole: 'owner', platformOwner: false, newsroomCategories: null, newsroomCanPublish: true };
+    for (const endpoint of ['categories', 'settings', 'members']) await assert.rejects(handleNewsroomAdmin(request(endpoint), f.env, legacy), { code: 'access_denied' });
+    const primary = await owner(f.env);
+    const reviewers = await (await handleNewsroomAdmin(request('reviewers?categoryId=general'), f.env, primary)).json();
+    assert.deepEqual(reviewers.reviewers.map(value => value.email), [ADMIN_EMAIL]);
+    const people = await (await handleNewsroomAdmin(request('members'), f.env, primary)).json();
+    const retained = people.members.find(value => value.email === legacy.email);
+    assert.equal(retained.active, false); assert.equal(retained.canPublish, false);
+    await putMember(f.env, primary, legacy.email, { role: 'editor', canPublish: false, revision: 1 });
+    const reassigned = await newsroomIdentity({ email: legacy.email }, f.env);
+    assert.equal(reassigned.newsroomRole, 'editor'); assert.equal(reassigned.platformOwner, false);
   } finally { f.sqlite.close(); }
 });
 
