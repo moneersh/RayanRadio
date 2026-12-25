@@ -50,7 +50,14 @@ function fixture(options = {}) {
     Session: { getEffectiveUser: () => ({ getEmail: () => effectiveUser }) },
     FormApp: { getActiveForm: () => form, ItemType: { TEXT: 'TEXT', CHECKBOX: 'CHECKBOX' }, createTextValidation() {
       const value = {}; const builder = { requireTextLengthLessThanOrEqualTo(maximum) { value.maximum = maximum; return builder; },
-        requireTextMatchesPattern(pattern) { value.pattern = pattern; return builder; }, setHelpText(text) { value.help = text; return builder; }, build: () => value };
+        requireTextMatchesPattern(pattern) {
+          // Model the native Forms/RE2 restriction which JavaScript's RegExp
+          // does not enforce. Oversized counts must fail the installer test.
+          for (const match of pattern.matchAll(/\{(\d+)(?:,(\d*))?\}/g)) {
+            if (Number(match[1]) > 1000 || match[2] && Number(match[2]) > 1000) throw Error('Invalid RE2 repetition');
+          }
+          new RegExp(pattern); value.pattern = pattern; return builder;
+        }, setHelpText(text) { value.help = text; return builder; }, build: () => value };
       return builder;
     } },
     ScriptApp: scriptApp, LockService: { getScriptLock: () => lock }, PropertiesService: { getScriptProperties: () => props },
@@ -90,9 +97,22 @@ function fixture(options = {}) {
 
 test('bound script manifest grants exactly the five required scopes and no Gmail, Contacts, Drive or Sheets access', () => {
   assert.equal(manifest.runtimeVersion, 'V8');
+  assert.equal(manifest.timeZone, 'Asia/Amman');
   assert.deepEqual(new Set(manifest.oauthScopes), new Set(['https://www.googleapis.com/auth/forms.currentonly','https://www.googleapis.com/auth/script.scriptapp',
     'https://www.googleapis.com/auth/script.external_request','openid','https://www.googleapis.com/auth/userinfo.email']));
   assert.equal(manifest.oauthScopes.length, 5);
+});
+
+test('native social validation stays within RE2 counting limits while preserving the exact 2048-character HTTPS bound', () => {
+  const f = fixture(); f.install();
+  for (const item of f.items.filter(item => f.context.STAFF_INTAKE_SOCIAL.includes(item.key))) {
+    const pattern = item.validation.pattern, matches = value => { const result = new RegExp(pattern).exec(value); return result?.[0] === value; };
+    assert.equal(matches('https://' + 'a'.repeat(2040)), true);
+    assert.equal(matches('https://' + 'a'.repeat(2041)), false);
+    assert.equal(matches('https://a'), true); assert.equal(matches('https://'), false);
+    for (const invalid of ['http://example.test/','HTTPS://example.test/','https://a b','https://a\\b','https://a<b','https://a>b','https://a"b','https://a`b','https://a\nb']) assert.equal(matches(invalid), false);
+    for (const count of pattern.matchAll(/\{(\d+)(?:,(\d*))?\}/g)) assert.ok(Number(count[1]) <= 1000 && (!count[2] || Number(count[2]) <= 1000));
+  }
 });
 
 test('installation maps exact bilingual item IDs, configures privacy and leaves unrelated triggers intact', () => {
