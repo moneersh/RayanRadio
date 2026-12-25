@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
+import { renderBreakingNewsText } from '../../shared/newsroom-announcement.mjs';
 import type { AdminSession } from './types';
 import { announcementAccess, announcementPublish, newsroomApi, newsroomFailure, newsroomOwner, translate,
   type NewsroomAnnouncement, type NewsroomAnnouncementDraft, type NewsroomAnnouncementList, type NewsroomLocale } from './newsroom';
@@ -14,29 +15,37 @@ const canPublish = computed(() => announcementPublish(props.session) && serverCa
 const announcements = ref<NewsroomAnnouncement[]>([]);
 const live = ref<NewsroomAnnouncementList['live']>({ announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false, revision: 0 });
 const selected = ref<NewsroomAnnouncement | null>(null);
-const form = reactive<NewsroomAnnouncementDraft>({ name: '', text: '', announcementEnabled: true, liveNow: false });
+const now = ref(Date.now());
+const hasExpired = (value?: string | null) => typeof value === 'string' && Number.isFinite(Date.parse(value)) && Date.parse(value) <= now.value;
+const effectiveState = (value: NewsroomAnnouncement): NewsroomAnnouncement['state'] => value.state === 'published' && hasExpired(value.expiresAt) ? 'expired' : value.state;
+const liveExpired = computed(() => hasExpired(live.value.expiresAt));
+const selectedState = computed(() => selected.value ? effectiveState(selected.value) : null);
+const form = reactive<Omit<NewsroomAnnouncementDraft, 'durationMinutes'> & { expiryMode: 'duration' | 'none'; durationAmount: string; durationUnit: 'minutes' | 'hours' }>({ name: '', text: '', announcementEnabled: true, liveNow: false, expiryMode: 'duration', durationAmount: '2', durationUnit: 'hours' });
+const durationMinutes = computed(() => form.expiryMode === 'none' ? null : Number(form.durationAmount) * (form.durationUnit === 'hours' ? 60 : 1));
+const durationValid = computed(() => durationMinutes.value === null || Number.isInteger(durationMinutes.value) && durationMinutes.value >= 1 && durationMinutes.value <= 525600);
+const durationError = computed(() => t('Choose a duration from 1 minute to 365 days, in whole minutes.', 'اختر مدة بين دقيقة واحدة و365 يوماً، بالدقائق الكاملة.'));
 const baseline = ref(JSON.stringify(form));
 const dirty = computed(() => JSON.stringify(form) !== baseline.value);
 const own = computed(() => !selected.value || selected.value.authorEmail.toLowerCase() === props.session?.email?.toLowerCase());
-const editable = computed(() => allowed.value && own.value && (!selected.value || ['draft', 'changes_requested', 'unpublished'].includes(selected.value.state)));
+const editable = computed(() => allowed.value && own.value && (!selected.value || ['draft', 'changes_requested', 'unpublished', 'expired'].includes(selectedState.value || '')));
 const confirmation = ref<'delete' | 'unpublish' | null>(null);
 const detectedLanguage = computed(() => detectArticleLanguage(form.text));
 const sourceFor = (value: NewsroomAnnouncement) => typeof value.sourceText === 'string' ? value.sourceText
   : value.sourceLanguage === 'ar' ? value.announcementAr : value.sourceLanguage === 'en' ? value.announcementEn
     : props.locale === 'ar' ? value.announcementAr || value.announcementEn : value.announcementEn || value.announcementAr;
-const nameFor = (value: NewsroomAnnouncement) => value.name?.trim() || (value.sourceText || value.announcementEn || value.announcementAr).slice(0, 80) || t('Announcement ', 'إعلان ') + value.id.slice(0, 8);
+const nameFor = (value: NewsroomAnnouncement) => value.name?.trim() || (value.sourceText || value.announcementEn || value.announcementAr).slice(0, 80) || t('Breaking news ', 'خبر عاجل ') + value.id.slice(0, 8);
 const translationFor = (value: NewsroomAnnouncement) => value.translationStatus || (value.announcementAr.trim() && value.announcementEn.trim() ? 'current' : sourceFor(value).trim() ? 'unknown' : 'empty');
 const sourceMatches = computed(() => !!selected.value && form.text === sourceFor(selected.value));
 const translationReady = computed(() => !form.announcementEnabled || !!selected.value && sourceMatches.value && translationFor(selected.value) === 'current'
   && Boolean(selected.value.announcementAr.trim() && selected.value.announcementEn.trim()));
 const canSubmit = computed(() => Boolean(!owner.value && selected.value && editable.value && !dirty.value && translationReady.value));
-const publishEligible = computed(() => Boolean(selected.value && canPublish.value && selected.value.state !== 'published'
+const publishEligible = computed(() => Boolean(selected.value && canPublish.value && selectedState.value !== 'published'
   && (own.value || owner.value && selected.value.state === 'in_review')));
 const canPublishSelected = computed(() => publishEligible.value && !dirty.value && translationReady.value);
 const canReturn = computed(() => owner.value && selected.value?.state === 'in_review');
 const mayManageSelected = computed(() => Boolean(selected.value && (owner.value || own.value)));
-const canUnpublish = computed(() => mayManageSelected.value && canPublish.value && selected.value?.state === 'published' && selected.value.isLive === true);
-const deleteBlockedByLive = computed(() => selected.value?.state === 'published' && selected.value.isLive !== false);
+const canUnpublish = computed(() => mayManageSelected.value && canPublish.value && selectedState.value === 'published' && selected.value?.isLive === true);
+const deleteBlockedByLive = computed(() => selectedState.value === 'published' && selected.value?.isLive !== false);
 const loading = ref(false);
 const operation = ref('');
 const problem = ref('');
@@ -55,24 +64,40 @@ const translationMessage = computed(() => operation.value === 'save' && detected
           : t('Arabic or English is detected automatically. Translation runs when you save.', 'تُكتشَف العربية أو الإنجليزية تلقائياً، وتُجهَّز الترجمة عند الحفظ.'));
 let alive = true;
 let controller: AbortController | undefined;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleExpiry() {
+  clearTimeout(expiryTimer);
+  now.value = Date.now();
+  const deadlines = [live.value.expiresAt, selected.value?.expiresAt, ...announcements.value.map(value => value.expiresAt)]
+    .map(value => value ? Date.parse(value) : NaN).filter(value => Number.isFinite(value) && value > now.value);
+  if (deadlines.length) expiryTimer = setTimeout(scheduleExpiry, Math.min(Math.min(...deadlines) - now.value + 25, 2147483647));
+}
+watch(() => [live.value.expiresAt, selected.value?.expiresAt, ...announcements.value.map(value => value.expiresAt)], scheduleExpiry, { immediate: true });
 const stateLabel = (state: NewsroomAnnouncement['state']) => ({ draft: t('Draft', 'مسودة'), in_review: t('Waiting for owner', 'بانتظار المالك'),
-  published: t('Published', 'منشور'), changes_requested: t('Changes requested', 'تعديلات مطلوبة'), unpublished: t('Unpublished', 'غير منشور') })[state];
+  published: t('Published', 'منشور'), changes_requested: t('Changes requested', 'تعديلات مطلوبة'), unpublished: t('Unpublished', 'غير منشور'), expired: t('Expired', 'انتهت المدة') })[state];
+const expiryFields = (minutes?: number | null): Pick<typeof form, 'expiryMode' | 'durationAmount' | 'durationUnit'> => typeof minutes === 'number'
+  ? { expiryMode: 'duration', durationAmount: String(minutes % 60 === 0 ? minutes / 60 : minutes), durationUnit: minutes % 60 === 0 ? 'hours' : 'minutes' }
+  : { expiryMode: 'none', durationAmount: '2', durationUnit: 'hours' };
+function deadline(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'long' }).format(date);
+}
 watch(dirty, value => { if (value) confirmation.value = null; });
 function use(value: NewsroomAnnouncement | null) {
   selected.value = value; feedback.value = ''; confirmation.value = null;
-  Object.assign(form, value ? { name: nameFor(value), text: sourceFor(value), announcementEnabled: value.announcementEnabled, liveNow: value.liveNow }
-    : { name: '', text: '', announcementEnabled: true, liveNow: false });
+  Object.assign(form, value ? { name: nameFor(value), text: sourceFor(value), announcementEnabled: value.announcementEnabled, liveNow: value.liveNow, ...expiryFields(value.durationMinutes) }
+    : { name: '', text: '', announcementEnabled: true, liveNow: false, ...expiryFields(120) });
   baseline.value = JSON.stringify(form);
 }
 function open(value: NewsroomAnnouncement | null) {
   if (busy.value) return;
-  if (dirty.value) { problem.value = t('Save or discard your draft before opening another announcement.', 'احفظ المسودة أو تجاهل تعديلاتها قبل فتح إعلان آخر.'); return; }
+  if (dirty.value) { problem.value = t('Save or discard your draft before opening another breaking news item.', 'احفظ المسودة أو تجاهل تعديلاتها قبل فتح خبر عاجل آخر.'); return; }
   problem.value = ''; notice.value = ''; use(value);
 }
 function copySelected() {
   if (!selected.value || busy.value || dirty.value) return;
   const current = selected.value;
-  use(null); Object.assign(form, { name: (nameFor(current) + t(' (copy)', ' (نسخة)')).slice(0, 120), text: sourceFor(current), announcementEnabled: current.announcementEnabled, liveNow: current.liveNow });
+  use(null); Object.assign(form, { name: (nameFor(current) + t(' (copy)', ' (نسخة)')).slice(0, 120), text: sourceFor(current), announcementEnabled: current.announcementEnabled, liveNow: current.liveNow, ...expiryFields(current.durationMinutes) });
   problem.value = ''; notice.value = t('A new copy is ready to save. The original stays unchanged.', 'نسخة جديدة جاهزة للحفظ. يبقى الأصل كما هو.');
 }
 async function load() {
@@ -82,7 +107,7 @@ async function load() {
     const result = await newsroomApi.announcements(controller.signal);
     if (!alive) return;
     announcements.value = result.announcements; live.value = result.live; serverCanPublish.value = result.canPublish === true;
-    if (dirty.value) notice.value = t('Saved announcements refreshed. Your unsaved draft is kept.', 'تم تحديث الإعلانات المحفوظة والاحتفاظ بمسودتك غير المحفوظة.');
+    if (dirty.value) notice.value = t('Saved breaking news refreshed. Your unsaved draft is kept.', 'تم تحديث الأخبار العاجلة المحفوظة والاحتفاظ بمسودتك غير المحفوظة.');
     else if (selected.value) { const current = result.announcements.find(value => value.id === selected.value?.id); if (current) use(current); else use(null); }
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
@@ -94,9 +119,10 @@ function updateSaved(value: NewsroomAnnouncement) {
 }
 async function save() {
   if (!editable.value || busy.value || live.value.revision < 1) return;
-  if (!form.name.trim()) { problem.value = t('Add an announcement name before saving.', 'أضف اسماً للإعلان قبل الحفظ.'); return; }
+  if (!form.name.trim()) { problem.value = t('Add a breaking news name before saving.', 'أضف اسماً للخبر العاجل قبل الحفظ.'); return; }
+  if (!durationValid.value) { problem.value = durationError.value; return; }
   operation.value = 'save'; problem.value = ''; notice.value = '';
-  const draft = { ...form, name: form.name.trim(), liveRevision: live.value.revision };
+  const draft: NewsroomAnnouncementDraft & { liveRevision: number } = { name: form.name.trim(), text: form.text, announcementEnabled: form.announcementEnabled, liveNow: form.liveNow, durationMinutes: durationMinutes.value, liveRevision: live.value.revision };
   try {
     const result = selected.value ? await newsroomApi.saveAnnouncement(selected.value.id, { ...draft, revision: selected.value.revision }) : await newsroomApi.createAnnouncement(draft);
     if (!alive) return;
@@ -113,12 +139,12 @@ async function act(action: 'submit' | 'publish' | 'return') {
     if (action === 'publish') {
       const result = await newsroomApi.publishAnnouncement(current.id, current.revision, live.value.revision);
       if (!alive) return;
-      live.value = result.live; announcements.value = announcements.value.map(value => ({ ...value, isLive: false })); updateSaved(result.announcement); notice.value = t('Announcement published to the website.', 'تم نشر الإعلان على الموقع.');
+      live.value = result.live; announcements.value = announcements.value.map(value => ({ ...value, isLive: false })); updateSaved(result.announcement); notice.value = t('Breaking news published to the website.', 'تم نشر الخبر العاجل على الموقع.');
     } else {
       const result = action === 'submit' ? await newsroomApi.submitAnnouncement(current.id, current.revision)
         : await newsroomApi.returnAnnouncement(current.id, current.revision, feedback.value.trim());
       if (!alive) return;
-      updateSaved(result.announcement); notice.value = action === 'submit' ? t('Sent to the owner for review.', 'تم إرسال الإعلان إلى المالك للمراجعة.') : t('Changes requested. The author will be notified.', 'تم طلب التعديلات وسيُبلَّغ صاحب الإعلان.');
+      updateSaved(result.announcement); notice.value = action === 'submit' ? t('Sent to the owner for review.', 'تم إرسال الخبر العاجل إلى المالك للمراجعة.') : t('Changes requested. The author will be notified.', 'تم طلب التعديلات وسيُبلَّغ صاحب الخبر العاجل.');
     }
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) operation.value = ''; }
@@ -135,19 +161,19 @@ async function lifecycle(action: 'delete' | 'unpublish') {
     if (action === 'unpublish') {
       const result = await newsroomApi.unpublishAnnouncement(current.id, current.revision, live.value.revision);
       if (!alive) return;
-      live.value = result.live; updateSaved(result.announcement); notice.value = t('Announcement unpublished. It remains in the saved history.', 'تم إلغاء نشر الإعلان. ما زال محفوظاً في السجل.');
+      live.value = result.live; updateSaved(result.announcement); notice.value = t('Breaking news unpublished. It remains in the saved history.', 'تم إلغاء نشر الخبر العاجل. ما زال محفوظاً في السجل.');
     } else {
       const result = await newsroomApi.deleteAnnouncement(current.id, current.revision);
       if (!alive) return;
       if (result.deleted !== true || result.id !== current.id) throw new Error('deletion_unconfirmed');
-      announcements.value = announcements.value.filter(value => value.id !== current.id); use(null); notice.value = t('Announcement deleted from the library.', 'تم حذف الإعلان من المكتبة.');
+      announcements.value = announcements.value.filter(value => value.id !== current.id); use(null); notice.value = t('Breaking news deleted from the library.', 'تم حذف الخبر العاجل من المكتبة.');
     }
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) { operation.value = ''; confirmation.value = null; } }
 }
 function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) { event.preventDefault(); event.returnValue = ''; } }
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); void load(); });
-onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventListener('beforeunload', beforeUnload); });
+onBeforeUnmount(() => { alive = false; controller?.abort(); clearTimeout(expiryTimer); window.removeEventListener('beforeunload', beforeUnload); });
 </script>
 
 <template>
@@ -162,9 +188,9 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
           {{ t('Rayan FM · Newsroom', 'الريّان · غرفة الأخبار') }}
         </p>
         <h1 id="newsroom-announcements-title">
-          {{ t('Announcements', 'الإعلانات') }}
+          {{ t('Breaking News', 'الأخبار العاجلة') }}
         </h1>
-        <p>{{ owner ? t('Prepare, review and manage the website’s announcements and live status.', 'جهّز إعلانات الموقع وحالة البث وراجعها وأدرها.') : t('Prepare a website announcement, send it to the owner, or publish with your assigned permission.', 'جهّز إعلان الموقع وأرسله إلى المالك أو انشره وفق صلاحيتك.') }}</p>
+        <p>{{ owner ? t('Prepare, review and manage the website’s breaking news and live status.', 'جهّز الأخبار العاجلة للموقع وحالة البث وراجعها وأدرها.') : t('Prepare a breaking news banner, send it to the owner, or publish with your assigned permission.', 'جهّز شريط خبر عاجل للموقع وأرسله إلى المالك أو انشره وفق صلاحيتك.') }}</p>
       </div>
       <button
         class="button button-secondary"
@@ -180,7 +206,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
       class="newsroom-error"
       role="alert"
     >
-      {{ t('Announcements are available to the platform owner and admins.', 'الإعلانات متاحة لمالك المنصة والمسؤولين.') }}
+      {{ t('Breaking News is available to the platform owner and admins.', 'الأخبار العاجلة متاحة لمالك المنصة والمسؤولين.') }}
     </p>
     <template v-else>
       <p
@@ -201,7 +227,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
         v-if="loading"
         role="status"
       >
-        {{ t('Loading announcements…', 'جارٍ تحميل الإعلانات…') }}
+        {{ t('Loading breaking news…', 'جارٍ تحميل الأخبار العاجلة…') }}
       </p>
       <aside
         class="newsroom-card announcement-live"
@@ -210,20 +236,26 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
         <h2 id="announcement-live-title">
           {{ t('Currently on the website', 'المعروض حالياً على الموقع') }}
         </h2>
-        <p>{{ live.announcementEnabled ? t('Announcement banner visible', 'شريط الإعلان ظاهر') : t('Announcement banner hidden', 'شريط الإعلان مخفي') }} · {{ live.liveNow ? t('LIVE NOW shown', 'مباشر الآن ظاهر') : t('LIVE NOW hidden', 'مباشر الآن مخفي') }}</p>
+        <p>{{ live.announcementEnabled && !liveExpired ? t('Breaking news banner visible', 'شريط الخبر العاجل ظاهر') : t('Breaking news banner hidden', 'شريط الخبر العاجل مخفي') }} · {{ live.liveNow && !liveExpired ? t('LIVE NOW shown', 'مباشر الآن ظاهر') : t('LIVE NOW hidden', 'مباشر الآن مخفي') }}{{ liveExpired ? t(' · Expired', ' · انتهت المدة') : '' }}</p>
+        <!-- eslint-disable vue/no-v-html -- The shared renderer escapes all text and permits only validated HTTP(S) links. -->
         <p
           v-if="live.announcementAr"
           dir="rtl"
           lang="ar"
-        >
-          {{ live.announcementAr }}
-        </p>
+          v-html="renderBreakingNewsText(live.announcementAr)"
+        />
         <p
           v-if="live.announcementEn"
           dir="ltr"
           lang="en"
-        >
-          {{ live.announcementEn }}
+          v-html="renderBreakingNewsText(live.announcementEn)"
+        />
+        <!-- eslint-enable vue/no-v-html -->
+        <p v-if="live.expiresAt">
+          {{ liveExpired ? t('Expired at:', 'انتهى في:') : t('Ends at:', 'ينتهي في:') }} <time :datetime="live.expiresAt">{{ deadline(live.expiresAt) }}</time>
+        </p>
+        <p v-else-if="live.announcementEnabled || live.liveNow">
+          {{ t('No automatic expiry', 'دون انتهاء تلقائي') }}
         </p>
         <p class="newsroom-help">
           {{ t('Publishing replaces this banner and live status. Saving a draft keeps the website unchanged.', 'يستبدل النشر هذا الشريط وحالة البث. حفظ المسودة يُبقي الموقع كما هو.') }}
@@ -235,7 +267,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
           aria-labelledby="announcement-library-title"
         >
           <h2 id="announcement-library-title">
-            {{ owner ? t('Announcement requests and drafts', 'طلبات الإعلانات والمسودات') : t('My announcements', 'إعلاناتي') }}
+            {{ owner ? t('Breaking news requests and drafts', 'طلبات الأخبار العاجلة والمسودات') : t('My breaking news', 'أخباري العاجلة') }}
           </h2>
           <p
             v-if="owner"
@@ -249,7 +281,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
             :disabled="busy"
             @click="open(null)"
           >
-            {{ t('New announcement', 'إعلان جديد') }}
+            {{ t('New breaking news', 'خبر عاجل جديد') }}
           </button>
           <ul class="newsroom-member-list announcement-list">
             <li
@@ -264,8 +296,9 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
                 @click="open(item)"
               >
                 <strong>{{ nameFor(item) }}</strong>
-                <span>{{ stateLabel(item.state) }}</span>
-                <span v-if="item.isLive">{{ t('Currently live', 'ظاهر حالياً') }}</span>
+                <span>{{ stateLabel(effectiveState(item)) }}</span>
+                <span v-if="item.isLive && effectiveState(item) === 'published'">{{ t('Currently live', 'ظاهر حالياً') }}</span>
+                <small v-if="item.expiresAt">{{ effectiveState(item) === 'expired' ? t('Expired at:', 'انتهى في:') : t('Ends at:', 'ينتهي في:') }} <time :datetime="item.expiresAt">{{ deadline(item.expiresAt) }}</time></small>
                 <small
                   v-if="owner"
                   dir="ltr"
@@ -277,14 +310,20 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
             v-if="!loading && !announcements.length"
             class="newsroom-help"
           >
-            {{ t('No saved announcements yet.', 'لا توجد إعلانات محفوظة بعد.') }}
+            {{ t('No saved breaking news yet.', 'لا توجد أخبار عاجلة محفوظة بعد.') }}
           </p>
         </aside>
         <form
           class="newsroom-card"
           @submit.prevent="save"
         >
-          <h2>{{ selected ? stateLabel(selected.state) : t('New announcement', 'إعلان جديد') }}{{ dirty ? t(' · Unsaved', ' · غير محفوظ') : '' }}</h2>
+          <h2>{{ selected ? stateLabel(effectiveState(selected)) : t('New breaking news', 'خبر عاجل جديد') }}{{ dirty ? t(' · Unsaved', ' · غير محفوظ') : '' }}</h2>
+          <p
+            v-if="selected?.expiresAt"
+            class="announcement-expiry-status"
+          >
+            {{ selectedState === 'expired' ? t('Expired at:', 'انتهى في:') : t('Ends at:', 'ينتهي في:') }} <time :datetime="selected.expiresAt">{{ deadline(selected.expiresAt) }}</time>
+          </p>
           <p
             v-if="selected?.feedback"
             class="announcement-feedback"
@@ -292,7 +331,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
             {{ selected.feedback }}
           </p>
           <fieldset :disabled="!editable || busy">
-            <label for="announcement-name">{{ t('Announcement name', 'اسم الإعلان') }}</label>
+            <label for="announcement-name">{{ t('Breaking news name', 'اسم الخبر العاجل') }}</label>
             <input
               id="announcement-name"
               v-model="form.name"
@@ -306,8 +345,8 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
               id="announcement-enabled"
               v-model="form.announcementEnabled"
               type="checkbox"
-            >{{ t('Show announcement banner', 'إظهار شريط الإعلان') }}</label>
-            <label for="announcement-text">{{ t('Announcement text', 'نص الإعلان') }}</label>
+            >{{ t('Show breaking news banner', 'إظهار شريط الخبر العاجل') }}</label>
+            <label for="announcement-text">{{ t('Breaking news text', 'نص الخبر العاجل') }}</label>
             <textarea
               id="announcement-text"
               v-model="form.text"
@@ -319,11 +358,73 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
             <p class="newsroom-help">
               {{ t('Detected writing language:', 'لغة الكتابة المكتشفة:') }} <strong>{{ languageLabel(detectedLanguage) }}</strong>
             </p>
+            <p class="newsroom-help">
+              {{ t('Paste a full http:// or https:// link, or use a named link:', 'ألصق رابطاً كاملاً يبدأ بـ http:// أو https://، أو استخدم رابطاً مسمّى:') }} <code dir="ltr">[{{ t('link text', 'نص الرابط') }}](https://example.com)</code>
+            </p>
             <label class="newsroom-check"><input
               id="announcement-live-now"
               v-model="form.liveNow"
               type="checkbox"
             >{{ t('Show “LIVE NOW” status', 'إظهار حالة «مباشر الآن»') }}</label>
+            <label for="announcement-expiry-mode">{{ t('Display duration', 'مدة العرض') }}</label>
+            <select
+              id="announcement-expiry-mode"
+              v-model="form.expiryMode"
+              aria-describedby="announcement-duration-help"
+            >
+              <option value="duration">
+                {{ t('Automatic expiry', 'انتهاء تلقائي') }}
+              </option>
+              <option value="none">
+                {{ t('No automatic expiry', 'دون انتهاء تلقائي') }}
+              </option>
+            </select>
+            <div
+              v-if="form.expiryMode === 'duration'"
+              class="announcement-duration-fields"
+            >
+              <div>
+                <label for="announcement-duration">{{ t('Duration', 'المدة') }}</label>
+                <input
+                  id="announcement-duration"
+                  v-model="form.durationAmount"
+                  type="number"
+                  :min="form.durationUnit === 'hours' ? 1 / 60 : 1"
+                  :max="form.durationUnit === 'hours' ? 8760 : 525600"
+                  :step="form.durationUnit === 'hours' ? 'any' : 1"
+                  required
+                  :aria-invalid="!durationValid"
+                  :aria-describedby="durationValid ? 'announcement-duration-help' : 'announcement-duration-help announcement-duration-error'"
+                >
+              </div>
+              <div>
+                <label for="announcement-duration-unit">{{ t('Unit', 'الوحدة') }}</label>
+                <select
+                  id="announcement-duration-unit"
+                  v-model="form.durationUnit"
+                >
+                  <option value="minutes">
+                    {{ t('Minutes', 'دقائق') }}
+                  </option>
+                  <option value="hours">
+                    {{ t('Hours', 'ساعات') }}
+                  </option>
+                </select>
+              </div>
+            </div>
+            <p
+              v-if="!durationValid"
+              id="announcement-duration-error"
+              class="newsroom-error"
+            >
+              {{ durationError }}
+            </p>
+            <p
+              id="announcement-duration-help"
+              class="newsroom-help"
+            >
+              {{ t('The duration starts when publication succeeds. Saving or sending for review does not start it. Maximum: 365 days.', 'تبدأ المدة عند نجاح النشر. لا تبدأ عند الحفظ أو الإرسال للمراجعة. الحد الأقصى: 365 يوماً.') }}
+            </p>
             <p class="newsroom-help">
               {{ t('Write in Arabic or English. Save prepares the other language automatically while keeping your original.', 'اكتب بالعربية أو الإنجليزية. يُجهِّز الحفظ اللغة الأخرى تلقائياً مع الاحتفاظ بنصك الأصلي.') }}
             </p>
@@ -342,27 +443,29 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
             >
               {{ translationMessage }}
             </p>
+            <!-- eslint-disable vue/no-v-html -- The shared renderer escapes all text and permits only validated HTTP(S) links. -->
             <div class="announcement-language-previews">
               <article
                 lang="ar"
                 dir="rtl"
               >
-                <h4>{{ t('Arabic', 'العربية') }}{{ detectedLanguage === 'ar' ? t(' · Original', ' · النص الأصلي') : '' }}</h4><p>{{ preview.ar || t('Save to prepare the Arabic version.', 'احفظ لإعداد النسخة العربية.') }}</p>
+                <h4>{{ t('Arabic', 'العربية') }}{{ detectedLanguage === 'ar' ? t(' · Original', ' · النص الأصلي') : '' }}</h4><p v-html="renderBreakingNewsText(preview.ar || t('Save to prepare the Arabic version.', 'احفظ لإعداد النسخة العربية.'))" />
               </article>
               <article
                 lang="en"
                 dir="ltr"
               >
-                <h4>{{ t('English', 'الإنجليزية') }}{{ detectedLanguage === 'en' ? t(' · Original', ' · النص الأصلي') : '' }}</h4><p>{{ preview.en || t('Save to prepare the English version.', 'احفظ لإعداد النسخة الإنجليزية.') }}</p>
+                <h4>{{ t('English', 'الإنجليزية') }}{{ detectedLanguage === 'en' ? t(' · Original', ' · النص الأصلي') : '' }}</h4><p v-html="renderBreakingNewsText(preview.en || t('Save to prepare the English version.', 'احفظ لإعداد النسخة الإنجليزية.'))" />
               </article>
             </div>
+            <!-- eslint-enable vue/no-v-html -->
           </section>
           <div class="newsroom-actions">
             <button
               v-if="editable"
               class="button button-primary"
               type="submit"
-              :disabled="busy || live.revision < 1"
+              :disabled="busy || live.revision < 1 || !durationValid"
             >
               {{ operation === 'save' ? detectedLanguage ? t('Saving and translating…', 'جارٍ الحفظ والترجمة…') : t('Saving…', 'جارٍ الحفظ…') : t('Save draft', 'حفظ المسودة') }}
             </button>
@@ -404,20 +507,20 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
             v-else-if="!owner && !canPublish"
             class="newsroom-help"
           >
-            {{ t('Owner approval is required for your announcements. Send a saved draft to the owner.', 'تحتاج إعلاناتك إلى موافقة المالك. أرسل مسودة محفوظة إلى المالك.') }}
+            {{ t('Owner approval is required for your breaking news. Send a saved draft to the owner.', 'تحتاج أخبارك العاجلة إلى موافقة المالك. أرسل مسودة محفوظة إلى المالك.') }}
           </p>
           <p
-            v-if="selected?.state === 'published'"
+            v-if="selectedState === 'published'"
             class="newsroom-help"
           >
-            {{ t('Published history is read-only. Create a copy to reuse this announcement.', 'سجل النشر للقراءة فقط. أنشئ نسخة لإعادة استخدام هذا الإعلان.') }}
+            {{ t('Published history is read-only. Create a copy, or unpublish to change the duration and publish again.', 'سجل النشر للقراءة فقط. أنشئ نسخة، أو ألغِ النشر لتغيير المدة ثم انشر مجدداً.') }}
           </p>
           <div
             v-if="mayManageSelected"
             class="newsroom-actions announcement-lifecycle"
           >
             <button
-              v-if="selected && ['published', 'unpublished'].includes(selected.state)"
+              v-if="selected && ['published', 'unpublished', 'expired'].includes(selectedState || '')"
               class="button button-secondary"
               type="button"
               :disabled="busy || dirty"
@@ -440,21 +543,21 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
               :disabled="busy || dirty || deleteBlockedByLive"
               @click="prepareLifecycle('delete')"
             >
-              {{ t('Delete announcement', 'حذف الإعلان') }}
+              {{ t('Delete breaking news', 'حذف الخبر العاجل') }}
             </button>
           </div>
           <p
             v-if="mayManageSelected && deleteBlockedByLive"
             class="newsroom-help"
           >
-            {{ selected?.isLive ? t('Unpublish this live announcement before deleting it.', 'ألغِ نشر الإعلان الظاهر قبل حذفه.') : t('Reload to confirm whether this published version is still live before deleting it.', 'أعد التحميل للتحقق مما إذا كانت هذه النسخة ما زالت ظاهرة قبل حذفها.') }}
+            {{ selected?.isLive ? t('Unpublish this live breaking news before deleting it.', 'ألغِ نشر الخبر العاجل الظاهر قبل حذفه.') : t('Reload to confirm whether this published version is still live before deleting it.', 'أعد التحميل للتحقق مما إذا كانت هذه النسخة ما زالت ظاهرة قبل حذفها.') }}
           </p>
           <section
             v-if="confirmation && selected"
             class="announcement-confirmation"
             aria-live="polite"
           >
-            <p>{{ confirmation === 'unpublish' ? t('Unpublish this announcement from the website? It will stay in the saved history.', 'هل تريد إلغاء نشر الإعلان من الموقع؟ سيبقى محفوظاً في السجل.') : t('Delete this saved announcement from the library?', 'هل تريد حذف هذا الإعلان المحفوظ من المكتبة؟') }} <strong>{{ nameFor(selected) }}</strong></p>
+            <p>{{ confirmation === 'unpublish' ? t('Unpublish this breaking news from the website? It will stay in the saved history.', 'هل تريد إلغاء نشر الخبر العاجل من الموقع؟ سيبقى محفوظاً في السجل.') : t('Delete this saved breaking news from the library?', 'هل تريد حذف هذا الخبر العاجل المحفوظ من المكتبة؟') }} <strong>{{ nameFor(selected) }}</strong></p>
             <div class="newsroom-actions">
               <button
                 class="button button-primary"
@@ -478,13 +581,13 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
             v-if="selected?.state === 'in_review' && !owner"
             class="newsroom-help"
           >
-            {{ t('Waiting for the owner. Your saved announcement is protected while it is reviewed.', 'بانتظار المالك. لا يمكن تعديل الإعلان أثناء مراجعته.') }}
+            {{ t('Waiting for the owner. Your saved breaking news is protected while it is reviewed.', 'بانتظار المالك. لا يمكن تعديل الخبر العاجل أثناء مراجعته.') }}
           </p>
           <section
             v-if="canReturn"
             class="announcement-return"
           >
-            <label for="announcement-feedback">{{ t('Feedback for the author', 'ملاحظات لصاحب الإعلان') }}</label>
+            <label for="announcement-feedback">{{ t('Feedback for the author', 'ملاحظات لصاحب الخبر العاجل') }}</label>
             <textarea
               id="announcement-feedback"
               v-model="feedback"
@@ -509,6 +612,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); window.removeEventLi
 
 <style scoped>
 .announcement-live{margin-bottom:24px;border-inline-start:4px solid #f57e20}.announcement-live>p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}.announcement-grid{grid-template-columns:minmax(240px,.8fr) minmax(0,1.4fr)}.announcement-list{margin-top:16px}.announcement-list li{padding:0}.announcement-list-item{padding:16px 0;width:100%;border:0;background:none;text-align:start;color:inherit;cursor:pointer}.announcement-list-item[aria-pressed=true]{border-inline-start:3px solid #f57e20;padding-inline-start:12px}.announcement-feedback{padding:14px 16px;border-inline-start:3px solid #f57e20;background:#fff8ed;white-space:pre-wrap;line-height:1.8}.announcement-return{margin-top:24px;padding-top:16px;border-top:1px solid #dce3ef}.announcement-return button{margin-top:12px}
+.announcement-duration-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,.6fr);gap:12px;margin-top:12px}.announcement-language-previews :deep(a),.announcement-live :deep(a){color:#25397c;text-decoration:underline;text-underline-offset:3px}.announcement-language-previews :deep(a:focus-visible),.announcement-live :deep(a:focus-visible){outline:3px solid #f57e20;outline-offset:3px}
 .announcement-translation{margin-top:20px;padding-top:14px;border-top:1px solid #dce3ef}.announcement-language-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.announcement-language-previews article{min-width:0;padding:14px;border:1px solid #e1e7f0;border-radius:8px;background:#f8faff}.announcement-language-previews h4{margin:0 0 12px;color:#25397c;font-size:.8125rem}.announcement-language-previews p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}.announcement-lifecycle{padding-top:16px;border-top:1px solid #dce3ef}.announcement-confirmation{margin-top:16px;padding:16px;border:1px solid #ecc184;border-radius:8px;background:#fff8ed;line-height:1.8}
 @media(max-width:1050px){.announcement-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.announcement-language-previews{grid-template-columns:minmax(0,1fr)}}

@@ -21,7 +21,7 @@ const cleanText = (value, maximum) => {
   if (typeof value !== 'string' || value.length > maximum || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)) fail('newsroom_announcement_invalid');
   return value.trim();
 };
-const draftFields = ['name', 'text', 'announcementAr', 'announcementEn', 'announcementEnabled', 'liveNow', 'liveRevision'];
+const draftFields = ['name', 'text', 'announcementAr', 'announcementEn', 'announcementEnabled', 'liveNow', 'liveRevision', 'durationMinutes'];
 const nameText = value => {
   const name = cleanText(value, 120);
   if (!name || /[\r\n\t]/.test(name)) fail('newsroom_announcement_name_required');
@@ -51,16 +51,21 @@ const preparedTranslation = (text, result) => {
 const complete = row => {
   if (row.announcement_enabled === 1 && (row.translation_status !== 'current' || !row.announcement_ar.trim() || !row.announcement_en.trim())) fail('newsroom_announcement_translation_required');
 };
-const ownsLiveSettings = (row, settings) => row.state === 'published' && row.deleted_at === null && row.unpublished_at === null && row.mutation_token === settings.mutation_token;
-const announcement = (row, settings) => ({ id: row.id, authorEmail: row.author_email, name: row.name, ...translation(row),
+const expired = (row, at) => row.expires_at != null && row.expires_at <= at;
+const ownsLiveSettings = (row, settings, at) => row.state === 'published' && row.deleted_at === null && row.unpublished_at === null
+  && !expired(row, at) && !expired(settings, at) && row.mutation_token === settings.mutation_token;
+const announcement = (row, settings, at) => ({ id: row.id, authorEmail: row.author_email, name: row.name, ...translation(row),
   ...(row.translation_status === 'failed' ? { translationError: 'announcement_translation_failed' } : {}),
-  announcementEnabled: row.announcement_enabled === 1, liveNow: row.live_now === 1, state: row.unpublished_at === null ? row.state : 'unpublished', revision: row.revision,
-  isLive: ownsLiveSettings(row, settings), unpublishedAt: row.unpublished_at === null ? null : new Date(row.unpublished_at).toISOString(),
+  announcementEnabled: row.announcement_enabled === 1, liveNow: row.live_now === 1, durationMinutes: row.duration_minutes,
+  expiresAt: row.expires_at === null ? null : new Date(row.expires_at).toISOString(),
+  state: row.unpublished_at !== null ? 'unpublished' : row.state === 'published' && expired(row, at) ? 'expired' : row.state, revision: row.revision,
+  isLive: ownsLiveSettings(row, settings, at), unpublishedAt: row.unpublished_at === null ? null : new Date(row.unpublished_at).toISOString(),
   liveRevision: row.live_revision, feedback: row.feedback, createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString(),
   submittedAt: row.submitted_at === null ? null : new Date(row.submitted_at).toISOString(),
   publishedAt: row.published_at === null ? null : new Date(row.published_at).toISOString(), publishedBy: row.published_by });
-const live = row => ({ announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1,
-  liveNow: row.live_now === 1, revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
+const live = (row, at) => ({ announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1 && !expired(row, at),
+  liveNow: row.live_now === 1 && !expired(row, at), expiresAt: row.expires_at === null ? null : new Date(row.expires_at).toISOString(),
+  revision: row.revision, updatedAt: new Date(row.updated_at).toISOString() });
 
 async function inputJson(request) {
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json' || request.headers.has('Content-Encoding')) fail('json_required', 415);
@@ -89,7 +94,9 @@ async function inputJson(request) {
 /** The Worker authenticates staff and checks CSRF before invoking mutations. */
 export function createNewsroomAnnouncements({ now = Date.now, translate = prepareAnnouncementTranslation, logger = console } = {}) {
   const content = async (input, env, current) => {
-    const value = { announcementEnabled: input.announcementEnabled, liveNow: input.liveNow, liveRevision: revision(input.liveRevision) };
+    const durationMinutes = Object.hasOwn(input, 'durationMinutes') ? input.durationMinutes : current?.duration_minutes ?? null;
+    if (durationMinutes !== null && (!Number.isSafeInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 525600)) fail('newsroom_announcement_invalid');
+    const value = { announcementEnabled: input.announcementEnabled, liveNow: input.liveNow, liveRevision: revision(input.liveRevision), durationMinutes };
     if (typeof value.announcementEnabled !== 'boolean' || typeof value.liveNow !== 'boolean') fail('newsroom_announcement_invalid');
     if (Object.hasOwn(input, 'text')) {
       if (Object.hasOwn(input, 'announcementAr') || Object.hasOwn(input, 'announcementEn')) fail('newsroom_announcement_invalid');
@@ -139,13 +146,14 @@ export function createNewsroomAnnouncements({ now = Date.now, translate = prepar
         SELECT ?,?,?,'announcement',id,revision,? FROM newsroom_announcements WHERE id=? AND mutation_token=?`,
       crypto.randomUUID(), identity.email, action, at, id, token);
       const owners = async () => [ADMIN_EMAIL];
-      const notifications = (row, token, event, recipients, at, feedback = '') => [...new Set(recipients)].map(recipient => query(`INSERT INTO newsroom_notifications
+      const notifications = (row, token, event, recipients, at, feedback = '', expiresAt = row.expires_at) => [...new Set(recipients)].map(recipient => query(`INSERT INTO newsroom_notifications
         (id,dedupe_key,recipient,event,payload_json,locale,next_attempt_at,created_at,updated_at)
         SELECT ?,?,?,?,?,?,?,?,? FROM newsroom_announcements WHERE id=? AND mutation_token=? ON CONFLICT(dedupe_key) DO NOTHING`,
       crypto.randomUUID(), `announcement:${row.id}:${row.revision + 1}:${event}:${recipient}`, recipient, event,
       JSON.stringify({ announcementId: row.id, title: row.name || row.announcement_en || row.announcement_ar || 'Announcement',
         announcementAr: row.announcement_ar, announcementEn: row.announcement_en, announcementEnabled: row.announcement_enabled === 1,
-        liveNow: row.live_now === 1, actor: identity.email, feedback, revision: row.revision + 1 }), 'ar', at, at, at, row.id, token));
+        liveNow: row.live_now === 1, durationMinutes: row.duration_minutes, expiresAt: expiresAt === null ? null : new Date(expiresAt).toISOString(),
+        actor: identity.email, feedback, revision: row.revision + 1 }), 'ar', at, at, at, row.id, token));
       const save = async statements => {
         const results = await db.batch(statements);
         if (!results[0]?.results?.length) fail('revision_conflict', 409);
@@ -157,22 +165,23 @@ export function createNewsroomAnnouncements({ now = Date.now, translate = prepar
             ? await query('SELECT * FROM newsroom_announcements WHERE deleted_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 100').all()
             : await query('SELECT * FROM newsroom_announcements WHERE author_email=? AND deleted_at IS NULL ORDER BY updated_at DESC,id DESC LIMIT 100', identity.email).all();
           const savedLive = await settings();
-          return respond({ announcements: result.results.map(row => announcement(row, savedLive)), live: live(savedLive), canPublish });
+          const at = now();
+          return respond({ announcements: result.results.map(row => announcement(row, savedLive, at)), live: live(savedLive, at), canPublish });
         }
         if (request.method !== 'POST') fail('method_not_allowed', 405);
         const input = await inputJson(request); fields(input, draftFields);
         const value = await content(input, env), id = crypto.randomUUID(), token = crypto.randomUUID(), at = now(), access = guard(false);
-        await save([query(`INSERT INTO newsroom_announcements(id,author_email,name,source_text,source_language,translation_status,announcement_ar,announcement_en,announcement_enabled,live_now,live_revision,created_at,updated_at,mutation_token)
-          SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM newsroom_settings WHERE id=1 AND ${access.sql} RETURNING id`,
-        id, identity.email, value.name, value.sourceText, value.sourceLanguage, value.translationStatus, value.announcementAr, value.announcementEn, Number(value.announcementEnabled), Number(value.liveNow), value.liveRevision, at, at, token, ...access.args),
+        await save([query(`INSERT INTO newsroom_announcements(id,author_email,name,source_text,source_language,translation_status,announcement_ar,announcement_en,announcement_enabled,live_now,live_revision,duration_minutes,created_at,updated_at,mutation_token)
+          SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM newsroom_settings WHERE id=1 AND ${access.sql} RETURNING id`,
+        id, identity.email, value.name, value.sourceText, value.sourceLanguage, value.translationStatus, value.announcementAr, value.announcementEn, Number(value.announcementEnabled), Number(value.liveNow), value.liveRevision, value.durationMinutes, at, at, token, ...access.args),
         audit(id, token, 'announcement_created', at)]);
-        return respond({ announcement: announcement(await get(id), await settings()) }, 201);
+        return respond({ announcement: announcement(await get(id), await settings(), now()) }, 201);
       }
       const match = new RegExp(`^${base}/([a-f0-9-]{36})(?:/(submit|publish|return|unpublish))?$`).exec(endpoint);
       if (!match) fail('not_found', 404);
       const [, id, action] = match;
       const row = await get(id);
-      if (!action && request.method === 'GET') return respond({ announcement: announcement(row, await settings()) });
+      if (!action && request.method === 'GET') return respond({ announcement: announcement(row, await settings(), now()) });
       const deleting = !action && request.method === 'DELETE';
       if (!deleting && request.method !== (action ? 'POST' : 'PUT')) fail('method_not_allowed', 405);
       if (action === 'submit' && isOwner) fail('newsroom_announcement_owner_submit_forbidden', 403);
@@ -180,76 +189,78 @@ export function createNewsroomAnnouncements({ now = Date.now, translate = prepar
       fields(input, deleting ? ['revision'] : action === 'return' ? ['revision', 'feedback'] : ['publish', 'unpublish'].includes(action) ? ['revision', 'liveRevision'] : action ? ['revision'] : [...draftFields, 'revision']);
       revision(input.revision);
       if (row.revision !== input.revision) fail('revision_conflict', 409);
-      if (row.state === 'published' && row.unpublished_at === null && !deleting && action !== 'unpublish') fail('newsroom_announcement_state_invalid', 409);
       const token = crypto.randomUUID(), at = now();
+      if (row.state === 'published' && row.unpublished_at === null && !expired(row, at) && !deleting && action !== 'unpublish') fail('newsroom_announcement_state_invalid', 409);
       if (deleting) {
         const savedLive = await settings();
-        if (ownsLiveSettings(row, savedLive)) fail('newsroom_announcement_unpublish_first', 409);
+        if (ownsLiveSettings(row, savedLive, at)) fail('newsroom_announcement_unpublish_first', 409);
         const access = guard(false);
         await save([query(`UPDATE newsroom_announcements SET deleted_at=?,revision=revision+1,updated_at=?,mutation_token=?
           WHERE id=? AND revision=? AND deleted_at IS NULL
-            AND NOT (state='published' AND unpublished_at IS NULL AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1 AND mutation_token=?))
-            AND ${access.sql} RETURNING id`, at, at, token, id, input.revision, row.mutation_token, ...access.args),
+            AND NOT (state='published' AND unpublished_at IS NULL AND (expires_at IS NULL OR expires_at>?)
+              AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1 AND mutation_token=? AND (expires_at IS NULL OR expires_at>?)))
+            AND ${access.sql} RETURNING id`, at, at, token, id, input.revision, at, row.mutation_token, at, ...access.args),
         audit(id, token, 'announcement_deleted', at), ...notifications(row, token, 'announcement_deleted', [row.author_email, ...await owners()], at)]);
         return respond({ deleted: true, id });
       }
       if (!action) {
         if (row.author_email !== identity.email) fail('access_denied', 403);
-        if (!['draft', 'changes_requested'].includes(row.state) && row.unpublished_at === null) fail('newsroom_announcement_state_invalid', 409);
+        if (!['draft', 'changes_requested'].includes(row.state) && row.unpublished_at === null && !expired(row, at)) fail('newsroom_announcement_state_invalid', 409);
         const value = await content(input, env, row), access = guard(false);
-        await save([query(`UPDATE newsroom_announcements SET name=?,source_text=?,source_language=?,translation_status=?,announcement_ar=?,announcement_en=?,announcement_enabled=?,live_now=?,live_revision=?,state='draft',unpublished_at=NULL,revision=revision+1,updated_at=?,mutation_token=?
-          WHERE id=? AND author_email=? AND revision=? AND (state IN ('draft','changes_requested') OR (state='published' AND unpublished_at IS NOT NULL)) AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1) AND ${access.sql} RETURNING id`,
-        value.name, value.sourceText, value.sourceLanguage, value.translationStatus, value.announcementAr, value.announcementEn, Number(value.announcementEnabled), Number(value.liveNow), value.liveRevision, at, token, id, identity.email, input.revision, ...access.args),
+        await save([query(`UPDATE newsroom_announcements SET name=?,source_text=?,source_language=?,translation_status=?,announcement_ar=?,announcement_en=?,announcement_enabled=?,live_now=?,live_revision=?,duration_minutes=?,state='draft',unpublished_at=NULL,expires_at=NULL,revision=revision+1,updated_at=?,mutation_token=?
+          WHERE id=? AND author_email=? AND revision=? AND (state IN ('draft','changes_requested') OR (state='published' AND (unpublished_at IS NOT NULL OR expires_at<=?))) AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1) AND ${access.sql} RETURNING id`,
+        value.name, value.sourceText, value.sourceLanguage, value.translationStatus, value.announcementAr, value.announcementEn, Number(value.announcementEnabled), Number(value.liveNow), value.liveRevision, value.durationMinutes, at, token, id, identity.email, input.revision, at, ...access.args),
         audit(id, token, 'announcement_saved', at)]);
       } else if (action === 'submit') {
         if (row.author_email !== identity.email) fail('access_denied', 403);
-        if (!['draft', 'changes_requested'].includes(row.state) && row.unpublished_at === null) fail('newsroom_announcement_state_invalid', 409);
+        if (!['draft', 'changes_requested'].includes(row.state) && row.unpublished_at === null && !expired(row, at)) fail('newsroom_announcement_state_invalid', 409);
         complete(row);
         const access = guard(false);
-        await save([query(`UPDATE newsroom_announcements SET state='in_review',unpublished_at=NULL,revision=revision+1,submitted_at=?,updated_at=?,mutation_token=?
-          WHERE id=? AND author_email=? AND revision=? AND (state IN ('draft','changes_requested') OR (state='published' AND unpublished_at IS NOT NULL)) AND deleted_at IS NULL AND ${access.sql} RETURNING id`,
-        at, at, token, id, identity.email, input.revision, ...access.args), audit(id, token, 'announcement_submitted', at),
-        ...notifications(row, token, 'announcement_submitted', await owners(), at)]);
+        await save([query(`UPDATE newsroom_announcements SET state='in_review',unpublished_at=NULL,expires_at=NULL,revision=revision+1,submitted_at=?,updated_at=?,mutation_token=?
+          WHERE id=? AND author_email=? AND revision=? AND (state IN ('draft','changes_requested') OR (state='published' AND (unpublished_at IS NOT NULL OR expires_at<=?))) AND deleted_at IS NULL AND ${access.sql} RETURNING id`,
+        at, at, token, id, identity.email, input.revision, at, ...access.args), audit(id, token, 'announcement_submitted', at),
+        ...notifications(row, token, 'announcement_submitted', await owners(), at, '', null)]);
       } else if (action === 'return') {
         if (!isOwner) fail('access_denied', 403);
         if (row.state !== 'in_review') fail('newsroom_announcement_state_invalid', 409);
         const feedback = cleanText(input.feedback, 2000);
         if (!feedback) fail('newsroom_announcement_feedback_required');
         const access = guard(false);
-        await save([query(`UPDATE newsroom_announcements SET state='changes_requested',feedback=?,revision=revision+1,updated_at=?,mutation_token=?
+        await save([query(`UPDATE newsroom_announcements SET state='changes_requested',expires_at=NULL,feedback=?,revision=revision+1,updated_at=?,mutation_token=?
           WHERE id=? AND revision=? AND state='in_review' AND deleted_at IS NULL AND ${access.sql} RETURNING id`, feedback, at, token, id, input.revision, ...access.args),
         audit(id, token, 'announcement_changes_requested', at), ...notifications(row, token, 'announcement_changes_requested', [row.author_email], at, feedback)]);
       } else if (action === 'unpublish') {
         if (!canPublish) fail('newsroom_announcement_publish_forbidden', 403);
         const savedLive = await settings();
-        if (!ownsLiveSettings(row, savedLive)) fail('newsroom_announcement_not_live', 409);
+        if (!ownsLiveSettings(row, savedLive, at)) fail('newsroom_announcement_not_live', 409);
         const liveRevision = revision(input.liveRevision), access = guard(true);
         await save([query(`UPDATE newsroom_announcements SET unpublished_at=?,revision=revision+1,updated_at=?,mutation_token=?
-          WHERE id=? AND revision=? AND state='published' AND unpublished_at IS NULL AND deleted_at IS NULL
-            AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1 AND revision=? AND mutation_token=?) AND ${access.sql} RETURNING id`,
-        at, at, token, id, input.revision, liveRevision, row.mutation_token, ...access.args),
-        query(`UPDATE newsroom_settings SET announcement_enabled=0,live_now=0,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?
+          WHERE id=? AND revision=? AND state='published' AND unpublished_at IS NULL AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at>?)
+            AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1 AND revision=? AND mutation_token=? AND (expires_at IS NULL OR expires_at>?)) AND ${access.sql} RETURNING id`,
+        at, at, token, id, input.revision, at, liveRevision, row.mutation_token, at, ...access.args),
+        query(`UPDATE newsroom_settings SET announcement_enabled=0,live_now=0,expires_at=NULL,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?
           WHERE id=1 AND revision=? AND mutation_token=? AND EXISTS(SELECT 1 FROM newsroom_announcements WHERE id=? AND mutation_token=?) RETURNING id`,
         at, identity.email, token, liveRevision, row.mutation_token, id, token),
         audit(id, token, 'announcement_unpublished', at), ...notifications(row, token, 'announcement_unpublished', [row.author_email, ...await owners()], at)]);
         const latest = await settings();
-        return respond({ announcement: announcement(await get(id), latest), live: live(latest) });
+        return respond({ announcement: announcement(await get(id), latest, now()), live: live(latest, now()) });
       } else {
         if (!canPublish) fail('newsroom_announcement_publish_forbidden', 403);
         if (row.author_email !== identity.email && row.state !== 'in_review') fail('newsroom_announcement_state_invalid', 409);
         complete(row);
         const liveRevision = revision(input.liveRevision), access = guard(true);
-        await save([query(`UPDATE newsroom_announcements SET state='published',unpublished_at=NULL,revision=revision+1,published_at=?,published_by=?,updated_at=?,mutation_token=?
-          WHERE id=? AND revision=? AND (state IN ('draft','in_review','changes_requested') OR (state='published' AND unpublished_at IS NOT NULL)) AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1 AND revision=?) AND ${access.sql} RETURNING id`,
-        at, identity.email, at, token, id, input.revision, liveRevision, ...access.args),
-        query(`UPDATE newsroom_settings SET announcement_ar=?,announcement_en=?,announcement_enabled=?,live_now=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?
+        const expiresAt = row.duration_minutes === null ? null : at + row.duration_minutes * 60000;
+        await save([query(`UPDATE newsroom_announcements SET state='published',unpublished_at=NULL,expires_at=?,revision=revision+1,published_at=?,published_by=?,updated_at=?,mutation_token=?
+          WHERE id=? AND revision=? AND (state IN ('draft','in_review','changes_requested') OR (state='published' AND (unpublished_at IS NOT NULL OR expires_at<=?))) AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM newsroom_settings WHERE id=1 AND revision=?) AND ${access.sql} RETURNING id`,
+        expiresAt, at, identity.email, at, token, id, input.revision, at, liveRevision, ...access.args),
+        query(`UPDATE newsroom_settings SET announcement_ar=?,announcement_en=?,announcement_enabled=?,live_now=?,expires_at=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?
           WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM newsroom_announcements WHERE id=? AND mutation_token=?) RETURNING id`,
-        row.announcement_ar, row.announcement_en, row.announcement_enabled, row.live_now, at, identity.email, token, liveRevision, id, token),
-        audit(id, token, 'announcement_published', at), ...notifications(row, token, 'announcement_published', [row.author_email, ...await owners()], at)]);
+        row.announcement_ar, row.announcement_en, row.announcement_enabled, row.live_now, expiresAt, at, identity.email, token, liveRevision, id, token),
+        audit(id, token, 'announcement_published', at), ...notifications(row, token, 'announcement_published', [row.author_email, ...await owners()], at, '', expiresAt)]);
         const latest = await settings();
-        return respond({ announcement: announcement(await get(id), latest), live: live(latest) });
+        return respond({ announcement: announcement(await get(id), latest, now()), live: live(latest, now()) });
       }
-      return respond({ announcement: announcement(await get(id), await settings()) });
+      return respond({ announcement: announcement(await get(id), await settings(), now()) });
     } catch (error) {
       if (error instanceof CmsError) throw error;
       if (/UNIQUE constraint failed/i.test(String(error?.message || ''))) fail('revision_conflict', 409);

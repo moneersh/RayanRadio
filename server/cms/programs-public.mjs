@@ -3,6 +3,7 @@ import { CONTENT_FEEDS } from '../../shared/content-discovery.mjs';
 import { articleMarkdownPlainText, renderArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { staffProfilePath, staffProfileImage } from '../../shared/staff-profile.mjs';
 import { CORE_INDEXABLE_PATHS } from '../../shared/indexable-pages.mjs';
+import { withPublicBreakingNews } from './breaking-news-public.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = `${SITE}/assets/logos/rayan-preview.png`;
 const ROBOTS = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -275,7 +276,7 @@ async function shell(request, locale, fetcher) {
 }
 
 /** Own program routes, sitemaps, and the published program snapshot. */
-export async function renderProgramsPublic(request, _env, programsStore, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter, contentStore, hrStore } = {}) {
+async function renderProgramsPublicContent(request, _env, programsStore, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter, contentStore, hrStore } = {}) {
   const url = new URL(request.url);
   if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname)) return failure(request, 404);
   if (!['GET', 'HEAD'].includes(request.method)) return failure(request, 405);
@@ -341,4 +342,8 @@ export async function renderProgramsPublic(request, _env, programsStore, { fetch
   } catch {
     return failure(request, 503);
   }
+}
+
+export async function renderProgramsPublic(request, env, store, options) {
+  return withPublicBreakingNews(request, env, await renderProgramsPublicContent(request, env, store, options));
 }

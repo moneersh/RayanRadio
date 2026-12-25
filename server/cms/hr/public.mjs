@@ -3,6 +3,7 @@ import { richText, escape } from './validation.mjs';
 import { publicSettings } from './api.mjs';
 import { renderPageNavigation, PAGE_NAVIGATION_STYLES } from '../../../shared/page-navigation.mjs';
 import { CONTENT_FEEDS } from '../../../shared/content-discovery.mjs';
+import { withPublicBreakingNews } from '../breaking-news-public.mjs';
 const SITE = 'https://rayanfm.net';
 const PREVIEW = SITE + '/assets/logos/rayan-preview.png';
 const SOCIAL = ['https://www.facebook.com/RayanFMRadio', 'https://www.youtube.com/@RayanFMRadio', 'https://www.instagram.com/rayanfm.90.2/', 'https://profile.google/@rayanfm.90.2', 'https://x.com/RayanFMRadio', 'https://www.tiktok.com/@rayanfmradio', 'https://whatsapp.com/channel/0029Vb8MaOv9xVJWrdfgYd2l', 'https://www.linkedin.com/company/rayanfm/posts/', 'https://t.me/RayanFM902'];
@@ -50,7 +51,7 @@ export function careersSitemap(items, updatedAt = null) {
 function failure(request, status) {
     return new Response(request.method === 'HEAD' ? null : `<!doctype html><html lang="en"><head><link rel="icon" type="image/png" sizes="1254x1254" href="https://rayanfm.net/assets/logos/rayan-player.png?v=rayan-player"><meta name="robots" content="noindex,nofollow"><title>Careers | Rayan FM</title></head><body><main><h1>${status === 404 ? 'Opportunity not found' : 'Careers temporarily unavailable'}</h1><a href="/careers/">Careers</a></main></body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', ...(status === 503 ? { 'Retry-After': '60' } : {}) } });
 }
-export async function renderCareersPublic(request, env, { store = new HrStore(env.CMS_DB), fetcher = fetch, HTMLRewriterClass = globalThis.HTMLRewriter, now = Date.now } = {}) {
+async function renderCareersPublicContent(request, env, { store = new HrStore(env.CMS_DB), fetcher = fetch, HTMLRewriterClass = globalThis.HTMLRewriter, now = Date.now } = {}) {
     const url = new URL(request.url);
     if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname))
         return failure(request, 404);
@@ -129,4 +130,8 @@ export async function renderCareersPublic(request, env, { store = new HrStore(en
     catch {
         return failure(request, 503);
     }
+}
+
+export async function renderCareersPublic(request, env, options) {
+    return withPublicBreakingNews(request, env, await renderCareersPublicContent(request, env, options));
 }

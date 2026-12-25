@@ -138,3 +138,17 @@ test('notification deadlines include response streaming and exhausted lost lease
     assert.equal(f.sqlite.prepare('SELECT status FROM newsroom_notifications WHERE id=?').get(id).status, 'ambiguous');
   } finally { f.sqlite.close(); }
 });
+
+test('Breaking News publication mail identifies its publication duration and exact UTC expiry without changing event identifiers', () => {
+  const expiresAt = '2026-12-25T12:00:00.000Z';
+  for (const locale of ['ar', 'en']) {
+    const message = newsroomNotificationEmail({ id: 'breaking-timed-mail', recipient: 'staff@example.com', event: 'announcement_published', locale,
+      payload_json: JSON.stringify({ title: 'Live links', durationMinutes: 120, expiresAt, announcementEn: 'Listen https://rayanfm.net/live/', announcementAr: 'استمع إلى البث' }) });
+    assert.equal(message.event, 'announcement_published');
+    assert.ok(message.text.includes('120')); assert.ok(message.text.includes(expiresAt));
+    assert.ok(message.subject.includes(locale === 'en' ? 'Breaking News' : 'الأخبار العاجلة'));
+    assert.ok(message.text.endsWith('https://admin.rayanfm.net/#/newsroom/announcements'));
+  }
+  const message = newsroomNotificationEmail({ id: 'legacy-breaking-mail', recipient: 'staff@example.com', event: 'announcement_published', locale: 'en', payload_json: '{}' });
+  assert.ok(!message.text.includes('Automatically ends'));
+});

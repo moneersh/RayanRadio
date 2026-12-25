@@ -5,6 +5,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { JSDOM } from 'jsdom';
 import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from '../../../shared/team-directory.mjs';
 import { build } from 'esbuild';
+import { build as buildBreakingNews } from 'esbuild';
 
 const markdownModule = (await build({ entryPoints: ['shared/article-markdown.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
 
@@ -18,10 +19,13 @@ const chairman = { name_ar: 'رئيس الإذاعة', name_en: 'Station chairma
 const page = { title: 'برامج الريان', titleEn: 'Current radio programs', description: 'البرامج والمواعيد', descriptionEn: 'Our programs and broadcast schedules.', note: 'استمع مباشرة', noteEn: 'Listen live.' };
 const program = { title: 'برنامج جديد', titleEn: 'New radio program', slug: 'new-radio-program', description: 'وصف البرنامج الجديد', descriptionEn: 'A new program from the CMS.', host: 'مقدم البرنامج', hostEn: 'Current presenter', schedule: 'كل يوم أربعاء', scheduleEn: 'Every Wednesday', image: '/media/program.webp', category: 'heritage', categoryLabel: 'تراث', categoryLabelEn: 'Heritage', duration: 'ساعة', durationEn: 'One hour', frequency: 'أسبوعياً', frequencyEn: 'Weekly', tags: ['ثقافة'], tagsEn: ['Culture'], playlistId: '', seoDescription: '', seoDescriptionEn: '', isActive: true, sortOrder: 0 };
 
+const breakingNewsModule = (await buildBreakingNews({ entryPoints: ['server/cms/breaking-news-public.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
+
 async function fixture(t) {
   const paths = ['server/cms/content-public.mjs', 'server/cms/programs-public.mjs', 'server/cms/programs.mjs', 'server/cms/store.mjs', 'server/cms/errors.mjs', 'shared/staff-social-links.mjs', 'shared/staff-profile.mjs', 'shared/team-directory.mjs', 'shared/content-discovery.mjs', 'shared/news-discovery.mjs', 'shared/indexable-pages.mjs'];
   const files = paths.map(path => ({ type: 'ESModule', path: `/virtual/${path}`, contents: readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8') }));
   files.push({ type: 'ESModule', path: '/virtual/shared/article-markdown.mjs', contents: markdownModule });
+  files.push({ type: 'ESModule', path: '/virtual/server/cms/breaking-news-public.mjs', contents: breakingNewsModule });
   const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', d1Databases: ['CMS_DB'], modules: [{ type: 'ESModule', path: '/virtual/server/cms/entry.mjs', contents: `
     import { renderContentPublic } from './content-public.mjs';
     import { CmsStore } from './store.mjs';
@@ -226,7 +230,8 @@ test('canonical hosts, supported methods, HEAD and crawler responses have consis
   assert.equal((await f.read('/about/', {}, 'https://admin.rayanfm.net')).status, 404);
   const browser = await (await f.read('/about/', { headers: { 'User-Agent': 'Browser' } })).text();
   const crawler = await (await f.read('/about/', { headers: { 'User-Agent': 'Googlebot' } })).text();
-  assert.equal(crawler, browser);
+  const withoutNonce = html => html.replace(/nonce="[^"]+"/g, 'nonce="trusted"');
+  assert.equal(withoutNonce(crawler), withoutNonce(browser));
 });
 
 test('a stalled origin body is bounded by the eight-second read deadline', { timeout: 12000 }, async t => {

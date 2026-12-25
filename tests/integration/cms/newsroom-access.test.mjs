@@ -15,6 +15,7 @@ function setup() {
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0024_newsroom.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0025_newsroom_announcements.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0028_breaking_news_expiry.sql', import.meta.url), 'utf8'));
   const statement = (sql, values = []) => ({
     bind: (...args) => statement(sql, args),
     async first() { return sqlite.prepare(sql).get(...values) || null; },
@@ -240,14 +241,34 @@ test('public announcement excludes operational data and only owners may edit bil
     await assert.rejects(handleNewsroomAdmin(request('settings', 'PUT', value), f.env, editor), { code: 'access_denied' });
     await assert.rejects(handleNewsroomAdmin(request('settings', 'PUT', { ...value, announcementEn: '' }), f.env, identity), { code: 'newsroom_settings_invalid' });
     await handleNewsroomAdmin(request('settings', 'PUT', value), f.env, identity);
-    assert.deepEqual(await readNewsroomAnnouncement(f.env), { announcementAr: 'أخبار عاجلة', announcementEn: 'Breaking news', announcementEnabled: true, liveNow: true });
+    assert.deepEqual(await readNewsroomAnnouncement(f.env), { announcementAr: 'أخبار عاجلة', announcementEn: 'Breaking news', announcementEnabled: true, liveNow: true, expiresAt: null });
     const read = await (await handleNewsroomAdmin(request('settings'), f.env, editor)).json();
     assert.equal(read.revision, 2); assert.equal(read.emailReady, false);
     await assert.rejects(handleNewsroomAdmin(request('settings', 'PUT', value), f.env, identity), { code: 'revision_conflict' });
     assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS total FROM newsroom_audit WHERE entity_type='settings'").get().total, 1);
     f.sqlite.exec('DROP TABLE newsroom_settings');
-    assert.deepEqual(await readNewsroomAnnouncement(f.env), { announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false });
+    assert.deepEqual(await readNewsroomAnnouncement(f.env), { announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false, expiresAt: null });
     await assert.rejects(readNewsroomAnnouncement({ CMS_DB: { prepare() { throw Error('database unavailable'); } } }), { code: 'newsroom_announcement_unavailable', status: 503 });
+  } finally { f.sqlite.close(); }
+});
+
+test('public deadline is authoritative at the boundary and direct owner settings updates clear stale expiry', async () => {
+  const f = setup();
+  try {
+    const deadline = Date.parse('2026-12-25T10:00:00Z');
+    f.sqlite.prepare("UPDATE newsroom_settings SET announcement_ar='خبر عاجل',announcement_en='Breaking news',announcement_enabled=1,live_now=1,expires_at=? WHERE id=1").run(deadline);
+    const before = await readNewsroomAnnouncement(f.env, { now: () => deadline - 1 });
+    assert.equal(before.announcementEnabled, true); assert.equal(before.liveNow, true); assert.equal(before.expiresAt, new Date(deadline).toISOString());
+    const expired = await readNewsroomAnnouncement(f.env, { now: deadline });
+    assert.deepEqual(expired, { ...before, announcementEnabled: false, liveNow: false });
+    const identity = await owner(f.env);
+    const updated = await (await handleNewsroomAdmin(request('settings', 'PUT', {
+      announcementAr: 'خبر بديل', announcementEn: 'Replacement news', announcementEnabled: true, liveNow: true, revision: 1,
+    }), f.env, identity)).json();
+    assert.equal(updated.expiresAt, null); assert.equal(f.sqlite.prepare('SELECT expires_at FROM newsroom_settings').get().expires_at, null);
+    assert.deepEqual(await readNewsroomAnnouncement(f.env, { now: deadline + 60000 }), {
+      announcementAr: 'خبر بديل', announcementEn: 'Replacement news', announcementEnabled: true, liveNow: true, expiresAt: null,
+    });
   } finally { f.sqlite.close(); }
 });
 

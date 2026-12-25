@@ -15,6 +15,8 @@ const siteStore = useSiteStore();
 const { setLanguage } = useRtl();
 const route = useRoute();
 const privateRecruitment = computed(() => isPrivateRecruitmentPath(route.path));
+const publicLocale = computed(() => isNewsPath(route.path) ? newsRouteLocale(route.path, route.query.lang)
+  : /^\/en(?:\/|$)/.test(route.path) ? 'en' : 'ar');
 const contentRef = ref<HTMLElement | null>(null);
 let pageView = 0;
 let stopScrollTracking: (() => void) | undefined;
@@ -22,10 +24,10 @@ let stopChannelTracking: (() => void) | undefined;
 
 // Returning through history starts a new view, even if the URL was seen before.
 watch(() => route.fullPath, () => { pageView++; }, { flush: "sync" });
+watch(publicLocale, locale => { setLanguage(locale); });
 
 onMounted(() => {
-  setLanguage(isNewsPath(route.path) ? newsRouteLocale(route.path, route.query.lang)
-    : /^\/en(?:\/|$)/.test(route.path) ? "en" : "ar");
+  setLanguage(publicLocale.value);
   siteStore.setTheme("light");
   document.documentElement.setAttribute("data-theme", "rayanfm");
   if (contentRef.value) {
@@ -62,8 +64,7 @@ onUnmounted(() => {
       <AppHeader />
       <main class="min-h-screen">
         <NewsroomAnnouncementBar
-          v-if="isNewsPath(route.path)"
-          :locale="newsRouteLocale(route.path, route.query.lang)"
+          :locale="publicLocale"
         />
         <RouterView />
       </main>

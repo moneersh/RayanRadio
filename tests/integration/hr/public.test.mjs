@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { build as buildBreakingNews } from 'esbuild';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
@@ -6,6 +7,8 @@ import { JSDOM } from 'jsdom';
 const SITE = 'https://rayanfm.net';
 const shell = `<!doctype html><html lang="ar"><head><meta charset="utf-8"><title data-seo-prerender>Old programs</title><meta name="description" content="Old metadata"><meta name="robots" content="noindex"><link rel="canonical" href="https://rayanfm.net/old/"><link rel="stylesheet" href="/assets/programs-current.css"><script id="legacy-gtm">window.dataLayer=[];var t=document.createElement('script');t.src='https://www.googletagmanager.com/gtm.js?id=old';</script><script id="legacy-clarity">var c=document.createElement('script');c.src='https://www.clarity.ms/tag/old';</script><script data-analytics-bootstrap>window.gtag=function(){};</script><script src="https://www.googletagmanager.com/gtm.js?id=old"></script><script src="https://www.google-analytics.com/analytics.js"></script><script src="https://www.clarity.ms/tag/old"></script><script type="module" src="/assets/index-current.js"></script></head><body><header id="site-header">Station header</header><main><h1>Stale programs</h1><p>Old site content</p></main><footer id="site-footer">Station footer</footer><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=old"></iframe></noscript></body></html>`;
 const item = { id: '00000000-0000-4000-a000-000000000001', slug: 'new-presenter', title: 'Radio presenter', title_ar: 'مقدم برامج', description: '<p>Join the broadcasting team.</p>', description_ar: '<p>انضم إلى فريق البرامج.</p>', responsibilities: '<ul><li>Present radio programs.</li></ul>', responsibilities_ar: '<ul><li>تقديم برامج الإذاعة.</li></ul>', qualifications: '<p>Broadcasting experience.</p>', qualifications_ar: '<p>خبرة في البرامج.</p>', department: 'Programs', opportunity_type: 'employment', employment_type: 'part_time', work_arrangement: 'remote', location: 'As-Suwayda', location_ar: 'السويداء', vacancies: 1, status: 'published', application_deadline: null, language: 'ar', published_at: '2026-01-01T12:00:00.000Z', updated_at: '2026-01-01T12:00:00.000Z', accepting_applications: true };
+const breakingNewsModule = (await buildBreakingNews({ entryPoints: ['server/cms/breaking-news-public.mjs'], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], target: 'es2022', logLevel: 'silent' })).outputFiles[0].text;
+
 async function fixture(t) {
     const names = ['public.mjs', 'store.mjs', 'validation.mjs', 'api.mjs', 'jobs.mjs'];
     const modules = names.map(name => ({ type: 'ESModule', path: '/virtual/server/cms/hr/' + name, contents: readFileSync(new URL('../../../server/cms/hr/' + name, import.meta.url), 'utf8') }));
@@ -14,7 +17,8 @@ async function fixture(t) {
     modules.push({ type: 'ESModule', path: '/virtual/shared/content-discovery.mjs', contents: readFileSync(new URL('../../../shared/content-discovery.mjs', import.meta.url), 'utf8') });
     modules.push({ type: 'ESModule', path: '/virtual/shared/news-discovery.mjs', contents: readFileSync(new URL('../../../shared/news-discovery.mjs', import.meta.url), 'utf8') });
     modules.push({ type: 'ESModule', path: '/virtual/shared/page-navigation.mjs', contents: readFileSync(new URL('../../../shared/page-navigation.mjs', import.meta.url), 'utf8') });
-    const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
+    modules.push({ type: 'ESModule', path: '/virtual/server/cms/breaking-news-public.mjs', contents: breakingNewsModule });
+  const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ compatibilityDate: '2026-11-20', modulesRoot: '/virtual', modules: [{ type: 'ESModule', path: '/virtual/entry.mjs', contents: `
 import {renderCareersPublic} from './server/cms/hr/public.mjs';
 let items=[],mode='',observed=[],publicModified=null,settings={privacy_policy_version:'2026-v1',privacy_notice_ar:'خصوصية الطلبات',privacy_notice_en:'Private recruitment notice.',retention_months:12,accepting_applications:true};
 const now=Date.parse('2026-01-02T12:00:00Z');

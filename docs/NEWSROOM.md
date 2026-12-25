@@ -44,9 +44,9 @@ In **Settings → Category policies**, the platform owner can permanently delete
 
 The dedicated deletion endpoint requires the saved revision and atomically writes the deletion audit with predicates that recheck all references. Membership saves also recheck scoped-category existence/activation inside their write, so a concurrent category deletion cannot leave a dangling scope. Recreated category IDs start beyond their prior audit revision, invalidating confirmations from the old category. Future audit cleanup must retain that per-category revision high-water mark. No database migration is needed.
 
-## Announcements
+## Breaking News banners
 
-**Announcements** (`#/newsroom/announcements`) is a separate tab for the platform owner and admins. Settings contains category policies and mail status. Each announcement has an internal name and one source message (up to 500 characters). Arabic/English detection uses the shared article-language detector. Saving prepares the other language through the existing Workers AI translation service and preserves the exact original. Unchanged current translations are reused; an unavailable, invalid or overlong translation saves the original as a draft, clears the stale target and blocks a visible banner from submission/publication until a retry succeeds. Review both saved language versions before publishing.
+**Breaking News** (`#/newsroom/announcements`, retained for bookmarks and mail links) is a separate tab for the platform owner and admins. Settings contains category policies and mail status. Each banner has an internal name and one source message (up to 500 characters). Arabic/English detection uses the shared article-language detector. Saving prepares the other language through the existing Workers AI translation service and preserves the exact original. Unchanged current translations are reused; an unavailable, invalid or overlong translation saves the original as a draft, clears the stale target and blocks a visible banner from submission/publication until a retry succeeds. Review both saved language versions before publishing.
 
 An admin can save a banner/LIVE NOW draft and select **Send to owner**; the owner receives a durable email notification and sees the request in the tab. The owner can publish the submitted version or request changes with feedback. Owners never see or use **Send to owner**; the server also rejects owner self-submission. An admin with the announcement permission can publish their own draft directly, and can still choose owner review.
 
@@ -54,11 +54,15 @@ Drafts, submitted requests and requested changes do not alter the public banner.
 
 Every write retains optimistic revision checks, same-origin checks, session-bound CSRF, the existing write rate limit and an audit trail. Editorial metadata, state changes and related notification rows commit in the same D1 batch. The new API never accepts an actor or authority from the submitted article body.
 
-## Public news
+New drafts start with a two-hour duration. Staff can choose a custom duration in minutes or hours (up to 365 days) or no automatic expiry. The clock starts at successful publication, including after owner review. Saving/submitting a draft does not consume the duration. The publication transaction stores the same absolute deadline on the saved version and current live settings. At the deadline, public reads hide both banner and LIVE NOW, and an already-open page hides them without waiting for a refresh. Expired records remain in history and can be safely deleted or edited/resubmitted/republished by their author with the existing permissions. They cannot affect a newer live banner. Old records remain without expiry.
 
-The Announcements tab controls published Arabic and English announcement text and the **LIVE NOW** indicator. The public news archive and article pages display this bar above the content. The Vue client refreshes it every minute while visible; an unavailable response hides the bar rather than displaying an unconfirmed live state. The server-rendered News response also includes the current announcement in readable HTML.
+Plain HTTP/HTTPS URLs and named Markdown links such as `[Listen live](https://rayanfm.net/live/)` are clickable in both languages and in CMS previews. Shared rendering escapes author text and permits only validated web links. Public status requests omit credentials and referrers, including on recruitment pages. Admin/staff account pages retain their workspace UI.
 
-`GET /api/public/newsroom` exposes only `announcementAr`, `announcementEn`, `announcementEnabled` and `liveNow`. It contains no memberships, email addresses, approval state or notification content. The public footer includes Staff Login alongside privacy, advertising privacy, terms and Careers links.
+## Public website
+
+The Breaking News tab controls published Arabic and English banner text and the **LIVE NOW** indicator. The bar appears across public website pages, including News, home, about, team, programs and careers. The Vue client refreshes it every minute while visible; an unavailable response hides the bar rather than displaying an unconfirmed live state. The server-rendered News response also includes the current announcement in readable HTML.
+
+`GET /api/public/newsroom` exposes only `announcementAr`, `announcementEn`, `announcementEnabled`, `liveNow` and the public `expiresAt` deadline (ISO UTC or null). It contains no memberships, email addresses, approval state or notification content. The public footer includes Staff Login alongside privacy, advertising privacy, terms and Careers links.
 
 ## Email delivery
 
@@ -78,7 +82,7 @@ Migration `0024_newsroom.sql` adds memberships, categories, settings, workflow m
 
 Migration `0025_newsroom_announcements.sql` adds announcement drafts/review history and the two opt-in admin capabilities, plus version-bound direct Breaking News grants. It preserves existing articles, receipts, live banner values and memberships, with both new admin grants disabled. No notification or announcement is seeded.
 
-Migration `0026_announcement_lifecycle.sql` adds internal names, source/translation metadata and deletion/unpublish timestamps. It backfills names from existing content (or a stable record identifier) and preserves public text, settings, publishing tokens, revisions and history. Migration `0027_newsroom_member_names.sql` adds an optional staff display name without changing any membership or permission. Assigned reviewer choices show the single Platform owner once, followed by eligible category-scoped Admins and Managers labelled with role and name, falling back to email.
+Migration `0026_announcement_lifecycle.sql` adds internal names, source/translation metadata and deletion/unpublish timestamps. It backfills names from existing content (or a stable record identifier) and preserves public text, settings, publishing tokens, revisions and history. Migration `0027_newsroom_member_names.sql` adds an optional staff display name without changing any membership or permission. Migration `0028_breaking_news_expiry.sql` adds nullable duration/deadline columns to announcement records and live settings; existing text, visibility, publication revisions and permissions are preserved. Assigned reviewer choices show the single Platform owner once, followed by eligible category-scoped Admins and Managers labelled with role and name, falling back to email.
 
 The checked-in CMS release helper requires all migration records and all Newsroom table columns before deploying. It performs read-only inspection and deliberately does not auto-apply a remote migration.
 

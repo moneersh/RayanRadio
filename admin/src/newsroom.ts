@@ -35,6 +35,8 @@ export interface NewsroomSettings {
   announcementEn: string;
   announcementEnabled: boolean;
   liveNow: boolean;
+  durationMinutes?: number | null;
+  expiresAt?: string | null;
   revision: number;
 }
 export interface NewsroomSettingsStatus extends NewsroomSettings {
@@ -44,7 +46,7 @@ export interface NewsroomSettingsStatus extends NewsroomSettings {
 export interface NewsroomAnnouncement extends Omit<NewsroomSettings, 'revision'> {
   id: string;
   authorEmail: string;
-  state: 'draft' | 'in_review' | 'published' | 'changes_requested' | 'unpublished';
+  state: 'draft' | 'in_review' | 'published' | 'changes_requested' | 'unpublished' | 'expired';
   name?: string;
   sourceText?: string;
   sourceLanguage?: 'ar' | 'en' | null;
@@ -70,6 +72,7 @@ export interface NewsroomAnnouncementDraft {
   text: string;
   announcementEnabled: boolean;
   liveNow: boolean;
+  durationMinutes?: number | null;
 }
 
 export const PRIMARY_OWNER = 'rayanfm90.2@gmail.com';
@@ -97,7 +100,7 @@ export function newsroomFailure(error: unknown, locale: NewsroomLocale): string 
     if (error.code === 'newsroom_category_in_use') return t('This category is linked to articles or staff access. Reassign those articles and staff before deleting, or make the category inactive instead.', 'هذا القسم مرتبط بأخبار أو بصلاحيات موظفين. أعد تعيين الأخبار والموظفين إلى قسم آخر قبل الحذف، أو اجعل القسم غير مفعّل بدلاً من ذلك.');
     if (error.code === 'newsroom_general_category_required') return t('The default category cannot be deleted.', 'لا يمكن حذف القسم الافتراضي.');
     if (error.code === 'newsroom_category_not_found') return t('This category no longer exists. Reload the saved categories.', 'لم يعد هذا القسم موجوداً. أعد تحميل الأقسام المحفوظة.');
-    if (error.code === 'newsroom_announcement_translation_required') return t('Save the announcement to prepare both language versions before sending or publishing. If translation failed, save again to retry.', 'احفظ الإعلان لإعداد النسختين قبل الإرسال أو النشر. إذا تعذّرت الترجمة، احفظ مجدداً لإعادة المحاولة.');
+    if (error.code === 'newsroom_announcement_translation_required') return t('Save the breaking news to prepare both language versions before sending or publishing. If translation failed, save again to retry.', 'احفظ الخبر العاجل لإعداد النسختين قبل الإرسال أو النشر. إذا تعذّرت الترجمة، احفظ مجدداً لإعادة المحاولة.');
     if (error.status === 401 || error.code === 'access_denied') return t('Sign in with your authorized Google account to continue.', 'سجّل الدخول بحساب Google المصرّح له للمتابعة.');
     if (error.status === 403) return t('Your role does not allow this action.', 'صلاحيات حسابك لا تسمح بهذا الإجراء.');
     if (error.status === 409) return t('This record changed. Reload the saved version before trying again.', 'تغيّر هذا السجل. أعد تحميل النسخة المحفوظة قبل المحاولة مجدداً.');

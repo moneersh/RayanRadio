@@ -377,7 +377,7 @@ onBeforeUnmount(() => {
           href="#/newsroom/announcements"
           :aria-current="section === 'newsroom-announcements' ? 'page' : undefined"
           @click="navigate('newsroom-announcements', $event)"
-        >{{ t('Announcements', 'الإعلانات') }}</a>
+        >{{ t('Breaking News', 'الأخبار العاجلة') }}</a>
         <a
           v-if="newsroomAccess"
           href="#/newsroom/settings"

@@ -1,6 +1,7 @@
 import { publicMarkdownStyles } from './programs-public.mjs';
 import { renderArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { TEAM_DIRECTORY_COPY, teamDirectoryPath } from '../../shared/team-directory.mjs';
+import { withPublicBreakingNews } from './breaking-news-public.mjs';
 
 const SITE = 'https://rayanfm.net';
 const CMS = SITE;
@@ -153,7 +154,7 @@ export async function readContentShell(request, pathname, fetcher) {
 }
 
 /** Refresh CMS portions of core pages for every reader while retaining the site shell. */
-export async function renderContentPublic(request, _env, store, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
+async function renderContentPublicContent(request, _env, store, { fetcher = globalThis.fetch, HTMLRewriterClass = globalThis.HTMLRewriter } = {}) {
   const url = new URL(request.url);
   if (!['rayanfm.net', 'www.rayanfm.net'].includes(url.hostname) || !PATHS.has(url.pathname)) return failure(request, 404);
   if (!['GET', 'HEAD'].includes(request.method)) return failure(request, 405);
@@ -185,4 +186,8 @@ export async function renderContentPublic(request, _env, store, { fetcher = glob
     for (const name of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Permissions-Policy']) if (origin.headers.has(name)) responseHeaders.set(name, origin.headers.get(name));
     return new Response(request.method === 'HEAD' ? null : transformed, { headers: responseHeaders });
   } catch { return failure(request, 503); }
+}
+
+export async function renderContentPublic(request, env, store, options) {
+  return withPublicBreakingNews(request, env, await renderContentPublicContent(request, env, store, options));
 }

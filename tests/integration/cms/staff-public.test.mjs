@@ -100,7 +100,7 @@ test('new CMS employees have complete current Arabic and English HTML, stable UR
     assert.equal(response.status, 200);
     assert.doesNotMatch(response.headers.get('X-Robots-Tag'), /noindex/);
     assert.equal(response.headers.get('Permissions-Policy'), 'camera=()');
-    assert.equal(response.headers.get('Content-Security-Policy'), "default-src 'self'");
+    assert.match(response.headers.get('Content-Security-Policy'), /^default-src 'self'; script-src 'self' 'nonce-[^']+'; style-src 'self' 'nonce-[^']+'$/);
     const d = await documentOf(response), name = locale === 'en' ? member.nameEn : member.nameAr;
     assert.equal(d.documentElement.lang, locale); assert.equal(d.documentElement.dir, locale === 'ar' ? 'rtl' : 'ltr');
     assert.equal(d.querySelectorAll('h1').length, 1); assert.equal(d.querySelector('h1').textContent, name);
