@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, importJWK, jwtVerify, SignJWT } from 'jose';
 import { ADMIN_EMAIL } from './auth.mjs';
+import { currentMemberCapabilitySql } from './newsroom-roles.mjs';
 
 export const NEWSROOM_ADMISSION_ORIGIN = 'https://admin.rayanfm.net';
 export const NEWSROOM_ADMISSION_EVALUATE_PATH = '/api/access/newsroom/evaluate';
@@ -57,8 +58,7 @@ async function permitted(email, env) {
   // Re-read the primary for every callback: a saved role and a revocation both
   // take effect without maintaining a second allowlist in Cloudflare Access.
   const db = typeof env.CMS_DB.withSession === 'function' ? env.CMS_DB.withSession('first-primary') : env.CMS_DB;
-  const row = await db.prepare(`SELECT 1 AS permitted FROM newsroom_memberships
-    WHERE email=? AND active=1 AND role IN ('admin','manager','editor')
+  const row = await db.prepare(`SELECT 1 AS permitted WHERE ${currentMemberCapabilitySql('?','newsroom.access')}
     UNION ALL SELECT 1 AS permitted FROM hr_memberships
     WHERE email=? AND active=1 AND role IN ('hr_manager','hr_reviewer') LIMIT 1`).bind(email, email).first();
   return row?.permitted === 1;

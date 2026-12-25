@@ -1,3 +1,4 @@
+import { DEFAULT_NEWSROOM_ROLES } from '../../../shared/newsroom-roles.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -17,7 +18,8 @@ const nonce = 'evaluation-nonce-123456789';
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec('CREATE TABLE newsroom_memberships(email TEXT PRIMARY KEY,role TEXT,active INTEGER); CREATE TABLE hr_memberships(email TEXT PRIMARY KEY,role TEXT,active INTEGER);');
+  sqlite.exec('CREATE TABLE newsroom_memberships(email TEXT PRIMARY KEY,role TEXT,active INTEGER,category_ids_json TEXT,can_publish INTEGER,can_publish_announcements INTEGER,can_publish_breaking_news INTEGER); CREATE TABLE hr_memberships(email TEXT PRIMARY KEY,role TEXT,active INTEGER); CREATE TABLE newsroom_roles(id TEXT PRIMARY KEY,permissions_json TEXT,active INTEGER,deleted_at INTEGER);');
+  for(const role of DEFAULT_NEWSROOM_ROLES)sqlite.prepare('INSERT INTO newsroom_roles VALUES(?,?,1,NULL)').run(role.id,JSON.stringify(role.permissions));
   const sessions = [];
   const statement = (sql, values = []) => ({ bind: (...args) => statement(sql, args), async first() { return sqlite.prepare(sql).get(...values) || null; } });
   const db = { prepare: sql => statement(sql), withSession(bookmark) { sessions.push(bookmark); return this; } };
@@ -40,7 +42,7 @@ function fixture() {
     assert.equal(verified.payload.iat, seconds); assert.equal(verified.payload.exp, seconds + 60);
     return verified.payload.success;
   };
-  const member = (email, role = 'editor', active = 1, table = 'newsroom_memberships') => sqlite.prepare(`INSERT OR REPLACE INTO ${table}(email,role,active) VALUES(?,?,?)`).run(email, role, active);
+  const member = (email, role = 'writer', active = 1, table = 'newsroom_memberships') => sqlite.prepare(`INSERT OR REPLACE INTO ${table}(email,role,active) VALUES(?,?,?)`).run(email, role, active);
   return { sqlite, db, sessions, env, admission, token, request, call, decision, member };
 }
 
@@ -61,15 +63,15 @@ test('admission exposes only the public signing key, including when the secret c
   assert.equal(head.status, 200); assert.equal(await head.text(), '');
 });
 
-test('signed callbacks admit the single bootstrap owner, three active staff roles and valid independent HR roles only', async t => {
+test('signed callbacks admit the single bootstrap owner, four active staff roles and valid independent HR roles only', async t => {
   const f = fixture(); t.after(() => f.sqlite.close());
   assert.equal(await f.decision({ identity: { email: ADMIN_EMAIL } }), true);
-  for (const role of ['admin', 'manager', 'editor']) {
+  for (const role of ['manager', 'publisher', 'writer','broadcaster']) {
     f.member('editor@example.test', role); assert.equal(await f.decision(), true);
   }
   f.member('editor@example.test', 'owner'); assert.equal(await f.decision(), false);
   f.member('editor@example.test', 'unknown'); assert.equal(await f.decision(), false);
-  f.member('editor@example.test', 'admin', 0); assert.equal(await f.decision(), false);
+  f.member('editor@example.test', 'manager', 0); assert.equal(await f.decision(), false);
   for (const role of ['hr_manager', 'hr_reviewer']) {
     f.member('editor@example.test', role, 1, 'hr_memberships'); assert.equal(await f.decision(), true);
   }
@@ -86,8 +88,8 @@ test('a saved membership and an immediate revocation are reflected by primary re
     return (await jwtVerify(token, signer.publicKey, { currentDate: new Date(now) })).payload.success;
   };
   assert.equal(await decide(), false);
-  f.member('editor@example.test', 'admin'); assert.equal(await decide(), true);
-  f.member('editor@example.test', 'admin', 0); assert.equal(await decide(), false);
+  f.member('editor@example.test', 'manager'); assert.equal(await decide(), true);
+  f.member('editor@example.test', 'manager', 0); assert.equal(await decide(), false);
   f.member('editor@example.test', 'hr_reviewer', 1, 'hr_memberships'); assert.equal(await decide(), true);
   assert.deepEqual(f.sessions, Array(4).fill('first-primary'));
   assert.equal(await f.decision({ identity: { email: 'EDITOR@EXAMPLE.TEST' } }), true);
@@ -188,8 +190,8 @@ test('the real Worker exposes signed admission callbacks without a CMS session a
     return (await jwtVerify(token, signer.publicKey, { algorithms: ['RS256'], currentDate: new Date(now) })).payload.success;
   };
   assert.equal(await decide(), false);
-  f.member('editor@example.test', 'admin'); assert.equal(await decide(), true);
-  f.member('editor@example.test', 'admin', 0); assert.equal(await decide(), false);
+  f.member('editor@example.test', 'manager'); assert.equal(await decide(), true);
+  f.member('editor@example.test', 'manager', 0); assert.equal(await decide(), false);
   const keys = await worker.fetch(new Request(NEWSROOM_ADMISSION_ORIGIN + NEWSROOM_ADMISSION_KEYS_PATH), f.env);
   assert.equal(keys.status, 200); assert.equal((await keys.json()).keys[0].kid, signingJwk.kid);
   const unsigned = await worker.fetch(f.request({ token: 'unsigned' }), f.env);
@@ -217,4 +219,14 @@ test('Worker admission routes preserve protected API authorization and reject ot
     [NEWSROOM_ADMISSION_ORIGIN + NEWSROOM_ADMISSION_EVALUATE_PATH, 'GET', 405],
     [NEWSROOM_ADMISSION_ORIGIN + NEWSROOM_ADMISSION_KEYS_PATH, 'POST', 405],
   ]) assert.equal((await worker.fetch(new Request(url, { method }), f.env)).status, status);
+});
+
+test('custom catalog roles enter admission and current catalog retirement or privilege revocation denies the same signed callback',async t=>{
+  const f=fixture();t.after(()=>f.sqlite.close());
+  f.sqlite.prepare('INSERT INTO newsroom_roles(id,permissions_json,active,deleted_at) VALUES(?,?,1,NULL)').run('custom-role','["newsroom.access","newsroom.posts.read"]');
+  f.member('editor@example.test','custom-role');assert.equal(await f.decision(),true);
+  for(const change of ["permissions_json='[]'","active=0","deleted_at=123","permissions_json='[\"newsroom.access\",\"unknown\"]'"]){
+    f.sqlite.exec('SAVEPOINT role_admission');f.sqlite.exec('UPDATE newsroom_roles SET '+change+" WHERE id='custom-role'");assert.equal(await f.decision(),false,change);f.sqlite.exec('ROLLBACK TO role_admission; RELEASE role_admission');
+  }
+  assert.equal(await f.decision(),true);assert.ok(f.sessions.every(value=>value==='first-primary'));
 });

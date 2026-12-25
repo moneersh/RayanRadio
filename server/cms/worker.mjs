@@ -427,7 +427,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             if (!hr && !newsroom) throw new CmsError('access_denied', 403);
             return respond({ email: identity.email, csrfToken: await csrfToken(identity, env), hrRole: hr?.hrRole ?? null,
               hrPermissions: hr ? [...hr.permissions] : [], cmsAccess: Boolean(hr?.cmsAccess || newsroom?.cmsAccess),
-              newsroomRole: newsroom?.newsroomRole ?? null, newsroomPermissions: newsroom ? [...newsroom.newsroomPermissions] : [],
+              newsroomRole: newsroom?.newsroomRole ?? null, newsroomRoleNameAr: newsroom?.newsroomRoleNameAr ?? null, newsroomRoleNameEn: newsroom?.newsroomRoleNameEn ?? null, newsroomRoleProfile: newsroom?.newsroomRoleProfile ?? null, newsroomRoleRevision: newsroom?.newsroomRoleRevision ?? null, newsroomPermissions: newsroom ? [...newsroom.newsroomPermissions] : [],
               newsroomCategories: newsroom?.newsroomCategories ?? null, newsroomCanPublish: Boolean(newsroom?.newsroomCanPublish),
               newsroomCanPublishAnnouncements: Boolean(newsroom?.newsroomCanPublishAnnouncements), newsroomCanPublishBreakingNews: Boolean(newsroom?.newsroomCanPublishBreakingNews), platformOwner: Boolean(newsroom?.platformOwner) });
           }

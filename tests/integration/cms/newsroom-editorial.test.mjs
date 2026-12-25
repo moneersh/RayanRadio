@@ -8,18 +8,20 @@ import { newsroomIdentity } from '../../../server/cms/newsroom-access.mjs';
 import { ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
 
 const DRAFT = { title: 'A local news story', slug: 'local-news', summary: 'News from the community.', body: 'The newsroom reports from the community.', author: 'Rayan FM', channels: ['website'] };
-function fixture() {
+function fixture({ beforeCatalog } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  for (const name of ['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql', '0024_newsroom.sql', '0025_newsroom_announcements.sql']) {
+  for (const name of ['0013_publishing.sql', '0014_publication_expiry.sql', '0015_publication_archive.sql', '0016_publication_translations.sql', '0024_newsroom.sql', '0025_newsroom_announcements.sql', '0027_newsroom_member_names.sql', '0029_newsroom_role_catalog.sql']) {
+    if (name === '0029_newsroom_role_catalog.sql') beforeCatalog?.(sqlite);
     sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/' + name, import.meta.url), 'utf8'));
   }
-  let at = Date.parse('2026-12-25T12:00:00Z'), failOutbox = false;
+  let at = Date.parse('2026-12-25T12:00:00Z'), failOutbox = false, beforeBatch = null, beforeStatement = null;
   const queries = [], calls = [];
   const statement = (sql, args = []) => ({
     bind: (...values) => statement(sql, values),
     execute() {
       queries.push(sql);
+      beforeStatement?.(sql, args);
       if (failOutbox && sql.includes('INSERT INTO newsroom_notifications')) throw new Error('outbox unavailable');
       return { results: sqlite.prepare(sql).all(...args).map(row => ({ ...row })) };
     },
@@ -29,6 +31,7 @@ function fixture() {
   });
   const env = { CMS_PUBLISHING_ENABLED: 'true', CMS_EXPIRY_ENABLED: 'true', AI: { async run() {} }, CMS_DB: {
     prepare: sql => statement(sql), async batch(operations) {
+      const hook = beforeBatch; beforeBatch = null; hook?.();
       sqlite.exec('BEGIN');
       try { const result = operations.map(operation => operation.execute()); sqlite.exec('COMMIT'); return result; }
       catch (error) { sqlite.exec('ROLLBACK'); throw error; }
@@ -43,12 +46,15 @@ function fixture() {
     },
   });
   const newsroom = createNewsroomEditorial({ center, now: () => at++ });
+  const customRole = (id, permissions) => sqlite.prepare(`INSERT INTO newsroom_roles(id,name_ar,name_en,profile,permissions_json,active,updated_at,updated_by,mutation_token)
+      VALUES(?,?,?,'publisher',?,1,?,?,?)`).run(id, id, id, JSON.stringify(permissions), at, ADMIN_EMAIL, id);
   const member = async (email, role, categoryIds = ['general'], canPublish = false) => {
     sqlite.prepare(`INSERT INTO newsroom_memberships(email,role,category_ids_json,can_publish,updated_at,updated_by,mutation_token)
       VALUES(?,?,?,?,?,?,?)`).run(email, role, categoryIds === null ? null : JSON.stringify(categoryIds), canPublish ? 1 : 0, at, ADMIN_EMAIL, email);
     return newsroomIdentity({ email }, env);
   };
-  return { sqlite, env, center, newsroom, queries, calls, member,
+  return { sqlite, env, center, newsroom, queries, calls, member, customRole,
+    beforeBatch: action => { beforeBatch = action; }, beforeStatement: action => { beforeStatement = action; },
     owner: () => newsroomIdentity({ email: ADMIN_EMAIL }, env),
     create: (identity, input = {}) => newsroom.create(env, { ...DRAFT, ...input }, identity),
     update: (post, identity, input = {}) => newsroom.update(env, post.id, { ...DRAFT, slug: post.slug, categoryId: post.newsroom.categoryId, revision: post.revision, ...input }, identity),
@@ -62,9 +68,9 @@ const forbidden = error => error.status === 403;
 
 test('category and author restrictions apply before private reads, writes and SQL pagination', async t => {
   const f = fixture(); t.after(f.close);
-  const editor = await f.member('editor@example.test', 'editor');
-  const other = await f.member('other@example.test', 'editor');
-  const scoped = await f.member('breaking@example.test', 'admin', ['breaking-news'], true);
+  const editor = await f.member('editor@example.test', 'writer');
+  const other = await f.member('other@example.test', 'writer');
+  const scoped = await f.member('breaking@example.test', 'manager', ['breaking-news'], true);
   const own = await f.create(editor);
   assert.equal(own.newsroom.authorEmail, editor.email);
   assert.equal(own.newsroom.categoryId, 'general');
@@ -81,8 +87,8 @@ test('category and author restrictions apply before private reads, writes and SQ
 
 test('feedback, assigned reviewer and resubmission notifications follow the revision workflow', async t => {
   const f = fixture(); t.after(f.close);
-  const editor = await f.member('editor@example.test', 'editor');
-  const admin = await f.member('admin@example.test', 'admin', ['general'], true);
+  const editor = await f.member('editor@example.test', 'writer');
+  const admin = await f.member('admin@example.test', 'manager', ['general'], true);
   let post = await f.create(editor, { reviewerEmail: admin.email });
   post = await f.command(post, editor, 'submit');
   assert.equal(post.state, 'review');
@@ -101,20 +107,22 @@ test('feedback, assigned reviewer and resubmission notifications follow the revi
   assert.equal(f.calls.length, 0, 'Review changes do not publish');
 });
 
-test('admin edits require revision-bound author approval for that administrator and consume it', async t => {
+test('custom edit-request roles retain revision-bound author approval and consume it', async t => {
   const f = fixture(); t.after(f.close);
-  const editor = await f.member('editor@example.test', 'editor');
-  const admin = await f.member('admin@example.test', 'admin', ['general'], true);
-  const anotherAdmin = await f.member('another-admin@example.test', 'admin', ['general'], true);
+  const editor = await f.member('editor@example.test', 'writer');
+  const permissions = JSON.parse(f.sqlite.prepare("SELECT permissions_json FROM newsroom_roles WHERE id='manager'").get().permissions_json).filter(key => key !== 'newsroom.posts.edit-direct');
+  f.customRole('consent-reviewer', permissions);
+  const admin = await f.member('admin@example.test', 'consent-reviewer', ['general'], true);
+  const anotherAdmin = await f.member('another-admin@example.test', 'consent-reviewer', ['general'], true);
   let post = await f.create(editor);
-  await assert.rejects(f.update(post, admin), { code: 'newsroom_editor_approval_required' });
+  await assert.rejects(f.update(post, admin), { code: 'newsroom_action_not_allowed' });
   post = await f.command(post, admin, 'request-edit', { feedback: 'May I correct the headline and source details?' });
   assert.equal(post.newsroom.editRequestedBy, admin.email);
   assert.equal(f.notifications().at(-1).event, 'edit_approval_requested');
   post = await f.command(post, editor, 'approve-edit');
   assert.equal(post.newsroom.editApprovedRevision, post.revision);
   assert.equal(f.notifications().at(-1).recipient, admin.email);
-  await assert.rejects(f.update(post, anotherAdmin), { code: 'newsroom_editor_approval_required' });
+  await assert.rejects(f.update(post, anotherAdmin), { code: 'newsroom_action_not_allowed' });
   const approvedRevision = post.revision;
   post = await f.update(post, admin, { title: 'Corrected local report' });
   assert.equal(post.title, 'Corrected local report');
@@ -124,15 +132,15 @@ test('admin edits require revision-bound author approval for that administrator 
   assert.equal(mail.event, 'article_edited'); assert.equal(mail.recipient, editor.email);
   assert.ok(mail.payload.changes.includes('title'));
   assert.equal(mail.payload.changes.includes('The newsroom reports'), false);
-  await assert.rejects(f.update(post, admin), { code: 'newsroom_editor_approval_required' });
+  await assert.rejects(f.update(post, admin), { code: 'newsroom_action_not_allowed' });
   await assert.rejects(f.newsroom.command(f.env, post.id, 'approve-edit', { revision: approvedRevision }, editor), { status: 409 });
 });
 
 test('a category or article owner gate cannot be bypassed and owner approval atomically queues publication', async t => {
   const f = fixture(); t.after(f.close);
   const owner = await f.owner();
-  const editor = await f.member('editor@example.test', 'editor', ['breaking-news', 'general']);
-  const admin = await f.member('admin@example.test', 'admin', ['breaking-news', 'general'], true);
+  const editor = await f.member('editor@example.test', 'writer', ['breaking-news', 'general']);
+  const admin = await f.member('admin@example.test', 'manager', ['breaking-news', 'general'], true);
   let post = await f.create(editor, { categoryId: 'breaking-news', reviewerEmail: admin.email });
   post = await f.command(post, editor, 'submit');
   post = await f.command(post, admin, 'approve');
@@ -160,8 +168,8 @@ test('a category or article owner gate cannot be bypassed and owner approval ato
 
 test('direct publish is one atomic guarded mutation and an outbox failure rolls back state and deliveries', async t => {
   const f = fixture(); t.after(f.close);
-  const editor = await f.member('editor@example.test', 'editor');
-  const admin = await f.member('admin@example.test', 'admin', ['general'], true);
+  const editor = await f.member('editor@example.test', 'writer');
+  const admin = await f.member('admin@example.test', 'manager', ['general'], true);
   let post = await f.create(editor);
   post = await f.command(post, editor, 'submit');
   const events = f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n;
@@ -180,8 +188,8 @@ test('direct publish is one atomic guarded mutation and an outbox failure rolls 
 
 test('changing category owner policy stops already queued work until owner approval without duplicating deliveries', async t => {
   const f = fixture(); t.after(f.close);
-  const editor = await f.member('editor@example.test', 'editor');
-  const admin = await f.member('admin@example.test', 'admin', ['general'], true);
+  const editor = await f.member('editor@example.test', 'writer');
+  const admin = await f.member('admin@example.test', 'manager', ['general'], true);
   const owner = await f.owner();
   let post = await f.create(editor);
   post = await f.command(post, editor, 'submit');
@@ -199,9 +207,9 @@ test('changing category owner policy stops already queued work until owner appro
 
 test('scoped managers review but cannot publish, and inactive or out-of-scope reviewers are rejected', async t => {
   const f = fixture(); t.after(f.close);
-  const editor = await f.member('editor@example.test', 'editor');
+  const editor = await f.member('editor@example.test', 'writer');
   const manager = await f.member('manager@example.test', 'manager');
-  const outside = await f.member('outside@example.test', 'admin', ['breaking-news'], true);
+  const outside = await f.member('outside@example.test', 'manager', ['breaking-news'], true);
   await assert.rejects(f.create(editor, { reviewerEmail: outside.email }), { code: 'newsroom_reviewer_invalid' });
   let post = await f.create(editor, { reviewerEmail: manager.email });
   post = await f.command(post, editor, 'submit');
@@ -214,7 +222,7 @@ test('scoped managers review but cannot publish, and inactive or out-of-scope re
 test('a full private page has constant bounded query count and no outside-category totals or history', async t => {
   const f = fixture(); t.after(f.close);
   const owner = await f.owner();
-  const admin = await f.member('admin@example.test', 'admin', ['general'], true);
+  const admin = await f.member('admin@example.test', 'manager', ['general'], true);
   for (let index = 0; index < 101; index++) await f.create(owner, { slug: `item-${index}`, categoryId: index === 100 ? 'breaking-news' : 'general' });
   const before = f.queries.length;
   const page = await f.newsroom.list(f.env, {}, admin);
@@ -250,12 +258,13 @@ test('reopening cancelled or confirmed-removed publications needs no revision fe
   assert.equal(f.notifications().at(-1).event, 'article_restored');
 });
 
-test('published translation refresh preserves receipts, requires authorship or consent, and invalidates owner approval only for changed text', async t => {
+test('published translation refresh requires current Manager authority and preserves delivery receipts', async t => {
   const f = fixture(); t.after(f.close);
   const owner = await f.owner();
-  const editor = await f.member('editor@example.test', 'editor');
-  const other = await f.member('other@example.test', 'editor');
-  const admin = await f.member('admin@example.test', 'admin', ['general'], true);
+  const editor = await f.member('editor@example.test', 'writer');
+  const other = await f.member('other@example.test', 'writer');
+  const admin = await f.member('admin@example.test', 'manager', ['general'], true);
+  const publisher = await f.member('publisher@example.test', 'publisher', ['general'], true);
   let post = await f.create(editor, { requireOwnerApproval: true });
   post = await f.command(post, editor, 'submit');
   post = await f.command(post, owner, 'owner-approve');
@@ -263,33 +272,31 @@ test('published translation refresh preserves receipts, requires authorship or c
   post = await f.newsroom.get(f.env, post.id, editor);
   const receipt = structuredClone(post.deliveries[0]);
   await assert.rejects(f.command(post, other, 'translate'), forbidden);
-  await assert.rejects(f.command(post, admin, 'translate'), forbidden);
-  await assert.rejects(f.update(post, owner), { code: 'newsroom_editor_approval_required', status: 403 });
-  assert.ok(post.newsroom.availableActions.includes('translate'));
-  post = await f.command(post, editor, 'translate');
+  await assert.rejects(f.command(post, editor, 'translate'), forbidden);
+  await assert.rejects(f.command(post, publisher, 'translate'), forbidden);
+  await assert.rejects(f.update(post, owner), { code: 'newsroom_action_not_allowed', status: 403 });
+  assert.equal(post.newsroom.availableActions.includes('translate'), false);
+  post = await f.command(post, admin, 'translate');
   assert.equal(post.state, 'scheduled'); assert.equal(post.newsroom.ownerApprovalPending, false, 'Identical regeneration does not discard an owner grant');
   assert.deepEqual(post.deliveries[0], receipt);
   f.sqlite.prepare("UPDATE cms_publishing_posts SET translation_language=NULL,translated_title='',translated_summary='',translated_body='',translated_author='',translation_status='none',translation_source_hash=NULL WHERE id=?").run(post.id);
-  post = await f.command(post, editor, 'translate');
+  post = await f.command(post, admin, 'translate');
   assert.equal(post.translation.status, 'current'); assert.equal(post.newsroom.ownerApprovalPending, true, 'Changed public translation requires renewed owner approval for future jobs');
   assert.deepEqual(post.deliveries[0], receipt);
   assert.equal((await f.center.publicGet(f.env, post.slug)).translation.status, 'current', 'Published backfill remains visible without republishing');
   const count = f.sqlite.prepare('SELECT COUNT(*) n FROM cms_publishing_deliveries').get().n;
-  post = await f.command(post, admin, 'request-edit', { feedback: 'Please approve refreshing the translated version.' });
-  assert.equal(post.state, 'scheduled');
-  post = await f.command(post, editor, 'approve-edit');
-  assert.ok(post.newsroom.availableActions.includes('translate'));
-  post = await f.command(post, admin, 'translate');
+  await assert.rejects(f.command(post, admin, 'translate'), forbidden);
+  post = await f.command(post, owner, 'owner-approve');
+  post = await f.command(post, owner, 'translate');
   assert.equal(post.state, 'scheduled'); assert.equal(post.newsroom.editApprovedRevision, null);
   assert.deepEqual(post.deliveries[0], receipt);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM cms_publishing_deliveries').get().n, count);
-  await assert.rejects(f.command(post, admin, 'translate'), forbidden);
   assert.equal(f.notifications().at(-1).recipient, editor.email);
 });
 
 test('an explicitly permitted admin publishes Breaking News with a separate version-bound grant and no owner approval', async t => {
   const f = fixture(); t.after(f.close);
-  await f.member('direct@example.test', 'admin', ['breaking-news'], true);
+  await f.member('direct@example.test', 'manager', ['breaking-news'], true);
   f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
   const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
   let post = await f.create(admin, { categoryId: 'breaking-news' });
@@ -309,7 +316,7 @@ test('an explicitly permitted admin publishes Breaking News with a separate vers
 
 test('direct Breaking News permission respects explicit owner review and owner gates on other categories', async t => {
   const f = fixture(); t.after(f.close);
-  await f.member('direct@example.test', 'admin', null, true);
+  await f.member('direct@example.test', 'manager', null, true);
   f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
   const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
   let explicit = await f.create(admin, { categoryId: 'breaking-news', requireOwnerApproval: true });
@@ -329,7 +336,7 @@ test('queued direct grants stop after permission, role activation, publishing or
   for (const change of ['can_publish_breaking_news=0', 'active=0', 'can_publish_breaking_news=0,can_publish=0', `category_ids_json='["general"]'`]) {
     await t.test(change, async child => {
       const f = fixture(); child.after(f.close);
-      await f.member('direct@example.test', 'admin', null, true);
+      await f.member('direct@example.test', 'manager', null, true);
       f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
       const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
       let post = await f.create(admin, { categoryId: 'breaking-news' });
@@ -351,7 +358,7 @@ test('queued direct grants stop after permission, role activation, publishing or
 
 test('returning or editing a directly approved Breaking News version clears its direct grant', async t => {
   const f = fixture(); t.after(f.close);
-  await f.member('direct@example.test', 'admin', null, true);
+  await f.member('direct@example.test', 'manager', null, true);
   f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_breaking_news=1 WHERE email=?').run('direct@example.test');
   const admin = await newsroomIdentity({ email: 'direct@example.test' }, f.env);
   let post = await f.create(admin, { categoryId: 'breaking-news' });
@@ -362,4 +369,256 @@ test('returning or editing a directly approved Breaking News version clears its 
   const grant = f.sqlite.prepare('SELECT breaking_direct_revision,breaking_direct_by FROM newsroom_post_workflow WHERE post_id=?').get(post.id);
   assert.equal(grant.breaking_direct_revision, null); assert.equal(grant.breaking_direct_by, null);
   assert.equal(post.state, 'draft'); assert.equal(f.calls.length, 0);
+});
+
+test('Writers and Broadcasters have only their own draft and submission controls', async t => {
+  for (const role of ['writer', 'broadcaster']) await t.test(role, async t => {
+    const f = fixture(); t.after(f.close);
+    const writer = await f.member('writer@example.test', role);
+    const other = await f.member('other@example.test', 'writer');
+    let post = await f.create(writer);
+    const outside = await f.create(other, { slug: 'another-writer' });
+    assert.deepEqual(new Set(post.newsroom.availableActions), new Set(['submit', 'update', 'translate']));
+    await assert.rejects(f.newsroom.get(f.env, outside.id, writer), forbidden);
+    await assert.rejects(f.update(outside, writer), forbidden);
+    post = await f.command(post, writer, 'submit');
+    assert.deepEqual(post.newsroom.availableActions, []);
+    await assert.rejects(f.update(post, writer), forbidden);
+    for (const action of ['return', 'approve', 'publish', 'schedule', 'cancel', 'expiry', 'retry', 'delete', 'translate']) {
+      await assert.rejects(f.command(post, writer, action, { feedback: 'A valid request body.' }), forbidden);
+    }
+  });
+});
+
+test('Publishers immediately edit reviewed articles atomically and notify the original writer without consent mail', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer');
+  const publisher = await f.member('publisher@example.test', 'publisher', ['general'], true);
+  const owner = await f.owner();
+  let post = await f.create(writer, { requireOwnerApproval: true });
+  post = await f.command(post, writer, 'submit');
+  assert.ok((await f.newsroom.get(f.env, post.id, publisher)).newsroom.availableActions.includes('update'));
+  const revision = post.revision;
+  post = await f.update(post, publisher, { title: 'A corrected headline' });
+  assert.equal(post.state, 'draft'); assert.equal(post.revision, revision + 1);
+  assert.equal(post.newsroom.authorEmail, writer.email);
+  assert.equal(post.newsroom.editRequestedBy, null);
+  const notification = f.notifications().at(-1);
+  assert.equal(notification.event, 'article_edited'); assert.equal(notification.recipient, writer.email);
+  assert.deepEqual(notification.payload.changes, ['title']);
+  assert.equal(f.notifications().some(row => row.event === 'edit_approval_requested'), false);
+  post = await f.command(post, writer, 'submit');
+  post = await f.command(post, publisher, 'approve');
+  assert.ok((await f.newsroom.get(f.env, post.id, publisher)).newsroom.availableActions.includes('update'));
+  post = await f.update(post, owner, { title: 'The owner correction' });
+  assert.equal(post.state, 'draft'); assert.equal(post.newsroom.ownerApprovalPending, true);
+  assert.equal(f.sqlite.prepare('SELECT approved_revision FROM cms_publishing_posts WHERE id=?').get(post.id).approved_revision, null);
+  assert.equal(f.notifications().at(-1).recipient, writer.email);
+});
+
+test('a failed direct-edit notification rolls back the content, state, approval and history together', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer');
+  const publisher = await f.member('publisher@example.test', 'publisher', ['general'], true);
+  let post = await f.create(writer);
+  post = await f.command(post, writer, 'submit');
+  const events = f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n;
+  f.failOutbox(true);
+  await assert.rejects(f.update(post, publisher, { title: 'A corrected headline' }), { status: 503 });
+  f.failOutbox(false);
+  const saved = await f.newsroom.get(f.env, post.id, writer);
+  assert.equal(saved.title, post.title); assert.equal(saved.state, 'review'); assert.equal(saved.revision, post.revision);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n, events);
+});
+
+test('Publishers cannot publish, schedule, stop or delete restricted publications even after Owner approval', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer', ['general', 'breaking-news']);
+  const publisher = await f.member('publisher@example.test', 'publisher', ['general', 'breaking-news'], true);
+  const manager = await f.member('manager@example.test', 'manager', ['general', 'breaking-news'], true);
+  const owner = await f.owner();
+  let post = await f.create(writer, { categoryId: 'breaking-news' });
+  post = await f.command(post, writer, 'submit');
+  post = await f.command(post, publisher, 'approve');
+  assert.equal(post.newsroom.ownerApprovalPending, true);
+  await assert.rejects(f.command(post, publisher, 'publish'), forbidden);
+  post = await f.command(post, owner, 'owner-approve');
+  assert.equal(post.newsroom.ownerApprovalPending, false);
+  const actions = (await f.newsroom.get(f.env, post.id, publisher)).newsroom.availableActions;
+  for (const action of ['publish', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'unpublish', 'delete']) {
+    assert.equal(actions.includes(action), false);
+    await assert.rejects(f.command(post, publisher, action), forbidden);
+  }
+  post = await f.command(post, manager, 'cancel');
+  assert.equal(post.state, 'cancelled');
+});
+
+test('custom catalog roles control review and publication without depending on their names', async t => {
+  const f = fixture(); t.after(f.close);
+  const permissions = JSON.parse(f.sqlite.prepare("SELECT permissions_json FROM newsroom_roles WHERE id='manager'").get().permissions_json);
+  f.customRole('desk-chief', permissions);
+  const reviewer = await f.member('chief@example.test', 'desk-chief', ['general'], true);
+  const writer = await f.member('writer@example.test', 'writer');
+  let post = await f.create(writer, { reviewerEmail: reviewer.email });
+  post = await f.command(post, writer, 'submit');
+  post = await f.update(post, reviewer, { summary: 'A desk-reviewed report.' });
+  post = await f.command(post, reviewer, 'submit');
+  post = await f.command(post, reviewer, 'publish');
+  await f.center.tick(f.env);
+  assert.equal(post.newsroom.reviewerEmail, reviewer.email);
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM cms_publishing_deliveries WHERE status='published'").get().n, 1);
+});
+
+test('a custom stop-only role can stop unrestricted publications while its member flag remains current', async t => {
+  const f = fixture(); t.after(f.close);
+  f.customRole('stop-desk', ['newsroom.access', 'newsroom.posts.read', 'newsroom.posts.read-all', 'newsroom.posts.stop']);
+  const stopper = await f.member('stopper@example.test', 'stop-desk', ['general'], true);
+  const owner = await f.owner();
+  let post = await f.create(owner);
+  post = await f.command(post, owner, 'submit');
+  post = await f.command(post, owner, 'publish');
+  assert.equal(stopper.newsroomCanPublish, false);
+  assert.ok((await f.newsroom.get(f.env, post.id, stopper)).newsroom.availableActions.includes('cancel'));
+  post = await f.command(post, stopper, 'cancel');
+  assert.equal(post.state, 'cancelled');
+});
+
+test('final mutation guards recheck current member, role, scope, category and reviewer authority', async t => {
+  for (const operation of ['create', 'edit', 'publish', 'stop', 'category', 'reviewer', 'request-edit']) await t.test(operation, async t => {
+    const f = fixture(); t.after(f.close);
+    const writer = await f.member('writer@example.test', 'writer');
+    let role = 'manager';
+    if (operation === 'request-edit') {
+      role = 'consent-reviewer';
+      f.customRole(role, JSON.parse(f.sqlite.prepare("SELECT permissions_json FROM newsroom_roles WHERE id='manager'").get().permissions_json)
+        .filter(key => key !== 'newsroom.posts.edit-direct'));
+    }
+    const manager = await f.member('manager@example.test', role, ['general'], true);
+    let post = await f.create(writer, { reviewerEmail: manager.email });
+    if (['edit', 'publish', 'stop', 'category', 'request-edit'].includes(operation)) post = await f.command(post, writer, 'submit');
+    if (operation === 'stop') post = await f.command(post, manager, 'publish');
+    const before = f.sqlite.prepare('SELECT * FROM cms_publishing_posts WHERE id=?').get(post.id);
+    const events = f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n;
+    const notifications = f.notifications().length;
+    const mutate = operation === 'create'
+      ? () => f.create(writer, { slug: 'revoked-create' })
+      : operation === 'edit' ? () => f.update(post, manager, { title: 'Revoked correction' })
+        : operation === 'reviewer' ? () => f.command(post, writer, 'submit')
+          : operation === 'request-edit' ? () => f.command(post, manager, 'request-edit', { feedback: 'May I edit?' })
+            : () => f.command(post, manager, operation === 'stop' ? 'cancel' : 'publish');
+    f.beforeBatch(() => {
+      if (operation === 'category') f.sqlite.prepare("UPDATE newsroom_categories SET owner_approval=1,revision=revision+1 WHERE id='general'").run();
+      else if (operation === 'reviewer') f.sqlite.prepare('UPDATE newsroom_memberships SET active=0 WHERE email=?').run(manager.email);
+      else if (operation === 'edit') f.sqlite.prepare('UPDATE newsroom_memberships SET category_ids_json=? WHERE email=?').run('["breaking-news"]', manager.email);
+      else if (operation === 'publish') f.sqlite.prepare("UPDATE newsroom_roles SET permissions_json=json_remove(permissions_json,(SELECT '$['||key||']' FROM json_each(permissions_json) WHERE value='newsroom.posts.publish')) WHERE id='manager'").run();
+      else f.sqlite.prepare('UPDATE newsroom_memberships SET active=0 WHERE email=?').run(operation === 'create' ? writer.email : manager.email);
+    });
+    await assert.rejects(mutate(), { status: 409 });
+    assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_posts WHERE id=?').get(post.id), before);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n, events);
+    assert.equal(f.notifications().length, notifications);
+    if (operation === 'create') assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM cms_publishing_posts').get().n, 1);
+  });
+});
+
+test('ordinary queued publication authority is rechecked during selection and atomic claim', async t => {
+  for (const atClaim of [false, true]) for (const change of ['member', 'role', 'scope', 'publish-flag']) await t.test(`${change}:${atClaim ? 'claim' : 'selection'}`, async t => {
+    const f = fixture(); t.after(f.close);
+    const writer = await f.member('writer@example.test', 'writer');
+    const publisher = await f.member('publisher@example.test', 'publisher', ['general'], true);
+    let post = await f.create(writer);
+    post = await f.command(post, writer, 'submit');
+    post = await f.command(post, publisher, 'publish');
+    const revoke = () => {
+      if (change === 'role') f.sqlite.prepare("UPDATE newsroom_roles SET active=0 WHERE id='publisher'").run();
+      else if (change === 'scope') f.sqlite.prepare('UPDATE newsroom_memberships SET category_ids_json=? WHERE email=?').run('["breaking-news"]', publisher.email);
+      else f.sqlite.prepare(`UPDATE newsroom_memberships SET ${change === 'member' ? 'active=0' : 'can_publish=0'} WHERE email=?`).run(publisher.email);
+    };
+    if (atClaim) f.beforeStatement(sql => {
+      if (/UPDATE cms_publishing_deliveries SET status='processing'/.test(sql)) { f.beforeStatement(null); revoke(); }
+    });
+    else revoke();
+    assert.deepEqual(await f.center.tick(f.env), { processed: 0 });
+    assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM cms_publishing_deliveries WHERE status='published'").get().n, 0);
+    assert.equal(f.sqlite.prepare('SELECT publication_requested_by FROM newsroom_post_workflow WHERE post_id=?').get(post.id).publication_requested_by, publisher.email);
+  });
+});
+
+test('an Owner publication request remains valid after the original Writer is revoked', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer');
+  const owner = await f.owner();
+  let post = await f.create(writer, { requireOwnerApproval: true });
+  post = await f.command(post, writer, 'submit');
+  post = await f.command(post, owner, 'owner-approve');
+  f.sqlite.prepare('UPDATE newsroom_memberships SET active=0 WHERE email=?').run(writer.email);
+  assert.deepEqual(await f.center.tick(f.env), { processed: 1 });
+  assert.equal(f.sqlite.prepare('SELECT publication_requested_by FROM newsroom_post_workflow WHERE post_id=?').get(post.id).publication_requested_by, ADMIN_EMAIL);
+});
+
+test('catalog migration preserves a legacy direct Breaking News grant and its queued publication authority', async t => {
+  const f = fixture({ beforeCatalog(sqlite) {
+    sqlite.prepare(`INSERT INTO newsroom_memberships(email,role,category_ids_json,can_publish,can_publish_breaking_news,updated_at,updated_by,mutation_token)
+      VALUES(?,'admin','["breaking-news"]',1,1,0,?,'legacy-member')`).run('legacy@example.test', ADMIN_EMAIL);
+    sqlite.prepare(`INSERT INTO cms_publishing_posts(id,revision,title,slug,body,channels_json,state,scheduled_at,approved_revision,approved_at,approved_by,created_at,updated_at,updated_by,mutation_token)
+      VALUES('legacy-post',4,'Legacy breaking story','legacy-breaking','An approved legacy article.','["website"]','scheduled',0,4,0,?,0,0,?,'legacy-post-token')`).run('legacy@example.test', 'legacy@example.test');
+    sqlite.prepare(`INSERT INTO newsroom_post_workflow(post_id,category_id,author_email,breaking_direct_revision,breaking_direct_by,mutation_token)
+      VALUES('legacy-post','breaking-news',?,4,?,'legacy-workflow-token')`).run('legacy@example.test', 'legacy@example.test');
+    sqlite.prepare(`INSERT INTO cms_publishing_audit(id,post_id,revision,actor,action,at) VALUES('legacy-audit','legacy-post',4,?,'publish',0)`).run('legacy@example.test');
+    sqlite.exec(`INSERT INTO cms_publishing_deliveries(id,post_id,channel,next_attempt_at,created_at,updated_at,mutation_token)
+      VALUES('legacy-delivery','legacy-post','website',0,0,0,'legacy-delivery-token')`);
+  } }); t.after(f.close);
+  assert.equal(f.sqlite.prepare('SELECT role FROM newsroom_memberships WHERE email=?').get('legacy@example.test').role, 'manager');
+  const workflow = f.sqlite.prepare("SELECT * FROM newsroom_post_workflow WHERE post_id='legacy-post'").get();
+  assert.equal(workflow.breaking_direct_revision, 4); assert.equal(workflow.breaking_direct_by, 'legacy@example.test');
+  assert.equal(workflow.publication_requested_by, 'legacy@example.test');
+  assert.deepEqual(await f.center.tick(f.env), { processed: 1 });
+  assert.equal(f.sqlite.prepare("SELECT status FROM cms_publishing_deliveries WHERE id='legacy-delivery'").get().status, 'published');
+});
+
+test('explicit retry adopts the current authorized publisher after the original requester is revoked', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer');
+  const original = await f.member('original@example.test', 'manager', ['general'], true);
+  const current = await f.member('current@example.test', 'manager', ['general'], true);
+  let post = await f.create(writer);
+  post = await f.command(post, writer, 'submit');
+  post = await f.command(post, original, 'publish');
+  f.sqlite.prepare("UPDATE cms_publishing_deliveries SET status='failed',error_code='publishing_provider_failed' WHERE post_id=?").run(post.id);
+  f.sqlite.prepare('UPDATE newsroom_memberships SET active=0 WHERE email=?').run(original.email);
+  assert.deepEqual(await f.center.tick(f.env), { processed: 0 });
+  post = await f.command(post, current, 'retry');
+  assert.equal(f.sqlite.prepare('SELECT publication_requested_by FROM newsroom_post_workflow WHERE post_id=?').get(post.id).publication_requested_by, current.email);
+  assert.deepEqual(await f.center.tick(f.env), { processed: 1 });
+});
+
+test('private article get and paginated lists use current SQL capabilities and category scopes', async t => {
+  for (const revoke of ['active', 'role', 'capability', 'scope']) await t.test(revoke, async t => {
+    const f = fixture(); t.after(f.close);
+    const writer = await f.member('writer@example.test', 'writer');
+    const publisher = await f.member('publisher@example.test', 'publisher', ['general'], true);
+    const post = await f.create(writer);
+    if (revoke === 'active') f.sqlite.prepare('UPDATE newsroom_memberships SET active=0 WHERE email=?').run(publisher.email);
+    else if (revoke === 'role') f.sqlite.prepare("UPDATE newsroom_memberships SET role='writer' WHERE email=?").run(publisher.email);
+    else if (revoke === 'capability') f.sqlite.prepare("UPDATE newsroom_roles SET permissions_json=json_remove(permissions_json,(SELECT '$['||key||']' FROM json_each(permissions_json) WHERE value='newsroom.posts.read-all')) WHERE id='publisher'").run();
+    else f.sqlite.prepare('UPDATE newsroom_memberships SET category_ids_json=? WHERE email=?').run('["breaking-news"]', publisher.email);
+    await assert.rejects(f.newsroom.get(f.env, post.id, publisher), forbidden);
+    assert.deepEqual(await f.newsroom.list(f.env, {}, publisher), { posts: [], total: 0, nextOffset: null });
+  });
+});
+
+test('revocation during private article reads cannot return already loaded content or editorial history', async t => {
+  for (const operation of ['get', 'list']) await t.test(operation, async t => {
+    const f = fixture(); t.after(f.close);
+    const writer = await f.member('writer@example.test', 'writer');
+    const publisher = await f.member('publisher@example.test', 'publisher', ['general'], true);
+    const post = await f.create(writer);
+    f.beforeStatement(sql => {
+      const lastRead = operation === 'get' ? sql.includes('WHERE w.post_id=? AND (') : sql.includes('ROW_NUMBER() OVER(PARTITION BY post_id');
+      if (!lastRead) return;
+      f.beforeStatement(null);
+      f.sqlite.prepare('UPDATE newsroom_memberships SET category_ids_json=? WHERE email=?').run('["breaking-news"]', publisher.email);
+    });
+    await assert.rejects(operation === 'get' ? f.newsroom.get(f.env, post.id, publisher) : f.newsroom.list(f.env, {}, publisher), forbidden);
+  });
 });

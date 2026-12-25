@@ -6,7 +6,7 @@ import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { ApiError } from './api';
 import { newsroomText, newsroomEventLabel, newsroomChangeLabel } from './newsroom-copy';
 import type { AdminSession } from './types';
-import { PRIMARY_OWNER, newsroomApi, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
+import { PRIMARY_OWNER, newsroomApi, newsroomPermission, newsroomRoleName, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
 import { preparePublishingImage } from './publishing-media';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
@@ -23,17 +23,20 @@ const categories = ref<NewsroomCategory[]>([]);
 const reviewers = ref<NewsroomReviewer[]>([]);
 const editorialFeedback = ref('');
 const newsroomEnabled = computed(() => Boolean(verifiedSession.value?.newsroomRole));
+const capability = (key: string) => newsroomPermission(verifiedSession.value, key);
+const permittedCategories = computed(() => categories.value.filter(value => verifiedSession.value?.newsroomCategories == null || verifiedSession.value.newsroomCategories.includes(value.id)));
+const draftCategories = computed(() => permittedCategories.value.filter(value => value.active || value.id === draft.categoryId));
 const categoryPolicy = computed(() => categories.value.find(value => value.id === draft.categoryId));
-const canPublishBreakingNewsDirectly = computed(() => verifiedSession.value?.newsroomRole === 'admin'
-  && verifiedSession.value.newsroomCanPublish === true && verifiedSession.value.newsroomCanPublishBreakingNews === true);
+const canPublishBreakingNewsDirectly = computed(() => capability('newsroom.posts.breaking-direct') && (verifiedSession.value?.email.toLowerCase() === PRIMARY_OWNER
+  || verifiedSession.value?.newsroomCanPublish === true && verifiedSession.value?.newsroomCanPublishBreakingNews === true));
 const categoryRequiresOwnerApproval = computed(() => Boolean(categoryPolicy.value?.ownerApproval
   && !(categoryPolicy.value.id === 'breaking-news' && canPublishBreakingNewsDirectly.value)));
 const ownerApprovalChoice = computed({ get: () => Boolean(draft.requireOwnerApproval || categoryRequiresOwnerApproval.value), set: (value: boolean) => { draft.requireOwnerApproval = value; } });
-const canAct = (action: string) => !selected.value?.newsroom || selected.value.newsroom.availableActions.includes(action);
+const canAct = (action: string) => selected.value?.newsroom ? Array.isArray(selected.value.newsroom.availableActions) && selected.value.newsroom.availableActions.includes(action) : !newsroomEnabled.value;
 let reviewerController: AbortController | undefined;
 let reviewerVersion = 0;
 async function loadReviewers() {
-  if (!newsroomEnabled.value || !draft.categoryId) return;
+  if (!newsroomEnabled.value || !capability('newsroom.reviewers.read') || !draft.categoryId) { reviewers.value = []; return; }
   const version = ++reviewerVersion; reviewerController?.abort(); reviewerController = new AbortController();
   try { const result = await newsroomApi.reviewers(draft.categoryId, reviewerController.signal); if (!destroyed && version === reviewerVersion) reviewers.value = result.reviewers; }
   catch { if (!destroyed && version === reviewerVersion) reviewers.value = []; }
@@ -56,11 +59,11 @@ const staffReviewers = computed(() => {
   const seen = new Set([PRIMARY_OWNER]);
   return reviewers.value.filter(reviewer => {
     const email = reviewer.email.toLowerCase();
-    if (!['admin', 'manager'].includes(reviewer.role) || seen.has(email)) return false;
+    if (seen.has(email)) return false;
     seen.add(email); return true;
   });
 });
-const reviewerLabel = (reviewer: NewsroomReviewer) => `${reviewer.role === 'manager' ? t('Manager', 'مدير') : t('Admin', 'مسؤول')} — ${reviewer.displayName?.trim() || reviewer.email}`;
+const reviewerLabel = (reviewer: NewsroomReviewer) => `${newsroomRoleName(reviewer, props.locale)} — ${reviewer.displayName?.trim() || reviewer.email}`;
 const baseline = ref(JSON.stringify(draft));
 const filter = ref('all');
 const search = ref('');
@@ -105,7 +108,7 @@ const removalLocalTime = computed({ get: () => publishingDateInput(draft.removeA
 const policyEnabled = computed({ get: () => policyRemoveAt.value !== null, set: (value: boolean) => { policyRemoveAt.value = value ? '' : null; } });
 const policyLocalTime = computed({ get: () => publishingDateInput(policyRemoveAt.value), set: (value: string) => { policyRemoveAt.value = publishingLocalIso(value) || value; } });
 const busy = computed(() => loading.value || loadingOlder.value || Boolean(operation.value));
-const editable = computed(() => !selected.value || !selected.value.deletedAt && selected.value.state === 'draft' && canAct('update'));
+const editable = computed(() => !selected.value ? capability('newsroom.posts.create') : !selected.value.deletedAt && canAct('update') && (selected.value.newsroom != null || selected.value.state === 'draft'));
 const editorDisabled = computed(() => !editable.value || busy.value || signedOut.value);
 const draftSaveDisabled = computed(() => editorDisabled.value || conflict.value || status.value?.storage?.ready === false);
 const channelsReady = computed(() => Boolean(status.value && draft.channels.every(channel => status.value!.channels[channel]?.configured)));
@@ -211,7 +214,7 @@ async function refresh(automatic = false) {
       const groups = await newsroomApi.categories(controller.signal);
       if (!active || destroyed || version !== readVersion) return;
       categories.value = groups.categories;
-      if (!selected.value && !draft.categoryId) { const unchanged = !dirty.value; draft.categoryId = groups.categories.find(value => value.active)?.id || 'general'; if (unchanged) baseline.value = JSON.stringify(draft); }
+      if (!selected.value && !draft.categoryId) { const unchanged = !dirty.value; draft.categoryId = permittedCategories.value.find(value => value.active)?.id || ''; if (unchanged) baseline.value = JSON.stringify(draft); }
       void loadReviewers();
     }
     const connection = await publishingApi.status(controller.signal);
@@ -291,11 +294,11 @@ async function openPost(post: PublishingPost) {
 }
 
 function newDraft() {
-  if (busy.value) return;
+  if (busy.value || !capability('newsroom.posts.create')) return;
   if (dirty.value) { problem.value = 'Save or discard your unsaved draft before starting another post.'; return; }
   selected.value = null;
   Object.assign(draft, emptyPublishingDraft());
-  if (newsroomEnabled.value) draft.categoryId = categories.value.find(value => value.active)?.id || 'general';
+  if (newsroomEnabled.value) draft.categoryId = permittedCategories.value.find(value => value.active)?.id || '';
   baseline.value = JSON.stringify(draft);
   policyRemoveAt.value = null;
   policyBaseline.value = null;
@@ -700,6 +703,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
         >
           {{ ui("Reload saved list") }}
         </button><button
+          v-if="capability('newsroom.posts.create')"
           class="button button-primary"
           :disabled="busy"
           @click="newDraft"
@@ -1030,6 +1034,12 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
           class="publishing-form"
           @submit.prevent="save"
         >
+          <p
+            v-if="selected?.newsroom && editable && selected.newsroom.authorEmail.toLowerCase() !== verifiedSession?.email.toLowerCase()"
+            class="newsroom-help newsroom-direct-edit-notice"
+          >
+            {{ t('Saving your edits returns this version to draft and notifies the author.', 'يعيد حفظ تعديلاتك هذه النسخة إلى المسودة ويرسل إشعاراً إلى الكاتب.') }}
+          </p>
           <fieldset :disabled="editorDisabled">
             <legend class="publishing-sr-only">
               {{ ui("Post content") }}
@@ -1046,7 +1056,14 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                     v-model="draft.categoryId"
                   >
                     <option
-                      v-for="category in categories.filter(value => value.active || value.id === draft.categoryId)"
+                      v-if="draft.categoryId && !draftCategories.some(value => value.id === draft.categoryId)"
+                      :value="draft.categoryId"
+                      disabled
+                    >
+                      {{ draft.categoryId }} · {{ t('Historical category', 'قسم سابق') }}
+                    </option>
+                    <option
+                      v-for="category in draftCategories"
                       :key="category.id"
                       :value="category.id"
                     >
@@ -1491,7 +1508,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
             v-if="selected.newsroom.editRequestedBy"
             class="newsroom-notice"
           >
-            {{ t('Edit permission requested by:', 'طلب إذن التحرير من:') }} <bdi>{{ selected.newsroom.editRequestedBy }}</bdi>. {{ t('Approval allows this person to edit the current saved version once.', 'تتيح الموافقة لهذا الشخص تحرير النسخة الحالية مرة واحدة.') }}
+            {{ t('Edit permission requested by:', 'طلب إذن التحرير من:') }} <bdi>{{ selected.newsroom.editRequestedBy }}</bdi>. {{ t('Approval allows this person to edit the current saved version once. Authorized direct edits notify the author.', 'تتيح الموافقة لهذا الشخص تحرير النسخة الحالية مرة واحدة. تُرسِل التعديلات المباشرة المخوّلة إشعاراً إلى الكاتب.') }}
           </p>
           <div
             v-if="['return', 'request-edit'].some(action => canAct(action))"
@@ -1528,7 +1545,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
               :disabled="!canTransition"
               @click="command('approve-edit')"
             >
-              {{ t('Approve this admin edit', 'الموافقة على تحرير المسؤول') }}
+              {{ t('Approve this edit', 'الموافقة على هذا التحرير') }}
             </button>
             <button
               v-if="canAct('request-owner-approval')"

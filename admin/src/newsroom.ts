@@ -1,8 +1,15 @@
 import { ApiError, request } from './api';
 import type { AdminSession } from './types';
+import type { NewsroomRoleProfile, NewsroomCapability } from '../../shared/newsroom-roles.mjs';
+export type { NewsroomRoleProfile, NewsroomCapability } from '../../shared/newsroom-roles.mjs';
 
 export type NewsroomLocale = 'ar' | 'en';
-export type NewsroomRole = 'owner' | 'admin' | 'manager' | 'editor';
+export type NewsroomRole = string;
+export interface NewsroomRoleRecord {
+  id: string; nameAr: string; nameEn: string; profile: NewsroomRoleProfile; permissions: string[];
+  active: boolean; builtIn: boolean; revision: number; deletedAt?: string | null; updatedAt?: string; assignedCount?: number;
+}
+export interface NewsroomRoleCatalog { roles: NewsroomRoleRecord[]; capabilities: NewsroomCapability[]; profiles?: NewsroomRoleProfile[] }
 export interface NewsroomCategory {
   id: string;
   nameAr: string;
@@ -16,6 +23,11 @@ export interface NewsroomMember {
   email: string;
   displayName?: string;
   role: NewsroomRole;
+  roleNameAr?: string;
+  roleNameEn?: string;
+  roleProfile?: NewsroomRoleProfile | null;
+  permissions?: string[];
+  effectivePermissions?: string[];
   active: boolean;
   categoryIds: string[] | null;
   canPublish: boolean;
@@ -27,6 +39,11 @@ export interface NewsroomReviewer {
   email: string;
   displayName?: string;
   role: NewsroomRole;
+  roleNameAr?: string;
+  roleNameEn?: string;
+  roleProfile?: NewsroomRoleProfile | null;
+  permissions?: string[];
+  effectivePermissions?: string[];
   categoryIds: string[] | null;
   canPublish: boolean;
 }
@@ -48,11 +65,14 @@ export interface NewsroomAnnouncement extends Omit<NewsroomSettings, 'revision'>
   authorEmail: string;
   state: 'draft' | 'in_review' | 'published' | 'changes_requested' | 'unpublished' | 'expired';
   name?: string;
+  kind?: 'general' | 'livestream';
+  streamUrl?: string;
   sourceText?: string;
   sourceLanguage?: 'ar' | 'en' | null;
   translationStatus?: 'empty' | 'unknown' | 'current' | 'failed';
   translationError?: string;
   isLive?: boolean;
+  availableActions?: string[];
   revision: number;
   liveRevision: number;
   feedback: string;
@@ -69,9 +89,11 @@ export interface NewsroomAnnouncementList {
 }
 export interface NewsroomAnnouncementDraft {
   name: string;
-  text: string;
-  announcementEnabled: boolean;
-  liveNow: boolean;
+  kind: 'general' | 'livestream';
+  text?: string;
+  announcementEnabled?: boolean;
+  liveNow?: boolean;
+  streamUrl?: string;
   durationMinutes?: number | null;
 }
 
@@ -79,28 +101,36 @@ export const PRIMARY_OWNER = 'rayanfm90.2@gmail.com';
 export function platformOwner(session?: AdminSession | null): boolean {
   return typeof session?.email === 'string' && session.email.toLowerCase() === PRIMARY_OWNER;
 }
+export function newsroomPermission(session: AdminSession | null | undefined, capability: string): boolean {
+  return platformOwner(session) || Boolean(session && session.newsroomAccess !== false && typeof session.newsroomRole === 'string'
+    && session.newsroomRole && session.newsroomRole !== 'owner' && Array.isArray(session.newsroomPermissions)
+    && session.newsroomPermissions.every(value => typeof value === 'string')
+    && session.newsroomPermissions.includes('newsroom.access') && session.newsroomPermissions.includes(capability));
+}
 export function newsroomAccess(session?: AdminSession | null): boolean {
-  return platformOwner(session) || Boolean(session && ['admin', 'manager', 'editor'].includes(session.newsroomRole || '')
-    && session.newsroomAccess !== false && Array.isArray(session.newsroomPermissions)
-    && session.newsroomPermissions.every(value => typeof value === 'string') && session.newsroomPermissions.includes('newsroom.access'));
+  return newsroomPermission(session, 'newsroom.access');
 }
-export function newsroomOwner(session?: AdminSession | null): boolean {
-  return platformOwner(session);
-}
+export function newsroomOwner(session?: AdminSession | null): boolean { return platformOwner(session); }
 export function announcementAccess(session?: AdminSession | null): boolean {
-  return newsroomOwner(session) || newsroomAccess(session) && session?.newsroomRole === 'admin';
+  return newsroomPermission(session, 'newsroom.announcements.read');
 }
 export function announcementPublish(session?: AdminSession | null): boolean {
-  return newsroomOwner(session) || announcementAccess(session) && session?.newsroomCanPublishAnnouncements === true;
+  return newsroomOwner(session) || Boolean(session?.newsroomCanPublishAnnouncements === true
+    && (newsroomPermission(session, 'newsroom.announcements.publish') || newsroomPermission(session, 'newsroom.announcements.live')));
+}
+export function newsroomRoleName(value: { role: string; roleNameAr?: string; roleNameEn?: string }, locale: NewsroomLocale): string {
+  return (locale === 'ar' ? value.roleNameAr : value.roleNameEn) || value.role;
 }
 export const translate = (locale: NewsroomLocale, english: string, arabic: string) => locale === 'ar' ? arabic : english;
 export function newsroomFailure(error: unknown, locale: NewsroomLocale): string {
   const t = (en: string, ar: string) => translate(locale, en, ar);
   if (error instanceof ApiError) {
+    if (error.code === 'newsroom_announcement_live_slot_restricted') return t('Another author’s announcement is currently live. Wait for it to end or ask an authorized manager to clear it before publishing your livestream.', 'يوجد إعلان مباشر حالياً لكاتب آخر. انتظر انتهاءه أو اطلب من مسؤول مخوّل إزالته قبل نشر إعلان بثك.');
+    if (error.code === 'newsroom_announcement_stream_url_invalid') return t('Enter a valid http:// or https:// stream link, up to 400 characters.', 'أدخل رابط بث صالحاً يبدأ بـ http:// أو https:// وبحد أقصى 400 حرف.');
     if (error.code === 'newsroom_category_in_use') return t('This category is linked to articles or staff access. Reassign those articles and staff before deleting, or make the category inactive instead.', 'هذا القسم مرتبط بأخبار أو بصلاحيات موظفين. أعد تعيين الأخبار والموظفين إلى قسم آخر قبل الحذف، أو اجعل القسم غير مفعّل بدلاً من ذلك.');
     if (error.code === 'newsroom_general_category_required') return t('The default category cannot be deleted.', 'لا يمكن حذف القسم الافتراضي.');
     if (error.code === 'newsroom_category_not_found') return t('This category no longer exists. Reload the saved categories.', 'لم يعد هذا القسم موجوداً. أعد تحميل الأقسام المحفوظة.');
-    if (error.code === 'newsroom_announcement_translation_required') return t('Save the breaking news to prepare both language versions before sending or publishing. If translation failed, save again to retry.', 'احفظ الخبر العاجل لإعداد النسختين قبل الإرسال أو النشر. إذا تعذّرت الترجمة، احفظ مجدداً لإعادة المحاولة.');
+    if (error.code === 'newsroom_announcement_translation_required') return t('Save the announcement to prepare both language versions before sending or publishing. If translation failed, save again to retry.', 'احفظ الإعلان لإعداد النسختين قبل الإرسال أو النشر. إذا تعذّرت الترجمة، احفظ مجدداً لإعادة المحاولة.');
     if (error.status === 401 || error.code === 'access_denied') return t('Sign in with your authorized Google account to continue.', 'سجّل الدخول بحساب Google المصرّح له للمتابعة.');
     if (error.status === 403) return t('Your role does not allow this action.', 'صلاحيات حسابك لا تسمح بهذا الإجراء.');
     if (error.status === 409) return t('This record changed. Reload the saved version before trying again.', 'تغيّر هذا السجل. أعد تحميل النسخة المحفوظة قبل المحاولة مجدداً.');
@@ -133,6 +163,11 @@ async function mutate<T>(path: string, method: string, body: unknown): Promise<T
   });
 }
 export const newsroomApi = {
+  roles: (signal?: AbortSignal) => read<NewsroomRoleCatalog>('/api/admin/newsroom/roles', signal),
+  saveRole: (role: Pick<NewsroomRoleRecord, 'id' | 'nameAr' | 'nameEn' | 'profile' | 'permissions' | 'active'> & { revision?: number }) => mutate('roles', 'PUT', role),
+  deleteRole: (id: string, revision: number) => mutate<{ deleted: boolean; id: string; assignedCount: number }>(`roles/${encodeURIComponent(id)}`, 'DELETE', { revision }),
+  writerCategories: (signal?: AbortSignal) => read<{ members: NewsroomMember[]; categories: NewsroomCategory[]; categoryIds: string[] | null }>('/api/admin/newsroom/writer-categories', signal),
+  saveWriterCategories: (email: string, categoryIds: string[] | null, revision: number) => mutate('writer-categories', 'PUT', { email, categoryIds, revision }),
   members: (signal?: AbortSignal) => read<{ members: NewsroomMember[]; platformOwner: string }>('/api/admin/newsroom/members', signal),
   saveMember: (member: Omit<NewsroomMember, 'revision'> & { revision?: number }) => mutate('members', 'PUT', member),
   revokeMember: (email: string, revision: number) => mutate('members', 'DELETE', { email, revision }),

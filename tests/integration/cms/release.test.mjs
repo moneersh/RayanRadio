@@ -125,6 +125,15 @@ test('pending Newsroom storage blocks deployment without applying the migration 
   assert.ok(f.calls.every(args => args[0] === 'd1' && ['info', 'execute'].includes(args[1])));
 });
 
+test('the role catalog migration must be reviewed and applied before a CMS release', async t => {
+  const f = cloudflare({ pending: ['0029_newsroom_role_catalog.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0029_newsroom_role_catalog.sql/);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply')), false);
+  const missing = configurationFixture(); t.after(missing.close);
+  rmSync(path.join(missing.rootDir, 'deployment/cms/migrations/0029_newsroom_role_catalog.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: missing.rootDir, env: {} }), /local Newsroom role catalog migration/);
+});
+
 test('pending discovery storage blocks deployment before any announcement or remote mutation', async () => {
   const f = cloudflare({ pending: ['0017_publication_discovery.sql'] });
   await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0017_publication_discovery.sql/);
@@ -338,6 +347,7 @@ test('Newsroom preflight requirements match the additive migration without repla
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0026_announcement_lifecycle.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
     sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0028_breaking_news_expiry.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0029_newsroom_role_catalog.sql', import.meta.url), 'utf8'));
     for (const [table, required] of Object.entries(NEWSROOM_COLUMNS)) {
       const actual = sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name);
       assert.deepEqual(new Set(required), new Set(actual), table);

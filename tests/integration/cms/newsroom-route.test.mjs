@@ -58,11 +58,11 @@ async function fixture() {
     authenticate: authenticated('legacy-owner', true), authenticateHr: authenticated('hr-owner', true),
     authenticateNewsroom: authenticated('google-newsroom'), logger: { error: value => logs.push(value) },
   });
-  const seed = (email, role = 'editor', categories = ['general'], canPublish = false) => sqlite.prepare(`INSERT INTO newsroom_memberships
+  const seed = (email, role = 'writer', categories = ['general'], canPublish = false) => sqlite.prepare(`INSERT INTO newsroom_memberships
     (email,role,category_ids_json,can_publish,updated_at,updated_by,mutation_token) VALUES(?,?,?,?,?,?,?)`).run(
     email, role, categories === null ? null : JSON.stringify(categories), canPublish ? 1 : 0, Date.now(), ADMIN_EMAIL, email);
-  seed(EDITOR); seed(OTHER); seed(ADMIN, 'admin', ['general'], true); seed(LIMITED, 'admin', ['breaking-news'], true);
-  seed(DELEGATE_OWNER, 'owner', null, true);
+  seed(EDITOR); seed(OTHER); seed(ADMIN, 'manager', ['general'], true); seed(LIMITED, 'manager', ['breaking-news'], true);
+  seed(DELEGATE_OWNER, 'legacy-owner', null, true);
   const call = async (path, { email = EDITOR, method = 'GET', body, csrf = true, headers = {} } = {}) => {
     const values = new globalThis.Headers(headers);
     if (email !== null) values.set('X-Test-Verified-Google-Identity', email);
@@ -91,7 +91,7 @@ test('Newsroom staff receive verified Google session roles and category permissi
   assert.match(response.headers.get('Cache-Control'), /no-store/);
   const session = await json(response);
   assert.equal(session.email, EDITOR); assert.ok(session.csrfToken.length > 20);
-  assert.equal(session.newsroomRole, 'editor'); assert.equal(session.newsroomCanPublish, false);
+  assert.equal(session.newsroomRole, 'writer'); assert.equal(session.newsroomCanPublish, false);
   assert.deepEqual(session.newsroomCategories, ['general']); assert.equal(session.cmsAccess, false);
   assert.equal(session.hrRole, null); assert.deepEqual(session.hrPermissions, []); assert.equal(session.platformOwner, false);
   assert.ok(session.newsroomPermissions.includes('newsroom.posts.create'));
@@ -102,7 +102,7 @@ test('Newsroom staff receive verified Google session roles and category permissi
   for (const email of [ADMIN, DELEGATE_OWNER]) {
     assert.equal((await f.call('/api/admin/staff', { email })).status, 403, email);
     assert.equal((await f.call('/api/admin/hr/members', { email })).status, 403, email);
-    assert.equal((await f.call('/api/admin/newsroom/members', { email })).status, 403, email);
+    assert.equal((await f.call('/api/admin/newsroom/members', { email })).status, email === ADMIN ? 200 : 403, email);
   }
   const primary = await json(await f.call('/api/admin/session', { email: ADMIN_EMAIL }));
   assert.equal(primary.cmsAccess, true); assert.equal(primary.platformOwner, true); assert.equal(primary.newsroomRole, 'owner');
@@ -138,7 +138,7 @@ test('every Newsroom mutation requires same-origin session CSRF before touching 
   ]) assert.equal((await f.call(BASE, { method: 'POST', body: draft(), ...options })).status, 403);
   assert.equal((await f.call(BASE, { email: null, method: 'POST', body: draft(), csrf: false })).status, 401);
   assert.equal((await f.call('/api/admin/newsroom/members', { email: ADMIN_EMAIL, method: 'PUT', csrf: false,
-    body: { email: 'new@example.test', role: 'editor', active: true, categoryIds: ['general'], canPublish: false } })).status, 403);
+    body: { email: 'new@example.test', role: 'writer', active: true, categoryIds: ['general'], canPublish: false } })).status, 403);
   assert.equal((await f.call('/api/admin/newsroom/settings', { email: ADMIN_EMAIL, method: 'PUT', csrf: false,
     body: { announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false, revision: 1 } })).status, 403);
   assert.equal((await f.call('/api/admin/media', { method: 'POST', csrf: false })).status, 403);
@@ -149,13 +149,13 @@ test('every Newsroom mutation requires same-origin session CSRF before touching 
 
 test('only the platform owner assigns roles, queues welcome mail and revokes access on the next HTTP request', async t => {
   const f = await fixture(); t.after(f.close);
-  const input = { email: 'new-editor@example.test', role: 'editor', active: true, categoryIds: ['general'], canPublish: false };
+  const input = { email: 'new-editor@example.test', role: 'writer', active: true, categoryIds: ['general'], canPublish: false };
   for (const email of [EDITOR, ADMIN, DELEGATE_OWNER]) {
     assert.equal((await f.call('/api/admin/newsroom/members', { email, method: 'PUT', body: input })).status, 403);
   }
   const saved = await json(await f.call('/api/admin/newsroom/members', { email: ADMIN_EMAIL, method: 'PUT', body: input }));
   assert.equal(saved.member.email, input.email); assert.equal(saved.notification, 'queued');
-  assert.equal((await json(await f.call('/api/admin/session', { email: input.email }))).newsroomRole, 'editor');
+  assert.equal((await json(await f.call('/api/admin/session', { email: input.email }))).newsroomRole, 'writer');
   const notice = f.sqlite.prepare('SELECT * FROM newsroom_notifications WHERE recipient=?').get(input.email);
   assert.equal(notice.event, 'role_assigned'); assert.equal(notice.status, 'pending');
   assert.equal(JSON.parse(notice.payload_json).assignedBy, ADMIN_EMAIL);
@@ -187,14 +187,14 @@ test('permanent membership deletion is owner-only, revisioned, audited and preve
 test('a permanently deleted member can be assigned again without a notification collision', async t => {
   const f = await fixture(); t.after(f.close);
   const email = 'readd@example.test';
-  const input = { email, role: 'admin', active: true, categoryIds: null, canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true };
+  const input = { email, role: 'manager', active: true, categoryIds: null, canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true };
   const first = await json(await f.call('/api/admin/newsroom/members', { email: ADMIN_EMAIL, method: 'PUT', body: input }));
   assert.equal(first.member.revision, 1);
   const deleted = await f.call(`/api/admin/newsroom/members/${encodeURIComponent(email)}`, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: first.member.revision } });
   assert.equal(deleted.status, 200);
   const again = await json(await f.call('/api/admin/newsroom/members', { email: ADMIN_EMAIL, method: 'PUT', body: input }));
   assert.equal(again.member.email, email); assert.equal(again.member.revision, 1);
-  assert.deepEqual(await json(await f.call('/api/admin/session', { email })).then(session => session.newsroomRole), 'admin');
+  assert.deepEqual(await json(await f.call('/api/admin/session', { email })).then(session => session.newsroomRole), 'manager');
   assert.deepEqual(f.sqlite.prepare('SELECT event FROM newsroom_notifications WHERE recipient=? ORDER BY rowid').all(email).map(row => row.event), ['role_assigned', 'role_revoked', 'role_assigned']);
 });
 
@@ -210,6 +210,31 @@ test('HTTP editorial commands cannot bypass an article owner gate and owner appr
   assert.equal(post.state, 'scheduled'); assert.equal(post.newsroom.ownerApprovalPending, false);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM cms_publishing_deliveries').get().n, 1);
   assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM newsroom_notifications WHERE event='owner_approval_requested'").get().n, 1, 'Only the platform owner receives an owner-approval alert');
+});
+
+test('Publisher HTTP edits immediately return reviewed content to draft and notify its Writer', async t => {
+  const f = await fixture(); t.after(f.close);
+  const publisher = 'publisher@example.test';
+  f.seed(publisher, 'publisher', ['general'], true);
+  let post = await json(await f.call(BASE, { method: 'POST', body: draft({ reviewerEmail: publisher, requireOwnerApproval: true }) }), 201);
+  post = await json(await f.call(`${BASE}/${post.id}/submit`, { method: 'POST', body: { revision: post.revision } }));
+  const reviewed = await json(await f.call(`${BASE}/${post.id}`, { email: publisher }));
+  assert.ok(reviewed.newsroom.availableActions.includes('update'));
+  const beforeRevision = post.revision;
+  post = await json(await f.call(`${BASE}/${post.id}`, { email: publisher, method: 'PUT', body: {
+    ...draft({ title: 'A corrected newsroom report' }), revision: post.revision,
+  } }));
+  assert.equal(post.state, 'draft'); assert.equal(post.revision, beforeRevision + 1); assert.equal(post.newsroom.authorEmail, EDITOR);
+  const notices = f.sqlite.prepare('SELECT recipient,event,payload_json FROM newsroom_notifications ORDER BY rowid').all();
+  assert.equal(notices.some(value => value.event === 'edit_approval_requested'), false);
+  assert.equal(notices.at(-1).event, 'article_edited'); assert.equal(notices.at(-1).recipient, EDITOR);
+  assert.deepEqual(JSON.parse(notices.at(-1).payload_json).changes, ['title']);
+  post = await json(await f.call(`${BASE}/${post.id}/submit`, { method: 'POST', body: { revision: post.revision } }));
+  assert.equal((await f.call(`${BASE}/${post.id}/publish`, { email: publisher, method: 'POST', body: { revision: post.revision } })).status, 403);
+  post = await json(await f.call(`${BASE}/${post.id}/owner-approve`, { email: ADMIN_EMAIL, method: 'POST', body: { revision: post.revision } }));
+  for (const action of ['publish', 'schedule', 'cancel', 'retry', 'expiry', 'retry-removal', 'delete', 'unpublish']) {
+    assert.equal((await f.call(`${BASE}/${post.id}/${action}`, { email: publisher, method: 'POST', body: { revision: post.revision } })).status, 403, action);
+  }
 });
 
 test('legacy owner memberships cannot enter the Newsroom, review articles or acquire owner authority through HTTP', async t => {

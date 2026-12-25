@@ -7,14 +7,15 @@ import PublishingCenter from '../src/PublishingCenter.vue';
 import { ApiError } from '../src/api';
 import { announcementAccess, announcementPublish, newsroomAccess, newsroomOwner, platformOwner, type NewsroomMember, type NewsroomRole } from '../src/newsroom';
 import { publishingSession, type PublishingPost } from '../src/publishing';
+import { DEFAULT_NEWSROOM_ROLES, NEWSROOM_CAPABILITIES } from '../../shared/newsroom-roles.mjs';
 import type { AdminSession } from '../src/types';
 
 const fixtures = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('../src/api', async () => ({ ...await vi.importActual<typeof import('../src/api')>('../src/api'), request: fixtures.request }));
 const owner: AdminSession = { email: 'rayanfm90.2@gmail.com', csrfToken: 'csrf', platformOwner: true, cmsAccess: true, newsroomRole: 'owner', newsroomAccess: true, newsroomPermissions: ['newsroom.access', 'newsroom.members.manage', 'newsroom.settings.manage'], newsroomCategories: null, newsroomCanPublish: true };
-const editor: AdminSession = { email: 'editor@example.com', csrfToken: 'csrf-editor', cmsAccess: false, platformOwner: false, newsroomRole: 'editor', newsroomAccess: true, newsroomPermissions: ['newsroom.access', 'newsroom.settings.read'], newsroomCategories: ['breaking-news'], newsroomCanPublish: false };
+const editor: AdminSession = { email: 'editor@example.com', csrfToken: 'csrf-editor', cmsAccess: false, platformOwner: false, newsroomRole: 'writer', newsroomAccess: true, newsroomPermissions: ['newsroom.access', 'newsroom.posts.read', 'newsroom.posts.create', 'newsroom.posts.edit-own', 'newsroom.posts.submit', 'newsroom.categories.read', 'newsroom.settings.read', 'newsroom.reviewers.read'], newsroomCategories: ['breaking-news'], newsroomCanPublish: false };
 const categories = [{ id: 'general', nameAr: 'عام', nameEn: 'General', ownerApproval: false, active: true, revision: 1 }, { id: 'breaking-news', nameAr: 'أخبار عاجلة', nameEn: 'Breaking News', ownerApproval: true, active: true, revision: 2 }];
-const member: NewsroomMember = { email: 'admin@example.com', role: 'admin', active: true, categoryIds: ['breaking-news'], canPublish: false, revision: 3 };
+const member: NewsroomMember = { email: 'admin@example.com', role: 'manager', roleNameEn: 'Manager', roleNameAr: 'مدير', roleProfile: 'manager', active: true, categoryIds: ['breaking-news'], canPublish: false, revision: 3 };
 const defaults = { announcementAr: '', announcementEn: '', announcementEnabled: false, liveNow: false, revision: 2 };
 let session: AdminSession;
 let currentPost: PublishingPost;
@@ -36,6 +37,7 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   fixtures.request.mockReset().mockImplementation(async (path: string, options?: RequestInit) => {
     if (path === '/api/admin/session') return structuredClone(session);
+    if (path === '/api/admin/newsroom/roles' && !options?.method) return { roles: DEFAULT_NEWSROOM_ROLES.map(value => ({ ...value, permissions: [...value.permissions], active: true, builtIn: true, revision: 1 })), capabilities: NEWSROOM_CAPABILITIES };
     if (path === '/api/admin/newsroom/categories' && !options?.method) return { categories: structuredClone(categories) };
     if (path.startsWith('/api/admin/newsroom/reviewers?')) return { reviewers: [{ email: owner.email, role: 'owner', categoryIds: null, canPublish: true }] };
     if (path === '/api/admin/newsroom/members' && !options?.method) return { members: [structuredClone(member)], platformOwner: owner.email };
@@ -78,14 +80,14 @@ describe('Newsroom access and administration', () => {
     expect(announcementAccess(limitedOwner)).toBe(false); expect(announcementPublish(limitedOwner)).toBe(false);
     expect(platformOwner({ ...owner, email: 'RAYANFM90.2@GMAIL.COM', platformOwner: false })).toBe(true);
     const view = await open(NewsroomUsers, { session: limitedOwner });
-    expect(view.text()).toContain('Only the platform owner'); expect(fixtures.request).not.toHaveBeenCalled();
+    expect(view.text()).toContain('cannot manage Newsroom users'); expect(fixtures.request).not.toHaveBeenCalled();
   });
-  it.each(['ar', 'en'] as const)('offers only the three staff roles in %s', async locale => {
+  it.each(['ar', 'en'] as const)('offers the four catalog roles in %s', async locale => {
     const view = await open(NewsroomUsers, { session: owner, locale });
     const options = view.findAll('#newsroom-member-role option');
-    expect(options.map(option => option.attributes('value'))).toEqual(['admin', 'manager', 'editor']);
-    expect(options.map(option => option.text())).toEqual(locale === 'ar' ? ['مسؤول', 'مدير', 'محرّر'] : ['Admin', 'Manager', 'Editor']);
-    expect(view.text()).toContain(locale === 'ar' ? 'للمنصة مالك واحد' : 'The platform has one owner.');
+    expect(options.map(option => option.attributes('value'))).toEqual(['writer', 'publisher', 'broadcaster', 'manager']);
+    expect(options.map(option => option.text())).toEqual(locale === 'ar' ? ['كاتب', 'ناشر', 'مذيع', 'مدير'] : ['Writer', 'Publisher', 'Broadcaster', 'Manager']);
+    expect(view.text()).toContain(locale === 'ar' ? 'للمنصة مالك واحد' : 'The platform has one Owner.');
   });
   it('does not open the workspace for another account with a delegated-owner session', async () => {
     session = { ...editor, newsroomRole: 'owner', platformOwner: true, newsroomPermissions: ['newsroom.access', 'newsroom.settings.manage', 'newsroom.members.manage'] };
@@ -99,10 +101,13 @@ describe('Newsroom access and administration', () => {
     fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/members' && !options?.method
       ? Promise.resolve({ members: [{ ...member, role: 'owner', categoryIds: null, canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true }], platformOwner: owner.email }) : original(path, options));
     const view = await open(NewsroomUsers, { session: owner }); await button(view, 'Edit').trigger('click');
-    expect(view.get('#newsroom-member-role').element).toHaveProperty('value', 'editor');
-    expect(view.get('[role="status"]').text()).toContain('legacy role is no longer available');
+    expect(view.get('#newsroom-member-role').element).toHaveProperty('value', 'owner');
     await view.get('form').trigger('submit'); await flushPromises();
-    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ role: 'editor', canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false, revision: member.revision });
+    expect(writes()).toHaveLength(0);
+    expect(view.get('[role="alert"]').text()).toContain('Choose an active role');
+    await view.get('#newsroom-member-role').setValue('writer');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ role: 'writer', canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false, revision: member.revision });
   });
   it('keeps the form intact when the server rejects a staff-role assignment', async () => {
     const original = fixtures.request.getMockImplementation()!;
@@ -114,15 +119,15 @@ describe('Newsroom access and administration', () => {
   });
   it('saves a category-scoped admin grant with a fresh CSRF token and explicit publishing permission', async () => {
     const view = await open(NewsroomUsers, { session: owner });
-    await view.get('#newsroom-member-email').setValue('new-admin@example.com'); await view.get('#newsroom-member-role').setValue('admin');
+    await view.get('#newsroom-member-email').setValue('new-admin@example.com'); await view.get('#newsroom-member-role').setValue('manager');
     const checkbox = view.findAll('label.newsroom-check').find(item => item.text() === 'All categories')!;
     await checkbox.get('input').setValue(false);
     await view.get('input[value="breaking-news"]').setValue(true);
-    const publish = view.findAll('label.newsroom-check').find(item => item.text().includes('Allow direct publishing'))!;
+    const publish = view.findAll('label.newsroom-check').find(item => item.text().includes('Allow article publication actions'))!;
     await publish.get('input').setValue(true);
     await view.get('form').trigger('submit'); await flushPromises();
     const write = writes()[0]; expect(write[0]).toBe('/api/admin/newsroom/members');
-    expect(JSON.parse(String(write[1].body))).toEqual({ email: 'new-admin@example.com', displayName: '', role: 'admin', active: true, categoryIds: ['breaking-news'], canPublish: true, canPublishAnnouncements: false, canPublishBreakingNews: false });
+    expect(JSON.parse(String(write[1].body))).toEqual({ email: 'new-admin@example.com', displayName: '', role: 'manager', active: true, categoryIds: ['breaking-news'], canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: false });
     expect(write[1].headers['X-CSRF-Token']).toBe(owner.csrfToken);
     expect(fixtures.request.mock.calls[fixtures.request.mock.calls.indexOf(write) - 1][0]).toBe('/api/admin/session');
   });
@@ -156,30 +161,30 @@ describe('Newsroom access and administration', () => {
     expect(writes()[0][0]).toBe('/api/admin/newsroom/categories');
     expect(JSON.parse(String(writes()[0][1].body))).toEqual({ id: 'breaking-news', nameAr: 'أخبار عاجلة', nameEn: 'Breaking Updates', ownerApproval: true, active: true, revision: 2 });
   });
-  it('highlights separate direct-publishing grants and keeps both disabled for a new admin', async () => {
+  it('shows profile defaults and keeps direct Breaking News publishing opt-in', async () => {
     const view = await open(NewsroomUsers, { session: owner });
-    await view.get('#newsroom-member-role').setValue('admin');
-    expect(view.get('.newsroom-direct-permissions').text()).toContain('Publish without owner approval');
-    expect(view.get('.newsroom-direct-permissions').text()).toContain('Publish Breaking News banners without owner approval');
+    await view.get('#newsroom-member-role').setValue('manager');
+    expect(view.get('.newsroom-direct-permissions').text()).toContain('Account publishing grants');
+    expect(view.get('.newsroom-direct-permissions').text()).toContain('Publish Announcements with the role’s privileges');
     expect(view.get('.newsroom-direct-permissions').text()).toContain('Publish Breaking News articles without owner approval');
-    expect(view.get<HTMLInputElement>('#newsroom-publish-announcements').element.checked).toBe(false);
+    expect(view.get<HTMLInputElement>('#newsroom-publish-announcements').element.checked).toBe(true);
     expect(view.get<HTMLInputElement>('#newsroom-publish-breaking').element.checked).toBe(false);
-    expect(view.get('#newsroom-publish-breaking').attributes('disabled')).toBeDefined();
+    expect(view.get('#newsroom-publish-breaking').attributes('disabled')).toBeUndefined();
     await view.get('#newsroom-member-email').setValue('direct-admin@example.com');
-    await view.findAll('label.newsroom-check').find(item => item.text().includes('Allow direct publishing'))!.get('input').setValue(true);
+    await view.findAll('label.newsroom-check').find(item => item.text().includes('Allow article publication actions'))!.get('input').setValue(true);
     await view.get('#newsroom-publish-announcements').setValue(true); await view.get('#newsroom-publish-breaking').setValue(true);
     await view.get('form').trigger('submit'); await flushPromises();
     expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true });
   });
-  it('clears privileged grants from the payload when an admin is changed to an editor', async () => {
+  it('resets account grants to Writer defaults after an explicit role change', async () => {
     const view = await open(NewsroomUsers, { session: owner });
-    await view.get('#newsroom-member-email').setValue('editor-after-admin@example.com'); await view.get('#newsroom-member-role').setValue('admin');
-    await view.get('#newsroom-publish-announcements').setValue(true); await view.get('#newsroom-member-role').setValue('editor');
+    await view.get('#newsroom-member-email').setValue('editor-after-admin@example.com'); await view.get('#newsroom-member-role').setValue('manager');
+    await view.get('#newsroom-publish-announcements').setValue(true); await view.get('#newsroom-member-role').setValue('writer');
     await view.get('form').trigger('submit'); await flushPromises();
     expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
   });
   it('does not retry a failed membership mutation or claim success after conflict', async () => {
-    fixtures.request.mockImplementation(async (path: string, options?: RequestInit) => { if (path === '/api/admin/session') return owner; if (options?.method) throw new ApiError(409, 'revision_conflict'); return path.endsWith('categories') ? { categories } : { members: [member] }; });
+    fixtures.request.mockImplementation(async (path: string, options?: RequestInit) => { if (path === '/api/admin/session') return owner; if (options?.method) throw new ApiError(409, 'revision_conflict'); return path.endsWith('/roles') ? { roles: DEFAULT_NEWSROOM_ROLES.map(value => ({ ...value, active: true, revision: 1 })), capabilities: NEWSROOM_CAPABILITIES } : path.endsWith('categories') ? { categories } : { members: [member] }; });
     const view = await open(NewsroomUsers, { session: owner }); await button(view, 'Edit').trigger('click'); await view.get('form').trigger('submit'); await flushPromises();
     expect(writes()).toHaveLength(1); expect(view.get('[role="alert"]').text()).toContain('record changed'); expect(view.get('#newsroom-member-email').element).toHaveProperty('value', member.email);
   });
@@ -366,7 +371,7 @@ describe('Newsroom editorial controls', () => {
     expect(view.text()).toContain('This category always requires owner approval.');
     expect(view.findAll('button').some(item => item.text() === 'Approve saved version')).toBe(false);
     expect(view.findAll('button').some(item => item.text() === 'Owner approve and publish')).toBe(false);
-    await button(view, 'Approve this admin edit').trigger('click'); await flushPromises();
+    await button(view, 'Approve this edit').trigger('click'); await flushPromises();
     expect(writes()[0][0]).toBe('/api/admin/publishing/posts/post-1/approve-edit'); expect(JSON.parse(String(writes()[0][1].body))).toEqual({ revision: 4 });
   });
   it('localizes controls without translating an article title that matches interface copy', async () => {
@@ -423,18 +428,18 @@ describe('Newsroom editorial controls', () => {
 });
 
 describe('Reviewer identities', () => {
-  it('shows one platform owner and labels eligible managers and admins with saved names or email', async () => {
+  it('shows one platform owner and trusts server-eligible custom reviewer labels and identities', async () => {
     const fallback = fixtures.request.getMockImplementation()!;
     fixtures.request.mockImplementation((path: string, options?: RequestInit) => path.startsWith('/api/admin/newsroom/reviewers?') ? Promise.resolve({ reviewers: [
-      { email: owner.email, role: 'owner' }, { email: owner.email.toUpperCase(), role: 'admin', displayName: 'Duplicate owner' },
-      { email: 'sarah@example.com', role: 'manager', displayName: 'سارة حسن' },
-      { email: 'admin@example.com', role: 'admin', displayName: 'Rayan Admin' },
-      { email: 'fallback@example.com', role: 'admin', displayName: '' },
-      { email: 'editor@example.com', role: 'editor', displayName: 'Editor' },
+      { email: owner.email, role: 'owner' }, { email: owner.email.toUpperCase(), role: 'manager', displayName: 'Duplicate owner' },
+      { email: 'sarah@example.com', role: 'manager', roleNameEn: 'Manager', roleNameAr: 'مدير', displayName: 'سارة حسن' },
+      { email: 'admin@example.com', role: 'weekend-reviewer', roleNameEn: 'Weekend Publisher', roleNameAr: 'ناشر المناوبة', displayName: 'Rayan Admin' },
+      { email: 'fallback@example.com', role: 'manager', displayName: '' },
+      { email: 'editor@example.com', role: 'custom-reviewer', roleNameEn: 'Custom reviewer', displayName: 'Editor' },
     ] }) : fallback(path, options));
     const view = await open(PublishingCenter, { session: editor });
     await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
-    expect(view.findAll('#newsroom-post-reviewer option').map(value => value.text())).toEqual(['Platform owner', 'Manager — سارة حسن', 'Admin — Rayan Admin', 'Admin — fallback@example.com']);
+    expect(view.findAll('#newsroom-post-reviewer option').map(value => value.text())).toEqual(['Platform owner', 'Manager — سارة حسن', 'Weekend Publisher — Rayan Admin', 'manager — fallback@example.com', 'Custom reviewer — Editor']);
     expect(view.get<HTMLSelectElement>('#newsroom-post-reviewer').element.selectedOptions[0].text).toBe('Platform owner');
     expect(writes()).toHaveLength(0);
   });
@@ -443,6 +448,78 @@ describe('Reviewer identities', () => {
     await button(view, 'Edit').trigger('click');
     await view.get('#newsroom-member-name').setValue('  Rayan Admin  ');
     await view.get('form').trigger('submit'); await flushPromises();
-    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ email: member.email, displayName: 'Rayan Admin', role: 'admin', revision: 3 });
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ email: member.email, displayName: 'Rayan Admin', role: 'manager', revision: 3 });
+  });
+});
+
+describe('Capability-driven roles and scoped management', () => {
+  const managerSession = (): AdminSession => ({ email: 'desk-chief@example.com', csrfToken: 'manager-token', newsroomRole: 'desk-chief', newsroomRoleProfile: 'manager', newsroomPermissions: ['newsroom.access', 'newsroom.categories.read', 'newsroom.categories.manage', 'newsroom.members.assign-writers', 'newsroom.settings.read'], newsroomCategories: ['breaking-news'], cmsAccess: false });
+  it('lets a custom management role change only an eligible Writer’s categories', async () => {
+    session = managerSession();
+    const fallback = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/writer-categories' && !options?.method ? Promise.resolve({ members: [{ ...member, email: 'writer@example.com', role: 'writer', roleNameEn: 'Writer', roleProfile: 'writer' }], categories: [categories[1]], categoryIds: ['breaking-news'] }) : fallback(path, options));
+    const view = await open(NewsroomUsers, { session });
+    expect(view.get('h1').text()).toBe('Writer category access');
+    expect(view.find('form').exists()).toBe(false); await button(view, 'Edit').trigger('click');
+    expect(view.find('#newsroom-member-role').exists()).toBe(false); expect(view.find('#newsroom-member-name').exists()).toBe(false); expect(view.find('#newsroom-publish-articles').exists()).toBe(false);
+    expect(view.findAll('button').some(value => ['Revoke', 'Delete user'].includes(value.text()))).toBe(false);
+    expect(view.find('input[value="general"]').exists()).toBe(false);
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(1); expect(writes()[0][0]).toBe('/api/admin/newsroom/writer-categories');
+    expect(JSON.parse(String(writes()[0][1].body))).toEqual({ email: 'writer@example.com', categoryIds: ['breaking-news'], revision: 3 });
+    expect(writes()[0][1].headers['X-CSRF-Token']).toBe('manager-token');
+    expect(fixtures.request.mock.calls.some(([path]) => path === '/api/admin/newsroom/members' || path === '/api/admin/newsroom/roles')).toBe(false);
+  });
+  it('allows category policy edits through the capability and hides Owner email metrics', async () => {
+    session = managerSession(); const view = await open(NewsroomSettings, { session });
+    expect(view.find('form').exists()).toBe(true); expect(view.text()).not.toContain('Email notifications');
+    await categoryButton(view, 'Breaking News', 'Edit').trigger('click'); await view.get('#newsroom-category-en').setValue('Desk updates');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ id: 'breaking-news', nameEn: 'Desk updates', revision: 2 });
+  });
+  it('does not grant management access from the Manager label alone', async () => {
+    session = { ...managerSession(), newsroomRole: 'manager', newsroomPermissions: ['newsroom.access'] };
+    const view = await open(NewsroomUsers, { session });
+    expect(view.find('form').exists()).toBe(false); expect(fixtures.request).not.toHaveBeenCalled();
+  });
+  it('routes a custom announcement-only role to Announcements without article or Owner navigation', async () => {
+    session = { email: 'live@example.com', csrfToken: 'live-token', newsroomRole: 'live-desk', newsroomPermissions: ['newsroom.access', 'newsroom.announcements.read', 'newsroom.announcements.live'], newsroomCanPublishAnnouncements: true, cmsAccess: false };
+    const view = mount(App, { global: { stubs: { NewsroomAnnouncements: { template: '<div data-live-module />' } } } }); wrappers.push(view); await flushPromises();
+    expect(window.location.hash).toBe('#/newsroom/announcements'); expect(view.find('[data-live-module]').exists()).toBe(true);
+    expect(view.find('nav a[href="#/publishing"]').exists()).toBe(false); expect(view.find('nav a[href="#/newsroom/settings"]').exists()).toBe(false); expect(view.find('nav a[href="#/newsroom/roles"]').exists()).toBe(false);
+  });
+  it('preserves same-role account publishing flags and applies defaults only after an explicit role change', async () => {
+    const fallback = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/members' && !options?.method ? Promise.resolve({ members: [{ ...member, canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }] }) : fallback(path, options));
+    const view = await open(NewsroomUsers, { session: owner }); await button(view, 'Edit').trigger('click');
+    await view.get('#newsroom-member-name').setValue('Updated name'); await view.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ role: 'manager', canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
+    await view.get('#newsroom-member-role').setValue('publisher');
+    expect(view.get<HTMLInputElement>('#newsroom-publish-articles').element.checked).toBe(true); expect(view.get<HTMLInputElement>('#newsroom-publish-announcements').element.checked).toBe(false); expect(view.get<HTMLInputElement>('#newsroom-publish-breaking').element.checked).toBe(false);
+  });
+  it('honors server update actions for direct edits of a reviewed article and explains author notification', async () => {
+    session = { ...editor, email: 'publisher@example.com', newsroomRole: 'weekend-publisher', newsroomPermissions: [...editor.newsroomPermissions!, 'newsroom.posts.read-all', 'newsroom.posts.edit-direct'] };
+    currentPost.state = 'review'; currentPost.newsroom = newsroom({ availableActions: ['update', 'return'] });
+    const fallback = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/api/admin/publishing/posts/post-1' && options?.method === 'PUT') { Object.assign(currentPost, JSON.parse(String(options.body)), { state: 'draft', revision: 5 }); return Promise.resolve(structuredClone(currentPost)); }
+      return fallback(path, options);
+    });
+    const view = await open(PublishingCenter, { session }); await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
+    expect(view.get('form > fieldset').attributes('disabled')).toBeUndefined(); expect(view.get('.newsroom-direct-edit-notice').text()).toContain('notifies the author');
+    await view.get('#publishing-title').setValue('Reviewed source corrected'); await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes()[0][0]).toBe('/api/admin/publishing/posts/post-1'); expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ title: 'Reviewed source corrected', revision: 4 });
+    expect(view.get('.publishing-editor-heading .publishing-state').text()).toBe('Draft');
+  });
+  it('fails closed for missing article actions and filters categories to session scope', async () => {
+    session = { ...editor }; currentPost.newsroom = undefined;
+    const view = await open(PublishingCenter, { session }); await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
+    expect(view.get('form > fieldset').attributes('disabled')).toBeDefined(); expect(view.findAll('button').some(value => value.text() === 'Submit for review')).toBe(false);
+    expect(view.findAll('#newsroom-post-category option').map(value => value.attributes('value'))).toEqual(['breaking-news']);
+  });
+  it('keeps a historical category selected when it is no longer in the allowed active catalog', async () => {
+    session = { ...editor }; currentPost.newsroom = newsroom({ categoryId: 'archived-desk', availableActions: ['update'] });
+    const view = await open(PublishingCenter, { session }); await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
+    expect(view.get('#newsroom-post-category').element).toHaveProperty('value', 'archived-desk'); expect(view.get('option[value="archived-desk"]').text()).toContain('Historical category'); expect(writes()).toHaveLength(0);
   });
 });

@@ -1,5 +1,6 @@
 import { CmsError } from './errors.mjs';
 import { directBreakingApprovalSql } from './newsroom-publishing-policy.mjs';
+import { scheduledPublicationAuthoritySql } from './newsroom-roles.mjs';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { translateArticle } from './publishing-translation.mjs';
@@ -180,10 +181,11 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
   // clients can still use the standalone delivery center without its UI layer.
   const newsroomGate = enforceNewsroom ? ` AND EXISTS(SELECT 1 FROM newsroom_post_workflow nw
     JOIN newsroom_categories nc ON nc.id=nw.category_id WHERE nw.post_id=p.id AND nc.active=1
+    AND ${scheduledPublicationAuthoritySql('nw', 'p')}
     AND ((nw.owner_required=0 AND nc.owner_approval=0)
       OR (p.approved_revision IS NOT NULL AND nw.owner_approved_revision=p.approved_revision)
       OR ${directBreakingApprovalSql('nw', 'p')}))` : '';
-  const schemaProbe = enforceNewsroom ? SCHEMA_PROBE.replace('SELECT p.id,', 'SELECT nw.post_id,nw.owner_required,nw.owner_approved_revision,nw.breaking_direct_revision,nw.breaking_direct_by,nc.owner_approval,nc.active,p.id,')
+  const schemaProbe = enforceNewsroom ? SCHEMA_PROBE.replace('SELECT p.id,', 'SELECT nw.post_id,nw.owner_required,nw.owner_approved_revision,nw.breaking_direct_revision,nw.breaking_direct_by,nw.publication_requested_by,nc.owner_approval,nc.active,p.id,')
     .replace(' WHERE 0', ' LEFT JOIN newsroom_post_workflow nw ON nw.post_id=p.id LEFT JOIN newsroom_categories nc ON nc.id=nw.category_id WHERE 0') : SCHEMA_PROBE;
   const mutationEffects = async (options, context) => {
     if (!options?.effects) return [];
@@ -191,6 +193,7 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     if (!Array.isArray(result)) throw new Error('invalid_editorial_effects');
     return result;
   };
+  const authorization = options => options?.authorization || { sql: '1', args: [] };
   const database = env => {
     if (typeof env?.CMS_DB?.prepare !== 'function' || typeof env.CMS_DB.batch !== 'function') fail('not_configured', 503);
     return env.CMS_DB;
@@ -295,11 +298,12 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     const value = content(input, false), id = crypto.randomUUID(), token = crypto.randomUUID(), at = now();
     const removeAt = removalTime(input.removeAt, at);
     const translated = await prepareTranslation(env, value);
+    const access = authorization(options);
     await mutate(env, [statement(env, `INSERT INTO cms_publishing_posts
       (id,title,slug,summary,body,image_url,author,facebook_caption,instagram_caption,channels_json,created_at,updated_at,updated_by,mutation_token,remove_at,
        source_language,translation_language,translated_title,translated_summary,translated_body,translated_author,translation_status,translation_source_hash)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, id, value.title, value.slug, value.summary, value.body, value.imageUrl,
-    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, at, actor, token, removeAt, ...translationValues(translated)), audit(env, token, actor, 'create', at),
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${access.sql} RETURNING id`, id, value.title, value.slug, value.summary, value.body, value.imageUrl,
+    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, at, actor, token, removeAt, ...translationValues(translated), ...access.args), audit(env, token, actor, 'create', at),
     ...await mutationEffects(options, { id, token, at, revision: 1, current: null, action: 'create', value })]);
     return get(env, id);
   });
@@ -308,13 +312,15 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     const current = await raw(env, id);
     if (current.revision !== input.revision) fail('revision_conflict', 409);
     if (current.deleted_at !== null) fail('deleted', 409);
-    if (current.state !== 'draft') fail('draft_required', 409);
+    if (current.state !== 'draft' && !(options?.allowReviewEdit === true && ['review', 'approved'].includes(current.state))) fail('draft_required', 409);
     const removeAt = Object.hasOwn(input, 'removeAt') ? removalTime(input.removeAt, at) : current.remove_at;
     const translated = await prepareTranslation(env, value, current);
+    const access = authorization(options);
     await mutate(env, [statement(env, `UPDATE cms_publishing_posts SET title=?,slug=?,summary=?,body=?,image_url=?,author=?,
-      facebook_caption=?,instagram_caption=?,channels_json=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?,remove_at=?,${TRANSLATION_COLUMNS}
-      WHERE id=? AND revision=? AND state='draft' AND deleted_at IS NULL RETURNING id`, value.title, value.slug, value.summary, value.body, value.imageUrl,
-    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, actor, token, removeAt, ...translationValues(translated), id, input.revision), audit(env, token, actor, 'update', at),
+      facebook_caption=?,instagram_caption=?,channels_json=?,state='draft',approved_revision=NULL,approved_at=NULL,approved_by=NULL,
+      revision=revision+1,updated_at=?,updated_by=?,mutation_token=?,remove_at=?,${TRANSLATION_COLUMNS}
+      WHERE id=? AND revision=? AND state=? AND deleted_at IS NULL AND (${access.sql}) RETURNING id`, value.title, value.slug, value.summary, value.body, value.imageUrl,
+    value.author, value.facebookCaption, value.instagramCaption, JSON.stringify(value.channels), at, actor, token, removeAt, ...translationValues(translated), id, input.revision, current.state, ...access.args), audit(env, token, actor, 'update', at),
     ...await mutationEffects(options, { id, token, at, revision: input.revision + 1, current, action: 'update', value })]);
     return get(env, id);
   });
@@ -457,8 +463,9 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
         WHERE delivery_id IN (SELECT id FROM cms_publishing_deliveries WHERE post_id=?) AND status='failed'
         AND EXISTS(SELECT 1 FROM cms_publishing_posts WHERE id=? AND mutation_token=?)`, at, at, token, id, id, token));
     } else fail('invalid_transition', 409);
+    const access = authorization(options);
     await mutate(env, [statement(env, `UPDATE cms_publishing_posts SET state=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=?${extra}
-      WHERE id=? AND revision=? AND state=? AND deleted_at IS ${action === 'restore' ? 'NOT ' : ''}NULL${guard} RETURNING id`, next, at, actor, token, ...args, id, expected, current.state, ...guardArgs),
+      WHERE id=? AND revision=? AND state=? AND deleted_at IS ${action === 'restore' ? 'NOT ' : ''}NULL${guard} AND (${access.sql}) RETURNING id`, next, at, actor, token, ...args, id, expected, current.state, ...guardArgs, ...access.args),
     audit(env, token, actor, action, at), ...after,
     ...await mutationEffects(options, { id, token, at, revision: expected + 1, current, action, value: null, translationChanged })]);
     return get(env, id);

@@ -23,7 +23,7 @@ onBeforeUnmount(() => { stop?.(); });
     v-if="text || announcement?.liveNow"
     class="newsroom-banner"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
-    :aria-label="locale === 'ar' ? 'الأخبار العاجلة' : 'Breaking News'"
+    :aria-label="locale === 'ar' ? 'الإعلانات' : 'Announcements'"
   >
     <div class="newsroom-banner-inner">
       <a
@@ -34,7 +34,7 @@ onBeforeUnmount(() => { stop?.(); });
         <span aria-hidden="true" />{{ locale === 'ar' ? 'مباشر الآن' : 'LIVE NOW' }}
       </a>
       <template v-if="text">
-        <span class="newsroom-banner-label">{{ locale === 'ar' ? 'الأخبار العاجلة' : 'Breaking News' }}</span>
+        <span class="newsroom-banner-label">{{ locale === 'ar' ? 'الإعلانات' : 'Announcements' }}</span>
         <!-- eslint-disable vue/no-v-html -- The shared renderer escapes all text and permits only validated HTTP(S) links. -->
         <p
           class="newsroom-banner-copy"
