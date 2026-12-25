@@ -6,7 +6,7 @@ import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { ApiError } from './api';
 import { newsroomText, newsroomEventLabel, newsroomChangeLabel } from './newsroom-copy';
 import type { AdminSession } from './types';
-import { newsroomApi, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
+import { PRIMARY_OWNER, newsroomApi, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
 import { preparePublishingImage } from './publishing-media';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
@@ -48,6 +48,19 @@ const totalPosts = ref<number | null>(null);
 const loadingOlder = ref(false);
 const selected = ref<PublishingPost | null>(null);
 const draft = reactive(emptyPublishingDraft());
+const reviewerSelection = computed({
+  get: () => draft.reviewerEmail === PRIMARY_OWNER ? null : draft.reviewerEmail,
+  set: (value: string | null) => { draft.reviewerEmail = value; },
+});
+const staffReviewers = computed(() => {
+  const seen = new Set([PRIMARY_OWNER]);
+  return reviewers.value.filter(reviewer => {
+    const email = reviewer.email.toLowerCase();
+    if (!['admin', 'manager'].includes(reviewer.role) || seen.has(email)) return false;
+    seen.add(email); return true;
+  });
+});
+const reviewerLabel = (reviewer: NewsroomReviewer) => `${reviewer.role === 'manager' ? t('Manager', 'مدير') : t('Admin', 'مسؤول')} — ${reviewer.displayName?.trim() || reviewer.email}`;
 const baseline = ref(JSON.stringify(draft));
 const filter = ref('all');
 const search = ref('');
@@ -1044,16 +1057,17 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                 <div class="publishing-field">
                   <label for="newsroom-post-reviewer">{{ t('Assigned reviewer', 'المراجع المسؤول') }}</label><select
                     id="newsroom-post-reviewer"
-                    v-model="draft.reviewerEmail"
+                    v-model="reviewerSelection"
                   >
                     <option :value="null">
                       {{ t('Platform owner', 'مالك المنصة') }}
                     </option><option
-                      v-for="reviewer in reviewers"
+                      v-for="reviewer in staffReviewers"
                       :key="reviewer.email"
                       :value="reviewer.email"
+                      :title="reviewer.email"
                     >
-                      {{ reviewer.email }}
+                      {{ reviewerLabel(reviewer) }}
                     </option>
                   </select>
                 </div>

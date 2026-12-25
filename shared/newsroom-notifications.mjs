@@ -6,6 +6,7 @@ export const NEWSROOM_NOTIFICATION_EVENTS = Object.freeze([
   'article_published', 'publication_failed',
   'article_restored', 'article_deleted', 'article_unpublished',
   'announcement_submitted', 'announcement_changes_requested', 'announcement_published',
+  'announcement_unpublished', 'announcement_deleted',
 ]);
 
 const labels = {
@@ -17,6 +18,7 @@ const labels = {
     article_cancelled: 'Article publication was cancelled', article_published: 'Your article is published', publication_failed: 'An article needs publication attention',
     article_restored: 'Your article was restored', article_deleted: 'Your article was archived', article_unpublished: 'Your article was withdrawn',
     announcement_submitted: 'An announcement needs owner approval', announcement_changes_requested: 'Changes requested for your announcement', announcement_published: 'An announcement is published',
+    announcement_unpublished: 'An announcement was stopped', announcement_deleted: 'An announcement was deleted',
   },
   ar: {
     role_assigned: 'مرحباً بك في غرفة أخبار الريان', role_updated: 'تم تحديث دورك في غرفة الأخبار', role_revoked: 'تم تغيير صلاحية دخولك إلى غرفة الأخبار',
@@ -26,6 +28,7 @@ const labels = {
     article_cancelled: 'تم إلغاء نشر الخبر', article_published: 'تم نشر خبرك', publication_failed: 'خبر يحتاج متابعة النشر',
     article_restored: 'تمت استعادة خبرك', article_deleted: 'تمت أرشفة خبرك', article_unpublished: 'تم سحب خبرك من النشر',
     announcement_submitted: 'إعلان بانتظار موافقة المالك', announcement_changes_requested: 'تعديلات مطلوبة على إعلانك', announcement_published: 'تم نشر الإعلان',
+    announcement_unpublished: 'تم إيقاف الإعلان', announcement_deleted: 'تم حذف الإعلان',
   },
 };
 const clean = (value, max = 2000) => typeof value === 'string'

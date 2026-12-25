@@ -115,7 +115,7 @@ describe('Newsroom access and administration', () => {
     await publish.get('input').setValue(true);
     await view.get('form').trigger('submit'); await flushPromises();
     const write = writes()[0]; expect(write[0]).toBe('/api/admin/newsroom/members');
-    expect(JSON.parse(String(write[1].body))).toEqual({ email: 'new-admin@example.com', role: 'admin', active: true, categoryIds: ['breaking-news'], canPublish: true, canPublishAnnouncements: false, canPublishBreakingNews: false });
+    expect(JSON.parse(String(write[1].body))).toEqual({ email: 'new-admin@example.com', displayName: '', role: 'admin', active: true, categoryIds: ['breaking-news'], canPublish: true, canPublishAnnouncements: false, canPublishBreakingNews: false });
     expect(write[1].headers['X-CSRF-Token']).toBe(owner.csrfToken);
     expect(fixtures.request.mock.calls[fixtures.request.mock.calls.indexOf(write) - 1][0]).toBe('/api/admin/session');
   });
@@ -237,5 +237,30 @@ describe('Newsroom editorial controls', () => {
     expect(button(view, 'Publish now').attributes('disabled')).toBeDefined();
     await button(view, 'Owner approve and publish').trigger('click'); await flushPromises();
     expect(writes()[0][0]).toBe('/api/admin/publishing/posts/post-1/owner-approve'); expect(JSON.parse(String(writes()[0][1].body))).toEqual({ revision: 4 });
+  });
+});
+
+describe('Reviewer identities', () => {
+  it('shows one platform owner and labels eligible managers and admins with saved names or email', async () => {
+    const fallback = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path.startsWith('/api/admin/newsroom/reviewers?') ? Promise.resolve({ reviewers: [
+      { email: owner.email, role: 'owner' }, { email: owner.email.toUpperCase(), role: 'admin', displayName: 'Duplicate owner' },
+      { email: 'sarah@example.com', role: 'manager', displayName: 'سارة حسن' },
+      { email: 'admin@example.com', role: 'admin', displayName: 'Rayan Admin' },
+      { email: 'fallback@example.com', role: 'admin', displayName: '' },
+      { email: 'editor@example.com', role: 'editor', displayName: 'Editor' },
+    ] }) : fallback(path, options));
+    const view = await open(PublishingCenter, { session: editor });
+    await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
+    expect(view.findAll('#newsroom-post-reviewer option').map(value => value.text())).toEqual(['Platform owner', 'Manager — سارة حسن', 'Admin — Rayan Admin', 'Admin — fallback@example.com']);
+    expect(view.get<HTMLSelectElement>('#newsroom-post-reviewer').element.selectedOptions[0].text).toBe('Platform owner');
+    expect(writes()).toHaveLength(0);
+  });
+  it('loads and saves the optional staff name while preserving the assigned role', async () => {
+    const view = await open(NewsroomUsers, { session: owner });
+    await button(view, 'Edit').trigger('click');
+    await view.get('#newsroom-member-name').setValue('  Rayan Admin  ');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ email: member.email, displayName: 'Rayan Admin', role: 'admin', revision: 3 });
   });
 });

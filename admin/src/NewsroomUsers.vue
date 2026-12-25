@@ -16,7 +16,7 @@ const revokeEmail = ref('');
 const deleteEmail = ref('');
 const allCategories = ref(true);
 type AssignableRole = Exclude<NewsroomRole, 'owner'>;
-const form = reactive({ email: '', role: 'editor' as AssignableRole, active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
+const form = reactive({ email: '', displayName: '', role: 'editor' as AssignableRole, active: true, categoryIds: [] as string[], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false });
 const roles: AssignableRole[] = ['admin', 'manager', 'editor'];
 watch(() => form.role, role => { if (role !== 'admin') { form.canPublishAnnouncements = false; form.canPublishBreakingNews = false; } });
 watch(() => form.canPublish, allowed => { if (!allowed) form.canPublishBreakingNews = false; });
@@ -34,11 +34,11 @@ async function load() {
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
 }
-function clear() { Object.assign(form, { email: '', role: 'editor', active: true, categoryIds: [], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; deleteEmail.value = ''; }
+function clear() { Object.assign(form, { email: '', displayName: '', role: 'editor', active: true, categoryIds: [], canPublish: false, canPublishAnnouncements: false, canPublishBreakingNews: false }); allCategories.value = true; editing.value = undefined; revokeEmail.value = ''; deleteEmail.value = ''; }
 function edit(member: NewsroomMember) {
   if (member.email.toLowerCase() === 'rayanfm90.2@gmail.com') return;
   const role: AssignableRole = member.role === 'owner' ? 'editor' : member.role;
-  Object.assign(form, { email: member.email, role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: role === 'admin' && member.canPublish, canPublishAnnouncements: role === 'admin' && member.canPublishAnnouncements === true, canPublishBreakingNews: role === 'admin' && member.canPublishBreakingNews === true });
+  Object.assign(form, { email: member.email, displayName: member.displayName || '', role, active: member.active, categoryIds: [...(member.categoryIds || [])], canPublish: role === 'admin' && member.canPublish, canPublishAnnouncements: role === 'admin' && member.canPublishAnnouncements === true, canPublishBreakingNews: role === 'admin' && member.canPublishBreakingNews === true });
   allCategories.value = member.categoryIds === null; editing.value = member.revision;
   notice.value = member.role === 'owner' ? t('This legacy role is no longer available. Choose Admin, Manager or Editor and save.', 'هذا الدور القديم لم يعد متاحاً. اختر مسؤولاً أو مديراً أو محرّراً ثم احفظ.'): ''; problem.value = '';
 }
@@ -48,7 +48,7 @@ async function save() {
   if (!allCategories.value && !form.categoryIds.length) { problem.value = t('Choose at least one category or allow all categories.', 'اختر قسماً واحداً على الأقل أو اسمح بجميع الأقسام.'); return; }
   saving.value = true; problem.value = ''; notice.value = '';
   try {
-    await newsroomApi.saveMember({ email: form.email.trim().toLowerCase(), role: form.role, active: form.active,
+    await newsroomApi.saveMember({ email: form.email.trim().toLowerCase(), displayName: form.displayName.trim(), role: form.role, active: form.active,
       categoryIds: allCategories.value ? null : [...form.categoryIds],
       canPublish: form.role === 'admin' && form.canPublish,
       canPublishAnnouncements: form.role === 'admin' && form.canPublishAnnouncements,
@@ -151,6 +151,17 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               autocomplete="email"
               :readonly="editing !== undefined"
             >
+            <label for="newsroom-member-name">{{ t('Name (optional)', 'الاسم (اختياري)') }}</label><input
+              id="newsroom-member-name"
+              v-model="form.displayName"
+              type="text"
+              maxlength="120"
+              autocomplete="name"
+              dir="auto"
+            >
+            <p class="newsroom-help">
+              {{ t('Shown with the role in the assigned reviewer list. Email is used when no name is saved.', 'يظهر مع الدور في قائمة المراجعين. يُستخدم البريد الإلكتروني عند عدم حفظ اسم.') }}
+            </p>
             <label for="newsroom-member-role">{{ t('Role', 'الدور') }}</label><select
               id="newsroom-member-role"
               v-model="form.role"
@@ -255,7 +266,12 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               v-for="member in members"
               :key="member.email"
             >
-              <div><strong dir="ltr">{{ member.email }}</strong><span>{{ member.email.toLowerCase() === 'rayanfm90.2@gmail.com' ? t('Platform owner', 'مالك المنصة') : roleName(member.role) }} · {{ member.active ? t('Active', 'مفعّل') : t('Revoked', 'ملغى') }}</span><small>{{ member.categoryIds === null ? t('All categories', 'جميع الأقسام') : member.categoryIds.map(id => { const category = categories.find(value => value.id === id); return category ? locale === 'ar' ? category.nameAr : category.nameEn : id; }).join('، ') }}</small></div><div
+              <div>
+                <strong dir="auto">{{ member.displayName || member.email }}</strong><small
+                  v-if="member.displayName"
+                  dir="ltr"
+                >{{ member.email }}</small><span>{{ member.email.toLowerCase() === 'rayanfm90.2@gmail.com' ? t('Platform owner', 'مالك المنصة') : roleName(member.role) }} · {{ member.active ? t('Active', 'مفعّل') : t('Revoked', 'ملغى') }}</span><small>{{ member.categoryIds === null ? t('All categories', 'جميع الأقسام') : member.categoryIds.map(id => { const category = categories.find(value => value.id === id); return category ? locale === 'ar' ? category.nameAr : category.nameEn : id; }).join('، ') }}</small>
+              </div><div
                 v-if="member.email.toLowerCase() !== 'rayanfm90.2@gmail.com'"
                 class="newsroom-actions"
               >

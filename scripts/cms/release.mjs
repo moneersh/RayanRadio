@@ -32,14 +32,14 @@ export const RADIO_COLUMNS = Object.freeze({
   cms_radio_audience: ['id', 'revision', 'snapshot_json', 'updated_at'],
 });
 export const NEWSROOM_COLUMNS = Object.freeze({
-  newsroom_memberships: ['email', 'role', 'active', 'category_ids_json', 'can_publish', 'can_publish_announcements', 'can_publish_breaking_news', 'revision', 'updated_at', 'updated_by', 'mutation_token'],
+  newsroom_memberships: ['email', 'display_name', 'role', 'active', 'category_ids_json', 'can_publish', 'can_publish_announcements', 'can_publish_breaking_news', 'revision', 'updated_at', 'updated_by', 'mutation_token'],
   newsroom_categories: ['id', 'name_ar', 'name_en', 'owner_approval', 'active', 'revision', 'updated_at', 'updated_by', 'mutation_token'],
   newsroom_settings: ['id', 'announcement_ar', 'announcement_en', 'announcement_enabled', 'live_now', 'revision', 'updated_at', 'updated_by', 'mutation_token'],
   newsroom_audit: ['id', 'actor', 'action', 'entity_type', 'entity_id', 'revision', 'at'],
   newsroom_notifications: ['id', 'dedupe_key', 'post_id', 'recipient', 'event', 'payload_json', 'locale', 'status', 'attempts', 'next_attempt_at', 'lease_until', 'lease_token', 'created_at', 'updated_at', 'last_error', 'provider_id'],
   newsroom_post_workflow: ['post_id', 'category_id', 'author_email', 'reviewer_email', 'owner_required', 'owner_approved_revision', 'breaking_direct_revision', 'breaking_direct_by', 'edit_requested_by', 'edit_approved_by', 'edit_approved_revision', 'last_feedback', 'mutation_token'],
   newsroom_editorial_events: ['id', 'post_id', 'revision', 'actor', 'action', 'feedback', 'summary_json', 'at', 'mutation_token'],
-  newsroom_announcements: ['id', 'author_email', 'announcement_ar', 'announcement_en', 'announcement_enabled', 'live_now', 'state', 'revision', 'live_revision', 'feedback', 'created_at', 'updated_at', 'submitted_at', 'published_at', 'published_by', 'mutation_token'],
+  newsroom_announcements: ['id', 'author_email', 'name', 'source_text', 'source_language', 'translation_status', 'announcement_ar', 'announcement_en', 'announcement_enabled', 'live_now', 'state', 'revision', 'live_revision', 'feedback', 'created_at', 'updated_at', 'submitted_at', 'published_at', 'published_by', 'mutation_token', 'deleted_at', 'unpublished_at'],
 });
 export const HR_COLUMNS = Object.freeze({
   opportunities: ['id', 'slug', 'title', 'title_ar', 'description', 'description_ar', 'department', 'opportunity_type', 'employment_type', 'work_arrangement', 'location', 'location_ar', 'responsibilities', 'responsibilities_ar', 'qualifications', 'qualifications_ar', 'vacancies', 'cover_letter_required', 'language', 'status', 'application_deadline', 'published_at', 'mutation_token', 'revision', 'created_by', 'updated_by', 'created_at', 'updated_at'],
@@ -86,6 +86,8 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   if (!migrations.includes('0023_radio_audience.sql')) throw new Error('CMS release requires the local radio audience-estimate migration.');
   if (!migrations.includes('0024_newsroom.sql')) throw new Error('CMS release requires the local Newsroom access and workflow migration.');
   if (!migrations.includes('0025_newsroom_announcements.sql')) throw new Error('CMS release requires the local announcement workflow and publishing-permissions migration.');
+  if (!migrations.includes('0027_newsroom_member_names.sql')) throw new Error('CMS release requires the local staff reviewer names migration.');
+  if (!migrations.includes('0026_announcement_lifecycle.sql')) throw new Error('CMS release requires the local named announcement, translation and lifecycle migration.');
   const emailBindings = Array.isArray(config.services) ? config.services.filter(service => service?.binding === 'NEWSROOM_EMAIL') : [];
   if (emailBindings.length !== 1 || emailBindings[0].service !== 'rayan-fm-contact-api'
     || emailBindings[0].entrypoint !== 'NewsroomEmailService' || emailBindings[0].environment !== undefined) {

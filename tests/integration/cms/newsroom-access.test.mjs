@@ -14,6 +14,7 @@ function setup() {
     VALUES('legacy','Legacy post','legacy','Existing article','["website"]',1,1,?,'legacy')`).run(ADMIN_EMAIL);
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0024_newsroom.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0025_newsroom_announcements.sql', import.meta.url), 'utf8'));
+    sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/0027_newsroom_member_names.sql', import.meta.url), 'utf8'));
   const statement = (sql, values = []) => ({
     bind: (...args) => statement(sql, args),
     async first() { return sqlite.prepare(sql).get(...values) || null; },
@@ -257,5 +258,22 @@ test('membership endpoints reject unexpected input, unbounded JSON and unsupport
     await assert.rejects(handleNewsroomAdmin(request('members', 'POST', {}), f.env, identity), { code: 'method_not_allowed' });
     await assert.rejects(handleNewsroomAdmin(new globalThis.Request('https://admin.rayanfm.net/api/admin/newsroom/members', { method: 'PUT', body: 'x'.repeat(9000), headers: { 'Content-Type': 'application/json' } }), f.env, identity), { code: 'request_too_large' });
     assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM newsroom_memberships').get().total, 0);
+  } finally { f.sqlite.close(); }
+});
+
+test('optional staff names are validated, preserved on older-client saves and exposed only on eligible reviewers', async () => {
+  const f = setup();
+  try {
+    const primary = await owner(f.env);
+    await putMember(f.env, primary, 'manager@example.com', { role: 'manager', displayName: '  سارة حسن  ' });
+    await putMember(f.env, primary, 'admin@example.com', { role: 'admin', displayName: 'Rayan Admin' });
+    await putMember(f.env, primary, 'editor@example.com', { displayName: 'Editor Name' });
+    let result = await (await handleNewsroomAdmin(request('reviewers?categoryId=general'), f.env, primary)).json();
+    assert.deepEqual(result.reviewers.map(value => [value.role, value.displayName || '']), [['owner', ''], ['admin', 'Rayan Admin'], ['manager', 'سارة حسن']]);
+    await putMember(f.env, primary, 'manager@example.com', { role: 'manager', revision: 1 });
+    result = await (await handleNewsroomAdmin(request('members'), f.env, primary)).json();
+    assert.equal(result.members.find(value => value.email === 'manager@example.com').displayName, 'سارة حسن');
+    for (const displayName of ['x'.repeat(121), 'hidden\nname', null, 42]) await assert.rejects(putMember(f.env, primary, 'invalid-name@example.com', { displayName }), { code: 'newsroom_input_invalid' });
+    assert.equal(f.sqlite.prepare('SELECT count(*) AS total FROM newsroom_memberships WHERE email=?').get('invalid-name@example.com').total, 0);
   } finally { f.sqlite.close(); }
 });

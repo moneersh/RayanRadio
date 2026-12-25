@@ -14,6 +14,7 @@ export interface NewsroomCategory {
 }
 export interface NewsroomMember {
   email: string;
+  displayName?: string;
   role: NewsroomRole;
   active: boolean;
   categoryIds: string[] | null;
@@ -24,6 +25,7 @@ export interface NewsroomMember {
 }
 export interface NewsroomReviewer {
   email: string;
+  displayName?: string;
   role: NewsroomRole;
   categoryIds: string[] | null;
   canPublish: boolean;
@@ -42,7 +44,13 @@ export interface NewsroomSettingsStatus extends NewsroomSettings {
 export interface NewsroomAnnouncement extends Omit<NewsroomSettings, 'revision'> {
   id: string;
   authorEmail: string;
-  state: 'draft' | 'in_review' | 'published' | 'changes_requested';
+  state: 'draft' | 'in_review' | 'published' | 'changes_requested' | 'unpublished';
+  name?: string;
+  sourceText?: string;
+  sourceLanguage?: 'ar' | 'en' | null;
+  translationStatus?: 'empty' | 'unknown' | 'current' | 'failed';
+  translationError?: string;
+  isLive?: boolean;
   revision: number;
   liveRevision: number;
   feedback: string;
@@ -57,7 +65,12 @@ export interface NewsroomAnnouncementList {
   live: NewsroomSettings & { updatedAt?: string };
   canPublish: boolean;
 }
-export type NewsroomAnnouncementDraft = Pick<NewsroomSettings, 'announcementAr' | 'announcementEn' | 'announcementEnabled' | 'liveNow'>;
+export interface NewsroomAnnouncementDraft {
+  name: string;
+  text: string;
+  announcementEnabled: boolean;
+  liveNow: boolean;
+}
 
 export const PRIMARY_OWNER = 'rayanfm90.2@gmail.com';
 export function platformOwner(session?: AdminSession | null): boolean {
@@ -81,7 +94,7 @@ export const translate = (locale: NewsroomLocale, english: string, arabic: strin
 export function newsroomFailure(error: unknown, locale: NewsroomLocale): string {
   const t = (en: string, ar: string) => translate(locale, en, ar);
   if (error instanceof ApiError) {
-    if (error.code === 'newsroom_announcement_translation_required') return t('Add both the Arabic and English announcement before sending or publishing.', 'أضف الإعلان بالعربية والإنجليزية قبل الإرسال أو النشر.');
+    if (error.code === 'newsroom_announcement_translation_required') return t('Save the announcement to prepare both language versions before sending or publishing. If translation failed, save again to retry.', 'احفظ الإعلان لإعداد النسختين قبل الإرسال أو النشر. إذا تعذّرت الترجمة، احفظ مجدداً لإعادة المحاولة.');
     if (error.status === 401 || error.code === 'access_denied') return t('Sign in with your authorized Google account to continue.', 'سجّل الدخول بحساب Google المصرّح له للمتابعة.');
     if (error.status === 403) return t('Your role does not allow this action.', 'صلاحيات حسابك لا تسمح بهذا الإجراء.');
     if (error.status === 409) return t('This record changed. Reload the saved version before trying again.', 'تغيّر هذا السجل. أعد تحميل النسخة المحفوظة قبل المحاولة مجدداً.');
@@ -128,5 +141,7 @@ export const newsroomApi = {
   submitAnnouncement: (id: string, revision: number) => mutate<{ announcement: NewsroomAnnouncement }>(`announcements/${encodeURIComponent(id)}/submit`, 'POST', { revision }),
   publishAnnouncement: (id: string, revision: number, liveRevision: number) => mutate<{ announcement: NewsroomAnnouncement; live: NewsroomAnnouncementList['live'] }>(`announcements/${encodeURIComponent(id)}/publish`, 'POST', { revision, liveRevision }),
   returnAnnouncement: (id: string, revision: number, feedback: string) => mutate<{ announcement: NewsroomAnnouncement }>(`announcements/${encodeURIComponent(id)}/return`, 'POST', { revision, feedback }),
+  unpublishAnnouncement: (id: string, revision: number, liveRevision: number) => mutate<{ announcement: NewsroomAnnouncement; live: NewsroomAnnouncementList['live'] }>(`announcements/${encodeURIComponent(id)}/unpublish`, 'POST', { revision, liveRevision }),
+  deleteAnnouncement: (id: string, revision: number) => mutate<{ deleted: boolean; id: string }>(`announcements/${encodeURIComponent(id)}`, 'DELETE', { revision }),
   reviewers: (categoryId: string, signal?: AbortSignal) => read<{ reviewers: NewsroomReviewer[] }>(`/api/admin/newsroom/reviewers?categoryId=${encodeURIComponent(categoryId)}`, signal),
 };

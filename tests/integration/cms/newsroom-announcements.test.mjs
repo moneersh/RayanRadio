@@ -19,11 +19,14 @@ const identity = (email = adminEmail, role = 'admin', canPublish = false) => ({ 
   newsroomRole: role, newsroomCanPublishAnnouncements: canPublish, newsroomCategories: null });
 const primary = { ...identity(ADMIN_EMAIL, 'owner', true), platformOwner: true };
 
-function fixture() {
+function fixture({ translate, beforeLifecycle } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
   const directory = new URL('../../../deployment/cms/migrations/', import.meta.url);
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) sqlite.exec(readFileSync(new URL(name, directory), 'utf8'));
+  for (const name of readdirSync(directory).filter(name => name.endsWith('.sql')).sort()) {
+    if (name === '0026_announcement_lifecycle.sql') beforeLifecycle?.(sqlite);
+    sqlite.exec(readFileSync(new URL(name, directory), 'utf8'));
+  }
   const statement = (sql, values = []) => ({
     bind: (...args) => statement(sql, args),
     async first() { return sqlite.prepare(sql).get(...values) || null; },
@@ -42,7 +45,7 @@ function fixture() {
     (email,role,active,category_ids_json,can_publish,can_publish_announcements,updated_at,updated_by,mutation_token) VALUES(?,?,?,NULL,?,?,?,?,?)`).run(
     email, role, Number(active), role === 'owner' ? 1 : 0, Number(canPublish), 1, ADMIN_EMAIL, email);
   seed(adminEmail); seed(otherEmail); seed(ownerEmail, 'owner');
-  const service = createNewsroomAnnouncements({ now: () => Date.parse('2026-12-25T09:00:00Z') });
+  const service = createNewsroomAnnouncements({ now: () => Date.parse('2026-12-25T09:00:00Z'), ...(translate ? { translate } : {}) });
   const request = (path = '', method = 'GET', body) => new Request(origin + base + path, {
     method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -258,4 +261,89 @@ test('the actual Worker requires authentication, same-origin CSRF and active adm
   f.sqlite.prepare("UPDATE newsroom_memberships SET role='admin',active=0 WHERE email=?").run(adminEmail);
   assert.equal((await call(headers)).status, 403);
   assert.equal(f.records('newsroom_announcements').length, 1);
+});
+
+const sourceFields = overrides => ({ name: 'Evening broadcast', text: 'Our special community broadcast starts tonight.', announcementEnabled: true, liveNow: true, liveRevision: 1, ...overrides });
+const prepared = async (_ai, text) => ({ sourceText: text, sourceLanguage: text ? 'en' : null, announcementEn: text, announcementAr: text ? 'يبدأ برنامجنا المجتمعي الخاص الليلة.' : '', translationStatus: text ? 'current' : 'empty' });
+
+test('lifecycle migration names existing records while preserving published content, live state and tokens', t => {
+  const ids = ['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333'];
+  const f = fixture({ beforeLifecycle(db) {
+    const insert = db.prepare(`INSERT INTO newsroom_announcements(id,author_email,announcement_ar,announcement_en,state,live_revision,created_at,updated_at,published_at,published_by,mutation_token) VALUES(?,?,?,?,?,1,1,1,1,?,?)`);
+    insert.run(ids[0], ADMIN_EMAIL, '', '', 'published', ADMIN_EMAIL, 'empty-token');
+    insert.run(ids[1], ADMIN_EMAIL, '', 'Evening draft', 'draft', ADMIN_EMAIL, 'draft-token');
+    insert.run(ids[2], ADMIN_EMAIL, 'بث مباشر', 'Live broadcast', 'published', ADMIN_EMAIL, 'live-token');
+    db.prepare("UPDATE newsroom_settings SET announcement_ar='بث مباشر',announcement_en='Live broadcast',announcement_enabled=1,live_now=1,revision=7,mutation_token='live-token' WHERE id=1").run();
+  } }); t.after(f.close);
+  const rows = f.records('newsroom_announcements');
+  assert.deepEqual(rows.map(row => [row.name, row.translation_status, row.state, row.mutation_token]), [['Announcement 11111111', 'empty', 'published', 'empty-token'], ['Evening draft', 'unknown', 'draft', 'draft-token'], ['Live broadcast', 'current', 'published', 'live-token']]);
+  assert.ok(rows.every(row => row.deleted_at === null && row.unpublished_at === null && row.revision === 1));
+  const live = f.records('newsroom_settings')[0]; assert.equal(live.revision, 7); assert.equal(live.mutation_token, 'live-token'); assert.equal(live.announcement_enabled, 1); assert.equal(live.announcement_ar, 'بث مباشر');
+});
+
+test('named source drafts translate on save, never leak internal metadata publicly and block owner self-submission', async t => {
+  const f = fixture({ translate: prepared }); t.after(f.close);
+  const value = await f.create(sourceFields(), primary);
+  assert.equal(value.name, 'Evening broadcast'); assert.equal(value.sourceLanguage, 'en'); assert.equal(value.translationStatus, 'current');
+  assert.equal(value.sourceText, sourceFields().text); assert.ok(value.announcementAr); assert.equal(value.isLive, false);
+  await rejects(f.call('/' + value.id + '/submit', 'POST', { revision: 1 }, primary), 'newsroom_announcement_owner_submit_forbidden', 403);
+  assert.equal(f.records('newsroom_notifications').length, 0);
+  assert.deepEqual(Object.keys(await readNewsroomAnnouncement(f.env)).sort(), ['announcementAr', 'announcementEn', 'announcementEnabled', 'liveNow']);
+  await rejects(f.create(sourceFields({ name: '' })), 'newsroom_announcement_name_required', 400);
+});
+
+test('translation failure saves the original and clears stale target text without changing the public banner', async t => {
+  let fail = false;
+  const f = fixture({ translate: (...args) => { if (fail) throw Error('provider-unavailable'); return prepared(...args); } }); t.after(f.close);
+  let value = await f.create(sourceFields()); fail = true;
+  value = (await json(await f.call('/' + value.id, 'PUT', { ...sourceFields({ text: 'A changed announcement for tonight.' }), revision: 1 }))).announcement;
+  assert.equal(value.sourceText, 'A changed announcement for tonight.'); assert.equal(value.translationStatus, 'failed'); assert.equal(value.announcementAr, ''); assert.equal(value.announcementEn, value.sourceText);
+  await rejects(f.call('/' + value.id + '/submit', 'POST', { revision: value.revision }), 'newsroom_announcement_translation_required', 400);
+  assert.equal((await readNewsroomAnnouncement(f.env)).announcementEnabled, false);
+});
+
+test('live announcements require unpublishing before deletion and can be edited, resubmitted and republished afterwards', async t => {
+  const f = fixture({ translate: prepared }); t.after(f.close);
+  f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_announcements=1 WHERE email=?').run(adminEmail);
+  const admin = identity(adminEmail, 'admin', true);
+  let value = await f.create(sourceFields(), admin);
+  let result = await json(await f.call('/' + value.id + '/publish', 'POST', { revision: 1, liveRevision: 1 }, admin)); value = result.announcement;
+  assert.equal(value.isLive, true);
+  await rejects(f.call('/' + value.id, 'DELETE', { revision: value.revision }, admin), 'newsroom_announcement_unpublish_first', 409);
+  result = await json(await f.call('/' + value.id + '/unpublish', 'POST', { revision: value.revision, liveRevision: result.live.revision }, admin)); value = result.announcement;
+  assert.equal(value.state, 'unpublished'); assert.equal(result.live.announcementEnabled, false); assert.equal(result.live.liveNow, false);
+  value = (await json(await f.call('/' + value.id, 'PUT', { ...sourceFields({ text: 'An updated evening announcement.', liveRevision: result.live.revision }), revision: value.revision }, admin))).announcement;
+  assert.equal(value.state, 'draft'); assert.equal(value.unpublishedAt, null);
+  value = (await json(await f.call('/' + value.id + '/submit', 'POST', { revision: value.revision }, admin))).announcement;
+  assert.equal(value.state, 'in_review');
+  result = await json(await f.call('/' + value.id + '/publish', 'POST', { revision: value.revision, liveRevision: result.live.revision }, primary)); value = result.announcement;
+  assert.equal(value.state, 'published'); assert.equal(value.isLive, true); assert.equal(result.live.announcementEn, 'An updated evening announcement.');
+  const events = f.records('newsroom_notifications').map(row => row.event); assert.ok(events.includes('announcement_unpublished')); assert.ok(events.includes('announcement_submitted'));
+});
+
+test('an older published record cannot unpublish a newer banner but can be safely deleted with its audit history retained', async t => {
+  const f = fixture({ translate: prepared }); t.after(f.close);
+  const old = await f.create(sourceFields({ name: 'Older' }), primary);
+  const first = await json(await f.call('/' + old.id + '/publish', 'POST', { revision: 1, liveRevision: 1 }, primary));
+  const newer = await f.create(sourceFields({ name: 'Newer', liveRevision: first.live.revision }), primary);
+  const next = await json(await f.call('/' + newer.id + '/publish', 'POST', { revision: 1, liveRevision: first.live.revision }, primary));
+  await rejects(f.call('/' + old.id + '/unpublish', 'POST', { revision: first.announcement.revision, liveRevision: next.live.revision }, primary), 'newsroom_announcement_not_live', 409);
+  await json(await f.call('/' + old.id, 'DELETE', { revision: first.announcement.revision }, primary));
+  const list = await json(await f.call('', 'GET', undefined, primary)); assert.deepEqual(list.announcements.map(row => row.id), [newer.id]); assert.equal(list.announcements[0].isLive, true);
+  await rejects(f.call('/' + old.id, 'GET', undefined, primary), 'newsroom_announcement_not_found', 404);
+  assert.ok(f.records('newsroom_audit').some(row => row.entity_id === old.id && row.action === 'announcement_deleted')); assert.ok(f.records('newsroom_announcements').some(row => row.id === old.id && row.deleted_at !== null));
+  assert.equal((await readNewsroomAnnouncement(f.env)).announcementEnabled, true);
+});
+
+test('unpublish rechecks live revisions and current direct-publish grants atomically', async t => {
+  const f = fixture({ translate: prepared }); t.after(f.close);
+  f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_announcements=1 WHERE email=?').run(adminEmail);
+  const admin = identity(adminEmail, 'admin', true), value = await f.create(sourceFields(), admin);
+  const published = await json(await f.call('/' + value.id + '/publish', 'POST', { revision: 1, liveRevision: 1 }, admin));
+  await rejects(f.call('/' + value.id + '/unpublish', 'POST', { revision: 2, liveRevision: 1 }, admin), 'revision_conflict', 409);
+  const before = f.records('newsroom_notifications').length;
+  f.beforeBatch(() => f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_announcements=0 WHERE email=?').run(adminEmail));
+  await rejects(f.call('/' + value.id + '/unpublish', 'POST', { revision: 2, liveRevision: published.live.revision }, admin), 'revision_conflict', 409);
+  assert.equal(f.records('newsroom_notifications').length, before); assert.equal((await readNewsroomAnnouncement(f.env)).announcementEnabled, true);
+  await rejects(f.call('/' + value.id + '/unpublish', 'POST', { revision: 2, liveRevision: published.live.revision }, admin), 'newsroom_announcement_publish_forbidden', 403);
 });
