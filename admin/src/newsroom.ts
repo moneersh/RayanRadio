@@ -61,15 +61,15 @@ export type NewsroomAnnouncementDraft = Pick<NewsroomSettings, 'announcementAr' 
 
 export const PRIMARY_OWNER = 'rayanfm90.2@gmail.com';
 export function platformOwner(session?: AdminSession | null): boolean {
-  return session?.platformOwner === true || session?.email?.toLowerCase() === PRIMARY_OWNER;
+  return typeof session?.email === 'string' && session.email.toLowerCase() === PRIMARY_OWNER;
 }
 export function newsroomAccess(session?: AdminSession | null): boolean {
-  return platformOwner(session) || Boolean(session && ['owner', 'admin', 'manager', 'editor'].includes(session.newsroomRole || '')
+  return platformOwner(session) || Boolean(session && ['admin', 'manager', 'editor'].includes(session.newsroomRole || '')
     && session.newsroomAccess !== false && Array.isArray(session.newsroomPermissions)
     && session.newsroomPermissions.every(value => typeof value === 'string') && session.newsroomPermissions.includes('newsroom.access'));
 }
 export function newsroomOwner(session?: AdminSession | null): boolean {
-  return platformOwner(session) || session?.newsroomRole === 'owner' && newsroomAccess(session);
+  return platformOwner(session);
 }
 export function announcementAccess(session?: AdminSession | null): boolean {
   return newsroomOwner(session) || newsroomAccess(session) && session?.newsroomRole === 'admin';

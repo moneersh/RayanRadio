@@ -209,7 +209,26 @@ test('HTTP editorial commands cannot bypass an article owner gate and owner appr
   post = await json(await f.call(`${BASE}/${post.id}/owner-approve`, { email: ADMIN_EMAIL, method: 'POST', body: { revision: post.revision } }));
   assert.equal(post.state, 'scheduled'); assert.equal(post.newsroom.ownerApprovalPending, false);
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM cms_publishing_deliveries').get().n, 1);
-  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM newsroom_notifications WHERE event='owner_approval_requested'").get().n, 2, 'Primary and delegated owner each receive an alert');
+  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM newsroom_notifications WHERE event='owner_approval_requested'").get().n, 1, 'Only the platform owner receives an owner-approval alert');
+});
+
+test('legacy owner memberships cannot enter the Newsroom, review articles or acquire owner authority through HTTP', async t => {
+  const f = await fixture(); t.after(f.close);
+  for (const path of ['/api/admin/session', '/api/admin/newsroom/settings', '/api/admin/newsroom/categories', '/api/admin/newsroom/announcements', BASE]) {
+    assert.equal((await f.call(path, { email: DELEGATE_OWNER })).status, 403, path);
+  }
+  const reviewerResponse = await json(await f.call('/api/admin/newsroom/reviewers?categoryId=general', { email: ADMIN_EMAIL }));
+  assert.equal(reviewerResponse.reviewers.some(value => value.email === DELEGATE_OWNER), false);
+  assert.equal((await f.call(BASE, { method: 'POST', body: draft({ reviewerEmail: DELEGATE_OWNER }) })).status, 400);
+  const before = f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_notifications').get().total;
+  for (const [email, revision] of [['new-owner@example.test', undefined], [ADMIN, 1]]) {
+    const response = await f.call('/api/admin/newsroom/members', { email: ADMIN_EMAIL, method: 'PUT', body: {
+      email, role: 'owner', active: true, categoryIds: null, canPublish: true, ...(revision ? { revision } : {}),
+    } });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) total FROM newsroom_notifications').get().total, before);
+  assert.equal((await json(await f.call('/api/admin/session', { email: ADMIN_EMAIL }))).platformOwner, true);
 });
 
 test('public announcement API exposes exactly four safe fields with bounded CORS and no authentication', async t => {

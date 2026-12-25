@@ -17,7 +17,7 @@ const ownerEmail = 'delegated-owner@example.test';
 const fields = overrides => ({ announcementAr: 'بث خاص من الريان', announcementEn: 'Special Rayan broadcast', announcementEnabled: true, liveNow: true, liveRevision: 1, ...overrides });
 const identity = (email = adminEmail, role = 'admin', canPublish = false) => ({ email, sub: 'verified-' + email, token: 'signed-session-' + email,
   newsroomRole: role, newsroomCanPublishAnnouncements: canPublish, newsroomCategories: null });
-const primary = identity(ADMIN_EMAIL, 'owner', true);
+const primary = { ...identity(ADMIN_EMAIL, 'owner', true), platformOwner: true };
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
@@ -85,7 +85,7 @@ test('admin owner-review requests queue bounded bilingual email once, while owne
   value = (await json(await f.call('/' + value.id + '/submit', 'POST', { revision: value.revision }))).announcement;
   assert.equal(value.state, 'in_review'); assert.equal(value.revision, 2);
   const notifications = f.records('newsroom_notifications');
-  assert.deepEqual(notifications.map(row => row.recipient).sort(), [ADMIN_EMAIL, ownerEmail].sort());
+  assert.deepEqual(notifications.map(row => row.recipient), [ADMIN_EMAIL]);
   assert.ok(notifications.every(row => row.event === 'announcement_submitted' && row.post_id === null));
   const mail = newsroomNotificationEmail(notifications[0]);
   assert.match(mail.text, /بث خاص من الريان/); assert.match(mail.text, /Special Rayan broadcast/);
@@ -95,11 +95,11 @@ test('admin owner-review requests queue bounded bilingual email once, while owne
   await rejects(f.call('/' + value.id + '/return', 'POST', { revision: 2, feedback: 'Changes' }), 'access_denied', 403);
   value = (await json(await f.call('/' + value.id + '/return', 'POST', { revision: 2, feedback: 'Please confirm the broadcast time.' }, primary))).announcement;
   assert.equal(value.state, 'changes_requested'); assert.equal(value.feedback, 'Please confirm the broadcast time.');
-  assert.equal(f.records('newsroom_notifications').length, 3);
+  assert.equal(f.records('newsroom_notifications').length, 2);
   value = (await json(await f.call('/' + value.id, 'PUT', { ...fields({ announcementEn: 'Confirmed Rayan broadcast' }), revision: value.revision }))).announcement;
   assert.equal(value.state, 'draft');
   await f.call('/' + value.id + '/submit', 'POST', { revision: value.revision });
-  assert.equal(f.records('newsroom_notifications').length, 5);
+  assert.equal(f.records('newsroom_notifications').length, 3);
   assert.deepEqual(f.records('newsroom_audit').map(row => row.action), ['announcement_created', 'announcement_submitted', 'announcement_changes_requested', 'announcement_saved', 'announcement_submitted']);
   assert.equal((await readNewsroomAnnouncement(f.env)).announcementEnabled, false);
 });
@@ -114,7 +114,7 @@ test('owner publishes a submitted announcement atomically and unchanged retries 
   assert.equal(result.live.revision, 2);
   assert.deepEqual(await readNewsroomAnnouncement(f.env), { announcementAr: fields().announcementAr, announcementEn: fields().announcementEn, announcementEnabled: true, liveNow: true });
   const delivered = f.records('newsroom_notifications');
-  assert.equal(delivered.filter(row => row.event === 'announcement_published').length, 3);
+  assert.equal(delivered.filter(row => row.event === 'announcement_published').length, 2);
   await rejects(f.call('/' + value.id + '/publish', 'POST', { revision: value.revision, liveRevision: 1 }, primary), 'revision_conflict', 409);
   await rejects(f.call('/' + value.id, 'PUT', { ...fields({ liveRevision: 2 }), revision: result.announcement.revision }), 'newsroom_announcement_state_invalid', 409);
   assert.equal(f.records('newsroom_notifications').length, delivered.length);
@@ -142,7 +142,7 @@ test('publishing guards both current announcement and live revisions, allowing a
   value = (await json(await f.call('/' + value.id + '/submit', 'POST', { revision: 1 }))).announcement;
   f.sqlite.exec("UPDATE newsroom_settings SET announcement_en='Newer live banner',revision=2 WHERE id=1");
   await rejects(f.call('/' + value.id + '/publish', 'POST', { revision: 2, liveRevision: 1 }, primary), 'revision_conflict', 409);
-  assert.equal(f.records('newsroom_announcements')[0].state, 'in_review'); assert.equal(f.records('newsroom_notifications').length, 2);
+  assert.equal(f.records('newsroom_announcements')[0].state, 'in_review'); assert.equal(f.records('newsroom_notifications').length, 1);
   const refreshed = await json(await f.call('', 'GET', undefined, primary));
   assert.equal(refreshed.live.announcementEn, 'Newer live banner');
   const result = await json(await f.call('/' + value.id + '/publish', 'POST', { revision: 2, liveRevision: refreshed.live.revision }, primary));
@@ -194,7 +194,31 @@ test('concurrent submissions use the saved revision and queue a single set of ow
   const results = await Promise.allSettled([f.call('/' + value.id + '/submit', 'POST', { revision: 1 }), f.call('/' + value.id + '/submit', 'POST', { revision: 1 })]);
   assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal(results.filter(result => result.status === 'rejected' && result.reason.code === 'revision_conflict').length, 1);
-  assert.equal(f.records('newsroom_announcements')[0].revision, 2); assert.equal(f.records('newsroom_notifications').length, 2);
+  assert.equal(f.records('newsroom_announcements')[0].revision, 2); assert.equal(f.records('newsroom_notifications').length, 1);
+});
+
+test('legacy owner rows and forged owner flags cannot read or mutate announcements or receive owner alerts', async t => {
+  const f = fixture(); t.after(f.close);
+  let value = await f.create();
+  value = (await json(await f.call('/' + value.id + '/submit', 'POST', { revision: value.revision }))).announcement;
+  const auditCount = f.records('newsroom_audit').length;
+  for (const actor of [identity(ownerEmail, 'owner', true), { ...identity(ownerEmail, 'owner', true), platformOwner: true },
+    { ...identity(ownerEmail, 'admin', true), platformOwner: true }, identity(ADMIN_EMAIL, 'owner', true)]) {
+    for (const [path, method, body] of [
+      ['', 'GET', undefined], ['', 'POST', fields()], ['/' + value.id, 'GET', undefined],
+      ['/' + value.id, 'PUT', { ...fields(), revision: value.revision }],
+      ['/' + value.id + '/submit', 'POST', { revision: value.revision }],
+      ['/' + value.id + '/publish', 'POST', { revision: value.revision, liveRevision: 1 }],
+      ['/' + value.id + '/return', 'POST', { revision: value.revision, feedback: 'Forged review' }],
+    ]) await rejects(f.call(path, method, body, actor), 'access_denied', 403);
+  }
+  assert.equal(f.records('newsroom_announcements')[0].state, 'in_review');
+  assert.equal(f.records('newsroom_settings')[0].revision, 1);
+  assert.equal(f.records('newsroom_audit').length, auditCount);
+  assert.deepEqual(f.records('newsroom_notifications').map(row => row.recipient), [ADMIN_EMAIL]);
+  const published = await json(await f.call('/' + value.id + '/publish', 'POST', { revision: value.revision, liveRevision: 1 }, primary));
+  assert.equal(published.announcement.publishedBy, ADMIN_EMAIL);
+  assert.equal(f.records('newsroom_notifications').some(row => row.recipient === ownerEmail), false);
 });
 
 test('announcement routes reject non-administrators, invalid bodies, unsafe methods and nonexistent records', async t => {
