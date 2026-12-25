@@ -164,10 +164,9 @@ async function saveMember(request, env, identity) {
     ? query(env, 'UPDATE newsroom_memberships SET role=?,active=?,category_ids_json=?,can_publish=?,can_publish_announcements=?,can_publish_breaking_news=?,revision=revision+1,updated_at=?,updated_by=?,mutation_token=? WHERE email=? AND revision=? RETURNING email', role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), request.method === 'DELETE' ? current.can_publish : canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token, email, input.revision)
     : query(env, 'INSERT INTO newsroom_memberships(email,role,active,category_ids_json,can_publish,can_publish_announcements,can_publish_breaking_news,updated_at,updated_by,mutation_token) VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING email', email, role, active ? 1 : 0, categoryIds === null ? null : JSON.stringify(categoryIds), canPublish ? 1 : 0, canPublishAnnouncements ? 1 : 0, canPublishBreakingNews ? 1 : 0, stamp, identity.email, token);
   const event = !active ? 'role_revoked' : current ? 'role_updated' : 'role_assigned';
-  const revision = (current?.revision || 0) + 1;
   const notification = query(env, `INSERT INTO newsroom_notifications(id,dedupe_key,recipient,event,payload_json,locale,next_attempt_at,created_at,updated_at)
     SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM newsroom_memberships WHERE email=? AND mutation_token=?)`,
-  globalThis.crypto.randomUUID(), `membership:${email}:${revision}`, email, event, JSON.stringify({ role, categoryIds, canPublish: request.method === 'DELETE' ? current.can_publish === 1 : canPublish, canPublishAnnouncements, canPublishBreakingNews, assignedBy: identity.email }), 'ar', stamp, stamp, stamp, email, token);
+  globalThis.crypto.randomUUID(), `membership:${email}:${token}`, email, event, JSON.stringify({ role, categoryIds, canPublish: request.method === 'DELETE' ? current.can_publish === 1 : canPublish, canPublishAnnouncements, canPublishBreakingNews, assignedBy: identity.email }), 'ar', stamp, stamp, stamp, email, token);
   const result = await atomic(env, [operation, auditStatement(env, identity, event, 'membership', email, stamp, 'newsroom_memberships', 'email', token), notification]);
   if (!result[0].results?.length) fail('revision_conflict', 409);
   return respond({ member: member(await query(env, 'SELECT * FROM newsroom_memberships WHERE email=?', email).first()), notification: 'queued' });
@@ -184,14 +183,14 @@ async function deleteMember(request, env, identity, rawEmail) {
   const current = await query(env, 'SELECT * FROM newsroom_memberships WHERE email=?', email).first();
   if (!current) fail('newsroom_member_not_found', 404);
   if (input.revision !== current.revision) fail('revision_conflict', 409);
-  const stamp = Date.now();
+  const stamp = Date.now(), token = globalThis.crypto.randomUUID();
   const result = await atomic(env, [
     query(env, `INSERT INTO newsroom_audit(id,actor,action,entity_type,entity_id,revision,at)
       SELECT ?,?,'membership_deleted','membership',email,revision,? FROM newsroom_memberships WHERE email=? AND revision=?`,
     globalThis.crypto.randomUUID(), identity.email, stamp, email, input.revision),
     query(env, `INSERT INTO newsroom_notifications(id,dedupe_key,recipient,event,payload_json,locale,next_attempt_at,created_at,updated_at)
       SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM newsroom_memberships WHERE email=? AND revision=?)`,
-    globalThis.crypto.randomUUID(), `membership:${email}:deleted:${input.revision}`, email, 'role_revoked',
+    globalThis.crypto.randomUUID(), `membership:${email}:deleted:${token}`, email, 'role_revoked',
     JSON.stringify({ role: current.role, categoryIds: scopes(current.category_ids_json), canPublish: current.can_publish === 1,
       canPublishAnnouncements: current.can_publish_announcements === 1, canPublishBreakingNews: current.can_publish_breaking_news === 1, assignedBy: identity.email }),
     'ar', stamp, stamp, stamp, email, input.revision),

@@ -184,6 +184,20 @@ test('permanent membership deletion is owner-only, revisioned, audited and preve
   assert.equal((await f.call(path, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: 1 } })).status, 404);
 });
 
+test('a permanently deleted member can be assigned again without a notification collision', async t => {
+  const f = await fixture(); t.after(f.close);
+  const email = 'readd@example.test';
+  const input = { email, role: 'admin', active: true, categoryIds: null, canPublish: true, canPublishAnnouncements: true, canPublishBreakingNews: true };
+  const first = await json(await f.call('/api/admin/newsroom/members', { email: ADMIN_EMAIL, method: 'PUT', body: input }));
+  assert.equal(first.member.revision, 1);
+  const deleted = await f.call(`/api/admin/newsroom/members/${encodeURIComponent(email)}`, { email: ADMIN_EMAIL, method: 'DELETE', body: { revision: first.member.revision } });
+  assert.equal(deleted.status, 200);
+  const again = await json(await f.call('/api/admin/newsroom/members', { email: ADMIN_EMAIL, method: 'PUT', body: input }));
+  assert.equal(again.member.email, email); assert.equal(again.member.revision, 1);
+  assert.deepEqual(await json(await f.call('/api/admin/session', { email })).then(session => session.newsroomRole), 'admin');
+  assert.deepEqual(f.sqlite.prepare('SELECT event FROM newsroom_notifications WHERE recipient=? ORDER BY rowid').all(email).map(row => row.event), ['role_assigned', 'role_revoked', 'role_assigned']);
+});
+
 test('HTTP editorial commands cannot bypass an article owner gate and owner approval queues one publication', async t => {
   const f = await fixture(); t.after(f.close);
   let post = await json(await f.call(BASE, { method: 'POST', body: draft({ requireOwnerApproval: true, reviewerEmail: ADMIN }) }), 201);
