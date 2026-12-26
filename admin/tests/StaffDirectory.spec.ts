@@ -112,6 +112,64 @@ describe('private staff contacts in User management', () => {
 });
 
 describe('Owner review of Google staff form responses', () => {
+  it('reloads both the team and intake from the global button without replacing an unfinished access form', async () => {
+    const view = await open(NewsroomUsers, { session: owner });
+    await view.get('#newsroom-member-email').setValue('unfinished@example.test'); await fillNames(view, 'Unfinished', 'Draft');
+    responses = [response()];
+    await button(view, 'Reload').trigger('click'); await flushPromises();
+    expect(fixtures.request.mock.calls.filter(([path]) => path === '/api/admin/newsroom/members')).toHaveLength(2);
+    expect(fixtures.request.mock.calls.filter(([path]) => path === '/api/admin/newsroom/staff/intake')).toHaveLength(2);
+    expect(view.get('#staff-intake-filter option[value="pending"]').text()).toBe('Pending review · 1');
+    expect(view.findAll('.staff-intake-response')).toHaveLength(1);
+    expect(view.get<HTMLInputElement>('#newsroom-member-email').element.value).toBe('unfinished@example.test');
+    expect(view.get<HTMLInputElement>('#newsroom-member-first-name').element.value).toBe('Unfinished');
+    expect(writes()).toHaveLength(0);
+  });
+  it('queues a global intake reload until an existing intake read finishes', async () => {
+    const fallback = fixtures.request.getMockImplementation()!;
+    let firstRead = true;
+    let resolveFirst: ((value: unknown) => void) | undefined;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => {
+      if (path === '/api/admin/newsroom/staff/intake' && !options?.method && firstRead) {
+        firstRead = false; return new Promise(resolve => { resolveFirst = resolve; });
+      }
+      return fallback(path, options);
+    });
+    const view = await open(NewsroomUsers, { session: owner });
+    await button(view, 'Reload').trigger('click'); await flushPromises();
+    expect(fixtures.request.mock.calls.filter(([path]) => path === '/api/admin/newsroom/staff/intake')).toHaveLength(1);
+    responses = [response()];
+    resolveFirst!({ submissions: [], integration: { formUrl: null, responseSheetUrl: null, folderUrl: null } }); await flushPromises();
+    expect(fixtures.request.mock.calls.filter(([path]) => path === '/api/admin/newsroom/staff/intake')).toHaveLength(2);
+    expect(view.get('#staff-intake-filter option[value="pending"]').text()).toBe('Pending review · 1'); expect(writes()).toHaveLength(0);
+  });
+  it.each(['en', 'ar'] as const)('shows an intake error and retry without claiming an empty list in %s', async locale => {
+    const fallback = fixtures.request.getMockImplementation()!;
+    let unavailable = true;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/staff/intake' && unavailable
+      ? Promise.reject(new ApiError(503, 'unavailable')) : fallback(path, options));
+    const view = await open(StaffIntake, { session: owner, locale });
+    expect(view.get('[role="alert"]').text()).not.toBe('');
+    expect(view.get('#staff-intake-filter option[value="pending"]').text()).toBe(locale === 'ar' ? 'بانتظار المراجعة' : 'Pending review');
+    expect(view.text()).not.toContain(locale === 'ar' ? 'لا توجد ردود موظفين بانتظار المراجعة.' : 'No staff responses are waiting for review.');
+    expect(view.text()).not.toContain(locale === 'ar' ? 'سيظهر رابط استمارة الموظفين' : 'The staff form link will appear');
+    unavailable = false;
+    await button(view, locale === 'ar' ? 'إعادة تحميل الردود' : 'Reload responses').trigger('click'); await flushPromises();
+    expect(view.find('[role="alert"]').exists()).toBe(false);
+    expect(view.get('#staff-intake-filter option[value="pending"]').text()).toBe(locale === 'ar' ? 'بانتظار المراجعة · 0' : 'Pending review · 0');
+    expect(view.text()).toContain(locale === 'ar' ? 'لا توجد ردود موظفين بانتظار المراجعة.' : 'No staff responses are waiting for review.'); expect(writes()).toHaveLength(0);
+  });
+  it('keeps previously loaded responses but marks their count unknown if a refresh fails', async () => {
+    responses = [response()];
+    const view = await open(StaffIntake, { session: owner });
+    const fallback = fixtures.request.getMockImplementation()!;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === '/api/admin/newsroom/staff/intake'
+      ? Promise.reject(new ApiError(503, 'unavailable')) : fallback(path, options));
+    await button(view, 'Reload responses').trigger('click'); await flushPromises();
+    expect(view.get('[role="alert"]').text()).not.toBe(''); expect(view.findAll('.staff-intake-response')).toHaveLength(1);
+    expect(view.get('#staff-intake-filter option[value="pending"]').text()).toBe('Pending review');
+    expect(view.text()).toContain('Previously loaded responses are shown.'); expect(writes()).toHaveLength(0);
+  });
   it.each(['en', 'ar'] as const)('shows pending form activation without blocking private contact saves in %s', async locale => {
     const fallback = fixtures.request.getMockImplementation()!;
     fixtures.request.mockImplementation((path: string, options?: RequestInit) => path.endsWith('/staff/intake') ? Promise.resolve({ submissions: [], integration: { formUrl: 'https://docs.google.com/forms/d/staff-form/viewform', responseSheetUrl: 'https://docs.google.com/spreadsheets/d/staff-responses/edit', folderUrl: null, intakeEnabled: false } }) : fallback(path, options));

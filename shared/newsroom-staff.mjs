@@ -14,6 +14,14 @@ const hosts = {
 const object = value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const controls = /[\p{Cc}\p{Cf}]/u;
 const emailPattern=/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+function normalizePrivateFacebookShareLink(value) {
+  // Mobile Facebook profile sharing uses this route; it is never a public profile button.
+  const match=/^https:\/\/([^/?#]+)(\/[^?#]*)$/i.exec(value);
+  if(!match||!/^\/share\/[A-Za-z0-9]+\/?$/.test(match[2]))return null;
+  let url;try{url=new globalThis.URL(value);}catch{return null;}
+  if(!['facebook.com','www.facebook.com','m.facebook.com'].includes(url.hostname)||match[1].toLowerCase()!==url.hostname)return null;
+  return url.href;
+}
 export const emptyStaffProfileSocialLinks=()=>Object.fromEntries(STAFF_PROFILE_SOCIAL_PLATFORMS.map(key=>[key,'']));
 export function normalizeStaffProfileSocialLinks(value={}) {
   if(!object(value)||Object.keys(value).some(key=>!STAFF_PROFILE_SOCIAL_PLATFORMS.includes(key)))return null;
@@ -23,7 +31,7 @@ export function normalizeStaffProfileSocialLinks(value={}) {
     const text=raw.trim();if(!text)continue;
     if(/\s|\\|[<>"`]/u.test(text)||/%(?:00|0a|0d)/i.test(text))return null;
     if(['facebook','instagram','youtube','linkedin','github'].includes(key)){
-      const normalized=normalizeStaffSocialLink(key,text);if(!normalized)return null;result[key]=normalized;continue;
+      const normalized=normalizeStaffSocialLink(key,text)||(key==='facebook'?normalizePrivateFacebookShareLink(text):null);if(!normalized)return null;result[key]=normalized;continue;
     }
     let url;try{url=new globalThis.URL(text);}catch{return null;}
     if(url.protocol!=='https:'||!url.hostname||url.username||url.password||url.href.length>2048)return null;

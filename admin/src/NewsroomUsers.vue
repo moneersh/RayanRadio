@@ -66,6 +66,10 @@ async function load() {
   } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
   finally { if (alive) loading.value = false; }
 }
+async function reloadAll() {
+  if (!allowed.value || loading.value || saving.value) return;
+  await Promise.all([load(), staffIntake.value?.reload()]);
+}
 function clear() {
   Object.assign(form, { email: '', displayName: '', firstName: '', lastName: '', phone: '', socialLinks: emptyStaffProfileSocialLinks(), role: 'writer', active: true, categoryIds: [], ...defaultMemberGrants('writer') });
   profileOnly.value = false; profileRevision.value = null;
@@ -185,7 +189,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
         class="button button-secondary"
         type="button"
         :disabled="loading || saving"
-        @click="load"
+        @click="reloadAll"
       >
         {{ t('Reload', 'إعادة التحميل') }}
       </button>
