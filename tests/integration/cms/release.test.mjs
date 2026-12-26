@@ -67,6 +67,7 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.ok(service.migrations.includes('0023_radio_audience.sql'));
   assert.ok(service.migrations.includes('0024_newsroom.sql'));
   assert.ok(service.migrations.includes('0030_staff_directory.sql'));
+  assert.ok(service.migrations.includes('0031_broadcaster_analytics.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -158,6 +159,15 @@ test('staff directory migration is required locally and pending remote storage b
   const missing = configurationFixture(); t.after(missing.close);
   rmSync(path.join(missing.rootDir, 'deployment/cms/migrations/0030_staff_directory.sql'));
   assert.throws(() => loadCmsRelease({ rootDir: missing.rootDir, env: {} }), /local staff directory migration/);
+});
+
+test('Broadcaster analytics permissions migration must be reviewed and applied before the final release', async t => {
+  const f = cloudflare({ pending: ['0031_broadcaster_analytics.sql'] });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0031_broadcaster_analytics.sql/);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args.includes('apply') || args.includes('secret')), false);
+  const missing = configurationFixture(); t.after(missing.close);
+  rmSync(path.join(missing.rootDir, 'deployment/cms/migrations/0031_broadcaster_analytics.sql'));
+  assert.throws(() => loadCmsRelease({ rootDir: missing.rootDir, env: {} }), /local Broadcaster analytics permissions migration/);
 });
 
 test('pending discovery storage blocks deployment before any announcement or remote mutation', async () => {

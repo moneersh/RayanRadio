@@ -159,10 +159,13 @@ Private binding `STAFF_DIRECTORY` targets the existing `rayan-fm-contact-api` en
 | `0028_breaking_news_expiry.sql` | Nullable announcement duration/deadlines and live deadline; preserves existing visibility/permissions. |
 | `0029_newsroom_role_catalog.sql` | Editable lower-role catalog, general/livestream kinds and publication requester; preserves old member grants/scopes/activation/versions/tokens and existing content/receipts/live settings/history. |
 | `0030_staff_directory.sql` | Adds private staff profiles, pending/reviewed form intake and durable contact/email jobs. Does not seed contacts, send mail, assign roles or change existing staff grants/content. |
+| `0031_broadcaster_analytics.sql` | Adds only the Website/Live radio read capabilities to the saved built-in Broadcaster role, with a role audit and deduped active-staff notices. Preserves other role choices, memberships, publishing flags and public listener visibility. |
 
 Migration 29 maps `editor → writer`, `admin → manager`, and old review-only `manager → publisher`. **Old Manager `canPublish=0` stays zero**: the new name does not activate publishing. Nonprimary old `owner` rows become inert `legacy-owner`; pinned Owner stays intrinsic/unassignable. Existing announcements become `general` without content/token changes. Approved/queued publication authority comes from the latest publish/schedule audit actor, falling back to the post updater. Existing opted-in direct Breaking News grants remain effective when the migrated member still meets current requirements.
 
 The release helper requires applied migration records and required schema columns before deployment. It performs read-only inspection and does not auto-apply remote migrations.
+
+Migration 31 has a code-first requirement: the compatibility Worker from commit `8d7c0f0f40197849498e01b8313f36e0532d89c1` was deployed with the previous 30 migrations before applying the role backfill. That code recognizes the new permission identifiers while retaining the historical role's existing access. After applying 31, deploy the final guarded release. Do not activate code older than that compatibility release against the expanded role permissions. Existing Owner choices made after the backfill are not re-granted by a migration retry.
 
 Activation is separate from local development:
 
