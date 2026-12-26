@@ -4,13 +4,15 @@ import { defineComponent, nextTick, ref } from 'vue';
 import LiveRadioAnalytics from '../src/analytics/LiveRadioAnalytics.vue';
 import type { RadioAnalyticsReport } from '../src/analytics/radioReport';
 
-vi.mock('../src/analytics/RadioListenerAnalytics.vue', () => ({ default: { template: '<section>Private listener breakdown</section>' } }));
+vi.mock('../src/analytics/RadioListenerAnalytics.vue', () => ({ default: { name: 'RadioListenerAnalytics', props: ['canManageConnection'], template: '<section>Private listener breakdown</section>' } }));
 vi.mock('../src/analytics/RadioListenerVisibility.vue', () => ({ default: { name: 'RadioListenerVisibility', template: '<section>Website listener count visibility</section>' } }));
 vi.mock('../src/analytics/RadioBroadcastSchedule.vue', () => ({ default: { name: 'RadioBroadcastSchedule', template: '<section>Broadcast schedule</section>' } }));
 vi.mock('../src/analytics/RadioTransferMonitor.vue', () => ({ default: { name: 'RadioTransferMonitor', template: '<section>Transfer monitor</section>' } }));
 vi.mock('../src/analytics/RadioListenerHistory.vue', () => ({ default: { name: 'RadioListenerHistory', template: '<section>Listener history</section>' } }));
 
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+const ownerSession = { email: 'rayanfm90.2@gmail.com', csrfToken: 'test-csrf', cmsAccess: true };
+const broadcasterSession = { email: 'host@example.test', csrfToken: 'test-csrf', cmsAccess: false, newsroomRole: 'broadcaster', newsroomPermissions: ['newsroom.access', 'newsroom.analytics.radio.read'] };
 const snapshot = (changes: Partial<RadioAnalyticsReport> = {}): RadioAnalyticsReport => ({
   station: 'Rayan FM', online: true, directoryListed: true,
   currentListeners: 12, uniqueListeners: 9, peakListeners: 24, maxListeners: 100,
@@ -50,7 +52,7 @@ describe('live radio analytics', () => {
     vi.restoreAllMocks();
   });
 
-  async function open() { wrapper = mount(LiveRadioAnalytics); await flushPromises(); return wrapper; }
+  async function open() { wrapper = mount(LiveRadioAnalytics, { props: { session: ownerSession } }); await flushPromises(); return wrapper; }
   async function advance(milliseconds: number) { await vi.advanceTimersByTimeAsync(milliseconds); await flushPromises(); }
   async function visibility(value: boolean) { hidden = value; document.dispatchEvent(new Event('visibilitychange')); await flushPromises(); }
 
@@ -61,6 +63,17 @@ describe('live radio analytics', () => {
     expect(metric('currentListeners')).toBe('12');
     control.vm.$emit('auth-required');
     expect(view.emitted('auth-required')).toHaveLength(1);
+  });
+
+  it.each([null, broadcasterSession])('keeps reports and history without website or connection controls for a read-only session %#', async session => {
+    wrapper = mount(LiveRadioAnalytics, { props: { session } }); await flushPromises();
+    expect(metric('currentListeners')).toBe('12');
+    expect(metric('peakListeners')).toBe('24');
+    expect(wrapper.findComponent({ name: 'RadioListenerHistory' }).exists()).toBe(true);
+    expect(wrapper.findComponent({ name: 'RadioListenerAnalytics' }).props('canManageConnection')).toBe(false);
+    for (const name of ['RadioListenerVisibility', 'RadioBroadcastConfiguration', 'RadioTransferMonitor', 'RadioBroadcastSchedule']) expect(wrapper.findComponent({ name }).exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('Website listener count');
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual(['/api/admin/analytics/radio']);
   });
 
   it('keeps the broadcast schedule alongside live metrics and forwards schedule session loss', async () => {

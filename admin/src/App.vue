@@ -53,6 +53,8 @@ const announcementsAccess = computed(() => announcementAccess(workspaceSession.v
 const articlesAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.posts.read'));
 const settingsAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.settings.read') || newsroomPermission(workspaceSession.value, 'newsroom.categories.manage'));
 const usersAccess = computed(() => isPlatformOwner.value || newsroomPermission(workspaceSession.value, 'newsroom.members.assign-writers'));
+const websiteAnalyticsAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.analytics.website.read'));
+const radioAnalyticsAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.analytics.radio.read'));
 const hrAccess = computed(() => permission(workspaceSession.value, 'hr.access'));
 const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions, workspaceSession.value?.newsroomRole, workspaceSession.value?.newsroomRoleRevision, workspaceSession.value?.newsroomRoleNameAr, workspaceSession.value?.newsroomRoleNameEn, workspaceSession.value?.newsroomPermissions, workspaceSession.value?.newsroomCategories, workspaceSession.value?.newsroomCanPublish, workspaceSession.value?.newsroomCanPublishAnnouncements, workspaceSession.value?.newsroomCanPublishBreakingNews]));
 const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, 'newsroom-announcements': NewsroomAnnouncements, 'newsroom-settings': NewsroomSettings, 'newsroom-users': NewsroomUsers, 'newsroom-roles': NewsroomRoles, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, 'youtube-sync': YouTubeSynchronization, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
@@ -64,9 +66,11 @@ function sectionAllowed(next: Section): boolean {
   if (next === 'newsroom-announcements') return announcementsAccess.value;
   if (next === 'newsroom-users') return usersAccess.value;
   if (next === 'newsroom-roles') return isPlatformOwner.value;
+  if (next === 'website') return websiteAnalyticsAccess.value;
+  if (next === 'radio') return radioAnalyticsAccess.value;
   return cmsAccess.value;
 }
-const homeSection = computed<Section>(() => (cmsAccess.value ? ['employees', 'publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities'] : ['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities']).find(value => sectionAllowed(value as Section)) as Section || 'publishing');
+const homeSection = computed<Section>(() => (cmsAccess.value ? ['employees', 'publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities', 'website', 'radio'] : ['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities', 'website', 'radio']).find(value => sectionAllowed(value as Section)) as Section || 'publishing');
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
 let active = true;
@@ -451,31 +455,36 @@ onBeforeUnmount(() => {
           @click="navigate('messenger', $event)"
         >Messenger</a>
         <div
-          v-if="cmsAccess"
+          v-if="cmsAccess || websiteAnalyticsAccess || radioAnalyticsAccess"
           class="cms-analytics-navigation"
         >
           <span>Unified Analytics</span>
           <a
+            v-if="websiteAnalyticsAccess"
             href="#/analytics/website"
             :aria-current="section === 'website' ? 'page' : undefined"
             @click="navigate('website', $event)"
           >Website</a>
           <a
+            v-if="radioAnalyticsAccess"
             href="#/analytics/radio"
             :aria-current="section === 'radio' ? 'page' : undefined"
             @click="navigate('radio', $event)"
           >Live radio</a>
           <a
+            v-if="cmsAccess"
             href="#/analytics/youtube"
             :aria-current="section === 'youtube' ? 'page' : undefined"
             @click="navigate('youtube', $event)"
           >YouTube</a>
           <a
+            v-if="cmsAccess"
             href="#/analytics/facebook"
             :aria-current="section === 'facebook' ? 'page' : undefined"
             @click="navigate('facebook', $event)"
           >Facebook</a>
           <a
+            v-if="cmsAccess"
             href="#/analytics/instagram"
             :aria-current="section === 'instagram' ? 'page' : undefined"
             @click="navigate('instagram', $event)"
@@ -510,7 +519,7 @@ onBeforeUnmount(() => {
       <KeepAlive :key="workspaceKey">
         <component
           :is="currentView"
-          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'newsroom-roles'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync'].includes(section) ? { session: workspaceSession } : {}"
+          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'newsroom-roles'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync', 'radio'].includes(section) ? { session: workspaceSession } : {}"
         />
       </KeepAlive>
     </div>
