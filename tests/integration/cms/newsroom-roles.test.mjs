@@ -6,12 +6,14 @@ import { ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
 import { handleNewsroomAdmin, newsroomIdentity } from '../../../server/cms/newsroom-access.mjs';
 import { getNewsroomRoleCatalog, roleCapabilitySql, scheduledPublicationAuthoritySql } from '../../../server/cms/newsroom-roles.mjs';
 import { DEFAULT_NEWSROOM_ROLES, effectiveNewsroomPermissions, validRolePermissions } from '../../../shared/newsroom-roles.mjs';
+import { newsroomNotificationEmail } from '../../../shared/newsroom-notifications.mjs';
+import { createNewsroomEmailHandler } from '../../../server/contact/newsroom-email.mjs';
 const baseMigrations=['0013_publishing.sql','0024_newsroom.sql','0025_newsroom_announcements.sql','0027_newsroom_member_names.sql','0028_breaking_news_expiry.sql'];
 const migration=name=>readFileSync(new URL('../../../deployment/cms/migrations/'+name,import.meta.url),'utf8');
 const request=(path,method='GET',body)=>new Request('https://admin.rayanfm.net/api/admin/newsroom/'+path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
 function fixture({beforeMigration}={}){
   const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');for(const name of baseMigrations)sqlite.exec(migration(name));beforeMigration?.(sqlite);sqlite.exec(migration('0029_newsroom_role_catalog.sql'));
-  const statement=(sql,args=[])=>({bind:(...values)=>statement(sql,values),async first(){return sqlite.prepare(sql).get(...args)||null;},async all(){return {results:sqlite.prepare(sql).all(...args)};}});
+  const statement=(sql,args=[])=>({bind:(...values)=>statement(sql,values),async first(){return sqlite.prepare(sql).get(...args)||null;},async all(){return {results:sqlite.prepare(sql).all(...args)};},async run(){return {meta:{changes:sqlite.prepare(sql).run(...args).changes}};}});
   let beforeBatch;
   const env={CMS_DB:{prepare:sql=>statement(sql),async batch(operations){const action=beforeBatch;beforeBatch=null;action?.();sqlite.exec('BEGIN');try{const values=[];for(const operation of operations)values.push(await operation.all());sqlite.exec('COMMIT');return values;}catch(error){sqlite.exec('ROLLBACK');throw error;}}}};
   const identity=email=>newsroomIdentity({email},env);
@@ -104,6 +106,31 @@ test('catalog writes and their assigned-user notifications roll back together',a
   await assert.rejects(f.role('atomic-role',rolePermissions('publisher'),{revision:1}),/outbox unavailable/);
   assert.equal(f.sqlite.prepare("SELECT revision FROM newsroom_roles WHERE id='atomic-role'").get().revision,1);
   assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS total FROM newsroom_audit WHERE entity_type='role'").get().total,1);
+});
+
+test('a role edit gives each assigned recipient a valid durable sender receipt without duplicate retry mail',async t=>{
+  const f=fixture();t.after(f.close);
+  await f.member('one-role-recipient@example.test','broadcaster');await f.member('two-role-recipient@example.test','broadcaster');
+  const memberships=f.sqlite.prepare('SELECT * FROM newsroom_memberships ORDER BY email').all();
+  for(const name of ['0004_hr_notification_receipts.sql','0005_hr_contact_sync.sql'])f.sqlite.exec(readFileSync(new URL('../../../deployment/cloudflare/migrations/'+name,import.meta.url),'utf8'));
+  await f.role('broadcaster',rolePermissions('broadcaster'),{profile:'broadcaster',revision:1,nameEn:'Station broadcaster',nameAr:'مذيع المحطة'});
+  const rows=f.sqlite.prepare("SELECT * FROM newsroom_notifications WHERE event='role_updated' ORDER BY recipient").all();
+  assert.equal(rows.length,2);assert.equal(new Set(rows.map(row=>row.id)).size,2);assert.equal(new Set(rows.map(row=>row.dedupe_key)).size,2);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM newsroom_memberships ORDER BY email').all(),memberships);
+  const sent=[];
+  const handler=createNewsroomEmailHandler({mailerFactory:()=>({async sendRecruitment(input){sent.push(input);return {id:'mock-role-mail-'+sent.length};}})});
+  for(const row of rows){
+    assert.match(row.id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.ok(row.dedupe_key.startsWith('catalog:broadcaster:'));
+    const envelope=newsroomNotificationEmail(row);assert.match(envelope.text,/مذيع المحطة/);assert.match(envelope.text,/rayanfm90\.2@gmail\.com/);
+    for(let attempt=0;attempt<2;attempt++){
+      const response=await handler(new Request('https://newsroom-email.internal/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(envelope)}),{CONTACT_DB:f.env.CMS_DB});
+      assert.equal(response.status,200);
+    }
+  }
+  assert.equal(sent.length,2);
+  assert.deepEqual(sent.map(input=>input.to).sort(),['one-role-recipient@example.test','two-role-recipient@example.test']);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM hr_notification_receipts').get().total,2);
 });
 
 test('new assignment defaults preserve separate article and announcement grants',async t=>{

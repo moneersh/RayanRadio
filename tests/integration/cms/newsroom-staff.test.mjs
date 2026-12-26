@@ -97,9 +97,9 @@ test('assigning access from an existing unassigned profile cannot copy an out-of
 });
 
 test('contact queue storage failures roll back both a profile save and its access assignment',async t=>{
-  const f=fixture();t.after(f.close);f.sqlite.exec("CREATE TRIGGER fail_staff_queue BEFORE INSERT ON newsroom_staff_jobs BEGIN SELECT RAISE(ABORT,'queue unavailable'); END;");
+  const f=fixture();t.after(f.close);const initialAudit=f.records('newsroom_audit');f.sqlite.exec("CREATE TRIGGER fail_staff_queue BEFORE INSERT ON newsroom_staff_jobs BEGIN SELECT RAISE(ABORT,'queue unavailable'); END;");
   await assert.rejects(f.access('/members','PUT',{...member(),...profile(),profileRevision:null}));
-  assert.equal(f.records('newsroom_memberships').length,0);assert.equal(f.records('newsroom_staff_profiles').length,0);assert.equal(f.records('newsroom_notifications').length,0);assert.equal(f.records('newsroom_audit').length,0);
+  assert.equal(f.records('newsroom_memberships').length,0);assert.equal(f.records('newsroom_staff_profiles').length,0);assert.equal(f.records('newsroom_notifications').length,0);assert.deepEqual(f.records('newsroom_audit'),initialAudit);
 });
 
 test('the permanent Owner profile can be saved independently without creating or changing Owner access',async t=>{
@@ -134,8 +134,8 @@ test('intake receipt is idempotent, sends two queued receipts and grants no prof
 });
 
 test('intake notification outbox failure rolls back a submission and audit as one transaction',async t=>{
-  const f=fixture();t.after(f.close);f.sqlite.exec("CREATE TRIGGER fail_staff_mail BEFORE INSERT ON newsroom_staff_jobs BEGIN SELECT RAISE(ABORT,'mail unavailable'); END;");
-  await assert.rejects(ingestStaffIntake(f.env,intake(),{now:f.now}));assert.equal(f.records('newsroom_staff_intake').length,0);assert.equal(f.records('newsroom_audit').length,0);
+  const f=fixture();t.after(f.close);const initialAudit=f.records('newsroom_audit');f.sqlite.exec("CREATE TRIGGER fail_staff_mail BEFORE INSERT ON newsroom_staff_jobs BEGIN SELECT RAISE(ABORT,'mail unavailable'); END;");
+  await assert.rejects(ingestStaffIntake(f.env,intake(),{now:f.now}));assert.equal(f.records('newsroom_staff_intake').length,0);assert.deepEqual(f.records('newsroom_audit'),initialAudit);
 });
 
 test('Owner accepts or dismisses versioned intake without granting membership, and existing profiles need explicit current revision',async t=>{
