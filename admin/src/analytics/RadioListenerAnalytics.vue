@@ -18,6 +18,7 @@ import {
   type RadioListenerReport,
 } from './radioReport';
 
+withDefaults(defineProps<{ canManageConnection?: boolean }>(), { canManageConnection: false });
 const report = shallowRef<RadioListenerReport | null>(null);
 const loading = ref(false);
 const authRequired = ref(false);
@@ -232,6 +233,7 @@ onBeforeUnmount(() => {
       }}
     </p>
     <RadioListenerConnection
+      v-if="canManageConnection"
       @changed="connectionChanged"
       @auth-required="connectionAuthRequired"
     />
@@ -241,7 +243,7 @@ onBeforeUnmount(() => {
       role="alert"
     >
       <h3>Sign in to view listener details</h3>
-      <p>Your manager session needs verification.</p>
+      <p>Your staff session needs verification.</p>
       <a
         class="listener-action"
         href="/api/admin/login"
@@ -252,15 +254,18 @@ onBeforeUnmount(() => {
       class="listener-notice listener-setup"
       role="status"
     >
-      <h3>Connect private listener reporting</h3>
+      <h3>{{ canManageConnection ? 'Connect private listener reporting' : 'Listener breakdowns unavailable' }}</h3>
       <p>
         {{
-          report?.reason === 'invalid_api_key'
-            ? reasonMessage
-            : 'The public stream feed supplies totals only. Connect an authorized listener source above to add country, app and device breakdowns.'
+          !canManageConnection
+            ? 'Ask the site owner to connect an authorized listener source. Current stream totals remain available above.'
+            : report?.reason === 'invalid_api_key'
+              ? reasonMessage
+              : 'The public stream feed supplies totals only. Connect an authorized listener source above to add country, app and device breakdowns.'
         }}
       </p>
       <a
+        v-if="canManageConnection"
         class="listener-action"
         href="https://broadcast.shoutstream.co.uk:2020"
         target="_blank"

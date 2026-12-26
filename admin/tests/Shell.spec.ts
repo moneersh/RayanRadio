@@ -16,7 +16,7 @@ vi.mock('../src/analytics/WebsiteAnalytics.vue', () => ({
   default: { name: 'WebsiteAnalytics', template: '<main><h1>Website Analytics</h1></main>' },
 }));
 vi.mock('../src/analytics/LiveRadioAnalytics.vue', () => ({
-  default: { name: 'LiveRadioAnalytics', template: '<main><h1>Live Radio Analytics</h1></main>' },
+  default: { name: 'LiveRadioAnalytics', props: ['session'], template: '<main><h1>Live Radio Analytics</h1></main>' },
 }));
 vi.mock('../src/analytics/YouTubeAnalytics.vue', () => ({
   default: { name: 'YouTubeAnalytics', template: '<main><h1>YouTube Analytics</h1></main>' },
@@ -54,6 +54,7 @@ describe('CMS section navigation', () => {
   const onlySessionRequested = () => expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual(['/api/admin/session']);
   beforeEach(() => {
     window.history.replaceState(null, '', '/#/employees');
+    window.localStorage.removeItem('rayan-newsroom-language');
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
@@ -71,6 +72,7 @@ describe('CMS section navigation', () => {
     vi.restoreAllMocks();
     window.history.replaceState(null, '', '/');
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+    window.localStorage.removeItem('rayan-newsroom-language');
   });
 
   it.each(['#/employees', '#/chairman-message', '#/facebook-comments', '#/messenger', '#/youtube-sync', '#/analytics/website', '#/analytics/radio', '#/analytics/youtube', '#/analytics/facebook', '#/analytics/instagram'])('does not mount CMS navigation or content before the session check completes (%s)', async hash => {
@@ -419,5 +421,63 @@ describe('CMS section navigation', () => {
     await flushPromises();
     expect(wrapper.find('.cms-oauth-notice').exists()).toBe(false);
     expect(new URLSearchParams(window.location.search).get('reason')).toBe('unrelated');
+  });
+
+  const analyticsReader = (permissions = ['newsroom.access', 'newsroom.analytics.website.read', 'newsroom.analytics.radio.read']) => ({ email: 'host@example.test', csrfToken: 'host-csrf', cmsAccess: false, newsroomRole: 'broadcaster', newsroomPermissions: permissions });
+  it.each(['website', 'radio'])('opens the Broadcaster %s report with only the two authorized analytics links', async report => {
+    const reader = analyticsReader(); sessionReply = async () => json(reader);
+    window.history.replaceState(null, '', `/#/analytics/${report}`);
+    wrapper = mount(App); await flushPromises();
+    expect(window.location.hash).toBe(`#/analytics/${report}`);
+    expect(wrapper.get('.cms-analytics-navigation').findAll('a').map(link => link.attributes('href'))).toEqual(['#/analytics/website', '#/analytics/radio']);
+    expect(wrapper.find('a[href="#/employees"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="#/newsroom/users"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="#/newsroom/roles"]').exists()).toBe(false);
+    expect(wrapper.get('nav a[aria-current="page"]').attributes('href')).toBe(`#/analytics/${report}`);
+    if (report === 'radio') expect(wrapper.getComponent({ name: 'LiveRadioAnalytics' }).props('session')).toEqual(reader);
+    onlySessionRequested();
+  });
+  it('falls back to an available report for a role with analytics-only access', async () => {
+    sessionReply = async () => json({ ...analyticsReader(['newsroom.access', 'newsroom.analytics.radio.read']), newsroomRole: 'analytics-reader' });
+    wrapper = mount(App); await flushPromises();
+    expect(window.location.hash).toBe('#/analytics/radio');
+    expect(wrapper.text()).toContain('Live Radio Analytics');
+    expect(wrapper.get('.cms-analytics-navigation').findAll('a').map(link => link.attributes('href'))).toEqual(['#/analytics/radio']);
+    onlySessionRequested();
+  });
+  it.each(['writer', 'publisher'])('denies report deep links without an explicit read grant for a %s', async newsroomRole => {
+    sessionReply = async () => json({ ...analyticsReader(['newsroom.access', 'newsroom.posts.read']), newsroomRole });
+    window.history.replaceState(null, '', '/#/analytics/radio');
+    wrapper = mount(App, { global: { stubs: { PublishingCenter: { template: '<main data-publishing />' } } } }); await flushPromises();
+    expect(window.location.hash).toBe('#/publishing');
+    expect(wrapper.find('.cms-analytics-navigation').exists()).toBe(false);
+    expect(wrapper.find('[data-publishing]').exists()).toBe(true);
+    onlySessionRequested();
+  });
+  it('does not turn a Broadcaster analytics grant or claimed CMS flag into station-management access', async () => {
+    sessionReply = async () => json({ ...analyticsReader(), cmsAccess: true, platformOwner: true });
+    window.history.replaceState(null, '', '/#/analytics/youtube');
+    wrapper = mount(App); await flushPromises();
+    expect(window.location.hash).toBe('#/analytics/website');
+    expect(wrapper.find('a[href="#/employees"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="#/analytics/youtube"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="#/analytics/facebook"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="#/analytics/instagram"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="#/newsroom/roles"]').exists()).toBe(false);
+    onlySessionRequested();
+  });
+  it('removes a revoked analytics route and its cached private view when the session is revalidated', async () => {
+    let reader = analyticsReader(); sessionReply = async () => json(reader);
+    window.history.replaceState(null, '', '/#/analytics/radio');
+    wrapper = mount(App); await flushPromises();
+    expect(wrapper.findComponent({ name: 'LiveRadioAnalytics' }).exists()).toBe(true);
+    reader = analyticsReader(['newsroom.access', 'newsroom.analytics.website.read']);
+    window.dispatchEvent(new Event('focus')); await flushPromises();
+    expect(window.location.hash).toBe('#/analytics/website');
+    expect(wrapper.findComponent({ name: 'LiveRadioAnalytics' }).exists()).toBe(false);
+    expect(wrapper.find('a[href="#/analytics/radio"]').exists()).toBe(false);
+    reader = analyticsReader([]); window.dispatchEvent(new Event('focus')); await flushPromises();
+    expect(wrapper.find('.cms-navigation').exists()).toBe(false);
+    expect(wrapper.find('.cms-section').exists()).toBe(false);
   });
 });

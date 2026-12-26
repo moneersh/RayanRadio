@@ -34,12 +34,41 @@ test('role migration preserves every legacy membership field and queued publicat
   const mapping={editor:'writer',manager:'publisher',admin:'manager',owner:'legacy-owner'};
   for(const original of originals){const actual=f.sqlite.prepare('SELECT * FROM newsroom_memberships WHERE email=?').get(original.email);assert.deepEqual({...actual},{...original,role:mapping[original.role]});}
   const catalog=await getNewsroomRoleCatalog(f.env);
-  for(const role of DEFAULT_NEWSROOM_ROLES)assert.deepEqual(new Set(catalog.find(item=>item.id===role.id).permissions),new Set(role.permissions));
+  // This fixture verifies the historical 0029 seed. New code understands both
+  // the original saved Broadcaster profile and the expanded source preset.
+  for(const role of DEFAULT_NEWSROOM_ROLES)assert.deepEqual(new Set(catalog.find(item=>item.id===role.id).permissions),new Set(role.permissions.filter(permission=>role.id!=='broadcaster'||!['newsroom.analytics.website.read','newsroom.analytics.radio.read'].includes(permission))));
   assert.equal(f.sqlite.prepare('SELECT publication_requested_by FROM newsroom_post_workflow').get().publication_requested_by,'admin@example.test');
   assert.equal(f.sqlite.prepare('SELECT mutation_token FROM cms_publishing_posts').get().mutation_token,'unchanged-post');
   assert.equal(f.sqlite.prepare('SELECT mutation_token FROM newsroom_post_workflow').get().mutation_token,'unchanged-workflow');
   await assert.rejects(f.identity('owner@example.test'),{code:'access_denied'});
   assert.equal((await f.identity('admin@example.test')).newsroomCanPublishBreakingNews,true);
+});
+
+test('capability-aware code preserves existing Broadcaster access before its analytics grants are backfilled',async t=>{
+  const f=fixture();t.after(f.close);await f.member('bridge-broadcaster@example.test','broadcaster');
+  const beforeMembership=f.sqlite.prepare('SELECT * FROM newsroom_memberships').get();
+  const before=await f.identity('bridge-broadcaster@example.test');
+  assert.ok(before.newsroomPermissions.has('newsroom.posts.create'));
+  assert.ok(before.newsroomPermissions.has('newsroom.announcements.live'));
+  assert.equal(before.cmsAccess,false);
+  for(const capability of ['newsroom.analytics.website.read','newsroom.analytics.radio.read']){
+    assert.ok(!before.newsroomPermissions.has(capability));
+    const guard=roleCapabilitySql(before,capability);
+    assert.equal(f.sqlite.prepare('SELECT '+guard.sql+' AS allowed').get(...guard.args).allowed,0);
+  }
+  const stored=(await getNewsroomRoleCatalog(f.env)).find(role=>role.id==='broadcaster');
+  assert.ok(validRolePermissions(stored.permissions));
+  await f.call('roles','PUT',{id:stored.id,nameAr:stored.nameAr,nameEn:stored.nameEn,profile:stored.profile,active:stored.active,revision:stored.revision,permissions:rolePermissions('broadcaster')});
+  const after=await f.identity('bridge-broadcaster@example.test');
+  assert.ok(after.newsroomPermissions.has('newsroom.posts.create'));
+  assert.ok(after.newsroomPermissions.has('newsroom.announcements.live'));
+  assert.equal(after.cmsAccess,false);
+  for(const capability of ['newsroom.analytics.website.read','newsroom.analytics.radio.read']){
+    assert.ok(after.newsroomPermissions.has(capability));
+    const guard=roleCapabilitySql(after,capability);
+    assert.equal(f.sqlite.prepare('SELECT '+guard.sql+' AS allowed').get(...guard.args).allowed,1);
+  }
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM newsroom_memberships').get(),beforeMembership);
 });
 
 test('Owner creates and edits capability roles while reserved IDs and owner privileges are never assignable',async t=>{

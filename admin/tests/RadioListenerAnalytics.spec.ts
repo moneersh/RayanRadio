@@ -96,7 +96,7 @@ describe('private radio listener reporting', () => {
     vi.restoreAllMocks();
   });
   async function open() {
-    wrapper = mount(RadioListenerAnalytics);
+    wrapper = mount(RadioListenerAnalytics, { props: { canManageConnection: true } });
     await flushPromises();
     return wrapper;
   }
@@ -104,6 +104,24 @@ describe('private radio listener reporting', () => {
     await vi.advanceTimersByTimeAsync(ms);
     await flushPromises();
   }
+
+  it('keeps aggregate listener reporting without requesting or exposing connection controls in read-only mode', async () => {
+    wrapper = mount(RadioListenerAnalytics); await flushPromises();
+    expect(wrapper.get('[data-listener-total]').text()).toBe('5');
+    expect(wrapper.get('[data-breakdown="devices"]').text()).toContain('Android');
+    expect(wrapper.find('input').exists()).toBe(false);
+    expect(wrapper.find('a[href="https://broadcast.shoutstream.co.uk:2020"]').exists()).toBe(false);
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual(['/api/admin/analytics/radio/listeners']);
+  });
+
+  it('directs read-only viewers to the Owner when listener setup is unavailable', async () => {
+    fetcher.mockResolvedValueOnce(json(unavailable()));
+    wrapper = mount(RadioListenerAnalytics); await flushPromises();
+    expect(wrapper.text()).toContain('Ask the site owner');
+    expect(wrapper.text()).not.toContain('Connect private listener reporting');
+    expect(wrapper.find('a[href="https://broadcast.shoutstream.co.uk:2020"]').exists()).toBe(false);
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual(['/api/admin/analytics/radio/listeners']);
+  });
 
   it('shows setup instructions without inventing listener countries, platforms or zero totals', async () => {
     fetcher.mockResolvedValueOnce(json(unavailable()));

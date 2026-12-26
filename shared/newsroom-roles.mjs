@@ -26,6 +26,8 @@ const labels = [
   ['newsroom.members.assign-writers','Assign Writer categories','تعيين أقسام الكتّاب'],
   ['newsroom.settings.read','Read newsroom settings','قراءة إعدادات غرفة الأخبار'],
   ['newsroom.reviewers.read','Read eligible reviewers','قراءة المراجعين المؤهلين'],
+  ['newsroom.analytics.website.read','View website analytics','عرض تحليلات الموقع الإلكتروني'],
+  ['newsroom.analytics.radio.read','View live radio analytics','عرض تحليلات البث الإذاعي المباشر'],
 ];
 export const NEWSROOM_CAPABILITIES = Object.freeze(labels.map(([id,nameEn,nameAr]) => Object.freeze({id,nameEn,nameAr})));
 export const NEWSROOM_CAPABILITY_IDS = Object.freeze(NEWSROOM_CAPABILITIES.map(value => value.id));
@@ -38,7 +40,7 @@ const manager = [...publisher.filter(value => value !== 'newsroom.posts.publish-
 export const DEFAULT_NEWSROOM_ROLES = Object.freeze([
   {id:'writer',nameEn:'Writer',nameAr:'كاتب',profile:'writer',permissions:writer},
   {id:'publisher',nameEn:'Publisher',nameAr:'ناشر',profile:'publisher',permissions:publisher},
-  {id:'broadcaster',nameEn:'Broadcaster',nameAr:'مذيع',profile:'broadcaster',permissions:[...writer,'newsroom.announcements.read','newsroom.announcements.live']},
+  {id:'broadcaster',nameEn:'Broadcaster',nameAr:'مذيع',profile:'broadcaster',permissions:[...writer,'newsroom.announcements.read','newsroom.announcements.live','newsroom.analytics.website.read','newsroom.analytics.radio.read']},
   {id:'manager',nameEn:'Manager',nameAr:'مدير',profile:'manager',permissions:manager},
 ].map(value => Object.freeze({...value,permissions:Object.freeze(value.permissions)})));
 export function rolePermissions(raw) {

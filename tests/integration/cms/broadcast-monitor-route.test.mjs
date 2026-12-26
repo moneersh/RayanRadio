@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCmsWorker } from '../../../server/cms/worker.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
+import { ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
 
 const { Request } = globalThis;
 const origin = 'https://admin.rayanfm.net';
@@ -10,7 +11,7 @@ const admin = '/api/admin/analytics/radio/transfers';
 function setup({ signedIn = true, machine = true } = {}) {
   const calls = [], logs = [];
   const worker = createCmsWorker({ authenticate: async () => {
-    calls.push('manager'); if (!signedIn) throw new CmsError('sign_in_required', 401); return { email: 'manager@example.test', sub: 'manager' };
+    calls.push('owner'); if (!signedIn) throw new CmsError('sign_in_required', 401); return { email: ADMIN_EMAIL, sub: 'owner' };
   }, broadcastMonitor: {
     async authenticate() { calls.push('machine'); if (!machine) throw new CmsError('broadcast_monitor_auth_invalid', 403); return { runId: '1', attempt: 1 }; },
     async ingest(_env, input, identity) { calls.push({ input, identity }); return { accepted: true }; },
@@ -20,7 +21,7 @@ function setup({ signedIn = true, machine = true } = {}) {
 }
 const post = (body = '{}', headers = {}) => ({ method: 'POST', body, headers: { 'Content-Type': 'application/json', ...headers } });
 
-test('machine route authenticates before consuming JSON and never invokes manager/session authentication', async () => {
+test('machine route authenticates before consuming JSON and never invokes Owner/session authentication', async () => {
   const context = setup();
   const response = await context.request(internal, post('{"version":1}'));
   assert.equal(response.status, 200); assert.deepEqual(await response.json(), { accepted: true });
@@ -43,16 +44,16 @@ test('machine JSON boundary rejects methods, query, encoding, media type and byt
   assert.deepEqual(context.logs, []);
 });
 
-test('private manager GET supports selected history only after manager authentication', async () => {
+test('private Owner GET supports selected history only after Owner authentication', async () => {
   const context = setup();
   const response = await context.request(admin);
   assert.equal(response.status, 200); assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
-  assert.deepEqual(context.calls, ['manager', { selected: null }]);
+  assert.deepEqual(context.calls, ['owner', { selected: null }]);
   assert.equal((await context.request(admin + '?runId=47272321900&attempt=2')).status, 200);
   assert.deepEqual(context.calls.at(-1), { selected: { runId: '47272321900', attempt: 2 } });
   const denied = setup({ signedIn: false });
-  assert.equal((await denied.request(admin)).status, 401); assert.deepEqual(denied.calls, ['manager']);
+  assert.equal((await denied.request(admin)).status, 401); assert.deepEqual(denied.calls, ['owner']);
 });
 
 test('public aliases, cross-site access, writes, duplicate/unknown/incomplete history queries never read transfer data', async () => {
