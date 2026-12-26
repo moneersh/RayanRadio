@@ -17,6 +17,16 @@ Production setup is complete: the Owner authorized the project, both triggers ar
 4. Confirm installation logs show only the public audience/form ID and `installed:true`. Never copy or log the identity token. Confirm the project has one `onStaffFormSubmit` Form trigger and one ten-minute `retryStaffIntake` trigger. The installer queues recent pre-installation responses without forwarding them during setup.
 5. After the audience is pinned, `retryStaffIntake` can deliver queued response IDs. Failed/uncertain network calls retry the same immutable submission ID; the CMS prevents duplicate receipt emails. `queueRecentStaffResponses` can recover a missed trigger within its bounded seven-day window.
 
+## Checking and recovering missing responses
+
+The CMS response count covers imported records. Reloading the list does not fetch Google Forms directly. An empty pending list can mean every imported response was reviewed, or that a response has not reached the CMS yet.
+
+Run `inspectStaffIntake` in the bound project as the station Owner to inspect aggregate delivery states and sanitized failure reasons. It does not log staff contact details, response IDs, tokens or provider response bodies. Compare these counts with the native Form and the CMS before attempting recovery.
+
+After correcting the reported cause, `requeueReviewedStaffResponses` queues reviewed attention records from the most recent 50 responses within seven days. It preserves each original response ID and timestamp, skips completed deliveries and known conflicts, and does not transmit during recovery. Run `retryStaffIntake` to deliver queued responses, then verify their pending records in the CMS. Existing accepted responses, profiles, memberships and notification receipts must remain unchanged. Review older or conflicting responses separately rather than clearing state or generating replacement IDs.
+
+Private staff contacts accept Facebook's HTTPS `/share/<id>/` links as well as normal profile links. This does not change the stricter links accepted for public staff biographies. Deploy the shared validation update to both the CMS and private contact Worker before recovering affected responses, so a subsequently accepted contact can synchronize to Google Contacts.
+
 Creating or publishing the form does not activate forwarding or email delivery. The Google grant, installed triggers and exact Worker audience/form pins must all be in place. Do not submit fake production staff details or send live test mail as a deployment check. Use a controlled real submission only when explicitly authorized, then inspect its CMS and delivery records.
 
 CMS ingestion creates a pending profile and two receipt-email jobs. The Owner separately accepts its contact information; this never grants a role or CMS sign-in. Contact synchronization uses the private **Staff** label and the existing station Google account. Public staff biographies and HR access stay separate.

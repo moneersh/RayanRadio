@@ -65,6 +65,22 @@ test('Staff sync receipts deduplicate retries and retain only hashes, resource I
   assert.equal(f.sqlite.prepare('SELECT lease_token FROM staff_google_state').get().lease_token, null);
 });
 
+test('private Staff contact and receipt services accept Facebook share links and deduplicate original delivery IDs', async t => {
+  const f = fixture(t);
+  const socialLinks = { ...f.input.socialLinks, facebook: 'https://www.facebook.com/share/1AbC234def/' };
+  const contact = { ...f.input, socialLinks };
+  assert.equal((await f.call(contact)).status, 200);
+  assert.equal((await f.call(contact)).status, 200);
+  const resolved = f.calls.filter(call => call.kind === 'resolve');
+  assert.equal(resolved.length, 1); assert.equal(resolved[0].input.socialLinks.facebook, socialLinks.facebook);
+  const received = f.email('staff_submission_received', { socialLinks });
+  const owner = f.email('staff_submission_owner', { socialLinks });
+  for (const input of [received, owner, received, owner]) assert.equal((await f.call(input, { path: '/submission-email' })).status, 200);
+  assert.equal(f.calls.filter(call => call.kind === 'mail').length, 2);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM staff_directory_receipts').get().n, 1);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM hr_notification_receipts').get().n, 2);
+});
+
 test('Staff jobs reuse canonical contact ownership established by recruitment', async t => {
   const f = fixture(t);
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(f.input.email)))).map(byte => byte.toString(16).padStart(2, '0')).join('');

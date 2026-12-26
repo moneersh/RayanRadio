@@ -8,6 +8,7 @@ import { handleNewsroomAdmin,newsroomIdentity } from '../../../server/cms/newsro
 import { createStaffDirectory,ingestStaffIntake,readStaffProfile } from '../../../server/cms/newsroom-staff.mjs';
 import { createStaffDirectoryJobs } from '../../../server/cms/staff-directory-jobs.mjs';
 import { STAFF_PROFILE_SOCIAL_PLATFORMS,emptyStaffProfileSocialLinks,normalizeStaffProfile,normalizeStaffProfileSocialLinks } from '../../../shared/newsroom-staff.mjs';
+import { normalizeStaffSocialLink } from '../../../shared/staff-social-links.mjs';
 
 const base='https://admin.rayanfm.net/api/admin/newsroom';
 const owner={email:ADMIN_EMAIL,platformOwner:true,newsroomRole:'owner',newsroomPermissions:new Set(['newsroom.access'])};
@@ -42,6 +43,40 @@ test('private profile validation supports bilingual names and twelve safe social
   for(const link of ['javascript:alert(1)','https://user:pass@example.test/','https://example.test/\nunsafe','https://example.test/%0aunsafe'])assert.equal(normalizeStaffProfileSocialLinks({website:link}),null);
   assert.equal(normalizeStaffProfileSocialLinks({tiktok:'https://example.test/@staff'}),null);assert.equal(normalizeStaffProfileSocialLinks({unknown:'https://example.test'}),null);
   assert.equal(normalizeStaffProfileSocialLinks({x:'https://x.com/intent/tweet'}),null);assert.equal(normalizeStaffProfileSocialLinks({linkedin:'https://linkedin.com/in/a'}).linkedin,'https://linkedin.com/in/a');
+});
+
+test('private profiles accept only exact Facebook share links while public profile links remain strict',()=>{
+  for(const [link,expected] of [
+    ['https://www.facebook.com/share/1AbC234def/','https://www.facebook.com/share/1AbC234def/'],
+    ['https://facebook.com/share/AbC09','https://facebook.com/share/AbC09'],
+    ['https://m.facebook.com/share/AbC09/','https://m.facebook.com/share/AbC09/'],
+    ['HTTPS://WWW.FACEBOOK.COM/share/AbC09/','https://www.facebook.com/share/AbC09/'],
+  ]){
+    assert.equal(normalizeStaffProfile(profile({socialLinks:{facebook:link}})).socialLinks.facebook,expected,link);
+    assert.equal(normalizeStaffSocialLink('facebook',link),null,link);
+  }
+  for(const link of [
+    'http://www.facebook.com/share/AbC09/','//www.facebook.com/share/AbC09/',
+    'javascript:https://www.facebook.com/share/AbC09/','https://example.test/share/AbC09/',
+    'https://www.facebook.com.example.test/share/AbC09/','https://www.facebook.com@evil.test/share/AbC09/',
+    'https://user:pass@www.facebook.com/share/AbC09/','https://@www.facebook.com/share/AbC09/',
+    'https://www.facebook.com:443/share/AbC09/','https://www.facebook.com:8443/share/AbC09/',
+    'https://www.facebook.com/share/AbC09/?mibextid=test','https://www.facebook.com/share/AbC09/?',
+    'https://www.facebook.com/share/AbC09/#profile','https://www.facebook.com/share/AbC09/#',
+    'https://www.facebook.com/share/','https://www.facebook.com/Share/AbC09/',
+    'https://www.facebook.com//share/AbC09/','https://www.facebook.com/share//AbC09/',
+    'https://www.facebook.com/share/AbC09//','https://www.facebook.com/share/AbC09/extra',
+    'https://www.facebook.com/share/r/AbC09/','https://www.facebook.com/share/p/AbC09/',
+    'https://www.facebook.com/share/Ab_C09/','https://www.facebook.com/share/Ab-C09/',
+    'https://www.facebook.com/share/%41bC09/','https://www.facebook.com/%73hare/AbC09/',
+    'https://www.facebook.com/share/AbC09%2f/','https://www.facebook.com/share/./AbC09/',
+    'https://www.facebook.com/share/AbC09/../Other/','https://www.facebook.com/share/AbC09/\n',
+    'https://www.facebook.com/share.php?id=123','https://www.facebook.com/sharer.php?u=https://example.test',
+    'https://www.facebook.com/login','https://www.facebook.com/dialog/share',
+  ])assert.equal(normalizeStaffProfileSocialLinks({facebook:link}),null,link);
+  const canonical='https://www.facebook.com/profile.php?id=12345';
+  assert.equal(normalizeStaffProfileSocialLinks({facebook:canonical}).facebook,canonical);
+  assert.equal(normalizeStaffSocialLink('facebook',canonical),canonical);
 });
 
 test('staff directory migration preserves existing assignments and content without seeding contacts or messages',t=>{
@@ -131,6 +166,26 @@ test('intake receipt is idempotent, sends two queued receipts and grants no prof
   for(const extra of [{consent:false},{role:'owner'},{phone:''},{submittedAt:'2026-02-30T12:00:00.000Z'},{submissionId:'../bad'}])await assert.rejects(ingestStaffIntake(f.env,intake({submissionId:'invalid-response',...extra}),{now:f.now}));
   const list=await json(await f.call('/intake'));assert.equal(list.submissions[0].state,'pending');assert.equal(list.submissions[0].profileRevision,null);assert.match(list.integration.folderUrl,/1AVB193M6yBuEDKH3qGmtvPbUnUXszYA-/);
   assert.equal(list.integration.intakeEnabled,false);f.env.STAFF_INTAKE_GOOGLE_AUDIENCE='123-staff.apps.googleusercontent.com';f.env.STAFF_INTAKE_FORM_ID='form-456';assert.equal((await json(await f.call('/intake'))).integration.intakeEnabled,true);
+});
+
+test('Facebook share intake retains its source response ID and stable receipt jobs through retries and Owner acceptance',async t=>{
+  const f=fixture();t.after(f.close);
+  const input=intake({submissionId:'original-Google-response-123',socialLinks:{facebook:'https://www.facebook.com/share/1AbC234def/'}});
+  const first=await ingestStaffIntake(f.env,input,{now:f.now});assert.equal(first.submissionId,input.submissionId);assert.equal(first.duplicate,false);
+  const receiptJobs=f.records('newsroom_staff_jobs');assert.equal(receiptJobs.length,2);
+  assert.equal((await ingestStaffIntake(f.env,input,{now:f.now})).duplicate,true);
+  assert.deepEqual(f.records('newsroom_staff_jobs'),receiptJobs);assert.equal(f.records('newsroom_staff_intake').length,1);
+  const list=await json(await f.call('/intake'));assert.equal(list.submissions[0].state,'pending');assert.equal(list.submissions[0].submissionId,input.submissionId);assert.equal(list.submissions[0].socialLinks.facebook,input.socialLinks.facebook);
+  assert.equal(f.records('newsroom_staff_profiles').length,0);assert.equal(f.records('newsroom_memberships').length,0);
+  const accepted=await json(await f.call('/intake/'+input.submissionId+'/accept','POST',{revision:1,profileRevision:null}));assert.equal(accepted.profile.socialLinks.facebook,input.socialLinks.facebook);
+  const acceptedJobs=f.records('newsroom_staff_jobs');assert.equal(acceptedJobs.length,3);assert.equal(acceptedJobs.filter(row=>row.kind==='contact').length,1);
+  assert.equal((await ingestStaffIntake(f.env,input,{now:f.now})).duplicate,true);assert.deepEqual(f.records('newsroom_staff_jobs'),acceptedJobs);
+  const delivered=[];f.env.STAFF_DIRECTORY={async fetch(request){delivered.push({path:new URL(request.url).pathname,payload:await request.json()});return Response.json({success:true});}};
+  const jobs=createStaffDirectoryJobs({now:f.now});assert.equal((await jobs.drain(f.env,10)).processed,3);
+  assert.equal((await jobs.drain(f.env,10)).processed,0);assert.equal(delivered.length,3);
+  assert.deepEqual(new Set(delivered.filter(value=>value.path==='/submission-email').map(value=>value.payload.notificationId)),new Set(receiptJobs.map(row=>row.id)));
+  for(const delivery of delivered)assert.equal(delivery.payload.socialLinks.facebook,input.socialLinks.facebook);
+  assert.equal(delivered.find(value=>value.path==='/contact').payload.profileRevision,1);assert.equal(f.records('newsroom_memberships').length,0);
 });
 
 test('intake notification outbox failure rolls back a submission and audit as one transaction',async t=>{

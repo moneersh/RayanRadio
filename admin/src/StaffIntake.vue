@@ -14,6 +14,9 @@ const filter = ref<StaffIntakeSubmission['state']>('pending');
 const visible = computed(() => submissions.value.filter(value => value.state === filter.value));
 const pendingCount = computed(() => submissions.value.filter(value => value.state === 'pending').length);
 const loading = ref(false);
+const hasLoaded = ref(false);
+const loadFailed = ref(false);
+const responseCountKnown = computed(() => hasLoaded.value && !loadFailed.value && !loading.value);
 const operation = ref('');
 const problem = ref('');
 const notice = ref('');
@@ -44,13 +47,13 @@ function submittedAt(value: string) {
 }
 async function load() {
   if (!allowed.value || busy.value) return;
-  loading.value = true; problem.value = ''; controller?.abort(); controller = new AbortController();
+  loading.value = true; loadFailed.value = false; problem.value = ''; controller?.abort(); controller = new AbortController();
   try {
     const result = await newsroomApi.staffIntake(controller.signal);
     if (!alive) return;
     if (!Array.isArray(result.submissions) || !result.integration) throw Error('Invalid staff responses');
-    submissions.value = result.submissions; integration.value = result.integration; confirmation.value = null;
-  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+    submissions.value = result.submissions; integration.value = result.integration; confirmation.value = null; hasLoaded.value = true;
+  } catch (error) { if (alive) { problem.value = newsroomFailure(error, props.locale); loadFailed.value = true; } }
   finally { if (alive) loading.value = false; }
 }
 async function reload() {
@@ -140,7 +143,7 @@ defineExpose({ reload });
       {{ t('The Google form connection is waiting for activation. Automatic form imports and submission emails will start after activation. You can still save staff contact details and queue Google Contacts synchronization.', 'ينتظر ربط استمارة Google التفعيل. سيبدأ استيراد الردود وإرسال رسائل تأكيدها تلقائياً بعد التفعيل. يمكنك حالياً حفظ بيانات اتصال الموظفين وإضافتها إلى قائمة المزامنة مع جهات اتصال Google.') }}
     </p>
     <p
-      v-if="!loading && !integration.formUrl"
+      v-if="responseCountKnown && !integration.formUrl"
       class="newsroom-help"
     >
       {{ t('The staff form link will appear here once it is connected.', 'سيظهر رابط استمارة الموظفين هنا بعد ربطها.') }}
@@ -151,6 +154,11 @@ defineExpose({ reload });
       role="alert"
     >
       {{ problem }}
+    </p><p
+      v-if="loadFailed && hasLoaded"
+      class="newsroom-help"
+    >
+      {{ t('The response list could not be refreshed. Previously loaded responses are shown.', 'تعذّر تحديث قائمة الردود. تُعرض الردود المحمّلة سابقاً.') }}
     </p><p
       v-if="notice"
       class="newsroom-notice"
@@ -170,7 +178,7 @@ defineExpose({ reload });
         :disabled="busy || accessBusy"
       >
         <option value="pending">
-          {{ t('Pending review', 'بانتظار المراجعة') }} · {{ pendingCount }}
+          {{ t('Pending review', 'بانتظار المراجعة') }}{{ responseCountKnown ? ` · ${pendingCount}` : '' }}
         </option><option value="accepted">
           {{ t('Accepted', 'مقبولة') }}
         </option><option value="dismissed">
@@ -293,7 +301,7 @@ defineExpose({ reload });
       </li>
     </ul>
     <p
-      v-if="!loading && !visible.length"
+      v-if="responseCountKnown && !visible.length"
       class="newsroom-help"
     >
       {{ filter === 'pending' ? t('No staff responses are waiting for review.', 'لا توجد ردود موظفين بانتظار المراجعة.') : t('No responses in this group.', 'لا توجد ردود في هذه المجموعة.') }}

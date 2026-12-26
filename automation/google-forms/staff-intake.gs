@@ -12,6 +12,7 @@ var STAFF_INTAKE_STATE = 'rayan.staff.intake.state.';
 var STAFF_INTAKE_MAX_RECORDS = 500;
 var STAFF_INTAKE_MAX_ATTEMPTS = 8;
 var STAFF_INTAKE_MAX_BATCH = 5;
+var STAFF_INTAKE_REASONS = ['delivery_started', 'response_invalid', 'identity_unavailable', 'network_error', 'received', 'invalid_acknowledgement', 'http_invalid', 'http_conflict', 'http_rejected', 'http_error', 'attempt_limit', 'owner_requeued'];
 var STAFF_INTAKE_ATTENTION = 'Rayan FM staff intake needs owner attention. Review the private form and script configuration.';
 var STAFF_INTAKE_CONSENT = 'I confirm my details are accurate and agree to Rayan FM storing them privately and syncing my staff profile to its Google Contacts. | أؤكد صحة معلوماتي وأوافق على حفظها بشكل خاص ومزامنتها مع جهات اتصال فريق الريان.';
 var STAFF_INTAKE_FIELDS = {
@@ -65,13 +66,19 @@ function staffIntakeIdentity_() {
   return { token: token, audience: claims.aud };
 }
 
-function staffIntakeItems_(form, saved) {
-  var items = form.getItems(), ids = {}, used = {};
+function staffIntakeItemMetadata_(form) {
+  return form.getItems().map(function (item) {
+    return { item: item, id: String(item.getId()), title: item.getTitle(), type: item.getType() };
+  });
+}
+
+function staffIntakeItems_(form, saved, metadata) {
+  var items = metadata || staffIntakeItemMetadata_(form), ids = {}, used = {};
   Object.keys(STAFF_INTAKE_FIELDS).forEach(function (key) {
-    var matches = items.filter(function (item) { return item.getTitle() === STAFF_INTAKE_FIELDS[key]; });
+    var matches = items.filter(function (item) { return item.title === STAFF_INTAKE_FIELDS[key]; });
     if (matches.length !== 1) throw new Error(STAFF_INTAKE_ATTENTION);
-    var item = matches[0], id = String(item.getId());
-    if (!/^-?\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || used[id] || item.getType() !== (key === 'consent' ? FormApp.ItemType.CHECKBOX : FormApp.ItemType.TEXT)
+    var item = matches[0], id = item.id;
+    if (!/^-?\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || used[id] || item.type !== (key === 'consent' ? FormApp.ItemType.CHECKBOX : FormApp.ItemType.TEXT)
       || saved && saved[key] !== id) throw new Error(STAFF_INTAKE_ATTENTION);
     ids[key] = id; used[id] = true;
   });
@@ -96,12 +103,11 @@ function installStaffIntake() {
     if (!form || form.getId() !== STAFF_INTAKE_FORM_ID || form.collectsEmail() !== true) throw new Error(STAFF_INTAKE_ATTENTION);
     lock.waitLock(30000); held = true;
     form.setAllowResponseEdits(false); form.setPublishingSummary(false);
-    var ids = staffIntakeItems_(form), properties = PropertiesService.getScriptProperties();
+    var metadata = staffIntakeItemMetadata_(form), ids = staffIntakeItems_(form, null, metadata), properties = PropertiesService.getScriptProperties();
     var old;
     try { old = JSON.parse(properties.getProperty(STAFF_INTAKE_CONFIG) || 'null'); } catch (_error) { old = null; }
-    var items = form.getItems();
     Object.keys(ids).forEach(function (key) {
-      var item = items.filter(function (candidate) { return String(candidate.getId()) === ids[key]; })[0];
+      var item = metadata.filter(function (candidate) { return candidate.id === ids[key]; })[0].item;
       if (key === 'consent') {
         item.asCheckboxItem().setChoiceValues([STAFF_INTAKE_CONSENT]).showOtherOption(false).setRequired(true);
       } else {
@@ -146,9 +152,13 @@ function staffIntakeState_(properties, id) {
   if (raw === null) return { attempts: 0, nextAttempt: 0, updatedAt: Date.now(), status: 'pending' };
   var value;
   try { value = JSON.parse(raw); } catch (_error) { throw new Error(STAFF_INTAKE_ATTENTION); }
-  if (!value || ['pending', 'sent', 'attention'].indexOf(value.status) < 0 || !Number.isSafeInteger(value.attempts)
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some(function (key) { return ['attempts', 'nextAttempt', 'updatedAt', 'status', 'reason', 'httpStatus'].indexOf(key) < 0; })
+    || ['pending', 'sent', 'attention'].indexOf(value.status) < 0 || !Number.isSafeInteger(value.attempts)
     || value.attempts < 0 || value.attempts > STAFF_INTAKE_MAX_ATTEMPTS || !Number.isSafeInteger(value.nextAttempt)
-    || !Number.isSafeInteger(value.updatedAt)) throw new Error(STAFF_INTAKE_ATTENTION);
+    || !Number.isSafeInteger(value.updatedAt)
+    || value.reason !== undefined && STAFF_INTAKE_REASONS.indexOf(value.reason) < 0
+    || value.httpStatus !== undefined && (!Number.isSafeInteger(value.httpStatus) || value.httpStatus < 100 || value.httpStatus > 599)) throw new Error(STAFF_INTAKE_ATTENTION);
   return value;
 }
 
@@ -205,22 +215,28 @@ function staffIntakeDeliver_(form, config, properties, id) {
   if (state.status !== 'pending') { properties.deleteProperty(STAFF_INTAKE_QUEUE + id); return false; }
   if (state.nextAttempt > now) return false;
   if (state.attempts >= STAFF_INTAKE_MAX_ATTEMPTS) {
-    state.status = 'attention'; state.updatedAt = now; properties.setProperty(STAFF_INTAKE_STATE + id, JSON.stringify(state));
+    state.status = 'attention'; state.reason = state.reason || 'attempt_limit'; state.updatedAt = now; properties.setProperty(STAFF_INTAKE_STATE + id, JSON.stringify(state));
     properties.deleteProperty(STAFF_INTAKE_QUEUE + id); return true;
   }
-  state.attempts++; state.updatedAt = now;
+  state.attempts++; state.updatedAt = now; state.reason = 'delivery_started'; delete state.httpStatus;
   properties.setProperty(STAFF_INTAKE_STATE + id, JSON.stringify(state));
-  var terminal = false, success = false, prepared = false;
+  var terminal = false, success = false, prepared = false, reason = 'response_invalid';
   try {
     var response = form.getResponse(id);
     if (!response || response.getId() !== id) throw new Error(STAFF_INTAKE_ATTENTION);
-    var payload = staffIntakeEnvelope_(form, response, config), identity = staffIntakeIdentity_();
-    prepared = true;
+    var payload = staffIntakeEnvelope_(form, response, config);
+    reason = 'identity_unavailable';
+    var identity = staffIntakeIdentity_();
+    prepared = true; reason = 'network_error';
     var received = UrlFetchApp.fetch(STAFF_INTAKE_ENDPOINT, { method: 'post', contentType: 'application/json',
       headers: { Authorization: 'Bearer ' + identity.token }, payload: JSON.stringify(payload),
       followRedirects: false, muteHttpExceptions: true });
     var status = received.getResponseCode();
+    if (!Number.isSafeInteger(status) || status < 100 || status > 599) throw new Error(STAFF_INTAKE_ATTENTION);
+    state.httpStatus = status;
+    reason = status === 400 ? 'http_invalid' : status === 409 ? 'http_conflict' : status === 401 || status === 403 ? 'http_rejected' : 'http_error';
     if (status === 200) {
+      reason = 'invalid_acknowledgement';
       var body = received.getContentText();
       if (typeof body === 'string' && body.length <= 1024) {
         try { var result = JSON.parse(body); success = !!result && !Array.isArray(result) && result.received === true && result.submissionId === id; }
@@ -229,6 +245,7 @@ function staffIntakeDeliver_(form, config, properties, id) {
     }
     terminal = status === 400 || status === 409;
   } catch (_error) { terminal = !prepared; /* No exception, token, profile or provider body is logged. */ }
+  state.reason = success ? 'received' : reason;
   if (success) state.status = 'sent';
   else if (terminal || state.attempts >= STAFF_INTAKE_MAX_ATTEMPTS) state.status = 'attention';
   else state.nextAttempt = now + Math.min(6 * 3600000, 10 * 60000 * Math.pow(2, state.attempts - 1));
@@ -283,9 +300,13 @@ function retryStaffIntake() {
   finally { if (held) lock.releaseLock(); }
 }
 
-function staffIntakeBackfill_(form, properties) {
+function staffIntakeRecentResponses_(form) {
   var responses = form.getResponses(new Date(Date.now() - 7 * 86400000));
-  responses.sort(function (left, right) { return right.getTimestamp().getTime() - left.getTimestamp().getTime(); }).slice(0, 50).forEach(function (response) {
+  return responses.sort(function (left, right) { return right.getTimestamp().getTime() - left.getTimestamp().getTime(); }).slice(0, 50);
+}
+
+function staffIntakeBackfill_(form, properties) {
+  staffIntakeRecentResponses_(form).forEach(function (response) {
     var id = staffIntakeId_(response.getId());
     if (staffIntakeState_(properties, id).status === 'pending') staffIntakeEnqueue_(properties, id);
   });
@@ -297,4 +318,74 @@ function queueRecentStaffResponses() {
     var form = staffIntakeForm_(), properties = PropertiesService.getScriptProperties();
     staffIntakeConfig_(form, properties); staffIntakeBackfill_(form, properties);
   } catch (_error) { throw new Error(STAFF_INTAKE_ATTENTION); }
+}
+
+/**
+ * Run explicitly only after the Owner reviews the recent failed responses and
+ * fixes their cause. Legacy attention records have no reason; this deliberate
+ * recovery includes them. Known conflicts and completed deliveries never reset.
+ * At most the latest 50 responses in seven days are queued, without forwarding.
+ */
+function requeueReviewedStaffResponses() {
+  var lock = LockService.getScriptLock(), held = false;
+  try {
+    var form = staffIntakeForm_(), properties = PropertiesService.getScriptProperties();
+    staffIntakeIdentity_();
+    lock.waitLock(30000); held = true;
+    var config = staffIntakeConfig_(form, properties);
+    var summary = { examined: 0, requeued: 0, legacyRequeued: 0, conflicts: 0, skipped: 0, invalid: 0 };
+    staffIntakeRecentResponses_(form).forEach(function (response) {
+      summary.examined++;
+      try {
+        var id = staffIntakeId_(response.getId()), state = staffIntakeState_(properties, id);
+        if (state.status !== 'attention') { summary.skipped++; return; }
+        if (state.httpStatus === 409 || state.reason === 'http_conflict') { summary.conflicts++; return; }
+        // Re-read and validate the original response; never rewrite its data,
+        // collected email, consent, response ID or original submission time.
+        staffIntakeEnvelope_(form, response, config);
+        var legacy = state.reason === undefined && state.httpStatus === undefined;
+        staffIntakeEnqueue_(properties, id);
+        properties.setProperty(STAFF_INTAKE_STATE + id, JSON.stringify({ attempts: 0, nextAttempt: 0,
+          updatedAt: Date.now(), status: 'pending', reason: 'owner_requeued' }));
+        summary.requeued++; if (legacy) summary.legacyRequeued++;
+      } catch (_error) { summary.invalid++; }
+    });
+    Logger.log(JSON.stringify(summary)); return summary;
+  } catch (_error) { throw new Error(STAFF_INTAKE_ATTENTION); }
+  finally { if (held) lock.releaseLock(); }
+}
+
+/** Owner-only aggregate health check. No response IDs, answers or tokens log. */
+function inspectStaffIntake() {
+  var lock = LockService.getScriptLock(), held = false;
+  try {
+    staffIntakeOwner_();
+    var form = FormApp.getActiveForm();
+    if (!form || form.getId() !== STAFF_INTAKE_FORM_ID) throw new Error(STAFF_INTAKE_ATTENTION);
+    lock.waitLock(30000); held = true;
+    var properties = PropertiesService.getScriptProperties();
+    var summary = { configured: false, formSettingsValid: form.collectsEmail() === true && form.canEditResponse() === false && form.isPublishingSummary() === false,
+      submitTriggers: 0, retryTriggers: 0, queued: 0, pending: 0, sent: 0, attention: 0, legacyAttention: 0, invalidRecords: 0, reasons: {}, httpStatuses: {} };
+    try { staffIntakeConfig_(form, properties); summary.configured = true; } catch (_error) { /* The summary remains useful when question configuration needs attention. */ }
+    ScriptApp.getProjectTriggers().forEach(function (trigger) {
+      if (trigger.getHandlerFunction() === 'onStaffFormSubmit' && trigger.getEventType() === ScriptApp.EventType.ON_FORM_SUBMIT
+        && trigger.getTriggerSource() === ScriptApp.TriggerSource.FORMS && trigger.getTriggerSourceId() === STAFF_INTAKE_FORM_ID) summary.submitTriggers++;
+      if (trigger.getHandlerFunction() === 'retryStaffIntake' && trigger.getEventType() === ScriptApp.EventType.CLOCK
+        && trigger.getTriggerSource() === ScriptApp.TriggerSource.CLOCK) summary.retryTriggers++;
+    });
+    Object.keys(properties.getProperties()).forEach(function (key) {
+      var stateKey = key.indexOf(STAFF_INTAKE_STATE) === 0, queueKey = key.indexOf(STAFF_INTAKE_QUEUE) === 0;
+      if (!stateKey && !queueKey) return;
+      try {
+        var id = staffIntakeId_(key.slice(stateKey ? STAFF_INTAKE_STATE.length : STAFF_INTAKE_QUEUE.length));
+        if (queueKey) { summary.queued++; return; }
+        var state = staffIntakeState_(properties, id); summary[state.status]++;
+        if (state.status === 'attention' && state.reason === undefined && state.httpStatus === undefined) summary.legacyAttention++;
+        if (state.reason !== undefined) summary.reasons[state.reason] = (summary.reasons[state.reason] || 0) + 1;
+        if (state.httpStatus !== undefined) summary.httpStatuses[state.httpStatus] = (summary.httpStatuses[state.httpStatus] || 0) + 1;
+      } catch (_error) { summary.invalidRecords++; }
+    });
+    Logger.log(JSON.stringify(summary)); return summary;
+  } catch (_error) { throw new Error(STAFF_INTAKE_ATTENTION); }
+  finally { if (held) lock.releaseLock(); }
 }

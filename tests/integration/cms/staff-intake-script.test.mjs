@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { normalizeStaffProfile } from '../../../shared/newsroom-staff.mjs';
 
 const source = readFileSync(new URL('../../../automation/google-forms/staff-intake.gs', import.meta.url), 'utf8');
 const manifest = JSON.parse(readFileSync(new URL('../../../automation/google-forms/appsscript.json', import.meta.url), 'utf8'));
@@ -208,6 +209,8 @@ test('400/409 responses become terminal attention, expose no body and never retr
     f.setFetch(() => ({ getResponseCode: () => status, getContentText: () => { bodyReads++; return 'private-server-body'; } }));
     assert.throws(() => f.submit(response), error => error.message === f.context.STAFF_INTAKE_ATTENTION);
     assert.equal(f.state(response.getId()).status, 'attention'); assert.equal(bodyReads, 0);
+    assert.equal(f.state(response.getId()).httpStatus, status);
+    assert.equal(f.state(response.getId()).reason, status === 409 ? 'http_conflict' : 'http_invalid');
     f.advance(86400000); f.retry(); f.submit(response); assert.equal(f.requests.length, 1);
     assert.equal(f.logs.some(value => value.includes('private-server-body')), false); assert.equal(f.isHeld(), false);
   }
@@ -233,6 +236,7 @@ test('invalid consent, absent collected email and unsafe profile values never re
     const f = fixture(); f.install(); const response = f.addResponse(options);
     assert.throws(() => f.submit(response), error => error.message === f.context.STAFF_INTAKE_ATTENTION);
     assert.equal(f.requests.length, 0); assert.equal(f.state(response.getId()).status, 'attention'); assert.equal(f.isHeld(), false);
+    assert.equal(f.state(response.getId()).reason, 'response_invalid');
   }
 });
 
@@ -257,4 +261,119 @@ test('manual backfill is seven-day and fifty-response bounded and preserves term
   f.props.setProperty(f.context.STAFF_INTAKE_STATE + 'recent-59', JSON.stringify({ status: 'attention', attempts: 1, nextAttempt: 0, updatedAt: Date.now() }));
   f.props.deleteProperty(f.context.STAFF_INTAKE_QUEUE + 'recent-59'); f.context.queueRecentStaffResponses();
   assert.equal(f.properties.has(f.context.STAFF_INTAKE_QUEUE + 'recent-59'), false);
+});
+
+test('question validation reads each native item metadata once and still detects changed titles and IDs', () => {
+  const f = fixture(), calls = { getId: 0, getTitle: 0, getType: 0 };
+  for (const item of f.items) for (const method of Object.keys(calls)) {
+    const original = item[method]; item[method] = function () { calls[method]++; return original.call(this); };
+  }
+  f.install(); assert.deepEqual(calls, { getId: 16, getTitle: 16, getType: 16 });
+  for (const key of Object.keys(calls)) calls[key] = 0;
+  f.context.staffIntakeConfig_(f.form, f.props); assert.deepEqual(calls, { getId: 16, getTitle: 16, getType: 16 });
+  f.items[0].id++;
+  assert.throws(() => f.context.staffIntakeConfig_(f.form, f.props), error => error.message === f.context.STAFF_INTAKE_ATTENTION);
+});
+
+test('Owner recovery explicitly requeues reviewed 400 failures without sending and preserves immutable delivery identity', () => {
+  const f = fixture(); f.install(); const response = f.addResponse({ overrides: { facebook: 'https://www.facebook.com/share/AbCdEf1234/' } });
+  f.setFetch(() => ({ getResponseCode: () => 400, getContentText: () => 'private rejected answer' }));
+  assert.throws(() => f.submit(response)); const originalPayload = f.requests[0].input.payload;
+  f.context.queueRecentStaffResponses(); f.retry(); assert.equal(f.requests.length, 1);
+  const summary = plain(f.context.requeueReviewedStaffResponses());
+  assert.deepEqual(summary, { examined: 1, requeued: 1, legacyRequeued: 0, conflicts: 0, skipped: 0, invalid: 0 });
+  assert.equal(f.requests.length, 1); assert.equal(f.state(response.getId()).status, 'pending');
+  assert.equal(f.state(response.getId()).attempts, 0); assert.equal(f.state(response.getId()).reason, 'owner_requeued');
+  f.setFetch(undefined); f.retry();
+  assert.equal(f.requests.length, 2); assert.equal(f.requests[1].input.payload, originalPayload);
+  assert.equal(f.state(response.getId()).status, 'sent'); assert.equal(f.state(response.getId()).reason, 'received');
+  assert.equal(f.state(response.getId()).httpStatus, 200);
+  f.context.requeueReviewedStaffResponses(); f.retry(); assert.equal(f.requests.length, 2);
+  for (const log of f.logs) for (const privateValue of ['PrivateFirst', 'verified@example.test', response.getId(), 'AbCdEf1234']) assert.equal(log.includes(privateValue), false);
+});
+
+test('explicit legacy recovery is bounded, skips sent and conflict states, and validates original consent', () => {
+  const f = fixture(); f.install();
+  const store = (id, changes = {}) => f.props.setProperty(f.context.STAFF_INTAKE_STATE + id,
+    JSON.stringify({ status: 'attention', attempts: 1, nextAttempt: 0, updatedAt: 1, reason: 'http_invalid', httpStatus: 400, ...changes }));
+  const old = f.addResponse({ id: 'older-than-window', timestamp: new Date('2026-12-10T00:00:00Z') }); store(old.getId());
+  for (let n = 0; n < 60; n++) {
+    const response = f.addResponse({ id: 'recent-' + n, timestamp: new Date(Date.parse('2026-12-25T17:00:00Z') + n * 1000),
+      overrides: n === 55 ? { consent: [] } : {} }); store(response.getId());
+  }
+  store('recent-59', { httpStatus: 409 }); store('recent-58', { reason: 'http_conflict' });
+  store('recent-57', { status: 'sent', reason: 'received', httpStatus: 200 }); store('recent-56', { status: 'pending' });
+  f.props.setProperty(f.context.STAFF_INTAKE_STATE + 'recent-54', JSON.stringify({ status: 'attention', attempts: 1, nextAttempt: 0, updatedAt: 1 }));
+  const summary = plain(f.context.requeueReviewedStaffResponses());
+  assert.deepEqual(summary, { examined: 50, requeued: 45, legacyRequeued: 1, conflicts: 2, skipped: 2, invalid: 1 });
+  assert.equal(f.requests.length, 0); assert.equal(f.state('recent-54').reason, 'owner_requeued');
+  for (const id of ['older-than-window', 'recent-0', 'recent-9', 'recent-58', 'recent-59', 'recent-55']) {
+    assert.equal(f.state(id).status, 'attention'); assert.equal(f.properties.has(f.context.STAFF_INTAKE_QUEUE + id), false);
+  }
+  assert.equal(f.state('recent-57').status, 'sent'); assert.equal(f.state('recent-56').attempts, 1);
+  assert.equal(f.context.requeueReviewedStaffResponses().requeued, 0); assert.equal(f.isHeld(), false);
+});
+
+test('Owner recovery requires the exact owner, form configuration, valid SDK identity and an available lock', () => {
+  for (const change of [f => f.setEffectiveUser('other@example.test'), f => f.setClaims({ email: 'other@example.test' }),
+    f => { f.form.id = 'wrong-form'; }, f => { f.form.edits = true; }, f => { f.items[0].title = 'changed'; }, f => f.setBusy(true)]) {
+    const f = fixture(); f.install(); const response = f.addResponse();
+    f.props.setProperty(f.context.STAFF_INTAKE_STATE + response.getId(), JSON.stringify({ status: 'attention', attempts: 1, nextAttempt: 0, updatedAt: 1 }));
+    const before = JSON.stringify(Object.fromEntries(f.properties)); change(f);
+    assert.throws(() => f.context.requeueReviewedStaffResponses(), error => error.message === f.context.STAFF_INTAKE_ATTENTION);
+    assert.equal(JSON.stringify(Object.fromEntries(f.properties)), before); assert.equal(f.requests.length, 0); assert.equal(f.isHeld(), false);
+  }
+});
+
+test('aggregate diagnostics reports safe failure categories and trigger counts without answers, response IDs or network calls', () => {
+  const f = fixture(); f.install(); const response = f.addResponse({ id: 'private-response-id' });
+  f.setFetch(() => ({ getResponseCode: () => 400, getContentText: () => 'private provider body' }));
+  assert.throws(() => f.submit(response));
+  const state = { status: 'attention', attempts: 1, nextAttempt: 0, updatedAt: 1 };
+  f.props.setProperty(f.context.STAFF_INTAKE_STATE + 'private-legacy-id', JSON.stringify(state));
+  f.props.setProperty(f.context.STAFF_INTAKE_STATE + 'private-corrupt-id', JSON.stringify({ ...state, reason: 'private-untrusted-message' }));
+  f.props.setProperty(f.context.STAFF_INTAKE_STATE + 'private-extra-id', JSON.stringify({ ...state, email: 'private@example.test' }));
+  f.props.setProperty(f.context.STAFF_INTAKE_STATE + 'private-status-id', JSON.stringify({ ...state, httpStatus: 'private-http-text' }));
+  const pending = f.addResponse(); f.setBusy(true); f.submit(pending); f.setBusy(false);
+  const before = JSON.stringify(Object.fromEntries(f.properties)), requests = f.requests.length;
+  const summary = plain(f.context.inspectStaffIntake());
+  assert.deepEqual(summary, { configured: true, formSettingsValid: true, submitTriggers: 1, retryTriggers: 1, queued: 1,
+    pending: 0, sent: 0, attention: 2, legacyAttention: 1, invalidRecords: 3, reasons: { http_invalid: 1 }, httpStatuses: { 400: 1 } });
+  assert.equal(JSON.stringify(Object.fromEntries(f.properties)), before); assert.equal(f.requests.length, requests);
+  const output = f.logs.at(-1);
+  for (const secret of ['private-', 'PrivateFirst', 'PrivateLast', 'verified@example.test', '+963', 'Bearer', 'instagram.com']) assert.equal(output.includes(secret), false);
+  f.form.edits = true; f.items[0].title = 'changed';
+  const broken = f.context.inspectStaffIntake(); assert.equal(broken.configured, false); assert.equal(broken.formSettingsValid, false);
+  f.setEffectiveUser('other@example.test'); assert.throws(() => f.context.inspectStaffIntake()); assert.equal(f.isHeld(), false);
+});
+
+test('delivery records only allowlisted local and network failure reasons', () => {
+  const identity = fixture(); identity.install(); const response = identity.addResponse(); identity.setToken(null);
+  assert.throws(() => identity.submit(response)); assert.equal(identity.state(response.getId()).reason, 'identity_unavailable');
+  assert.equal(identity.state(response.getId()).httpStatus, undefined);
+  const network = fixture(); network.install(); const pending = network.addResponse();
+  network.setFetch(() => { throw Error('private network message'); }); network.submit(pending);
+  assert.equal(network.state(pending.getId()).reason, 'network_error'); assert.equal(network.state(pending.getId()).status, 'pending');
+  assert.equal(JSON.stringify(Object.fromEntries(network.properties)).includes('private network message'), false);
+});
+
+test('real CMS profile validation accepts generated copied social links and delivery retries preserve ID and timestamp', () => {
+  const f = fixture(); f.install(); const response = f.addResponse({ overrides: {
+    facebook: 'https://www.facebook.com/share/AbCdEf1234/',
+    instagram: 'https://www.instagram.com/rayanfm.90.2?igsh=YWJjZA%3D%3D',
+    youtube: 'https://www.youtube.com/@rayanfmradio?si=synthetic-test',
+    whatsapp: 'https://wa.me/963123456789?text=Hello',
+  } });
+  f.setFetch((_url, input) => {
+    const payload = JSON.parse(input.payload);
+    const { email, firstName, lastName, phone, socialLinks } = payload;
+    assert.ok(normalizeStaffProfile({ email, firstName, lastName, phone, socialLinks }, { requirePhone: true }));
+    return { getResponseCode: () => f.requests.length === 1 ? 503 : 200,
+      getContentText: () => JSON.stringify({ received: true, submissionId: payload.submissionId }) };
+  });
+  f.submit(response); assert.equal(f.state(response.getId()).status, 'pending');
+  f.advance(10 * 60000); f.retry(); assert.equal(f.state(response.getId()).status, 'sent');
+  assert.equal(f.requests.length, 2); assert.equal(f.requests[0].input.payload, f.requests[1].input.payload);
+  const payload = JSON.parse(f.requests[1].input.payload);
+  assert.equal(payload.submissionId, response.getId()); assert.equal(payload.submittedAt, '2026-12-25T18:00:00.000Z');
 });
