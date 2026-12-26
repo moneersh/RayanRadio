@@ -341,7 +341,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); clearTimeout(expiryT
             {{ selected.feedback }}
           </p>
           <fieldset :disabled="!editable || busy">
-            <label for="announcement-name">{{ t('Announcement name', 'اسم الإعلان') }}</label>
+            <label for="announcement-name">{{ t('Breaking news name', 'اسم الخبر العاجل') }}</label>
             <input
               id="announcement-name"
               v-model="form.name"
