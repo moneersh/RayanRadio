@@ -52,7 +52,7 @@ const loadingOlder = ref(false);
 const selected = ref<PublishingPost | null>(null);
 const draft = reactive(emptyPublishingDraft());
 const reviewerSelection = computed({
-  get: () => draft.reviewerEmail === PRIMARY_OWNER ? null : draft.reviewerEmail,
+  get: () => draft.reviewerEmail == null || draft.reviewerEmail === PRIMARY_OWNER ? null : draft.reviewerEmail,
   set: (value: string | null) => { draft.reviewerEmail = value; },
 });
 const staffReviewers = computed(() => {
@@ -160,6 +160,7 @@ const canTranslate = computed(() => Boolean(canAct('translate') && canTransition
   && translationReady.value));
 const translationWorking = computed(() => operation.value === 'save' || operation.value === 'translate');
 const socialLengths = computed(() => ({ facebook: publishingCaption(draft, 'facebook').length, instagram: publishingCaption(draft, 'instagram').length }));
+const imageDragging = ref(false);
 const imageValid = computed(() => publishingImage(draft.imageUrl));
 const selectedChannelNames = computed(() => draft.channels.map(channel => ui(channelNames[channel])).join(', '));
 const date = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
@@ -539,6 +540,15 @@ async function uploadImage(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
+  await uploadFile(file);
+}
+
+async function dropImage(event: InstanceType<typeof window.DragEvent>) {
+  imageDragging.value = false;
+  await uploadFile(event.dataTransfer?.files[0]);
+}
+
+async function uploadFile(file?: File) {
   if (!file || editorDisabled.value) return;
   operation.value = 'upload';
   problem.value = '';
@@ -778,136 +788,149 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
     </p>
 
     <div class="publishing-layout">
-      <aside
-        class="publishing-sidebar"
-        :aria-label="ui('Saved content')"
-      >
-        <section class="publishing-library">
-          <div class="publishing-section-title">
-            <h2>{{ ui("Content library") }}</h2><span>{{ totalPosts === null ? posts.length : `${posts.length} / ${totalPosts}` }}</span>
-          </div>
-          <div
-            class="publishing-library-tabs"
-            role="group"
-            :aria-label="ui('Content library view')"
-          >
-            <button
-              :aria-pressed="!deletedView"
-              :disabled="busy"
-              @click="changeLibrary(false)"
-            >
-              {{ ui("Active posts") }}
-            </button>
-            <button
-              :aria-pressed="deletedView"
-              :disabled="busy"
-              @click="changeLibrary(true)"
-            >
-              {{ ui("Deleted") }}
-            </button>
-          </div>
-          <p
-            v-if="deletedView"
-            class="publishing-help"
-          >
-            {{ ui("Deleted posts are recoverable. Restore one as cancelled before editing or publishing again.") }}
-          </p>
-          <label
-            for="publishing-search"
-            class="publishing-sr-only"
-          >{{ ui("Search saved posts") }}</label><input
-            id="publishing-search"
-            v-model="search"
-            type="search"
-            :placeholder="ui('Search saved posts')"
-          >
-          <label
-            for="publishing-filter"
-            class="publishing-sr-only"
-          >{{ ui("Filter by editorial state") }}</label><select
-            id="publishing-filter"
-            v-model="filter"
-          >
-            <option value="all">
-              {{ ui("All states") }}
-            </option><option
-              v-for="(label, value) in stateNames"
-              :key="value"
-              :value="value"
-            >
-              {{ ui(label) }}
-            </option>
-          </select>
-          <ol
-            v-if="filteredPosts.length"
-            class="publishing-post-list"
-          >
-            <li
-              v-for="post in filteredPosts"
-              :key="post.id"
-            >
-              <button
-                :aria-current="selected?.id === post.id ? 'true' : undefined"
-                :disabled="busy"
-                @click="openPost(post)"
-              >
-                <span
-                  class="publishing-state"
-                  :class="`state-${post.state}`"
-                >{{ ui(publishingStateLabel(post, currentTime)) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => ui(channelNames[channel])).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
-              </button>
-              <button
-                v-if="post.deletedAt"
-                class="publishing-restore"
-                :disabled="busy || dirty || signedOut || conflict"
-                @click="restorePost(post)"
-              >
-                {{ ui("Restore cancelled post") }}
-              </button>
-            </li>
-          </ol>
-          <p
-            v-else
-            class="publishing-empty"
-          >
-            {{ ui(posts.length ? 'No posts match this view.' : deletedView ? 'No deleted posts.' : 'Your saved drafts will appear here.') }}
-          </p>
-          <p class="publishing-help">
-            {{ ui("Search and filters apply to the loaded posts.") }}
-          </p>
-          <button
-            v-if="nextOffset !== null"
-            type="button"
-            class="button button-secondary publishing-load-older"
-            :disabled="busy"
-            @click="loadOlderPosts"
-          >
-            {{ ui(loadingOlder ? 'Loading older posts…' : 'Load older posts') }}
-          </button>
-        </section>
-        <section
-          class="publishing-calendar"
-          aria-labelledby="publishing-calendar-title"
+      <details class="publishing-library-drawer">
+        <summary>
+          <span>{{ t('Saved posts and calendar', 'الأخبار المحفوظة وتقويم النشر') }}</span>
+          <span class="publishing-library-count">{{ posts.length }} {{ t('loaded posts', 'أخبار محمّلة') }}</span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <aside
+          class="publishing-sidebar"
+          :aria-label="ui('Saved content')"
         >
-          <h2 id="publishing-calendar-title">
-            {{ ui("Publication calendar") }}
-          </h2><p class="publishing-muted">
-            {{ timezone }}
-          </p><ol v-if="upcoming.length">
-            <li
-              v-for="post in upcoming"
-              :key="post.id"
+          <section class="publishing-library">
+            <div class="publishing-section-title">
+              <h2>{{ ui("Content library") }}</h2><span>{{ totalPosts === null ? posts.length : `${posts.length} / ${totalPosts}` }}</span>
+            </div>
+            <div
+              class="publishing-library-tabs"
+              role="group"
+              :aria-label="ui('Content library view')"
             >
-              <time>{{ day(post.scheduledAt!) }}</time><div><strong dir="auto">{{ post.title }}</strong><span>{{ date(post.scheduledAt) }}</span></div>
-            </li>
-          </ol><p
-            v-else
-            class="publishing-empty"
+              <button
+                :aria-pressed="!deletedView"
+                :disabled="busy"
+                @click="changeLibrary(false)"
+              >
+                {{ ui("Active posts") }}
+              </button>
+              <button
+                :aria-pressed="deletedView"
+                :disabled="busy"
+                @click="changeLibrary(true)"
+              >
+                {{ ui("Deleted") }}
+              </button>
+            </div>
+            <p
+              v-if="deletedView"
+              class="publishing-help"
+            >
+              {{ ui("Deleted posts are recoverable. Restore one as cancelled before editing or publishing again.") }}
+            </p>
+            <label
+              for="publishing-search"
+              class="publishing-sr-only"
+            >{{ ui("Search saved posts") }}</label><input
+              id="publishing-search"
+              v-model="search"
+              type="search"
+              :placeholder="ui('Search saved posts')"
+            >
+            <label
+              for="publishing-filter"
+              class="publishing-sr-only"
+            >{{ ui("Filter by editorial state") }}</label><select
+              id="publishing-filter"
+              v-model="filter"
+            >
+              <option value="all">
+                {{ ui("All states") }}
+              </option><option
+                v-for="(label, value) in stateNames"
+                :key="value"
+                :value="value"
+              >
+                {{ ui(label) }}
+              </option>
+            </select>
+            <ol
+              v-if="filteredPosts.length"
+              class="publishing-post-list"
+            >
+              <li
+                v-for="post in filteredPosts"
+                :key="post.id"
+              >
+                <button
+                  :aria-current="selected?.id === post.id ? 'true' : undefined"
+                  :disabled="busy"
+                  @click="openPost(post)"
+                >
+                  <span
+                    class="publishing-state"
+                    :class="`state-${post.state}`"
+                  >{{ ui(publishingStateLabel(post, currentTime)) }}</span><strong dir="auto">{{ post.title }}</strong><small>{{ post.channels.map(channel => ui(channelNames[channel])).join(' · ') }}</small><time>{{ date(post.updatedAt) }}</time>
+                </button>
+                <button
+                  v-if="post.deletedAt"
+                  class="publishing-restore"
+                  :disabled="busy || dirty || signedOut || conflict"
+                  @click="restorePost(post)"
+                >
+                  {{ ui("Restore cancelled post") }}
+                </button>
+              </li>
+            </ol>
+            <p
+              v-else
+              class="publishing-empty"
+            >
+              {{ ui(posts.length ? 'No posts match this view.' : deletedView ? 'No deleted posts.' : 'Your saved drafts will appear here.') }}
+            </p>
+            <p class="publishing-help">
+              {{ ui("Search and filters apply to the loaded posts.") }}
+            </p>
+            <button
+              v-if="nextOffset !== null"
+              type="button"
+              class="button button-secondary publishing-load-older"
+              :disabled="busy"
+              @click="loadOlderPosts"
+            >
+              {{ ui(loadingOlder ? 'Loading older posts…' : 'Load older posts') }}
+            </button>
+          </section>
+          <section
+            class="publishing-calendar"
+            aria-labelledby="publishing-calendar-title"
           >
-            {{ ui("No publications scheduled.") }}
-          </p>
-        </section>
-      </aside>
+            <h2 id="publishing-calendar-title">
+              {{ ui("Publication calendar") }}
+            </h2><p class="publishing-muted">
+              {{ timezone }}
+            </p><ol v-if="upcoming.length">
+              <li
+                v-for="post in upcoming"
+                :key="post.id"
+              >
+                <time>{{ day(post.scheduledAt!) }}</time><div><strong dir="auto">{{ post.title }}</strong><span>{{ date(post.scheduledAt) }}</span></div>
+              </li>
+            </ol><p
+              v-else
+              class="publishing-empty"
+            >
+              {{ ui("No publications scheduled.") }}
+            </p>
+          </section>
+        </aside>
+      </details>
 
       <section
         class="publishing-editor"
@@ -933,6 +956,21 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
               @click="save"
             >
               {{ ui(operation === 'save' ? 'Saving…' : 'Save draft') }}
+            </button>
+            <button
+              v-if="!selected && editable || selected?.state === 'draft' && canAct('submit')"
+              class="button button-secondary"
+              :disabled="!canTransition || translationBlocksWorkflow"
+              @click="command('submit')"
+            >
+              {{ ui("Submit for review") }}
+            </button><button
+              v-if="selected?.state === 'review' && canAct('approve')"
+              class="button button-primary"
+              :disabled="!canTransition || translationBlocksWorkflow || draft.removeAt != null && !removalReady"
+              @click="command('approve')"
+            >
+              {{ ui("Approve saved version") }}
             </button>
           </div>
         </div>
@@ -965,71 +1003,6 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
             {{ ui(selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? hasPublishedEvidence ? 'Removal is confirmed for every previously published channel. Return this version to draft for editing and a new review, or move it to Deleted. Nothing is republished automatically.' : 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below. Published content must be unpublished and its removal confirmed before editing or deletion.') }}
           </template>
         </p>
-        <section
-          class="publishing-language"
-          aria-labelledby="publishing-language-title"
-        >
-          <div class="publishing-section-title">
-            <h3 id="publishing-language-title">
-              {{ ui("Article languages") }}
-            </h3><span>{{ ui(!status?.translation ? 'Not checked' : translationReady ? 'Automatic translation ready' : 'Translation setup required') }}</span>
-          </div>
-          <p
-            class="publishing-language-detected"
-            aria-live="polite"
-          >
-            {{ ui("Detected writing language:") }} <strong>{{ ui(detectedLanguage ? languageNames[detectedLanguage] : 'Not detected yet') }}</strong>
-          </p>
-          <p class="publishing-help">
-            {{ detectedLanguage ? t(`Save keeps your ${languageNames[detectedLanguage]} original and automatically prepares the ${languageNames[detectedLanguage === 'ar' ? 'en' : 'ar']} website version. Review both languages before publication.`, 'يحفظ النظام النص الأصلي ويُعدّ النسخة الأخرى للموقع تلقائياً. راجع اللغتين قبل النشر.') : ui('Write in Arabic or English to detect the source language and prepare its other website version.') }} {{ ui("Social captions stay as written.") }}
-          </p>
-          <p
-            v-if="translationWorking"
-            class="publishing-translation-progress"
-            role="status"
-          >
-            {{ ui(operation === 'save' ? 'Saving your original and preparing its translation…' : 'Preparing the other website language…') }} {{ ui("This can take up to three minutes.") }}
-          </p>
-          <p
-            v-else-if="selected?.translation?.status === 'failed'"
-            class="publishing-field-error"
-          >
-            {{ ui("Automatic translation failed. Your original is saved. Retry when the translation service is ready.") }}
-          </p>
-          <p
-            v-else-if="selected?.translation?.status === 'current'"
-            class="publishing-help"
-          >
-            {{ ui(sourceTextMatches ? 'The automatic translation is ready. Use the website language tabs to review both versions.' : 'The source text has unsaved changes. Save to generate a translation for this version.') }}
-          </p>
-          <p
-            v-if="status?.translation && !translationReady"
-            class="publishing-help"
-          >
-            {{ ui("Translation setup is required from the station administrator. You can still save your original text.") }}
-          </p>
-          <button
-            v-if="selected && !selected.deletedAt && selected.translation?.status !== 'current'"
-            type="button"
-            class="button button-secondary publishing-translate-button"
-            :disabled="!canTranslate"
-            @click="command('translate')"
-          >
-            {{ ui(selected.translation?.status === 'failed' ? 'Retry translation' : 'Generate translation') }}
-          </button>
-          <p
-            v-if="selected && ['review', 'approved'].includes(selected.state) && selected.translation?.status !== 'current'"
-            class="publishing-help"
-          >
-            {{ ui("Regenerating the translation returns this version to draft and clears its approval.") }}
-          </p>
-          <p
-            v-if="translationBlocksWorkflow"
-            class="publishing-help"
-          >
-            {{ ui("A current Arabic and English version is needed before review, approval and publication.") }}
-          </p>
-        </section>
         <form
           class="publishing-form"
           @submit.prevent="save"
@@ -1040,421 +1013,613 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
           >
             {{ t('Saving your edits returns this version to draft and notifies the author.', 'يعيد حفظ تعديلاتك هذه النسخة إلى المسودة ويرسل إشعاراً إلى الكاتب.') }}
           </p>
-          <fieldset :disabled="editorDisabled">
+          <fieldset>
             <legend class="publishing-sr-only">
               {{ ui("Post content") }}
             </legend>
-            <section
-              v-if="newsroomEnabled"
-              class="newsroom-workflow-fields"
-              :aria-label="t('Editorial assignment', 'التكليف التحريري')"
-            >
-              <div class="publishing-field-row">
-                <div class="publishing-field">
-                  <label for="newsroom-post-category">{{ t('Category', 'القسم') }}</label><select
-                    id="newsroom-post-category"
-                    v-model="draft.categoryId"
-                  >
-                    <option
-                      v-if="draft.categoryId && !draftCategories.some(value => value.id === draft.categoryId)"
-                      :value="draft.categoryId"
-                      disabled
-                    >
-                      {{ draft.categoryId }} · {{ t('Historical category', 'قسم سابق') }}
-                    </option>
-                    <option
-                      v-for="category in draftCategories"
-                      :key="category.id"
-                      :value="category.id"
-                    >
-                      {{ locale === 'ar' ? category.nameAr : category.nameEn }}
-                    </option>
-                  </select>
-                </div>
-                <div class="publishing-field">
-                  <label for="newsroom-post-reviewer">{{ t('Assigned reviewer', 'المراجع المسؤول') }}</label><select
-                    id="newsroom-post-reviewer"
-                    v-model="reviewerSelection"
-                  >
-                    <option :value="null">
-                      {{ t('Platform owner', 'مالك المنصة') }}
-                    </option><option
-                      v-for="reviewer in staffReviewers"
-                      :key="reviewer.email"
-                      :value="reviewer.email"
-                      :title="reviewer.email"
-                    >
-                      {{ reviewerLabel(reviewer) }}
-                    </option>
-                  </select>
-                </div>
-              </div>
-              <label class="newsroom-check"><input
-                v-model="ownerApprovalChoice"
-                type="checkbox"
-                :disabled="categoryRequiresOwnerApproval"
-              >{{ t('Request owner approval before publication', 'طلب موافقة المالك قبل النشر') }}</label><p
-                v-if="categoryRequiresOwnerApproval"
-                class="newsroom-help"
-              >
-                {{ t('This category always requires owner approval.', 'موافقة المالك مطلوبة دائماً لهذا القسم.') }} {{ t('You can save a draft before requesting approval.', 'يمكنك حفظ مسودة قبل طلب الموافقة.') }}
-              </p>
-              <p
-                v-else-if="categoryPolicy?.id === 'breaking-news' && categoryPolicy.ownerApproval && canPublishBreakingNewsDirectly"
-                class="newsroom-help"
-              >
-                {{ t('You can publish Breaking News without owner approval. Select this option to request owner review for this article. Saving a draft does not publish it.', 'يمكنك نشر الأخبار العاجلة دون موافقة المالك. فعّل هذا الخيار لطلب مراجعته لهذا الخبر. حفظ المسودة لا ينشر الخبر.') }}
-              </p>
-            </section>
-            <div class="publishing-field">
-              <label for="publishing-title">{{ ui("Title") }} <span>{{ draft.title.length }} / 180</span></label><input
-                id="publishing-title"
-                v-model="draft.title"
-                dir="auto"
-                maxlength="180"
-                :aria-invalid="Boolean(fieldErrors.title)"
-                :aria-describedby="fieldErrors.title ? 'publishing-title-error' : undefined"
-              ><p
-                v-if="fieldErrors.title"
-                id="publishing-title-error"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.title) }}
-              </p>
-            </div>
-            <div class="publishing-field-row">
-              <div class="publishing-field">
-                <label for="publishing-slug">{{ ui("Website slug") }}</label><input
-                  id="publishing-slug"
-                  v-model="draft.slug"
-                  dir="ltr"
-                  maxlength="100"
-                  placeholder="station-news"
-                  :aria-invalid="Boolean(fieldErrors.slug)"
-                  aria-describedby="publishing-slug-help"
-                ><p
-                  id="publishing-slug-help"
-                  class="publishing-help"
+            <div class="publishing-compose-grid">
+              <div class="publishing-compose-main">
+                <section
+                  class="publishing-content-card"
+                  aria-labelledby="publishing-content-title"
                 >
-                  {{ ui("Lowercase English letters, numbers and hyphens.") }}
-                </p><p
-                  v-if="fieldErrors.slug"
-                  class="publishing-field-error"
-                >
-                  {{ ui(fieldErrors.slug) }}
-                </p>
-              </div><div class="publishing-field">
-                <label for="publishing-author">{{ ui("Author") }} <span>{{ ui("Optional") }}</span></label><input
-                  id="publishing-author"
-                  v-model="draft.author"
-                  dir="auto"
-                  maxlength="120"
-                ><p
-                  v-if="fieldErrors.author"
-                  class="publishing-field-error"
-                >
-                  {{ ui(fieldErrors.author) }}
-                </p>
-              </div>
-            </div>
-            <div class="publishing-field">
-              <label for="publishing-summary">{{ ui("Summary") }} <span>{{ draft.summary.length }} / 320</span></label><textarea
-                id="publishing-summary"
-                v-model="draft.summary"
-                dir="auto"
-                maxlength="320"
-                rows="2"
-              /><p
-                v-if="fieldErrors.summary"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.summary) }}
-              </p>
-            </div>
-            <div class="publishing-field">
-              <label for="publishing-body">{{ ui("Article text") }} <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label>
-              <div
-                class="publishing-markdown-toolbar"
-                role="group"
-                :aria-label="ui('Article Markdown formatting')"
-              >
-                <button
-                  v-for="tool in markdownTools"
-                  :key="tool[0]"
-                  type="button"
-                  :disabled="editorDisabled || linkEditorOpen"
-                  @mousedown.prevent
-                  @click="formatMarkdown(tool[0])"
-                >
-                  {{ ui(tool[1]) }}
-                </button>
-              </div>
-              <textarea
-                id="publishing-body"
-                ref="bodyEditor"
-                v-model="draft.body"
-                dir="auto"
-                maxlength="20000"
-                rows="10"
-                :aria-invalid="Boolean(fieldErrors.body)"
-                aria-describedby="publishing-body-help"
-                @paste="checkPastedMarkdown"
-                @keydown="markdownShortcut"
-              /><p
-                v-if="fieldErrors.body"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.body) }}
-              </p><p
-                id="publishing-body-help"
-                class="publishing-help"
-              >
-                {{ ui("Paste Markdown or plain text. The website preview updates as you type. Use ## for section headings; the Title field supplies the main page heading. Full http:// and https:// URLs are clickable.") }}
-              </p>
-              <div class="publishing-markdown-actions">
-                <button
-                  type="button"
-                  class="publishing-text-button"
-                  @click="previewArticle"
-                >
-                  {{ ui("Preview article") }}
-                </button>
-                <button
-                  type="button"
-                  class="publishing-text-button"
-                  @click="markdownChecked = true"
-                >
-                  {{ ui("Check formatting") }}
-                </button>
-                <details class="publishing-markdown-guide">
-                  <summary>{{ ui("Markdown guide") }}</summary>
-                  <ul>
-                    <li><code>## Heading</code> {{ ui("and") }} <code>### Subheading</code></li>
-                    <li><code>**Bold**</code>, <code>*italic*</code> {{ ui("and") }} <code>~~strikethrough~~</code></li>
-                    <li><code>- List item</code> {{ ui("or") }} <code>1. Numbered item</code></li>
-                    <li><code>&gt; Quote</code>, <code>`code`</code>{{ ui(", and") }} <code>---</code> {{ ui("for a divider") }}</li>
-                    <li><code>[Link label](https://example.com)</code> {{ ui("or use Add link") }}</li>
-                  </ul>
-                  <p>{{ ui("Separate paragraphs with a blank line. Use the image upload field for your article image. Formatting checks are suggestions; your original text is kept.") }}</p>
-                </details>
-              </div>
-              <div
-                v-if="markdownChecked && draft.body.trim()"
-                id="publishing-markdown-check"
-                class="publishing-markdown-check"
-                :class="{ 'has-issues': markdownIssues.length }"
-                role="status"
-              >
-                <template v-if="markdownIssues.length">
-                  <strong>{{ ui("Review these formatting suggestions:") }}</strong>
-                  <ul>
-                    <li
-                      v-for="(issue, index) in markdownIssues"
-                      :key="index"
-                    >
-                      {{ ui("Line") }} {{ issue.line }}: {{ issue.message }}
-                    </li>
-                  </ul>
-                </template>
-                <span v-else>{{ ui("Markdown check passed. Review the website preview before publishing.") }}</span>
-              </div>
-              <button
-                type="button"
-                class="publishing-text-button publishing-add-link"
-                :disabled="editorDisabled"
-                :aria-expanded="linkEditorOpen"
-                aria-controls="publishing-link-editor"
-                @click="addLink"
-              >
-                {{ ui("Add link") }}
-              </button>
-              <div
-                v-if="linkEditorOpen"
-                id="publishing-link-editor"
-                class="publishing-link-editor"
-                role="group"
-                :aria-label="ui('Add an article link')"
-              >
-                <p class="publishing-help">
-                  {{ ui("Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.") }}
-                </p>
-                <div class="publishing-field-row">
-                  <div class="publishing-field">
-                    <label for="publishing-link-label">{{ ui("Link label") }} <span>{{ ui("Optional") }}</span></label><input
-                      id="publishing-link-label"
-                      ref="linkLabelInput"
-                      v-model="linkLabel"
-                      dir="auto"
-                      :placeholder="ui('Read the full announcement')"
-                      @keydown.enter.prevent="insertLink"
-                    >
+                  <div class="publishing-content-heading">
+                    <h3 id="publishing-content-title">
+                      {{ t('Content', 'المحتوى') }}
+                    </h3>
+                    <span>{{ t('Arabic or English', 'العربية أو الإنجليزية') }}</span>
                   </div>
-                  <div class="publishing-field">
-                    <label for="publishing-link-url">{{ ui("Link URL") }}</label><input
-                      id="publishing-link-url"
-                      ref="linkUrlInput"
-                      v-model="linkUrl"
-                      type="url"
-                      dir="ltr"
-                      placeholder="https://example.com/announcement"
-                      :aria-invalid="Boolean(linkError)"
-                      :aria-describedby="linkError ? 'publishing-link-error' : undefined"
-                      @keydown.enter.prevent="insertLink"
+                  <details
+                    class="publishing-language"
+                    :open="translationBlocksWorkflow || translationWorking"
+                  >
+                    <summary>
+                      <span>
+                        <strong id="publishing-language-title">{{ ui("Article languages") }}</strong>
+                        <span
+                          class="publishing-language-detected"
+                          aria-live="polite"
+                        >{{ ui("Detected writing language:") }} <b>{{ ui(detectedLanguage ? languageNames[detectedLanguage] : 'Not detected yet') }}</b></span>
+                      </span>
+                      <span
+                        class="publishing-language-badges"
+                        aria-hidden="true"
+                      ><b :class="{ active: detectedLanguage === 'en' }">EN</b><b :class="{ active: detectedLanguage === 'ar' }">AR</b></span>
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        aria-hidden="true"
+                      ><path d="m6 9 6 6 6-6" /></svg>
+                    </summary>
+                    <p class="publishing-help">
+                      {{ ui(!status?.translation ? 'Not checked' : translationReady ? 'Automatic translation ready' : 'Translation setup required') }}
+                    </p>
+                    <p class="publishing-help">
+                      {{ detectedLanguage ? t(`Save keeps your ${languageNames[detectedLanguage]} original and automatically prepares the ${languageNames[detectedLanguage === 'ar' ? 'en' : 'ar']} website version. Review both languages before publication.`, 'يحفظ النظام النص الأصلي ويُعدّ النسخة الأخرى للموقع تلقائياً. راجع اللغتين قبل النشر.') : ui('Write in Arabic or English to detect the source language and prepare its other website version.') }} {{ ui("Social captions stay as written.") }}
+                    </p>
+                    <p
+                      v-if="translationWorking"
+                      class="publishing-translation-progress"
+                      role="status"
                     >
-                  </div>
-                </div>
-                <p
-                  v-if="linkError"
-                  id="publishing-link-error"
-                  class="publishing-field-error"
-                  role="alert"
-                >
-                  {{ ui(linkError) }}
-                </p>
-                <div class="publishing-link-actions">
-                  <button
-                    type="button"
-                    class="button button-secondary"
+                      {{ ui(operation === 'save' ? 'Saving your original and preparing its translation…' : 'Preparing the other website language…') }} {{ ui("This can take up to three minutes.") }}
+                    </p>
+                    <p
+                      v-else-if="selected?.translation?.status === 'failed'"
+                      class="publishing-field-error"
+                    >
+                      {{ ui("Automatic translation failed. Your original is saved. Retry when the translation service is ready.") }}
+                    </p>
+                    <p
+                      v-else-if="selected?.translation?.status === 'current'"
+                      class="publishing-help"
+                    >
+                      {{ ui(sourceTextMatches ? 'The automatic translation is ready. Use the website language tabs to review both versions.' : 'The source text has unsaved changes. Save to generate a translation for this version.') }}
+                    </p>
+                    <p
+                      v-if="status?.translation && !translationReady"
+                      class="publishing-help"
+                    >
+                      {{ ui("Translation setup is required from the station administrator. You can still save your original text.") }}
+                    </p>
+                    <button
+                      v-if="selected && !selected.deletedAt && selected.translation?.status !== 'current'"
+                      type="button"
+                      class="button button-secondary publishing-translate-button"
+                      :disabled="!canTranslate"
+                      @click="command('translate')"
+                    >
+                      {{ ui(selected.translation?.status === 'failed' ? 'Retry translation' : 'Generate translation') }}
+                    </button>
+                    <p
+                      v-if="selected && ['review', 'approved'].includes(selected.state) && selected.translation?.status !== 'current'"
+                      class="publishing-help"
+                    >
+                      {{ ui("Regenerating the translation returns this version to draft and clears its approval.") }}
+                    </p>
+                    <p
+                      v-if="translationBlocksWorkflow"
+                      class="publishing-help"
+                    >
+                      {{ ui("A current Arabic and English version is needed before review, approval and publication.") }}
+                    </p>
+                  </details>
+                  <fieldset
+                    class="publishing-content-fields"
                     :disabled="editorDisabled"
-                    @click="insertLink"
                   >
-                    {{ ui("Insert link") }}
-                  </button>
-                  <button
-                    type="button"
-                    class="button button-secondary"
-                    :disabled="busy"
-                    @click="cancelLink"
-                  >
-                    {{ ui("Cancel link") }}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div class="publishing-field">
-              <label for="publishing-image">{{ ui("Public image URL") }} <span>{{ ui("Optional except Instagram") }}</span></label><input
-                id="publishing-image"
-                v-model="draft.imageUrl"
-                type="url"
-                dir="ltr"
-                maxlength="300"
-                placeholder="https://admin.rayanfm.net/media/photo.jpg"
-                :aria-invalid="Boolean(fieldErrors.imageUrl)"
-                aria-describedby="publishing-image-help"
-              ><p
-                id="publishing-image-help"
-                class="publishing-help"
-              >
-                {{ ui("Upload an image below or use an existing public image from the station’s /media/ library. Instagram requires JPEG; PNG and WebP can be used on the website or Facebook.") }}
-              </p><p
-                v-if="fieldErrors.imageUrl"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.imageUrl) }}
-              </p>
-              <label
-                class="publishing-upload-label"
-                for="publishing-upload"
-              >{{ ui("Upload publication image") }}</label>
-              <input
-                id="publishing-upload"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                @change="uploadImage"
-              >
-              <p class="publishing-help">
-                {{ ui("Your image is prepared as a JPEG for all three channels. Choose a portrait, square or landscape image with a width of at least 320 pixels.") }}
-              </p>
-            </div>
-            <fieldset class="publishing-destinations">
-              <legend>{{ ui("Publish to") }}</legend><label
-                v-for="channel in PUBLISHING_CHANNELS"
-                :key="channel"
-              ><input
-                v-model="draft.channels"
-                type="checkbox"
-                :value="channel"
-              ><span>{{ ui(channelNames[channel]) }}</span><small v-if="status && !status.channels[channel]?.configured">{{ ui("Setup required") }}</small></label><p
-                v-if="fieldErrors.channels"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.channels) }}
-              </p>
-            </fieldset>
-            <div class="publishing-removal-editor">
-              <label class="publishing-removal-toggle"><input
-                id="publishing-removal-enabled"
-                v-model="removalEnabled"
-                type="checkbox"
-              ><span>{{ ui("Automatic removal") }}</span></label>
-              <div
-                v-if="removalEnabled"
-                class="publishing-field"
-              >
-                <label for="publishing-remove-at">{{ ui("Remove on (") }}{{ timezone }})</label><input
-                  id="publishing-remove-at"
-                  v-model="removalLocalTime"
-                  type="datetime-local"
-                  :aria-invalid="Boolean(fieldErrors.removeAt)"
-                  aria-describedby="publishing-removal-help"
+                    <legend class="publishing-sr-only">
+                      {{ ui("Post content") }}
+                    </legend>
+                    <div class="publishing-field">
+                      <label for="publishing-title">{{ ui("Title") }} <span>{{ draft.title.length }} / 180</span></label><input
+                        id="publishing-title"
+                        v-model="draft.title"
+                        :placeholder="t('Enter the article title', 'أدخل عنوان الخبر')"
+                        dir="auto"
+                        maxlength="180"
+                        :aria-invalid="Boolean(fieldErrors.title)"
+                        :aria-describedby="fieldErrors.title ? 'publishing-title-error' : undefined"
+                      ><p
+                        v-if="fieldErrors.title"
+                        id="publishing-title-error"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.title) }}
+                      </p>
+                    </div>
+                    <div class="publishing-field">
+                      <label for="publishing-summary">{{ ui("Summary") }} <span>{{ draft.summary.length }} / 320</span></label><textarea
+                        id="publishing-summary"
+                        v-model="draft.summary"
+                        :placeholder="t('A brief summary of the article', 'ملخص قصير للخبر')"
+                        dir="auto"
+                        maxlength="320"
+                        rows="2"
+                      /><p
+                        v-if="fieldErrors.summary"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.summary) }}
+                      </p>
+                    </div>
+                    <div class="publishing-field">
+                      <label for="publishing-body">{{ ui("Article text") }} <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label>
+                      <div
+                        class="publishing-markdown-toolbar"
+                        role="group"
+                        :aria-label="ui('Article Markdown formatting')"
+                      >
+                        <button
+                          v-for="tool in markdownTools"
+                          :key="tool[0]"
+                          type="button"
+                          :disabled="editorDisabled || linkEditorOpen"
+                          @mousedown.prevent
+                          @click="formatMarkdown(tool[0])"
+                        >
+                          {{ ui(tool[1]) }}
+                        </button>
+                      </div>
+                      <textarea
+                        id="publishing-body"
+                        ref="bodyEditor"
+                        v-model="draft.body"
+                        :placeholder="t('Write your article here…', 'اكتب خبرك هنا…')"
+                        dir="auto"
+                        maxlength="20000"
+                        rows="10"
+                        :aria-invalid="Boolean(fieldErrors.body)"
+                        aria-describedby="publishing-body-help"
+                        @paste="checkPastedMarkdown"
+                        @keydown="markdownShortcut"
+                      /><p
+                        v-if="fieldErrors.body"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.body) }}
+                      </p><p
+                        id="publishing-body-help"
+                        class="publishing-help"
+                      >
+                        {{ ui("Paste Markdown or plain text. The website preview updates as you type. Use ## for section headings; the Title field supplies the main page heading. Full http:// and https:// URLs are clickable.") }}
+                      </p>
+                      <div class="publishing-markdown-actions">
+                        <button
+                          type="button"
+                          class="publishing-text-button"
+                          @click="previewArticle"
+                        >
+                          {{ ui("Preview article") }}
+                        </button>
+                        <button
+                          type="button"
+                          class="publishing-text-button"
+                          @click="markdownChecked = true"
+                        >
+                          {{ ui("Check formatting") }}
+                        </button>
+                        <details class="publishing-markdown-guide">
+                          <summary>{{ ui("Markdown guide") }}</summary>
+                          <ul>
+                            <li><code>## Heading</code> {{ ui("and") }} <code>### Subheading</code></li>
+                            <li><code>**Bold**</code>, <code>*italic*</code> {{ ui("and") }} <code>~~strikethrough~~</code></li>
+                            <li><code>- List item</code> {{ ui("or") }} <code>1. Numbered item</code></li>
+                            <li><code>&gt; Quote</code>, <code>`code`</code>{{ ui(", and") }} <code>---</code> {{ ui("for a divider") }}</li>
+                            <li><code>[Link label](https://example.com)</code> {{ ui("or use Add link") }}</li>
+                          </ul>
+                          <p>{{ ui("Separate paragraphs with a blank line. Use the image upload field for your article image. Formatting checks are suggestions; your original text is kept.") }}</p>
+                        </details>
+                      </div>
+                      <div
+                        v-if="markdownChecked && draft.body.trim()"
+                        id="publishing-markdown-check"
+                        class="publishing-markdown-check"
+                        :class="{ 'has-issues': markdownIssues.length }"
+                        role="status"
+                      >
+                        <template v-if="markdownIssues.length">
+                          <strong>{{ ui("Review these formatting suggestions:") }}</strong>
+                          <ul>
+                            <li
+                              v-for="(issue, index) in markdownIssues"
+                              :key="index"
+                            >
+                              {{ ui("Line") }} {{ issue.line }}: {{ issue.message }}
+                            </li>
+                          </ul>
+                        </template>
+                        <span v-else>{{ ui("Markdown check passed. Review the website preview before publishing.") }}</span>
+                      </div>
+                      <button
+                        type="button"
+                        class="publishing-text-button publishing-add-link"
+                        :disabled="editorDisabled"
+                        :aria-expanded="linkEditorOpen"
+                        aria-controls="publishing-link-editor"
+                        @click="addLink"
+                      >
+                        {{ ui("Add link") }}
+                      </button>
+                      <div
+                        v-if="linkEditorOpen"
+                        id="publishing-link-editor"
+                        class="publishing-link-editor"
+                        role="group"
+                        :aria-label="ui('Add an article link')"
+                      >
+                        <p class="publishing-help">
+                          {{ ui("Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.") }}
+                        </p>
+                        <div class="publishing-field-row">
+                          <div class="publishing-field">
+                            <label for="publishing-link-label">{{ ui("Link label") }} <span>{{ ui("Optional") }}</span></label><input
+                              id="publishing-link-label"
+                              ref="linkLabelInput"
+                              v-model="linkLabel"
+                              dir="auto"
+                              :placeholder="ui('Read the full announcement')"
+                              @keydown.enter.prevent="insertLink"
+                            >
+                          </div>
+                          <div class="publishing-field">
+                            <label for="publishing-link-url">{{ ui("Link URL") }}</label><input
+                              id="publishing-link-url"
+                              ref="linkUrlInput"
+                              v-model="linkUrl"
+                              type="url"
+                              dir="ltr"
+                              placeholder="https://example.com/announcement"
+                              :aria-invalid="Boolean(linkError)"
+                              :aria-describedby="linkError ? 'publishing-link-error' : undefined"
+                              @keydown.enter.prevent="insertLink"
+                            >
+                          </div>
+                        </div>
+                        <p
+                          v-if="linkError"
+                          id="publishing-link-error"
+                          class="publishing-field-error"
+                          role="alert"
+                        >
+                          {{ ui(linkError) }}
+                        </p>
+                        <div class="publishing-link-actions">
+                          <button
+                            type="button"
+                            class="button button-secondary"
+                            :disabled="editorDisabled"
+                            @click="insertLink"
+                          >
+                            {{ ui("Insert link") }}
+                          </button>
+                          <button
+                            type="button"
+                            class="button button-secondary"
+                            :disabled="busy"
+                            @click="cancelLink"
+                          >
+                            {{ ui("Cancel link") }}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </fieldset>
+                </section>
+                <section
+                  v-if="draft.channels.includes('facebook') || draft.channels.includes('instagram')"
+                  class="publishing-content-card publishing-social-card"
+                  aria-labelledby="publishing-social-title"
                 >
+                  <h3 id="publishing-social-title">
+                    {{ t('Social captions', 'نصوص المنصات الاجتماعية') }}
+                  </h3>
+                  <fieldset
+                    class="publishing-content-fields"
+                    :disabled="editorDisabled"
+                  >
+                    <legend class="publishing-sr-only">
+                      {{ t('Social captions', 'نصوص المنصات الاجتماعية') }}
+                    </legend>
+                    <div
+                      v-if="draft.channels.includes('facebook')"
+                      class="publishing-field"
+                    >
+                      <label for="publishing-facebook">{{ ui("Facebook caption") }} <span>{{ socialLengths.facebook }} / 5,000</span></label><textarea
+                        id="publishing-facebook"
+                        v-model="draft.facebookCaption"
+                        dir="auto"
+                        maxlength="5000"
+                        rows="4"
+                      /><p class="publishing-help">
+                        {{ ui("Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations.") }}
+                      </p><p
+                        v-if="fieldErrors.facebookCaption"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.facebookCaption) }}
+                      </p>
+                    </div>
+                    <div
+                      v-if="draft.channels.includes('instagram')"
+                      class="publishing-field"
+                    >
+                      <label for="publishing-instagram">{{ ui("Instagram caption") }} <span>{{ socialLengths.instagram }} / 2,200</span></label><textarea
+                        id="publishing-instagram"
+                        v-model="draft.instagramCaption"
+                        dir="auto"
+                        maxlength="2200"
+                        rows="4"
+                      /><p class="publishing-help">
+                        {{ ui("Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations. Caption links are plain text.") }}
+                      </p><p
+                        v-if="fieldErrors.instagramCaption"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.instagramCaption) }}
+                      </p>
+                    </div>
+                  </fieldset>
+                </section>
               </div>
-              <p
-                id="publishing-removal-help"
-                class="publishing-help"
+              <fieldset
+                class="publishing-compose-settings"
+                :disabled="editorDisabled"
+                :aria-label="t('Post settings', 'إعدادات الخبر')"
               >
-                {{ ui(removalEnabled ? 'Choose a fixed date and time within 365 days, after publication. It is saved as an exact UTC time. Each channel has its own removal result.' : 'Never expires. This post stays published until you choose a removal date.') }}
-              </p>
-              <p
-                v-if="fieldErrors.removeAt"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.removeAt) }}
-              </p>
-              <p
-                v-if="removalEnabled && !removalReady"
-                class="publishing-field-error"
-              >
-                {{ ui(removalSetupMessage) }} {{ ui("You can still save this draft.") }}
-              </p>
-            </div>
-            <div
-              v-if="draft.channels.includes('facebook')"
-              class="publishing-field"
-            >
-              <label for="publishing-facebook">{{ ui("Facebook caption") }} <span>{{ socialLengths.facebook }} / 5,000</span></label><textarea
-                id="publishing-facebook"
-                v-model="draft.facebookCaption"
-                dir="auto"
-                maxlength="5000"
-                rows="4"
-              /><p class="publishing-help">
-                {{ ui("Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations.") }}
-              </p><p
-                v-if="fieldErrors.facebookCaption"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.facebookCaption) }}
-              </p>
-            </div>
-            <div
-              v-if="draft.channels.includes('instagram')"
-              class="publishing-field"
-            >
-              <label for="publishing-instagram">{{ ui("Instagram caption") }} <span>{{ socialLengths.instagram }} / 2,200</span></label><textarea
-                id="publishing-instagram"
-                v-model="draft.instagramCaption"
-                dir="auto"
-                maxlength="2200"
-                rows="4"
-              /><p class="publishing-help">
-                {{ ui("Leave blank to use the title followed by the summary, or article text when there is no summary. The count includes the complete preview and any link destinations. Caption links are plain text.") }}
-              </p><p
-                v-if="fieldErrors.instagramCaption"
-                class="publishing-field-error"
-              >
-                {{ ui(fieldErrors.instagramCaption) }}
-              </p>
+                <legend class="publishing-sr-only">
+                  {{ t('Post settings', 'إعدادات الخبر') }}
+                </legend>
+                <section
+                  class="publishing-settings-card"
+                  aria-labelledby="publishing-details-title"
+                >
+                  <h3 id="publishing-details-title">
+                    {{ t('Post details', 'تفاصيل الخبر') }}
+                  </h3>
+                  <div class="publishing-field-row">
+                    <div class="publishing-field">
+                      <label for="publishing-slug">{{ ui("Website slug") }}</label><input
+                        id="publishing-slug"
+                        v-model="draft.slug"
+                        dir="ltr"
+                        maxlength="100"
+                        placeholder="station-news"
+                        :aria-invalid="Boolean(fieldErrors.slug)"
+                        aria-describedby="publishing-slug-help"
+                      ><p
+                        id="publishing-slug-help"
+                        class="publishing-help"
+                      >
+                        {{ ui("Lowercase English letters, numbers and hyphens.") }}
+                      </p><p
+                        v-if="fieldErrors.slug"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.slug) }}
+                      </p>
+                      <p
+                        class="publishing-slug-preview"
+                        dir="ltr"
+                      >
+                        /news/{{ draft.slug || 'your-post-slug' }}/
+                      </p>
+                    </div><div class="publishing-field">
+                      <label for="publishing-author">{{ ui("Author") }} <span>{{ ui("Optional") }}</span></label><input
+                        id="publishing-author"
+                        v-model="draft.author"
+                        dir="auto"
+                        maxlength="120"
+                      ><p
+                        v-if="fieldErrors.author"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.author) }}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+                <section class="publishing-settings-card publishing-image-card">
+                  <h3>{{ t('Featured image', 'الصورة الرئيسية') }}</h3>
+                  <div
+                    class="publishing-image-dropzone"
+                    :class="{ 'is-dragging': imageDragging, 'is-disabled': editorDisabled }"
+                    @dragover.prevent="imageDragging = !editorDisabled"
+                    @dragleave.prevent="imageDragging = false"
+                    @drop.prevent="dropImage"
+                  >
+                    <img
+                      v-if="imageValid"
+                      :src="draft.imageUrl"
+                      :alt="draft.title || t('Featured image', 'الصورة الرئيسية')"
+                      class="publishing-image-thumbnail"
+                    >
+                    <svg
+                      v-else
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      aria-hidden="true"
+                    ><rect
+                      x="3"
+                      y="3"
+                      width="18"
+                      height="18"
+                      rx="3"
+                    /><circle
+                      cx="8.5"
+                      cy="8.5"
+                      r="1.5"
+                    /><path d="m21 15-5-5L5 21" /></svg>
+                    <label for="publishing-upload">{{ operation === 'upload' ? t('Preparing and uploading…', 'جارٍ تجهيز الصورة ورفعها…') : imageValid ? t('Replace featured image', 'استبدال الصورة الرئيسية') : t('Click or drag an image to upload', 'انقر أو اسحب صورة لرفعها') }}</label>
+                    <span>{{ t('JPG, PNG or WebP · at least 320 px wide', 'JPG أو PNG أو WebP · بعرض 320 بكسل على الأقل') }}</span>
+                    <input
+                      id="publishing-upload"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      :disabled="editorDisabled"
+                      @change="uploadImage"
+                    >
+                  </div>
+                  <details
+                    class="publishing-image-library"
+                    :open="Boolean(fieldErrors.imageUrl)"
+                  >
+                    <summary>{{ t('Use an existing image URL', 'استخدام رابط صورة موجودة') }}</summary>
+                    <div class="publishing-field">
+                      <label for="publishing-image">{{ ui("Public image URL") }} <span>{{ ui("Optional except Instagram") }}</span></label><input
+                        id="publishing-image"
+                        v-model="draft.imageUrl"
+                        type="url"
+                        dir="ltr"
+                        maxlength="300"
+                        placeholder="https://admin.rayanfm.net/media/photo.jpg"
+                        :aria-invalid="Boolean(fieldErrors.imageUrl)"
+                        aria-describedby="publishing-image-help"
+                      ><p
+                        id="publishing-image-help"
+                        class="publishing-help"
+                      >
+                        {{ ui("Upload an image above or use an existing public image from the station’s /media/ library. Instagram requires JPEG; PNG and WebP can be used on the website or Facebook.") }}
+                      </p><p
+                        v-if="fieldErrors.imageUrl"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.imageUrl) }}
+                      </p>
+                      <p class="publishing-help">
+                        {{ ui("Your image is prepared as a JPEG for all three channels. Choose a portrait, square or landscape image with a width of at least 320 pixels.") }}
+                      </p>
+                    </div>
+                  </details>
+                </section>
+                <section
+                  v-if="newsroomEnabled"
+                  class="newsroom-workflow-fields publishing-settings-card"
+                  :aria-label="t('Editorial assignment', 'التكليف التحريري')"
+                >
+                  <h3>{{ t('Editorial assignment', 'التكليف التحريري') }}</h3>
+                  <div class="publishing-field-row">
+                    <div class="publishing-field">
+                      <label for="newsroom-post-category">{{ t('Category', 'القسم') }}</label><select
+                        id="newsroom-post-category"
+                        v-model="draft.categoryId"
+                      >
+                        <option
+                          v-if="draft.categoryId && !draftCategories.some(value => value.id === draft.categoryId)"
+                          :value="draft.categoryId"
+                          disabled
+                        >
+                          {{ draft.categoryId }} · {{ t('Historical category', 'قسم سابق') }}
+                        </option>
+                        <option
+                          v-for="category in draftCategories"
+                          :key="category.id"
+                          :value="category.id"
+                        >
+                          {{ locale === 'ar' ? category.nameAr : category.nameEn }}
+                        </option>
+                      </select>
+                    </div>
+                    <div class="publishing-field">
+                      <label for="newsroom-post-reviewer">{{ t('Assigned reviewer', 'المراجع المسؤول') }}</label><select
+                        id="newsroom-post-reviewer"
+                        v-model="reviewerSelection"
+                      >
+                        <option :value="null">
+                          {{ t('Platform owner', 'مالك المنصة') }}
+                        </option><option
+                          v-for="reviewer in staffReviewers"
+                          :key="reviewer.email"
+                          :value="reviewer.email"
+                          :title="reviewer.email"
+                        >
+                          {{ reviewerLabel(reviewer) }}
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+                  <label class="newsroom-check"><input
+                    v-model="ownerApprovalChoice"
+                    type="checkbox"
+                    :disabled="categoryRequiresOwnerApproval"
+                  >{{ t('Request owner approval before publication', 'طلب موافقة المالك قبل النشر') }}</label><p
+                    v-if="categoryRequiresOwnerApproval"
+                    class="newsroom-help"
+                  >
+                    {{ t('This category always requires owner approval.', 'موافقة المالك مطلوبة دائماً لهذا القسم.') }} {{ t('You can save a draft before requesting approval.', 'يمكنك حفظ مسودة قبل طلب الموافقة.') }}
+                  </p>
+                  <p
+                    v-else-if="categoryPolicy?.id === 'breaking-news' && categoryPolicy.ownerApproval && canPublishBreakingNewsDirectly"
+                    class="newsroom-help"
+                  >
+                    {{ t('You can publish Breaking News without owner approval. Select this option to request owner review for this article. Saving a draft does not publish it.', 'يمكنك نشر الأخبار العاجلة دون موافقة المالك. فعّل هذا الخيار لطلب مراجعته لهذا الخبر. حفظ المسودة لا ينشر الخبر.') }}
+                  </p>
+                </section>
+                <section
+                  class="publishing-settings-card"
+                  aria-labelledby="publishing-settings-title"
+                >
+                  <h3 id="publishing-settings-title">
+                    {{ t('Publishing', 'النشر') }}
+                  </h3>
+                  <fieldset class="publishing-destinations">
+                    <legend>{{ ui("Publish to") }}</legend><label
+                      v-for="channel in PUBLISHING_CHANNELS"
+                      :key="channel"
+                    ><input
+                      v-model="draft.channels"
+                      type="checkbox"
+                      :value="channel"
+                    ><span>{{ ui(channelNames[channel]) }}</span><small v-if="status && !status.channels[channel]?.configured">{{ ui("Setup required") }}</small></label><p
+                      v-if="fieldErrors.channels"
+                      class="publishing-field-error"
+                    >
+                      {{ ui(fieldErrors.channels) }}
+                    </p>
+                  </fieldset>
+                  <div class="publishing-removal-editor">
+                    <label class="publishing-removal-toggle"><input
+                      id="publishing-removal-enabled"
+                      v-model="removalEnabled"
+                      type="checkbox"
+                    ><span>{{ ui("Automatic removal") }}</span></label>
+                    <div
+                      v-if="removalEnabled"
+                      class="publishing-field"
+                    >
+                      <label for="publishing-remove-at">{{ ui("Remove on (") }}{{ timezone }})</label><input
+                        id="publishing-remove-at"
+                        v-model="removalLocalTime"
+                        type="datetime-local"
+                        :aria-invalid="Boolean(fieldErrors.removeAt)"
+                        aria-describedby="publishing-removal-help"
+                      >
+                    </div>
+                    <p
+                      id="publishing-removal-help"
+                      class="publishing-help"
+                    >
+                      {{ ui(removalEnabled ? 'Choose a fixed date and time within 365 days, after publication. It is saved as an exact UTC time. Each channel has its own removal result.' : 'Never expires. This post stays published until you choose a removal date.') }}
+                    </p>
+                    <p
+                      v-if="fieldErrors.removeAt"
+                      class="publishing-field-error"
+                    >
+                      {{ ui(fieldErrors.removeAt) }}
+                    </p>
+                    <p
+                      v-if="removalEnabled && !removalReady"
+                      class="publishing-field-error"
+                    >
+                      {{ ui(removalSetupMessage) }} {{ ui("You can still save this draft.") }}
+                    </p>
+                  </div>
+                </section>
+              </fieldset>
             </div>
           </fieldset>
           <div class="publishing-editor-actions">
@@ -1593,20 +1758,6 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
           :aria-label="ui('Editorial actions')"
         >
           <button
-            v-if="selected.state === 'draft' && canAct('submit')"
-            class="button button-secondary"
-            :disabled="!canTransition || translationBlocksWorkflow"
-            @click="command('submit')"
-          >
-            {{ ui("Submit for review") }}
-          </button><button
-            v-if="selected.state === 'review' && canAct('approve')"
-            class="button button-primary"
-            :disabled="!canTransition || translationBlocksWorkflow || draft.removeAt != null && !removalReady"
-            @click="command('approve')"
-          >
-            {{ ui("Approve saved version") }}
-          </button><button
             v-if="!selected.deletedAt && canAct('return') && (['review', 'approved'].includes(selected.state) || canReopen)"
             class="button button-secondary"
             :disabled="!canTransition || Boolean(selected.newsroom && ['review', 'approved'].includes(selected.state) && !editorialFeedback.trim())"
@@ -2059,4 +2210,106 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
 .publishing-validation-summary { margin-bottom: 20px; padding: 15px 18px; border: 1px solid #eccfc9; border-radius: 10px; background: #fff7f5; color: #994b41; font-size: .8125rem; line-height: 1.8; }
 .publishing-validation-summary ul { margin: 8px 0 0; padding-inline-start: 20px; }
 @media (max-width: 520px) { .publishing-editor-toolbar { width: 100%; justify-content: space-between; } }
+</style>
+
+<style scoped>
+.publishing-layout { display: block; margin-top: 22px; }
+.publishing-heading { margin-bottom: 22px; }
+.publishing-channel-card { padding: 14px 16px; }
+.publishing-library-drawer { margin-bottom: 24px; border: 1px solid #dfe5ef; border-radius: 12px; background: #fff; }
+.publishing-library-drawer > summary { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 12px 20px; color: #25397c; cursor: pointer; font-size: .8125rem; font-weight: 650; list-style: none; }
+.publishing-library-drawer > summary::-webkit-details-marker,
+.publishing-language > summary::-webkit-details-marker { display: none; }
+.publishing-library-count { margin-inline-start: auto; color: #73819a; font-size: .75rem; font-weight: 400; }
+.publishing-library-drawer > summary > svg,
+.publishing-language > summary > svg { width: 18px; height: 18px; flex: none; transition: transform .15s; }
+.publishing-library-drawer[open] > summary > svg,
+.publishing-language[open] > summary > svg { transform: rotate(180deg); }
+.publishing-library-drawer > .publishing-sidebar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); padding: 0 20px 20px; }
+.publishing-library, .publishing-calendar { background: #fafbfd; }
+.publishing-post-list { max-height: 320px; }
+.publishing-editor { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.publishing-editor-heading { gap: 20px; margin-bottom: 22px; }
+.publishing-editor-heading h2 { font-size: 1.5rem; }
+.publishing-editor-toolbar .publishing-state { margin-inline-end: 4px; font-size: .6875rem; }
+.publishing-compose-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 22px; }
+.publishing-compose-main, .publishing-compose-settings { display: grid; gap: 22px; min-width: 0; }
+.publishing-compose-settings, .publishing-content-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.publishing-content-card, .publishing-settings-card { min-width: 0; padding: 24px; border: 1px solid #dfe5ef; border-radius: 13px; background: #fff; box-shadow: 0 2px 4px #25397c02; }
+.publishing-content-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.publishing-content-card h3, .publishing-settings-card h3 { margin: 0 0 20px; color: #25397c; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.015em; }
+.publishing-content-heading h3 { margin: 0; }
+.publishing-content-heading > span { color: #73819a; font-size: .6875rem; }
+.publishing-language { margin-bottom: 24px; padding: 0; border-color: #e2e7f0; background: #f8faff; }
+.publishing-language > summary { display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 13px 16px; cursor: pointer; list-style: none; }
+.publishing-language > summary > span:first-child { min-width: 0; flex: 1; }
+.publishing-language > summary strong { display: block; color: #354b76; font-size: .75rem; }
+.publishing-language-detected { display: block; margin: 4px 0 0; font-size: .6875rem; }
+.publishing-language > p, .publishing-language > .publishing-translate-button { margin-inline: 16px; }
+.publishing-language > :last-child { margin-bottom: 16px; }
+.publishing-language > summary:last-child { margin-bottom: 0; }
+.publishing-language-badges { display: flex; gap: 4px; }
+.publishing-language-badges > b { padding: 5px 7px; border: 1px solid #dfe5ef; border-radius: 6px; color: #8894a8; background: #fff; font-size: .625rem; font-weight: 650; }
+.publishing-language-badges > b.active { color: #25397c; border-color: #c9d5eb; background: #eaf0fb; }
+.publishing-content-fields > .publishing-field:last-child, .publishing-settings-card .publishing-field:last-child { margin-bottom: 0; }
+.publishing-content-card .publishing-field > label { font-size: .875rem; }
+.publishing-field > label > span { font-size: .6875rem; }
+.publishing-field input, .publishing-field textarea { font-family: inherit; }
+.publishing-field input::placeholder, .publishing-field textarea::placeholder { color: #9aa5b6; }
+#publishing-title { font-size: 1.0625rem; font-weight: 600; }
+#publishing-body { min-height: 360px; border-start-start-radius: 0; border-start-end-radius: 0; line-height: 1.9; }
+.publishing-markdown-toolbar { gap: 4px; margin: 0; padding: 8px; border: 1px solid #dbe2ed; border-bottom: 0; border-radius: 8px 8px 0 0; background: #f8faff; }
+.publishing-markdown-toolbar button { min-height: 36px; padding: 6px 9px; border-color: transparent; background: transparent; font-size: .6875rem; }
+.publishing-compose-settings .publishing-field-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.publishing-compose-settings .publishing-field input, .publishing-compose-settings select { min-height: 44px; font-size: .8125rem; }
+.publishing-compose-settings .publishing-help, .publishing-compose-settings .newsroom-help { color: #73819a; font-size: .6875rem; }
+.publishing-compose-settings .newsroom-workflow-fields { margin: 0; padding: 24px; background: #fff; }
+.publishing-compose-settings .newsroom-check { margin-bottom: 0; }
+.publishing-slug-preview { margin: 2px 0 0; padding: 10px 12px; border-radius: 7px; background: #f5f7fb; color: #73819a; font-size: .6875rem; overflow-wrap: anywhere; }
+.publishing-image-dropzone { position: relative; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; min-height: 170px; margin-bottom: 20px; padding: 24px 12px; border: 1.5px dashed #ccd6e7; border-radius: 10px; background: #fafbfd; text-align: center; }
+.publishing-image-dropzone:hover:not(.is-disabled), .publishing-image-dropzone.is-dragging { border-color: #8094bf; background: #f0f4fc; }
+.publishing-image-dropzone:focus-within { outline: 3px solid #f57e20; outline-offset: 3px; }
+.publishing-image-dropzone > svg { width: 36px; height: 36px; margin-bottom: 3px; color: #7385a6; }
+.publishing-image-dropzone > label { color: #354b76; font-size: .8125rem; font-weight: 600; line-height: 1.7; }
+.publishing-image-dropzone > span { color: #8591a6; font-size: .625rem; line-height: 1.7; }
+.publishing-image-dropzone > input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.publishing-image-dropzone.is-disabled { opacity: .65; }
+.publishing-image-dropzone.is-disabled > input { cursor: default; }
+.publishing-image-thumbnail { display: block; width: 100%; max-height: 170px; object-fit: contain; border-radius: 6px; }
+.publishing-image-library { color: #536787; font-size: .75rem; }
+.publishing-image-library > summary { min-height: 32px; cursor: pointer; line-height: 1.8; }
+.publishing-image-library > summary:focus-visible { outline: 3px solid #f57e20; outline-offset: 3px; }
+.publishing-image-library > .publishing-field { margin-top: 14px; }
+.publishing-destinations { margin-bottom: 20px; padding: 0 0 16px; border: 0; border-bottom: 1px solid #e7ebf3; border-radius: 0; }
+.publishing-destinations legend { padding: 0; margin-bottom: 8px; }
+.publishing-destinations label { padding-block: 6px; }
+.publishing-removal-editor { padding-bottom: 0; }
+.publishing-removal-toggle { color: #354b76; font-weight: 600; }
+.publishing-editor-actions { margin-top: 20px; }
+.publishing-preview, .publishing-deliveries { padding: 24px; border: 1px solid #dfe5ef; border-radius: 13px; background: #fff; }
+.publishing-preview-card { max-width: 760px; margin-inline: auto; }
+.publishing-library-drawer > summary:focus-visible, .publishing-language > summary:focus-visible { outline: 3px solid #f57e20; outline-offset: 3px; border-radius: 10px; }
+@media (max-width: 1199px) {
+  .publishing-compose-grid { grid-template-columns: minmax(0, 1fr); }
+  .publishing-compose-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .publishing-editor-heading { flex-wrap: wrap; }
+}
+@media (max-width: 700px) {
+  .publishing-compose-settings, .publishing-library-drawer > .publishing-sidebar { grid-template-columns: minmax(0, 1fr); }
+  .publishing-compose-grid, .publishing-compose-main, .publishing-compose-settings { gap: 18px; }
+  .publishing-content-card, .publishing-settings-card, .publishing-compose-settings .newsroom-workflow-fields { padding: 20px; }
+  .publishing-preview, .publishing-deliveries { padding: 20px; }
+  .publishing-library-count { font-size: .625rem; }
+  .publishing-editor-toolbar { justify-content: flex-start; }
+  .publishing-field input, .publishing-field textarea, .publishing-compose-settings .publishing-field input, .publishing-compose-settings select { font-size: 1rem; }
+}
+@media (max-width: 420px) {
+  .publishing-content-card, .publishing-settings-card, .publishing-compose-settings .newsroom-workflow-fields { padding: 16px; }
+  .publishing-editor-toolbar > .publishing-state { flex-basis: 100%; margin-bottom: 2px; }
+  .publishing-library-drawer > summary { padding-inline: 16px; gap: 8px; }
+  .publishing-library-count { max-width: 75px; text-align: end; }
+  .publishing-language > summary { padding: 12px; flex-wrap: wrap; }
+  .publishing-language > summary > span:first-child { flex-basis: calc(100% - 30px); }
+  .publishing-language-badges { order: 1; }
+}
 </style>

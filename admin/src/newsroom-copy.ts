@@ -52,7 +52,7 @@ export const NEWSROOM_AR: Readonly<Record<string, string>> = {
   'Add link': 'إضافة رابط', 'Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.': 'حدّد نصاً قبل إضافة الرابط، أو أدرجه عند المؤشر. اترك تسمية الرابط فارغة لإظهار عنوانه الكامل.',
   'Link label': 'تسمية الرابط', 'Link URL': 'عنوان الرابط', 'Insert link': 'إدراج الرابط', 'Cancel link': 'إلغاء الرابط',
   'Public image URL': 'رابط الصورة العامة', 'Optional except Instagram': 'اختياري باستثناء Instagram',
-  'Upload an image below or use an existing public image from the station’s /media/ library. Instagram requires JPEG; PNG and WebP can be used on the website or Facebook.': 'ارفع صورة أو استخدم صورة عامة من مكتبة /media/ الخاصة بالإذاعة. يتطلب Instagram صيغة JPEG؛ ويمكن استخدام PNG وWebP للموقع وFacebook.',
+  'Upload an image above or use an existing public image from the station’s /media/ library. Instagram requires JPEG; PNG and WebP can be used on the website or Facebook.': 'ارفع صورة أو استخدم صورة عامة من مكتبة /media/ الخاصة بالإذاعة. يتطلب Instagram صيغة JPEG؛ ويمكن استخدام PNG وWebP للموقع وFacebook.',
   'Upload publication image': 'رفع صورة الخبر', 'Your image is prepared as a JPEG for all three channels. Choose a portrait, square or landscape image with a width of at least 320 pixels.': 'تُجهَّز صورتك بصيغة JPEG للمنصات الثلاث. اختر صورة عمودية أو مربعة أو أفقية بعرض لا يقل عن 320 بكسل.',
   'Publish to': 'النشر على', 'Setup required': 'الإعداد مطلوب', 'Automatic removal': 'الإزالة التلقائية', 'Remove on (': 'الإزالة بتاريخ (',
   'You can still save this draft.': 'ما زال بإمكانك حفظ هذه المسودة.', 'Facebook caption': 'نص Facebook', 'Instagram caption': 'نص Instagram',

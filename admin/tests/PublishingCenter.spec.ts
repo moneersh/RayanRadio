@@ -257,7 +257,7 @@ describe('Publishing Center', () => {
     expect(wrapper.text()).toContain('Draft saved. Nothing has been published.');
     await button(wrapper, 'Submit for review').trigger('click'); await flushPromises();
     expect(wrapper.get('#publishing-body').attributes('disabled')).toBeUndefined();
-    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#publishing-body').element.matches(':disabled')).toBe(true);
     await button(wrapper, 'Approve saved version').trigger('click'); await flushPromises();
     expect(writes()).toHaveLength(3);
     expect(button(wrapper, 'Publish now').attributes('disabled')).toBeDefined();
@@ -502,6 +502,58 @@ describe('Publishing Center', () => {
     expect(wrapper.text()).toContain('Save the draft to include this image. Nothing has been published.');
   });
 
+  it('uploads a dropped featured image through the JPEG upload flow while preserving unsaved article content', async () => {
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-title').setValue('An unsaved article title');
+    await wrapper.get('#publishing-body').setValue('Keep this unsaved article while its featured image uploads.');
+    const original = new File(['dropped-image'], 'featured.webp', { type: 'image/webp' });
+    const dropzone = wrapper.get('.publishing-image-dropzone');
+    await dropzone.trigger('dragover');
+    expect(dropzone.classes()).toContain('is-dragging');
+    await dropzone.trigger('drop', { dataTransfer: { files: [original] } }); await flushPromises();
+    expect(fixtures.prepareImage).toHaveBeenCalledTimes(1);
+    expect(fixtures.prepareImage).toHaveBeenCalledWith(original);
+    expect(writes()).toHaveLength(1);
+    const upload = writes()[0];
+    expect(upload[0]).toBe('/api/admin/media');
+    expect(upload[1].body).toBeInstanceOf(FormData);
+    expect(upload[1].body.get('file').type).toBe('image/jpeg');
+    expect(upload[1].headers['X-CSRF-Token']).toBe('token-2');
+    expect(wrapper.get('#publishing-image').element).toHaveProperty('value', 'https://admin.rayanfm.net/media/prepared-photo.jpg');
+    expect(wrapper.get('#publishing-title').element).toHaveProperty('value', 'An unsaved article title');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', 'Keep this unsaved article while its featured image uploads.');
+    expect(dropzone.classes()).not.toContain('is-dragging');
+    expect(wrapper.text()).toContain('Save the draft to include this image. Nothing has been published.');
+  });
+
+  it('ignores a dropped image while the editor is still loading', async () => {
+    let finishSession!: (session: AdminSession) => void;
+    fixtures.request.mockImplementationOnce(() => new Promise<AdminSession>(resolve => { finishSession = resolve; }));
+    const wrapper = mount(PublishingCenter); wrappers.push(wrapper);
+    expect(wrapper.get('#publishing-upload').attributes('disabled')).toBeDefined();
+    await wrapper.get('.publishing-image-dropzone').trigger('drop', {
+      dataTransfer: { files: [new File(['dropped-image'], 'featured.png', { type: 'image/png' })] },
+    });
+    expect(fixtures.prepareImage).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+    finishSession({ email: 'rayanfm90.2@gmail.com', csrfToken: 'loaded-session' }); await flushPromises();
+    expect(fixtures.prepareImage).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('ignores a dropped image for a read-only saved review version', async () => {
+    posts = [post({ state: 'review' })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.get('#publishing-upload').attributes('disabled')).toBeDefined();
+    await wrapper.get('.publishing-image-dropzone').trigger('drop', {
+      dataTransfer: { files: [new File(['dropped-image'], 'featured.png', { type: 'image/png' })] },
+    }); await flushPromises();
+    expect(fixtures.prepareImage).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(0);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', posts[0].body);
+    expect(wrapper.get('#publishing-image').element).toHaveProperty('value', '');
+  });
+
   it('keeps draft content and sends no upload when local image preparation fails', async () => {
     const wrapper = await open(); await select(wrapper);
     await wrapper.get('#publishing-title').setValue('A draft to preserve');
@@ -698,7 +750,7 @@ describe('Publishing Center', () => {
   it('clears previous approval when a removal policy is edited through the draft workflow', async () => {
     posts = [post({ state: 'approved' })];
     const wrapper = await open(); await select(wrapper);
-    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#publishing-body').element.matches(':disabled')).toBe(true);
     await button(wrapper, 'Return to draft').trigger('click'); await flushPromises();
     await wrapper.get('#publishing-removal-enabled').setValue(true);
     await wrapper.get('#publishing-remove-at').setValue(futureLocal());
@@ -747,7 +799,7 @@ describe('Publishing Center', () => {
   it('updates an existing published removal policy with revision and fresh CSRF without republishing', async () => {
     posts = [post({ state: 'scheduled', scheduledAt: new Date(Date.now() - 86400000).toISOString(), deliveries: [delivered()] })];
     const wrapper = await open(); await select(wrapper);
-    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#publishing-body').element.matches(':disabled')).toBe(true);
     expect(wrapper.get('.publishing-removal-policy fieldset').attributes('disabled')).toBeUndefined();
     await wrapper.get('#publishing-policy-enabled').setValue(true);
     const local = futureLocal();
@@ -886,7 +938,7 @@ describe('Publishing Center', () => {
     expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1 });
     expect(wrapper.find('.publishing-post-list').exists()).toBe(false);
     expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Deleted');
-    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#publishing-body').element.matches(':disabled')).toBe(true);
     await button(wrapper, 'Deleted').trigger('click'); await flushPromises();
     expect(fixtures.request.mock.calls.some(([path]) => path === `${endpoint}/posts?deleted=1`)).toBe(true);
     expect(wrapper.get('.publishing-post-list strong').text()).toBe(posts[0].title);
@@ -1380,7 +1432,11 @@ describe('Publishing Center', () => {
     await wrapper.get('.publishing-review-check input').setValue(true);
     expect(button(wrapper, 'Publish now').attributes('disabled')).toBeDefined();
     expect(wrapper.get('.publishing-language').text()).toContain('returns this version to draft and clears its approval');
-    await button(wrapper, 'Retry translation').trigger('click'); await flushPromises();
+    const retryTranslation = button(wrapper, 'Retry translation');
+    expect(retryTranslation.attributes('disabled')).toBeUndefined();
+    expect(retryTranslation.element.closest('fieldset[disabled]')).toBeNull();
+    expect(retryTranslation.element.matches(':disabled')).toBe(false);
+    await retryTranslation.trigger('click'); await flushPromises();
     expect(posts[0].state).toBe('draft');
     expect(wrapper.find('.publishing-schedule').exists()).toBe(false);
     await button(wrapper, 'Submit for review').trigger('click'); await flushPromises();
@@ -1397,11 +1453,15 @@ describe('Publishing Center', () => {
     const wrapper = await open(); await select(wrapper);
     const original = posts[0].body;
     const receipt = structuredClone(posts[0].deliveries);
-    expect(wrapper.get('form > fieldset').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('#publishing-body').element.matches(':disabled')).toBe(true);
     await wrapper.get('#publishing-policy-remove-at').setValue(futureLocal(3));
     expect(button(wrapper, 'Generate translation').attributes('disabled')).toBeDefined();
     await button(wrapper, 'Discard unsaved changes').trigger('click');
-    await button(wrapper, 'Generate translation').trigger('click'); await flushPromises();
+    const generateTranslation = button(wrapper, 'Generate translation');
+    expect(generateTranslation.attributes('disabled')).toBeUndefined();
+    expect(generateTranslation.element.closest('fieldset[disabled]')).toBeNull();
+    expect(generateTranslation.element.matches(':disabled')).toBe(false);
+    await generateTranslation.trigger('click'); await flushPromises();
     expect(posts[0].state).toBe('scheduled');
     expect(posts[0].body).toBe(original);
     expect(posts[0].removeAt).toBe(deadline);

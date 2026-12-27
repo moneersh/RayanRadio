@@ -523,7 +523,7 @@ describe('Capability-driven roles and scoped management', () => {
       return fallback(path, options);
     });
     const view = await open(PublishingCenter, { session }); await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
-    expect(view.get('form > fieldset').attributes('disabled')).toBeUndefined(); expect(view.get('.newsroom-direct-edit-notice').text()).toContain('notifies the author');
+    expect(view.get('#publishing-body').element.matches(':disabled')).toBe(false); expect(view.get('.newsroom-direct-edit-notice').text()).toContain('notifies the author');
     await view.get('#publishing-title').setValue('Reviewed source corrected'); await view.get('form').trigger('submit'); await flushPromises();
     expect(writes()[0][0]).toBe('/api/admin/publishing/posts/post-1'); expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ title: 'Reviewed source corrected', revision: 4 });
     expect(view.get('.publishing-editor-heading .publishing-state').text()).toBe('Draft');
@@ -531,7 +531,7 @@ describe('Capability-driven roles and scoped management', () => {
   it('fails closed for missing article actions and filters categories to session scope', async () => {
     session = { ...editor }; currentPost.newsroom = undefined;
     const view = await open(PublishingCenter, { session }); await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
-    expect(view.get('form > fieldset').attributes('disabled')).toBeDefined(); expect(view.findAll('button').some(value => value.text() === 'Submit for review')).toBe(false);
+    expect(view.get('#publishing-body').element.matches(':disabled')).toBe(true); expect(view.findAll('button').some(value => value.text() === 'Submit for review')).toBe(false);
     expect(view.findAll('#newsroom-post-category option').map(value => value.attributes('value'))).toEqual(['breaking-news']);
   });
   it('keeps a historical category selected when it is no longer in the allowed active catalog', async () => {
