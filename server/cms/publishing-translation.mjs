@@ -2,6 +2,7 @@ import { CmsError } from './errors.mjs';
 import { TRANSLATION_MODEL } from './translate.mjs';
 import { articleLinkStructure } from '../../shared/article-links.mjs';
 import { articleMarkdownCodeRanges } from '../../shared/article-markdown.mjs';
+import { articleMediaReferences, articleMediaStructure } from '../../shared/article-media.mjs';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 
 const FIELDS = ['title', 'summary', 'body', 'author'];
@@ -65,6 +66,9 @@ function markdownSpans(value) {
   // The renderer's block parser owns the source boundaries, including code
   // nested in lists or blockquotes. Original offsets preserve CRLF exactly.
   const ranges = articleMarkdownCodeRanges(value), spans = [...ranges.blocks];
+  for (const media of articleMediaReferences(value)) {
+    spans.push({ start: media.start, end: media.labelStart }, { start: media.labelEnd, end: media.end });
+  }
   for (const range of ranges.inline) {
     const source = value.slice(range.start, range.end), runs = [...source.matchAll(/`+/gu)];
     const next = [], byLength = new Map();
@@ -278,6 +282,7 @@ export async function translateArticle(ai, source, sourceLanguage, { now = Date.
       const before = articleLinkStructure(original[field]);
       const after = articleLinkStructure(result[field]);
       if (JSON.stringify(before) !== JSON.stringify(after)) rejectOutput('destinations');
+      if (field === 'body' && JSON.stringify(articleMediaStructure(original[field])) !== JSON.stringify(articleMediaStructure(result[field]))) rejectOutput('destinations');
     }
     if (detectArticleLanguage(result) !== target) rejectOutput('final_language');
     return result;

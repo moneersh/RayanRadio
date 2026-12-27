@@ -27,6 +27,7 @@ ${NEWSROOM_ANNOUNCEMENT_STYLES}
 .news-vue-fallback .section-heading,.news-vue-fallback .breadcrumb,.news-vue-fallback .pagination,.news-vue-fallback .card-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
 .news-vue-fallback .news-share-trigger{display:none}.news-vue-fallback .article-body ul,.news-vue-fallback .article-body ol{padding-inline-start:24px;list-style:revert}
 .news-vue-fallback .article-body :is(h2,h3,h4,h5,h6){margin-top:28px}.news-vue-fallback .article-body pre{overflow:auto;white-space:pre;padding:16px;background:#edf2fb}
+.news-vue-fallback .article-body .article-image{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:10px}.news-vue-fallback .article-body .article-video{display:block;width:100%;margin:1.2em 0}.news-vue-fallback .article-body .article-video :is(iframe,video){display:block;width:100%;max-width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#17233a}.news-vue-fallback .article-body .article-video video{object-fit:contain}
 @media(max-width:639px){.news-vue-fallback .container{padding-inline:20px}.news-vue-fallback .news-grid{grid-template-columns:minmax(0,1fr)}}
 ${STATION_HERO_STYLES}
 `;

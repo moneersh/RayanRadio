@@ -58,7 +58,7 @@ const newsroomAnalyticsReads = new Map([
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
 const staffId = /^[A-Za-z0-9_-]{1,80}$/;
 const jsonType = 'application/json; charset=utf-8';
-const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://rayanfm.net https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com data: blob:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 
 async function limitedBody(request, limit) {
   if (request.headers.has('Content-Encoding')) throw new CmsError('content_encoding_not_supported', 415);

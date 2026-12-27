@@ -101,7 +101,7 @@ test('RSS,sitemaps and canonical redirects keep the existing public feed behavio
 });
 
 test('unsupported methods preserve 405 and Allow without depending on the app shell',async t=>{
- const f=await fixture(t);await f.mode('origin-error');const response=await f.read('/news/',{method:'POST'});assert.equal(response.status,405);assert.equal(response.headers.get('Allow'),'GET, HEAD');assert.deepEqual(await f.observed(),[]);
+ const f=await fixture(t);await f.mode('origin-error');const response=await f.read('/news/',{method:'POST'});assert.equal(response.status,405);assert.equal(response.headers.get('Allow'),'GET, HEAD');await response.text();assert.deepEqual(await f.observed(),[]);
 });
 
 test('CMS can deploy before the News frontend without mounting missing Vue routes',async t=>{

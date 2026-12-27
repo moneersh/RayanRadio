@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers';
 import { renderArticleMarkdown } from '../../../shared/article-markdown.mjs';
 import { articleLinkStructure } from '../../../shared/article-links.mjs';
+import { articleMediaStructure } from '../../../shared/article-media.mjs';
 import { translateStaffText, prepareMarkdownTranslation, markdownTranslationChunks } from '../../../server/cms/translate.mjs';
 import { translateChairmanText, CHAIRMAN_MESSAGE_LIMIT } from '../../../server/cms/chairman.mjs';
 
@@ -34,6 +35,23 @@ test('biography translation preserves Markdown, CRLF, links, contacts and litera
   assert.match(rendered, /<strong>/);
   assert.match(rendered, /<ol>/);
   assert.match(rendered, /const label = &quot;العربية&quot;;/);
+});
+
+test('shared Markdown translation preserves image/video destinations and translates their descriptions', async () => {
+  const source = 'تقرير المجتمع\n\n![تغطية إذاعية](https://cdn.example.test/report.jpg)\n\n@[لقاء المجتمع](https://www.youtube.com/watch?v=AbCdEfGhI_1)';
+  const ai = { async run(_model, input) {
+    const { text } = JSON.parse(input.messages[1].content);
+    assert.equal(text.includes('!['), false); assert.equal(text.includes('@['), false);
+    assert.equal(text.includes('https://'), false);
+    return response(english(text));
+  } };
+  for (const translated of [await translateStaffText(ai, source, 9600, { markdown: true }), await translateChairmanText(ai, source)]) {
+    assert.deepEqual(articleMediaStructure(translated), articleMediaStructure(source));
+    assert.equal(articleMediaStructure(translated).length, 2);
+    assert.ok(translated.includes('![Radio Radio]')); assert.ok(translated.includes('@[Radio Radio]'));
+    const rendered = renderArticleMarkdown(translated);
+    assert.match(rendered, /class="article-image"/); assert.match(rendered, /class="article-video"/);
+  }
 });
 
 test('plain job title translation keeps the existing provider contract and does not enable Markdown', async () => {

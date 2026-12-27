@@ -69,12 +69,12 @@ test('existing named links, bare Arabic URLs and standalone phone direction reta
   assert.equal(documentOf('<https://example.com/?q=_value_>').querySelector('a').href, 'https://example.com/?q=_value_');
 });
 
-test('unsafe, unfinished, title-bearing links and inline images stay literal and do not create destinations', () => {
+test('unsafe, unfinished and title-bearing links and unsafe images stay literal and do not create destinations', () => {
   for (const source of [
     '[Read](javascript:alert(1);https://example.com)', '[Read](data:text/html,<script>alert(1)</script>)',
     '[Read](https://user:password@example.com)', '[Read](https://example.com\\@evil.test)',
     '[Read](https://example.com "title")', '[Read](https://example.com',
-    '![Image](https://example.com/image.jpg)', '![Image](data:image/svg+xml,<svg onload=alert(1)>)',
+    '![Image](data:image/svg+xml,<svg onload=alert(1)>)',
   ]) {
     const document = documentOf(source);
     assert.equal(document.querySelector('a,img,iframe,script,svg'), null, source);

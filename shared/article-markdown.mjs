@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import { articleLinkUrl, articleTextSegments } from './article-links.mjs';
+import { parseArticleMedia } from './article-media.mjs';
 
 // Source articles are limited by the editor/API to 20,000 characters. A complete
 // translated article may be longer and must never be silently truncated here.
@@ -74,7 +75,7 @@ markdown.inline.ruler.before('linkify', 'article_bare_url', (state, silent) => {
 });
 
 markdown.inline.ruler.before('escape', 'article_escaped_bracket', (state, silent) => {
-  const image = state.src.startsWith('\\![', state.pos);
+  const image = state.src.startsWith('\\![', state.pos) || state.src.startsWith('\\@[', state.pos);
   if (!image && !state.src.startsWith('\\[', state.pos)) return false;
   const start = state.pos + 1, end = bracketRange(state.src, start, image);
   if (!silent) { const token = state.push('article_literal', '', 0); token.content = state.src.slice(start, end); }
@@ -90,6 +91,28 @@ markdown.inline.ruler.before('autolink', 'article_literal_html', (state, silent)
   if (state.src[end] === '>') end++;
   const value = state.src.slice(state.pos, end);
   if (!silent) { const token = state.push('article_literal', '', 0); token.content = value; }
+  state.pos = end;
+  return true;
+});
+
+// Media remains an explicit Markdown token. Invalid candidates are inert text,
+// and neither media URLs nor labels are ever interpreted as raw HTML.
+markdown.inline.ruler.before('link', 'article_media', (state, silent) => {
+  let start = state.pos;
+  const pendingVideoMarker = state.src[start] === '[' && state.src[start - 1] === '@' && state.pending.endsWith('@');
+  if (pendingVideoMarker) start--;
+  if (!state.src.startsWith('![', start) && !state.src.startsWith('@[', start)) return false;
+  let escapes = 0;
+  for (let previous = start - 1; previous >= 0 && state.src[previous] === '\\'; previous--) escapes++;
+  if (escapes % 2 || state.linkLevel) return false;
+  const end = bracketRange(state.src, start, true);
+  const source = state.src.slice(start, end), media = parseArticleMedia(source);
+  if (!silent) {
+    if (pendingVideoMarker) state.pending = state.pending.slice(0, -1);
+    const token = state.push(media ? 'article_media' : 'article_literal', '', 0);
+    token.content = source;
+    if (media) token.meta = media;
+  }
   state.pos = end;
   return true;
 });
@@ -111,6 +134,13 @@ markdown.inline.ruler.before('link', 'article_literal_link', (state, silent) => 
 });
 
 markdown.renderer.rules.article_literal = (tokens, index) => escape(tokens[index].content);
+markdown.renderer.rules.article_media = (tokens, index) => {
+  const media = tokens[index].meta;
+  if (media.kind === 'image') return `<img class="article-image" src="${escape(media.url)}" alt="${escape(media.label)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+  const title = escape(media.label || 'Video');
+  if (media.video.kind === 'file') return `<span class="article-video"><video controls preload="metadata" aria-label="${title}"><source src="${escape(media.url)}" type="${escape(media.video.mimeType)}"><a href="${escape(media.url)}" target="_blank" rel="noopener noreferrer">${title}</a></video></span>`;
+  return `<span class="article-video"><iframe src="${escape(media.video.embedUrl)}" title="${title}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture" allowfullscreen></iframe></span>`;
+};
 markdown.renderer.rules.text = (tokens, index) => escape(tokens[index].content);
 markdown.renderer.rules.link_open = (tokens, index, _options, env) => {
   const href = articleLinkUrl(tokens[index].attrGet('href'));
@@ -163,6 +193,7 @@ function inlinePlain(tokens) {
   const links = [];
   for (const token of tokens || []) {
     if (['text', 'article_literal', 'code_inline'].includes(token.type)) result += token.content;
+    else if (token.type === 'article_media') result += token.meta.label ? `${token.meta.label} (${token.meta.url})` : token.meta.url;
     else if (['softbreak', 'hardbreak'].includes(token.type)) result += '\n';
     else if (token.type === 'link_open') links.push({ start: result.length, href: articleLinkUrl(token.attrGet('href')) });
     else if (token.type === 'link_close') {
@@ -249,11 +280,13 @@ export function validateArticleMarkdown(value) {
       }
     }
     for (let cursor = 0; cursor < line.length; cursor++) {
-      const image = line.startsWith('![', cursor);
-      if (!image && line[cursor] !== '[') continue;
+      const image = line.startsWith('![', cursor), video = line.startsWith('@[', cursor);
+      if (!image && !video && line[cursor] !== '[') continue;
       if (cursor && line[cursor - 1] === '\\') continue;
-      const end = bracketRange(line, cursor, image), candidate = line.slice(cursor, end);
-      if (image) add(number, 'Inline images are not embedded. Use the publication image uploader.');
+      const end = bracketRange(line, cursor, image || video), candidate = line.slice(cursor, end);
+      if ((image || video) && parseArticleMedia(candidate)) { cursor = Math.max(cursor, end - 1); continue; }
+      if (image) add(number, 'Use an HTTPS JPG, PNG, GIF, WebP or AVIF image URL and a description without brackets.');
+      else if (video) add(number, 'Use a YouTube, Vimeo or HTTPS MP4, WebM or Ogg video URL and a description without brackets.');
       else if (candidate.includes('](') && !strictNamedLink(candidate)) add(number, 'Use [label](https://example.com) with a complete HTTP or HTTPS URL and no link title. This link stays as text.');
       cursor = Math.max(cursor, end - 1);
     }

@@ -4,6 +4,7 @@ import { detectArticleLanguage } from '../../../shared/article-language.mjs';
 import { translateArticle as translate, ARTICLE_TRANSLATION_LIMITS, ARTICLE_TRANSLATION_TIMEOUT } from '../../../server/cms/publishing-translation.mjs';
 import { CmsError } from '../../../server/cms/errors.mjs';
 import { TRANSLATION_MODEL } from '../../../server/cms/translate.mjs';
+import { articleMediaStructure } from '../../../shared/article-media.mjs';
 
 const arabic = { title: 'أخبار المجتمع', summary: 'تغطية من إذاعة الريان.', body: 'تواصل إذاعتنا تقديم برامج ثقافية تخدم المجتمع وتحافظ على التراث.', author: 'محرر الإذاعة' };
 const english = { title: 'Community news', summary: 'An update from the radio station.', body: 'Our station shares cultural programmes and community interviews.', author: 'Station editor' };
@@ -78,6 +79,38 @@ test('destinations, phone numbers, email addresses, numeric facts and paragraph 
   assert.match(result.body, /\[Radio Radio\]\(HTTPS:\/\/rayanfm\.net/);
   assert.equal(result.body.includes('⟦RFM:'), false);
   assert.deepEqual(source, { ...arabic, body, summary: '' });
+});
+
+test('inline image and video labels translate while media syntax and destinations remain exact', async () => {
+  for (const [source, language, label] of [[arabic, 'ar', 'تقرير المجتمع'], [english, 'en', 'Community report']]) {
+    const media = [`![${label}](https://cdn.example.test/report.jpg?item=12)`, `@[${label}](https://www.youtube.com/watch?v=AbCdEfGhI_1)`, `@[${label}](https://cdn.example.test/report.mp4)`];
+    const body = [source.body, ...media].join('\n\n'), context = fixture();
+    const result = await translateArticle(context.ai, { ...source, body }, language);
+    assert.deepEqual(articleMediaStructure(result.body), articleMediaStructure(body));
+    assert.equal(articleMediaStructure(result.body).length, 3);
+    assert.equal(result.body.includes(`[${label}]`), false, 'Media descriptions are translated with the article');
+    assert.ok(result.body.includes('![')); assert.equal(result.body.match(/@\[/gu).length, 2);
+    const editable = context.calls.flatMap(call => call.payload.translations).map(unit => unit.text).join('\n');
+    assert.equal(editable.includes('https://cdn.example.test'), false);
+    assert.equal(editable.includes('!['), false); assert.equal(editable.includes('@['), false);
+  }
+});
+
+test('translation cannot turn a named link into new image media', async () => {
+  const context = fixture({ transform(data) { for (const unit of data.translations) unit.text = unit.text.replace('[Radio]', '![Radio]'); } });
+  await assert.rejects(translateArticle(context.ai, { ...arabic, body: 'تفاصيل [صورة](https://cdn.example.test/report.jpg)' }, 'ar'), rejected);
+});
+
+test('translated media descriptions can expand beyond the source editor limit without dropping their image', async () => {
+  const label = 'صورة '.repeat(55).trim();
+  const context = fixture({ transform(data) {
+    for (const unit of data.translations) if (unit.id.startsWith('body:')) unit.text = unit.text.replace(/Radio/gu, 'Community');
+  } });
+  const body = `${arabic.body}\n\n![${label}](https://cdn.example.test/report.jpg)`;
+  const result = await translateArticle(context.ai, { ...arabic, body }, 'ar');
+  assert.ok(label.length <= 300);
+  assert.ok(/!\[([^\]]+)\]/u.exec(result.body)[1].length > 300);
+  assert.deepEqual(articleMediaStructure(result.body), [{ kind: 'image', url: 'https://cdn.example.test/report.jpg' }]);
 });
 
 test('standalone social handles remain whole protected facts in both translation directions', async () => {

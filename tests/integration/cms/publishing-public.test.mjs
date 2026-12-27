@@ -194,6 +194,30 @@ test('published Arabic and English articles render the same safe Markdown struct
   }
 });
 
+test('published inline images and videos keep their article positions with responsive styles and a constrained frame policy', async () => {
+  const source = { ...sample, imageUrl: '', body: [
+    'تقرير من المجتمع.', '', '![صورة التقرير](https://cdn.example.test/report.jpg)', '',
+    '@[الحوار الكامل](https://www.youtube.com/watch?v=AbCdEfGhI_1)', '',
+    '@[تقرير آخر](https://vimeo.com/123456789)', '', '@[فيديو التقرير](https://cdn.example.test/report.mp4)', '', 'ختام التقرير.',
+  ].join('\n') };
+  const response = await fixture([source]).read('/news/station-news/');
+  assert.equal(response.status, 200);
+  const document = new JSDOM(await response.text()).window.document, article = document.querySelector('.article-body');
+  const image = article.querySelector('img.article-image');
+  assert.equal(image.src, 'https://cdn.example.test/report.jpg'); assert.equal(image.alt, 'صورة التقرير');
+  assert.equal(article.querySelectorAll('.article-video').length, 3);
+  assert.equal(article.querySelectorAll('iframe').length, 2);
+  assert.deepEqual([...article.querySelectorAll('iframe')].map(frame => new URL(frame.src).hostname), ['www.youtube-nocookie.com', 'player.vimeo.com']);
+  assert.equal(article.querySelector('video').hasAttribute('controls'), true);
+  assert.equal(article.querySelector('video').hasAttribute('autoplay'), false);
+  assert.match(document.querySelector('style').textContent, /\.article-video[^}]*display:block/u);
+  const policy = response.headers.get('Content-Security-Policy');
+  assert.ok(policy.includes("img-src 'self' https:;")); assert.ok(policy.includes('media-src https:;'));
+  assert.ok(policy.includes('frame-src https://www.youtube-nocookie.com https://player.vimeo.com;'));
+  assert.equal(policy.includes('frame-src https:;'), false);
+  assert.equal(article.querySelectorAll('script,[onerror],[onclick]').length, 0);
+});
+
 test('hostile draft-like fields cannot inject HTML, JSON-LD or unsafe media into a published page', async () => {
   const f = fixture([{ ...sample, title: '</script><script>alert(1)</script>', author: '"><img src=x onerror=alert(1)>',
     imageUrl: 'https://evil.example/photo.jpg', facebookCaption: 'private-caption', channels: ['instagram'] }]);
@@ -485,7 +509,7 @@ test('standalone phone numbers and URLs retain left-to-right order inside Arabic
 test('named and automatic article links are escaped, isolated and clickable while hostile markup stays inert', async () => {
   const body = 'تفاصيل [اقرأ المزيد](https://example.com/news?a=1&b=2).\n\nhttps://rayanfm.net/contact/،\n\n'
     + '[<img src=x onerror=alert(1)>](https://example.com/quoted?text=%22value%22)\n\n'
-    + '[Unsafe](javascript:alert(1);https://evil.example/)\n\n![Image](https://example.com/image.jpg)\n\n'
+    + '[Unsafe](javascript:alert(1);https://evil.example/)\n\n![Image](https://example.com/image.svg)\n\n'
     + '[broken](https://example.com "onclick=alert(1)")\n\n<script>alert(1)</script>';
   const response = await fixture([{ ...sample, body }]).read('/news/station-news/');
   assert.equal(response.status, 200);
@@ -500,7 +524,7 @@ test('named and automatic article links are escaped, isolated and clickable whil
   assert.equal(document.querySelectorAll('script:not([data-news-radio-client]):not([data-breaking-news-client])').length, 1, 'Only escaped JSON-LD exists outside the fixed trusted radio client');
   trustedRadioClient(document);
   assert.ok(article.textContent.includes('[Unsafe](javascript:alert(1);https://evil.example/)'));
-  assert.ok(article.textContent.includes('![Image](https://example.com/image.jpg)'));
+  assert.ok(article.textContent.includes('![Image](https://example.com/image.svg)'));
   assert.ok(article.textContent.includes('[broken](https://example.com "onclick=alert(1)")'));
   assert.ok(article.textContent.includes('<script>alert(1)</script>'));
   assert.match(document.querySelector('style').textContent, /\.article-body \.article-link\{[^}]*text-decoration:underline/);
@@ -566,8 +590,9 @@ test('Arabic and English News controls have a fixed nonced client and a working 
     assert.equal(document.querySelector('link[rel="manifest"]').href, 'https://rayanfm.net/manifest.json');
     assert.ok(document.querySelector('meta[name="viewport"]').content.includes('interactive-widget=resizes-content'));
     assert.ok(policy.includes("manifest-src 'self' https://rayanfm.net;"));
-    assert.ok(policy.includes('media-src https://broadcast.shoutstream.co.uk https://broadcast.shoutstream.co.uk:8078;'));
-    assert.ok(policy.includes('img-src \'self\' https://rayanfm.net https://www.rayanfm.net https://admin.rayanfm.net https://broadcast.shoutstream.co.uk https://broadcast.shoutstream.co.uk:2020;'));
+    assert.ok(policy.includes('media-src https:;'));
+    assert.ok(policy.includes("img-src 'self' https:;"));
+    assert.ok(policy.includes('frame-src https://www.youtube-nocookie.com https://player.vimeo.com;'));
     assert.ok(policy.includes('connect-src \'self\' https://broadcast.shoutstream.co.uk https://admin.rayanfm.net;'));
     assert.ok(!policy.includes('unsafe-inline'));
     assert.ok(!NEWS_RADIO_CLIENT.toLowerCase().includes('</script'));

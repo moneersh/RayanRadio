@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { articleLinkMarkup, articleLinkUrl } from '../../shared/article-links.mjs';
+import { articleImageMarkup, articleImageUrl, articleVideoMarkup, articleVideoUrl } from '../../shared/article-media.mjs';
 import { renderArticleMarkdown, validateArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { ApiError } from './api';
@@ -42,7 +43,15 @@ async function loadReviewers() {
   catch { if (!destroyed && version === reviewerVersion) reviewers.value = []; }
 }
 const channelNames: Record<PublishingChannel, string> = { website: 'Website', facebook: 'Facebook', instagram: 'Instagram' };
-const markdownTools = [['heading', 'Heading'], ['subheading', 'Subheading'], ['bold', 'Bold'], ['italic', 'Italic'], ['bullets', 'Bullet list'], ['numbered', 'Numbered list'], ['quote', 'Quote']] as const;
+const markdownTools = [['bold', 'Bold'], ['italic', 'Italic'], ['heading', 'Heading'], ['subheading', 'Subheading'], ['bullets', 'Bullet list'], ['numbered', 'Numbered list']] as const;
+const markdownIcons = {
+  bold: ['M7 4h6a4 4 0 0 1 0 8H7z', 'M7 12h7a4 4 0 0 1 0 8H7z'],
+  italic: ['M11 4h7M6 20h7M14 4 10 20'],
+  heading: ['M4 5v14M14 5v14M4 12h10', 'M18 13c0-3 5-3 5 0 0 2-5 3-5 6h5'],
+  subheading: ['M3 5v14M13 5v14M3 12h10', 'M18 11h2a2 2 0 0 1 0 4h-1m1 0a2 2 0 0 1 0 4h-2'],
+  bullets: ['M9 6h12M9 12h12M9 18h12', 'M3 6h.01M3 12h.01M3 18h.01'],
+  numbered: ['M10 6h11M10 12h11M10 18h11', 'M3 3h1v6M3 9h2M2 15c0-3 4-3 4 0 0 2-4 2-4 5h4'],
+};
 const stateNames = { draft: 'Draft', review: 'In review', approved: 'Approved', scheduled: 'Scheduled', cancelled: 'Cancelled' };
 const status = ref<PublishingStatus | null>(null);
 const posts = ref<PublishingPost[]>([]);
@@ -89,6 +98,8 @@ const bodyEditor = ref<InstanceType<typeof window.HTMLTextAreaElement> | null>(n
 const linkLabelInput = ref<HTMLInputElement | null>(null);
 const linkUrlInput = ref<HTMLInputElement | null>(null);
 const linkEditorOpen = ref(false);
+type ArticleInsertion = 'link' | 'image' | 'video';
+const insertionKind = ref<ArticleInsertion>('link');
 const linkLabel = ref('');
 const linkUrl = ref('');
 const linkError = ref('');
@@ -347,6 +358,7 @@ function discard() {
 
 function resetLinkEditor() {
   linkEditorOpen.value = false;
+  insertionKind.value = 'link';
   linkLabel.value = ''; linkUrl.value = ''; linkError.value = '';
 }
 
@@ -426,7 +438,7 @@ function returnToArticle() {
   bodyEditor.value?.focus({ preventScroll: true });
 }
 
-async function addLink() {
+async function addLink(kind: ArticleInsertion = 'link') {
   if (editorDisabled.value) return;
   if (linkEditorOpen.value) { linkUrlInput.value?.focus(); return; }
   const start = bodyEditor.value?.selectionStart ?? draft.body.length;
@@ -438,6 +450,7 @@ async function addLink() {
   linkLabel.value = trimmed;
   linkUrl.value = '';
   linkError.value = '';
+  insertionKind.value = kind;
   linkEditorOpen.value = true;
   await nextTick();
   (trimmed ? linkUrlInput.value : linkLabelInput.value)?.focus();
@@ -454,21 +467,51 @@ async function cancelLink() {
 async function insertLink() {
   if (editorDisabled.value || !linkEditorOpen.value) return;
   linkError.value = '';
-  const url = articleLinkUrl(linkUrl.value.trim());
-  if (!url) { linkError.value = 'Enter a full http:// or https:// URL without login details, spaces or backslashes.'; return; }
-  const markup = articleLinkMarkup(linkLabel.value, url);
+  const kind = insertionKind.value;
+  const url = kind === 'image' ? articleImageUrl(linkUrl.value.trim()) : kind === 'video' ? articleVideoUrl(linkUrl.value.trim())?.url : articleLinkUrl(linkUrl.value.trim());
+  if (!url) {
+    linkError.value = kind === 'image' ? t('Use a full HTTPS image URL ending in JPG, PNG, GIF, WebP or AVIF.', 'استخدم رابط صورة HTTPS كاملاً بصيغة JPG أو PNG أو GIF أو WebP أو AVIF.')
+      : kind === 'video' ? t('Use a YouTube, Vimeo or direct HTTPS MP4, WebM or OGG video URL.', 'استخدم رابط YouTube أو Vimeo أو رابط فيديو HTTPS مباشراً بصيغة MP4 أو WebM أو OGG.')
+        : 'Enter a full http:// or https:// URL without login details, spaces or backslashes.';
+    return;
+  }
+  const markup = kind === 'image' ? articleImageMarkup(linkLabel.value, url) : kind === 'video' ? articleVideoMarkup(linkLabel.value, url) : articleLinkMarkup(linkLabel.value, url);
   if (!markup) { linkError.value = 'Use a readable label on one line, without brackets, backslashes or hidden formatting characters.'; return; }
-  if (linkSelection.body !== draft.body) { linkError.value = 'The article changed. Cancel this link, select its insertion point and choose Add link again.'; return; }
+  if (linkSelection.body !== draft.body) { linkError.value = kind === 'link' ? 'The article changed. Cancel this link, select its insertion point and choose Add link again.' : t('The article changed. Cancel, select the insertion point and add the media again.', 'تغيّر نص الخبر. ألغِ العملية وحدّد موضع الإدراج ثم أضف الوسائط مجدداً.'); return; }
   const before = draft.body.slice(0, linkSelection.start);
   const after = draft.body.slice(linkSelection.end);
   const inserting = linkSelection.start === linkSelection.end;
-  const insertion = `${inserting && before && !/\s$/.test(before) ? ' ' : ''}${markup}${inserting && after && !/^\s/.test(after) ? ' ' : ''}`;
-  if (before.length + insertion.length + after.length > 20000) { linkError.value = 'This link would exceed the article’s 20,000 character limit. Shorten the article or link first.'; return; }
+  const insertion = kind === 'link'
+    ? `${inserting && before && !/\s$/.test(before) ? ' ' : ''}${markup}${inserting && after && !/^\s/.test(after) ? ' ' : ''}`
+    : `${before && !before.endsWith('\n\n') ? before.endsWith('\n') ? '\n' : '\n\n' : ''}${markup}${after && !after.startsWith('\n\n') ? after.startsWith('\n') ? '\n' : '\n\n' : ''}`;
+  if (before.length + insertion.length + after.length > 20000) { linkError.value = kind === 'link' ? 'This link would exceed the article’s 20,000 character limit. Shorten the article or link first.' : t('This media would exceed the article’s 20,000 character limit. Shorten the article first.', 'ستتجاوز هذه الوسائط حد الخبر البالغ 20,000 حرف. اختصر الخبر أولاً.'); return; }
   draft.body = before + insertion + after;
+  markdownChecked.value = true;
   const cursor = before.length + insertion.length;
   resetLinkEditor();
   await nextTick();
   bodyEditor.value?.focus(); bodyEditor.value?.setSelectionRange(cursor, cursor);
+}
+
+async function uploadInlineImage(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || editorDisabled.value || !linkEditorOpen.value || insertionKind.value !== 'image') return;
+  operation.value = 'upload-inline';
+  linkError.value = '';
+  try {
+    const prepared = await preparePublishingImage(file);
+    if (destroyed) return;
+    const url = await publishingApi.upload(prepared);
+    if (destroyed) return;
+    linkUrl.value = url;
+  } catch (cause) {
+    if (!destroyed) {
+      if (cause instanceof ApiError) mutationFailure(cause);
+      linkError.value = cause instanceof Error && !(cause instanceof ApiError) ? cause.message : t('The image could not be uploaded. Your article is kept; try again.', 'تعذّر رفع الصورة. نص الخبر محفوظ؛ حاول مجدداً.');
+    }
+  } finally { operation.value = ''; }
 }
 
 function validate() {
@@ -590,7 +633,7 @@ function mutationFailure(cause: unknown) {
 
 async function save() {
   if (busy.value || !editable.value || signedOut.value || conflict.value || status.value?.storage?.ready === false) return;
-  if (linkDirty.value) { linkError.value = 'Insert or cancel this link before saving the draft.'; return; }
+  if (linkDirty.value) { linkError.value = insertionKind.value === 'link' ? 'Insert or cancel this link before saving the draft.' : t('Insert or cancel this media before saving the draft.', 'أدرج هذه الوسائط أو ألغها قبل حفظ المسودة.'); return; }
   if (!validate()) return;
   readVersion++;
   readController?.abort();
@@ -1156,11 +1199,127 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                           v-for="tool in markdownTools"
                           :key="tool[0]"
                           type="button"
+                          :title="ui(tool[1])"
+                          :aria-label="ui(tool[1])"
+                          :class="{ 'publishing-tool-group': tool[0] === 'heading' || tool[0] === 'bullets' }"
                           :disabled="editorDisabled || linkEditorOpen"
                           @mousedown.prevent
                           @click="formatMarkdown(tool[0])"
                         >
-                          {{ ui(tool[1]) }}
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          ><path
+                            v-for="path in markdownIcons[tool[0]]"
+                            :key="path"
+                            :d="path"
+                          /></svg>
+                          <span class="publishing-sr-only">{{ ui(tool[1]) }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="publishing-add-link"
+                          :title="ui('Add link')"
+                          :aria-label="ui('Add link')"
+                          :disabled="editorDisabled"
+                          :aria-expanded="linkEditorOpen && insertionKind === 'link'"
+                          aria-controls="publishing-link-editor"
+                          @mousedown.prevent
+                          @click="addLink()"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          ><path d="m10 13 4-4M8 15H6a4 4 0 0 1 0-8h4m4 0h4a4 4 0 0 1 0 8h-4" /></svg>
+                          <span class="publishing-sr-only">{{ ui('Add link') }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          :title="ui('Quote')"
+                          :aria-label="ui('Quote')"
+                          :disabled="editorDisabled || linkEditorOpen"
+                          @mousedown.prevent
+                          @click="formatMarkdown('quote')"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          ><path d="M10 5H4v7h4c0 4-2 5-4 6M20 5h-6v7h4c0 4-2 5-4 6" /></svg>
+                          <span class="publishing-sr-only">{{ ui('Quote') }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="publishing-tool-group"
+                          :title="t('Add image', 'إضافة صورة')"
+                          :aria-label="t('Add image', 'إضافة صورة')"
+                          :aria-expanded="linkEditorOpen && insertionKind === 'image'"
+                          aria-controls="publishing-link-editor"
+                          :disabled="editorDisabled || linkEditorOpen"
+                          @mousedown.prevent
+                          @click="addLink('image')"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          ><rect
+                            x="3"
+                            y="3"
+                            width="18"
+                            height="18"
+                            rx="2"
+                          /><circle
+                            cx="8.5"
+                            cy="8.5"
+                            r="1.5"
+                          /><path d="m21 15-5-5L5 21" /></svg>
+                          <span class="publishing-sr-only">{{ t('Add image', 'إضافة صورة') }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          :title="t('Add video', 'إضافة فيديو')"
+                          :aria-label="t('Add video', 'إضافة فيديو')"
+                          :aria-expanded="linkEditorOpen && insertionKind === 'video'"
+                          aria-controls="publishing-link-editor"
+                          :disabled="editorDisabled || linkEditorOpen"
+                          @mousedown.prevent
+                          @click="addLink('video')"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          ><rect
+                            x="3"
+                            y="6"
+                            width="12"
+                            height="12"
+                            rx="2"
+                          /><path d="m15 10 6-4v12l-6-4z" /></svg>
+                          <span class="publishing-sr-only">{{ t('Add video', 'إضافة فيديو') }}</span>
                         </button>
                       </div>
                       <textarea
@@ -1210,7 +1369,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                             <li><code>&gt; Quote</code>, <code>`code`</code>{{ ui(", and") }} <code>---</code> {{ ui("for a divider") }}</li>
                             <li><code>[Link label](https://example.com)</code> {{ ui("or use Add link") }}</li>
                           </ul>
-                          <p>{{ ui("Separate paragraphs with a blank line. Use the image upload field for your article image. Formatting checks are suggestions; your original text is kept.") }}</p>
+                          <p>{{ t('Separate paragraphs with a blank line. Use Add image or Add video to insert media into the article. Formatting checks keep your original text.', 'افصل الفقرات بسطر فارغ. استخدم إضافة صورة أو إضافة فيديو لإدراج الوسائط في الخبر. تحافظ ملاحظات التنسيق على نصك الأصلي.') }}</p>
                         </details>
                       </div>
                       <div
@@ -1233,45 +1392,55 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                         </template>
                         <span v-else>{{ ui("Markdown check passed. Review the website preview before publishing.") }}</span>
                       </div>
-                      <button
-                        type="button"
-                        class="publishing-text-button publishing-add-link"
-                        :disabled="editorDisabled"
-                        :aria-expanded="linkEditorOpen"
-                        aria-controls="publishing-link-editor"
-                        @click="addLink"
-                      >
-                        {{ ui("Add link") }}
-                      </button>
                       <div
                         v-if="linkEditorOpen"
                         id="publishing-link-editor"
                         class="publishing-link-editor"
                         role="group"
-                        :aria-label="ui('Add an article link')"
+                        :aria-label="insertionKind === 'image' ? t('Add an article image', 'إضافة صورة للخبر') : insertionKind === 'video' ? t('Add an article video', 'إضافة فيديو للخبر') : ui('Add an article link')"
                       >
                         <p class="publishing-help">
-                          {{ ui("Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.") }}
+                          {{ insertionKind === 'link' ? ui('Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.') : insertionKind === 'image' ? t('Upload an image or paste its HTTPS URL. It will be inserted at your selected position in the article.', 'ارفع صورة أو الصق رابط HTTPS الخاص بها. ستُدرج في الموضع الذي حدّدته في الخبر.') : t('Paste a YouTube, Vimeo or direct HTTPS video URL to embed it in the article.', 'الصق رابط YouTube أو Vimeo أو رابط فيديو HTTPS مباشراً لتضمينه في الخبر.') }}
                         </p>
+                        <div
+                          v-if="insertionKind === 'image'"
+                          class="publishing-field publishing-inline-upload"
+                        >
+                          <label for="publishing-inline-upload">{{ t('Upload an image', 'رفع صورة') }}</label>
+                          <input
+                            id="publishing-inline-upload"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            :disabled="editorDisabled"
+                            @change="uploadInlineImage"
+                          >
+                          <p
+                            v-if="operation === 'upload-inline'"
+                            class="publishing-help"
+                            role="status"
+                          >
+                            {{ t('Preparing and uploading image…', 'جارٍ تجهيز الصورة ورفعها…') }}
+                          </p>
+                        </div>
                         <div class="publishing-field-row">
                           <div class="publishing-field">
-                            <label for="publishing-link-label">{{ ui("Link label") }} <span>{{ ui("Optional") }}</span></label><input
+                            <label for="publishing-link-label">{{ insertionKind === 'image' ? t('Image description', 'وصف الصورة') : insertionKind === 'video' ? t('Video title', 'عنوان الفيديو') : ui('Link label') }} <span>{{ ui("Optional") }}</span></label><input
                               id="publishing-link-label"
                               ref="linkLabelInput"
                               v-model="linkLabel"
                               dir="auto"
-                              :placeholder="ui('Read the full announcement')"
+                              :placeholder="insertionKind === 'image' ? t('Describe the image for readers', 'صِف الصورة للقرّاء') : insertionKind === 'video' ? t('A short title for the video', 'عنوان قصير للفيديو') : ui('Read the full announcement')"
                               @keydown.enter.prevent="insertLink"
                             >
                           </div>
                           <div class="publishing-field">
-                            <label for="publishing-link-url">{{ ui("Link URL") }}</label><input
+                            <label for="publishing-link-url">{{ insertionKind === 'image' ? t('Image URL', 'رابط الصورة') : insertionKind === 'video' ? t('Video URL', 'رابط الفيديو') : ui('Link URL') }}</label><input
                               id="publishing-link-url"
                               ref="linkUrlInput"
                               v-model="linkUrl"
                               type="url"
                               dir="ltr"
-                              placeholder="https://example.com/announcement"
+                              :placeholder="insertionKind === 'image' ? 'https://admin.rayanfm.net/media/photo.jpg' : insertionKind === 'video' ? 'https://www.youtube.com/watch?v=…' : 'https://example.com/announcement'"
                               :aria-invalid="Boolean(linkError)"
                               :aria-describedby="linkError ? 'publishing-link-error' : undefined"
                               @keydown.enter.prevent="insertLink"
@@ -1293,7 +1462,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                             :disabled="editorDisabled"
                             @click="insertLink"
                           >
-                            {{ ui("Insert link") }}
+                            {{ insertionKind === 'image' ? t('Insert image', 'إدراج الصورة') : insertionKind === 'video' ? t('Insert video', 'إدراج الفيديو') : ui('Insert link') }}
                           </button>
                           <button
                             type="button"
@@ -1301,7 +1470,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                             :disabled="busy"
                             @click="cancelLink"
                           >
-                            {{ ui("Cancel link") }}
+                            {{ insertionKind === 'link' ? ui('Cancel link') : t('Cancel', 'إلغاء') }}
                           </button>
                         </div>
                       </div>
@@ -2260,6 +2429,19 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
 #publishing-body { min-height: 360px; border-start-start-radius: 0; border-start-end-radius: 0; line-height: 1.9; }
 .publishing-markdown-toolbar { gap: 4px; margin: 0; padding: 8px; border: 1px solid #dbe2ed; border-bottom: 0; border-radius: 8px 8px 0 0; background: #f8faff; }
 .publishing-markdown-toolbar button { min-height: 36px; padding: 6px 9px; border-color: transparent; background: transparent; font-size: .6875rem; }
+.publishing-markdown-toolbar { gap: 3px; padding: 7px 10px; }
+.publishing-markdown-toolbar button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; min-height: 34px; padding: 6px; color: #354460; }
+.publishing-markdown-toolbar button > svg { display: block; width: 17px; height: 17px; flex: none; }
+.publishing-markdown-toolbar button:hover:not(:disabled) { background: #eaf0fa; }
+.publishing-markdown-toolbar button[aria-expanded=true] { background: #e3ebfa; color: #25397c; }
+.publishing-markdown-toolbar .publishing-add-link { margin: 0; padding: 6px; }
+.publishing-markdown-toolbar .publishing-tool-group { margin-inline-start: 10px; }
+.publishing-tool-group::before { content: ''; position: absolute; inset-inline-start: -7px; top: 7px; bottom: 7px; width: 1px; background: #dce3ef; }
+.publishing-inline-upload input { font-size: .75rem; }
+.publishing-inline-upload input::file-selector-button { min-height: 36px; margin-inline-end: 12px; padding: 7px 12px; border: 1px solid #d7ddea; border-radius: 7px; background: #fff; color: #354460; font: inherit; font-weight: 600; cursor: pointer; }
+.publishing-markdown :deep(.article-image) { display: block; width: auto; max-width: 100%; max-height: 560px; margin: 1em auto; border-radius: 8px; object-fit: contain; }
+.publishing-markdown :deep(.article-video) { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 1em 0; overflow: hidden; border: 1px solid #dce3ef; border-radius: 8px; background: #14213d; }
+.publishing-markdown :deep(.article-video iframe), .publishing-markdown :deep(.article-video video) { display: block; width: 100%; height: 100%; border: 0; object-fit: contain; }
 .publishing-compose-settings .publishing-field-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .publishing-compose-settings .publishing-field input, .publishing-compose-settings select { min-height: 44px; font-size: .8125rem; }
 .publishing-compose-settings .publishing-help, .publishing-compose-settings .newsroom-help { color: #73819a; font-size: .6875rem; }
@@ -2295,6 +2477,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
   .publishing-editor-heading { flex-wrap: wrap; }
 }
 @media (max-width: 700px) {
+  .publishing-markdown-toolbar button { flex-basis: 36px; width: 36px; min-height: 40px; }
   .publishing-compose-settings, .publishing-library-drawer > .publishing-sidebar { grid-template-columns: minmax(0, 1fr); }
   .publishing-compose-grid, .publishing-compose-main, .publishing-compose-settings { gap: 18px; }
   .publishing-content-card, .publishing-settings-card, .publishing-compose-settings .newsroom-workflow-fields { padding: 20px; }

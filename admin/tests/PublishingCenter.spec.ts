@@ -1193,6 +1193,176 @@ describe('Publishing Center', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it('inserts an article image at the selected text and previews it without replacing the featured image', async () => {
+    const body = 'تمهيد\n\nصورة التقرير\n\nختام';
+    const imageUrl = 'https://admin.rayanfm.net/media/featured.jpg';
+    posts = [post({ body, imageUrl })];
+    const wrapper = await open(); await select(wrapper);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    const start = body.indexOf('صورة التقرير');
+    editor.setSelectionRange(start, start + 'صورة التقرير'.length);
+    await button(wrapper, 'Add image').trigger('click');
+    expect(wrapper.get('#publishing-link-label').element).toHaveProperty('value', 'صورة التقرير');
+    await wrapper.get('#publishing-link-url').setValue('https://images.example.test/report.jpg');
+    expect(button(wrapper, 'Add image').attributes('type')).toBe('button');
+    expect(button(wrapper, 'Insert image').attributes('type')).toBe('button');
+    await button(wrapper, 'Insert image').trigger('click'); await flushPromises();
+    const markup = '![صورة التقرير](https://images.example.test/report.jpg)';
+    const expected = `تمهيد\n\n${markup}\n\nختام`;
+    expect(editor.value).toBe(expected);
+    expect(editor.selectionStart).toBeGreaterThanOrEqual(start + markup.length);
+    expect(editor.selectionEnd).toBe(editor.selectionStart);
+    const image = wrapper.get('.publishing-preview-copy img.article-image');
+    expect(image.attributes('src')).toBe('https://images.example.test/report.jpg');
+    expect(image.attributes('alt')).toBe('صورة التقرير');
+    expect(wrapper.get('#publishing-image').element).toHaveProperty('value', imageUrl);
+    expect(writes()).toHaveLength(0);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(String(writes()[0][1].body))).toMatchObject({ body: expected, imageUrl });
+  });
+
+  it.each([
+    { title: 'Interview recording', url: 'https://www.youtube.com/watch?v=abcdefghijk', element: 'iframe' },
+    { title: 'Field report', url: 'https://media.example.test/report.mp4', element: 'video' },
+  ])('inserts and previews a $element video between article paragraphs', async ({ title, url, element }) => {
+    const body = 'Before the video.\n\nAfter the video.';
+    posts = [post({ body })];
+    const wrapper = await open(); await select(wrapper);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    const position = body.indexOf('After');
+    editor.setSelectionRange(position, position);
+    await button(wrapper, 'Add video').trigger('click');
+    await wrapper.get('#publishing-link-label').setValue(title);
+    await wrapper.get('#publishing-link-url').setValue(url);
+    expect(button(wrapper, 'Add video').attributes('type')).toBe('button');
+    expect(button(wrapper, 'Insert video').attributes('type')).toBe('button');
+    await button(wrapper, 'Insert video').trigger('click'); await flushPromises();
+    expect(editor.value).toContain(`@[${title}](`);
+    expect(editor.value).toMatch(/^Before the video\.\n\n@\[[^\]]+\]\(https:\/\/[^\n]+\)\n\nAfter the video\.$/);
+    const preview = wrapper.get(`.publishing-preview-copy .article-video ${element}`);
+    if (element === 'iframe') {
+      const source = preview.attributes('src');
+      if (!source) throw new Error('The video iframe must have an embed source.');
+      const embed = new URL(source);
+      expect(['www.youtube-nocookie.com', 'www.youtube.com']).toContain(embed.hostname);
+      expect(embed.pathname).toBe('/embed/abcdefghijk');
+      expect(preview.attributes('title')).toBe(title);
+    } else {
+      expect(preview.html()).toContain(url);
+      expect(preview.attributes('controls')).toBeDefined();
+    }
+    expect(preview.attributes('autoplay')).toBeUndefined();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('uploads an inline image without changing the article or featured image until explicit insertion', async () => {
+    const imageUrl = 'https://admin.rayanfm.net/media/featured.jpg';
+    posts = [post({ imageUrl })];
+    const wrapper = await open(); await select(wrapper);
+    const body = 'Keep my unsaved article while preparing its inline image.';
+    await wrapper.get('#publishing-body').setValue(body);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    editor.setSelectionRange(body.length, body.length);
+    await button(wrapper, 'Add image').trigger('click');
+    await wrapper.get('#publishing-link-label').setValue('Studio photo');
+    const original = new File(['inline-image'], 'studio.png', { type: 'image/png' });
+    const input = wrapper.get('#publishing-inline-upload');
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [original] });
+    await input.trigger('change'); await flushPromises();
+    expect(fixtures.prepareImage).toHaveBeenCalledWith(original);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0][0]).toBe('/api/admin/media');
+    expect(writes()[0][1].body.get('file').type).toBe('image/jpeg');
+    expect(wrapper.get('#publishing-link-url').element).toHaveProperty('value', 'https://admin.rayanfm.net/media/prepared-photo.jpg');
+    expect(editor.value).toBe(body);
+    expect(wrapper.get('#publishing-image').element).toHaveProperty('value', imageUrl);
+    await button(wrapper, 'Insert image').trigger('click'); await flushPromises();
+    expect(editor.value).toBe(`${body}\n\n![Studio photo](https://admin.rayanfm.net/media/prepared-photo.jpg)`);
+    expect(wrapper.get('#publishing-image').element).toHaveProperty('value', imageUrl);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('keeps an inline image insertion intact when its local upload preparation fails', async () => {
+    const wrapper = await open(); await select(wrapper);
+    const body = posts[0].body;
+    await button(wrapper, 'Add image').trigger('click');
+    await wrapper.get('#publishing-link-label').setValue('A saved description');
+    fixtures.prepareImage.mockRejectedValueOnce(new Error('Choose an image at least 320 pixels wide.'));
+    const input = wrapper.get('#publishing-inline-upload');
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [new File(['small'], 'small.jpg', { type: 'image/jpeg' })] });
+    await input.trigger('change'); await flushPromises();
+    expect(wrapper.get('#publishing-link-error').text()).toContain('Choose an image at least 320 pixels wide.');
+    expect(wrapper.get('#publishing-link-label').element).toHaveProperty('value', 'A saved description');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    expect(wrapper.get('#publishing-image').element).toHaveProperty('value', '');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each([
+    { kind: 'image', urls: ['javascript:alert(1)', 'http://example.test/photo.jpg', 'https://example.test/payload.svg', 'https://user:secret@example.test/photo.jpg'] },
+    { kind: 'video', urls: ['data:video/mp4,payload', 'http://example.test/movie.mp4', 'https://example.test/embed', 'https://youtube.com.evil.test/watch?v=abcdefghijk'] },
+  ])('rejects unsafe or unsupported $kind URLs without changing article text', async ({ kind, urls }) => {
+    const wrapper = await open(); await select(wrapper);
+    const body = posts[0].body;
+    await button(wrapper, `Add ${kind}`).trigger('click');
+    for (const url of urls) {
+      await wrapper.get('#publishing-link-url').setValue(url);
+      await button(wrapper, `Insert ${kind}`).trigger('click'); await flushPromises();
+      expect(wrapper.get('#publishing-link-error').text().length).toBeGreaterThan(0);
+      expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('preserves a pending media insertion during reload and blocks saving or inserting at an obsolete selection', async () => {
+    const wrapper = await open(); await select(wrapper);
+    const body = posts[0].body;
+    await button(wrapper, 'Add image').trigger('click');
+    await wrapper.get('#publishing-link-label').setValue('Unsaved image description');
+    await wrapper.get('#publishing-link-url').setValue('https://images.example.test/story.jpg');
+    posts[0].body = 'Newer saved version'; posts[0].revision++;
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-link-label').element).toHaveProperty('value', 'Unsaved image description');
+    expect(wrapper.get('#publishing-link-url').element).toHaveProperty('value', 'https://images.example.test/story.jpg');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(wrapper.get('#publishing-link-error').text()).toMatch(/insert or cancel/i);
+    expect(writes()).toHaveLength(0);
+    const newerBody = `${body} A new paragraph added while the image panel is open.`;
+    await wrapper.get('#publishing-body').setValue(newerBody);
+    await button(wrapper, 'Insert image').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-link-error').text()).toMatch(/article changed/i);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', newerBody);
+    expect(wrapper.find('.publishing-preview-copy img').exists()).toBe(false);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each(['image', 'video'])('keeps the article limit when inserting a $kind', async kind => {
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-body').setValue('x'.repeat(20000));
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    editor.setSelectionRange(20000, 20000);
+    await button(wrapper, `Add ${kind}`).trigger('click');
+    await wrapper.get('#publishing-link-url').setValue(kind === 'image' ? 'https://images.example.test/photo.jpg' : 'https://media.example.test/report.mp4');
+    await button(wrapper, `Insert ${kind}`).trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-link-error').text()).toContain('20,000');
+    expect(editor.value).toHaveLength(20000);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each(['review', 'approved', 'scheduled'] as const)('keeps article media controls disabled for a saved %s version', async state => {
+    posts = [post({ state, ...(state === 'scheduled' ? { deliveries: [delivered()] } : {}) })];
+    const wrapper = await open(); await select(wrapper);
+    for (const name of ['Add image', 'Add video']) {
+      const action = button(wrapper, name);
+      expect(action.attributes('disabled')).toBeDefined();
+      expect(action.element.matches(':disabled')).toBe(true);
+      await action.trigger('click');
+      expect(wrapper.find('#publishing-link-editor').exists()).toBe(false);
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
   it('inserts a named link around selected Arabic text and preserves surrounding paragraphs and caret', async () => {
     const body = 'تمهيد\n\nاقرأ البيان\n\nختام';
     posts = [post({ body })];

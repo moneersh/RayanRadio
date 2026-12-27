@@ -36,6 +36,10 @@ const html = computed(() => renderArticleMarkdown(props.content, { headingLevel:
 .markdown-content :deep(hr) { margin: 1.5em 0; border: 0; border-top: 1px solid #d5deec; }
 .markdown-content :deep(a) { color: #25397c; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .markdown-content :deep(a:focus-visible) { outline: 2px solid #b3561e; outline-offset: 3px; }
+.markdown-content :deep(.article-image) { display: block; max-width: 100%; height: auto; margin: 1.2em auto; border-radius: 10px; }
+.markdown-content :deep(.article-video) { display: block; width: 100%; margin: 1.2em 0; }
+.markdown-content :deep(.article-video iframe), .markdown-content :deep(.article-video video) { display: block; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; background: #17233a; }
+.markdown-content :deep(.article-video video) { object-fit: contain; }
 .markdown-content :deep(> :first-child) { margin-top: 0; }
 .markdown-content :deep(> :last-child), .markdown-content :deep(blockquote p:last-child) { margin-bottom: 0; }
 </style>
