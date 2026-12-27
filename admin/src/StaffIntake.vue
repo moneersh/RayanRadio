@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { STAFF_PROFILE_SOCIAL_LABELS, STAFF_PROFILE_SOCIAL_PLATFORMS, normalizeStaffProfileSocialLinks } from '../../shared/newsroom-staff.mjs';
 import type { AdminSession } from './types';
-import { newsroomApi, newsroomFailure, platformOwner, staffContactSyncLabel, translate, type NewsroomLocale, type NewsroomStaffProfile, type StaffIntakeList, type StaffIntakeSubmission } from './newsroom';
+import { PRIMARY_OWNER, newsroomApi, newsroomFailure, platformOwner, staffContactSyncLabel, translate, type NewsroomLocale, type NewsroomStaffProfile, type StaffIntakeList, type StaffIntakeSubmission } from './newsroom';
 
-const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
-const emit = defineEmits<{ saved: []; editProfile: [profile: NewsroomStaffProfile] }>();
+const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale; assignedEmails?: string[]; accessBusy?: boolean }>(), { session: null, locale: 'en', assignedEmails: () => [], accessBusy: false });
+const emit = defineEmits<{ saved: []; editProfile: [profile: NewsroomStaffProfile]; assignAccess: [profile: NewsroomStaffProfile] }>();
 const t = (en: string, ar: string) => translate(props.locale, en, ar);
 const allowed = computed(() => platformOwner(props.session));
 const submissions = ref<StaffIntakeSubmission[]>([]);
@@ -14,6 +14,9 @@ const filter = ref<StaffIntakeSubmission['state']>('pending');
 const visible = computed(() => submissions.value.filter(value => value.state === filter.value));
 const pendingCount = computed(() => submissions.value.filter(value => value.state === 'pending').length);
 const loading = ref(false);
+const hasLoaded = ref(false);
+const loadFailed = ref(false);
+const responseCountKnown = computed(() => hasLoaded.value && !loadFailed.value && !loading.value);
 const operation = ref('');
 const problem = ref('');
 const notice = ref('');
@@ -21,6 +24,7 @@ const confirmation = ref<{ id: string; action: 'accept' | 'dismiss' } | null>(nu
 const busy = computed(() => loading.value || Boolean(operation.value));
 let alive = true;
 let controller: AbortController | undefined;
+let reloadPending = false;
 const integrationLinks = computed(() => [
   { label: t('Open staff form', 'فتح استمارة الموظفين'), value: integration.value.formUrl, hosts: ['docs.google.com', 'forms.gle'] },
   { label: t('Responses spreadsheet', 'جدول الردود'), value: integration.value.responseSheetUrl, hosts: ['docs.google.com'] },
@@ -35,21 +39,30 @@ const socialLinks = (submission: StaffIntakeSubmission) => {
   const links = normalizeStaffProfileSocialLinks(submission.socialLinks);
   return links ? STAFF_PROFILE_SOCIAL_PLATFORMS.filter(platform => links[platform]).map(platform => ({ label: STAFF_PROFILE_SOCIAL_LABELS[platform][props.locale], url: links[platform] })) : [];
 };
+const isOwnerProfile = (profile: NewsroomStaffProfile) => profile.email.toLowerCase() === PRIMARY_OWNER;
+const hasAccessAssignment = (profile: NewsroomStaffProfile) => props.assignedEmails.some(email => email.toLowerCase() === profile.email.toLowerCase());
 function submittedAt(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 async function load() {
   if (!allowed.value || busy.value) return;
-  loading.value = true; problem.value = ''; controller?.abort(); controller = new AbortController();
+  loading.value = true; loadFailed.value = false; problem.value = ''; controller?.abort(); controller = new AbortController();
   try {
     const result = await newsroomApi.staffIntake(controller.signal);
     if (!alive) return;
     if (!Array.isArray(result.submissions) || !result.integration) throw Error('Invalid staff responses');
-    submissions.value = result.submissions; integration.value = result.integration; confirmation.value = null;
-  } catch (error) { if (alive) problem.value = newsroomFailure(error, props.locale); }
+    submissions.value = result.submissions; integration.value = result.integration; confirmation.value = null; hasLoaded.value = true;
+  } catch (error) { if (alive) { problem.value = newsroomFailure(error, props.locale); loadFailed.value = true; } }
   finally { if (alive) loading.value = false; }
 }
+async function reload() {
+  if (busy.value) { reloadPending = true; return; }
+  await load();
+}
+watch(busy, value => {
+  if (!value && reloadPending && alive) { reloadPending = false; void load(); }
+});
 async function act(submission: StaffIntakeSubmission, action: 'accept' | 'dismiss') {
   if (!allowed.value || busy.value || submission.state !== 'pending') return;
   if (confirmation.value?.id !== submission.submissionId || confirmation.value.action !== action) {
@@ -80,6 +93,7 @@ async function retryContact(profile: NewsroomStaffProfile) {
 }
 onMounted(() => { void load(); });
 onBeforeUnmount(() => { alive = false; controller?.abort(); });
+defineExpose({ reload });
 </script>
 
 <template>
@@ -101,7 +115,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       </div><button
         type="button"
         class="button button-secondary"
-        :disabled="busy"
+        :disabled="busy || accessBusy"
         @click="load"
       >
         {{ t('Reload responses', 'إعادة تحميل الردود') }}
@@ -129,7 +143,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       {{ t('The Google form connection is waiting for activation. Automatic form imports and submission emails will start after activation. You can still save staff contact details and queue Google Contacts synchronization.', 'ينتظر ربط استمارة Google التفعيل. سيبدأ استيراد الردود وإرسال رسائل تأكيدها تلقائياً بعد التفعيل. يمكنك حالياً حفظ بيانات اتصال الموظفين وإضافتها إلى قائمة المزامنة مع جهات اتصال Google.') }}
     </p>
     <p
-      v-if="!loading && !integration.formUrl"
+      v-if="responseCountKnown && !integration.formUrl"
       class="newsroom-help"
     >
       {{ t('The staff form link will appear here once it is connected.', 'سيظهر رابط استمارة الموظفين هنا بعد ربطها.') }}
@@ -140,6 +154,11 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       role="alert"
     >
       {{ problem }}
+    </p><p
+      v-if="loadFailed && hasLoaded"
+      class="newsroom-help"
+    >
+      {{ t('The response list could not be refreshed. Previously loaded responses are shown.', 'تعذّر تحديث قائمة الردود. تُعرض الردود المحمّلة سابقاً.') }}
     </p><p
       v-if="notice"
       class="newsroom-notice"
@@ -156,10 +175,10 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
       <label for="staff-intake-filter">{{ t('Show responses', 'عرض الردود') }}</label><select
         id="staff-intake-filter"
         v-model="filter"
-        :disabled="busy"
+        :disabled="busy || accessBusy"
       >
         <option value="pending">
-          {{ t('Pending review', 'بانتظار المراجعة') }} · {{ pendingCount }}
+          {{ t('Pending review', 'بانتظار المراجعة') }}{{ responseCountKnown ? ` · ${pendingCount}` : '' }}
         </option><option value="accepted">
           {{ t('Accepted', 'مقبولة') }}
         </option><option value="dismissed">
@@ -221,14 +240,14 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
             <button
               type="button"
               class="button button-primary"
-              :disabled="busy"
+              :disabled="busy || accessBusy"
               @click="act(submission, 'accept')"
             >
               {{ confirmation?.id === submission.submissionId && confirmation.action === 'accept' ? submission.currentProfile ? t('Confirm replace', 'تأكيد الاستبدال') : t('Confirm save profile', 'تأكيد حفظ الملف') : t('Accept contact details', 'قبول بيانات الاتصال') }}
             </button><button
               type="button"
               class="button button-secondary"
-              :disabled="busy"
+              :disabled="busy || accessBusy"
               @click="act(submission, 'dismiss')"
             >
               {{ confirmation?.id === submission.submissionId && confirmation.action === 'dismiss' ? t('Confirm dismiss', 'تأكيد الاستبعاد') : t('Dismiss', 'استبعاد') }}
@@ -236,7 +255,7 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
               v-if="confirmation?.id === submission.submissionId"
               type="button"
               class="button button-secondary"
-              :disabled="busy"
+              :disabled="busy || accessBusy"
               @click="confirmation = null"
             >
               {{ t('Cancel', 'إلغاء') }}
@@ -245,12 +264,26 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
         </div><div v-else-if="submission.state === 'accepted' && submission.currentProfile">
           <p class="newsroom-help staff-contact-sync">
             {{ staffContactSyncLabel(submission.currentProfile.contactSync, locale) }}
+          </p><p
+            v-if="!isOwnerProfile(submission.currentProfile)"
+            class="newsroom-help"
+          >
+            {{ hasAccessAssignment(submission.currentProfile) ? t('This person has a Newsroom role. Load the saved details to review their access.', 'لدى هذا الموظف دور في غرفة الأخبار. حمّل البيانات المحفوظة لمراجعة صلاحياته.') : t('Add this accepted staff profile to the Newsroom team by choosing a role and saving access.', 'أضف ملف الموظف المقبول إلى فريق غرفة الأخبار باختيار دور وحفظ الصلاحيات.') }}
           </p><div class="newsroom-actions">
+            <button
+              v-if="!isOwnerProfile(submission.currentProfile)"
+              type="button"
+              class="button button-primary"
+              :disabled="busy || accessBusy"
+              @click="emit('assignAccess', submission.currentProfile)"
+            >
+              {{ hasAccessAssignment(submission.currentProfile) ? t('Edit access', 'تعديل الصلاحيات') : t('Add to Newsroom team', 'إضافة إلى فريق غرفة الأخبار') }}
+            </button>
             <button
               v-if="['failed', 'pending'].includes(submission.currentProfile.contactSync?.status || '')"
               type="button"
               class="button button-secondary"
-              :disabled="busy"
+              :disabled="busy || accessBusy"
               @click="retryContact(submission.currentProfile)"
             >
               {{ t('Retry contact sync', 'إعادة محاولة المزامنة') }}
@@ -258,17 +291,17 @@ onBeforeUnmount(() => { alive = false; controller?.abort(); });
             <button
               type="button"
               class="button button-secondary"
-              :disabled="busy"
+              :disabled="busy || accessBusy"
               @click="emit('editProfile', submission.currentProfile)"
             >
-              {{ t('Edit saved contact', 'تعديل بيانات الاتصال المحفوظة') }}
+              {{ t('Edit contact only', 'تعديل بيانات الاتصال فقط') }}
             </button>
           </div>
         </div>
       </li>
     </ul>
     <p
-      v-if="!loading && !visible.length"
+      v-if="responseCountKnown && !visible.length"
       class="newsroom-help"
     >
       {{ filter === 'pending' ? t('No staff responses are waiting for review.', 'لا توجد ردود موظفين بانتظار المراجعة.') : t('No responses in this group.', 'لا توجد ردود في هذه المجموعة.') }}

@@ -59,6 +59,11 @@ function fixture({ translate, beforeLifecycle, beforeExpiry } = {}) {
 }
 const json = async (response, expected = 200) => { assert.equal(response.status, expected, await response.clone().text()); return response.json(); };
 const rejects = (action, code, status) => assert.rejects(action, error => error instanceof CmsError && error.code === code && error.status === status);
+const assertAuditAppended = (f, baseline, actions) => {
+  const records = f.records('newsroom_audit');
+  assert.deepEqual(records.slice(0, baseline.length), baseline);
+  assert.deepEqual(records.slice(baseline.length).map(row => row.action), actions);
+};
 
 test('announcement migration preserves the live banner and defaults all new administrative grants to disabled', async t => {
   const f = fixture(); t.after(f.close);
@@ -88,6 +93,7 @@ test('admins save incomplete drafts without publishing and see only their own an
 
 test('admin owner-review requests queue bounded bilingual email once, while owner return and resubmission keep history', async t => {
   const f = fixture(); t.after(f.close);
+  const initialAudit = f.records('newsroom_audit');
   let value = await f.create();
   value = (await json(await f.call('/' + value.id + '/submit', 'POST', { revision: value.revision }))).announcement;
   assert.equal(value.state, 'in_review'); assert.equal(value.revision, 2);
@@ -107,7 +113,7 @@ test('admin owner-review requests queue bounded bilingual email once, while owne
   assert.equal(value.state, 'draft');
   await f.call('/' + value.id + '/submit', 'POST', { revision: value.revision });
   assert.equal(f.records('newsroom_notifications').length, 3);
-  assert.deepEqual(f.records('newsroom_audit').map(row => row.action), ['announcement_created', 'announcement_submitted', 'announcement_changes_requested', 'announcement_saved', 'announcement_submitted']);
+  assertAuditAppended(f, initialAudit, ['announcement_created', 'announcement_submitted', 'announcement_changes_requested', 'announcement_saved', 'announcement_submitted']);
   assert.equal((await readNewsroomAnnouncement(f.env)).announcementEnabled, false);
 });
 
@@ -171,6 +177,7 @@ test('draft creation and saving survive a changed live banner without weakening 
 
 test('an in-flight live change or revoked grant cannot commit a partial publish', async t => {
   const f = fixture(); t.after(f.close);
+  const initialAudit = f.records('newsroom_audit');
   f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_announcements=1 WHERE email=?').run(adminEmail);
   const actor = identity(adminEmail, 'manager', true), value = await f.create(fields(), actor);
   f.beforeBatch(() => f.sqlite.exec('UPDATE newsroom_settings SET revision=2 WHERE id=1'));
@@ -179,11 +186,12 @@ test('an in-flight live change or revoked grant cannot commit a partial publish'
   f.beforeBatch(() => f.sqlite.prepare('UPDATE newsroom_memberships SET active=0 WHERE email=?').run(adminEmail));
   await rejects(f.call('/' + value.id + '/publish', 'POST', { revision: 1, liveRevision: 2 }, actor), 'revision_conflict', 409);
   assert.equal(f.records('newsroom_announcements')[0].state, 'draft'); assert.equal(f.records('newsroom_settings')[0].revision, 2);
-  assert.equal(f.records('newsroom_audit').length, 1);
+  assertAuditAppended(f, initialAudit, ['announcement_created']);
 });
 
 test('outbox failure rolls back review transitions and live banner publication with their audit entries', async t => {
   const f = fixture(); t.after(f.close);
+  const initialAudit = f.records('newsroom_audit');
   const value = await f.create();
   f.sqlite.exec("CREATE TRIGGER stop_announcement_mail BEFORE INSERT ON newsroom_notifications BEGIN SELECT RAISE(ABORT,'mail storage unavailable'); END;");
   await rejects(f.call('/' + value.id + '/submit', 'POST', { revision: 1 }), 'newsroom_announcements_unavailable', 503);
@@ -192,7 +200,7 @@ test('outbox failure rolls back review transitions and live banner publication w
   const own = await f.create(fields(), primary);
   await rejects(f.call('/' + own.id + '/publish', 'POST', { revision: 1, liveRevision: 1 }, primary), 'newsroom_announcements_unavailable', 503);
   assert.equal(f.records('newsroom_settings')[0].revision, 1); assert.equal(f.records('newsroom_settings')[0].announcement_enabled, 0);
-  assert.equal(f.records('newsroom_audit').length, 2); assert.equal(f.records('newsroom_notifications').length, 0);
+  assertAuditAppended(f, initialAudit, ['announcement_created', 'announcement_created']); assert.equal(f.records('newsroom_notifications').length, 0);
 });
 
 test('concurrent submissions use the saved revision and queue a single set of owner notifications', async t => {
@@ -332,11 +340,11 @@ test('livestream publication rechecks role privileges, member grants and live-sl
     f => f.sqlite.prepare('UPDATE newsroom_memberships SET can_publish_announcements=0 WHERE email=?').run(adminEmail),
     f => f.sqlite.exec("UPDATE newsroom_settings SET announcement_enabled=1,mutation_token='a-new-general-banner'"),
   ]) {
-    const f = fixture(); t.after(f.close); const actor = broadcaster(f), value = await f.create(streamFields(), actor);
+    const f = fixture(); t.after(f.close); const initialAudit = f.records('newsroom_audit'); const actor = broadcaster(f), value = await f.create(streamFields(), actor);
     f.beforeBatch(() => revoke(f));
     await rejects(f.call('/' + value.id + '/publish', 'POST', { revision: 1, liveRevision: 1 }, actor), 'revision_conflict', 409);
     assert.equal(f.records('newsroom_announcements')[0].state, 'draft'); assert.equal(f.records('newsroom_notifications').length, 0);
-    assert.equal(f.records('newsroom_settings')[0].revision, 1); assert.equal(f.records('newsroom_audit').length, 1);
+    assert.equal(f.records('newsroom_settings')[0].revision, 1); assertAuditAppended(f, initialAudit, ['announcement_created']);
   }
 });
 

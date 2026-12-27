@@ -47,6 +47,14 @@ import { createNewsroomAdmission, NEWSROOM_ADMISSION_EVALUATE_PATH, NEWSROOM_ADM
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 
 const MAX_IMAGE = 768 * 1024;
+// These report reads are independent of station-management authority. In
+// particular, listener visibility and connection settings are never delegated.
+const newsroomAnalyticsReads = new Map([
+  ['/api/admin/analytics/website', 'newsroom.analytics.website.read'],
+  ['/api/admin/analytics/radio', 'newsroom.analytics.radio.read'],
+  ['/api/admin/analytics/radio/listeners', 'newsroom.analytics.radio.read'],
+  ['/api/admin/analytics/radio/history', 'newsroom.analytics.radio.read'],
+]);
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
 const staffId = /^[A-Za-z0-9_-]{1,80}$/;
 const jsonType = 'application/json; charset=utf-8';
@@ -417,13 +425,15 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           const newsroomRequest = path === '/api/admin/newsroom' || path.startsWith('/api/admin/newsroom/');
           const publishingRequest = path === '/api/admin/publishing' || path.startsWith('/api/admin/publishing/');
           const mediaRequest = path === '/api/admin/media';
+          const scopedAnalyticsRequest = path === '/api/admin/analytics/website'
+            || path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/');
           const loginRequest = ['/api/admin', '/api/admin/', '/api/admin/login'].includes(path);
           let identity;
           if (sessionRequest || loginRequest) {
             try { identity = await authenticateNewsroom(request, env); }
             catch (error) { if (authenticateHr === authenticateNewsroom) throw error; identity = await authenticateHr(request, env); }
           } else identity = hrRequest ? await authenticateHr(request, env)
-            : newsroomRequest || publishingRequest || mediaRequest ? await authenticateNewsroom(request, env) : await authenticate(request, env);
+            : newsroomRequest || publishingRequest || mediaRequest || scopedAnalyticsRequest ? await authenticateNewsroom(request, env) : await authenticate(request, env);
           if (['/api/admin', '/api/admin/', '/api/admin/login'].includes(path)) {
             if (!['GET', 'HEAD'].includes(request.method)) throw new CmsError('method_not_allowed', 405);
             headers.set('Location', path === '/api/admin/login' ? '/#/publishing' : '/');
@@ -439,6 +449,15 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               newsroomRole: newsroom?.newsroomRole ?? null, newsroomRoleNameAr: newsroom?.newsroomRoleNameAr ?? null, newsroomRoleNameEn: newsroom?.newsroomRoleNameEn ?? null, newsroomRoleProfile: newsroom?.newsroomRoleProfile ?? null, newsroomRoleRevision: newsroom?.newsroomRoleRevision ?? null, newsroomPermissions: newsroom ? [...newsroom.newsroomPermissions] : [],
               newsroomCategories: newsroom?.newsroomCategories ?? null, newsroomCanPublish: Boolean(newsroom?.newsroomCanPublish),
               newsroomCanPublishAnnouncements: Boolean(newsroom?.newsroomCanPublishAnnouncements), newsroomCanPublishBreakingNews: Boolean(newsroom?.newsroomCanPublishBreakingNews), platformOwner: Boolean(newsroom?.platformOwner) });
+          }
+          if (scopedAnalyticsRequest) {
+            // Re-read both membership and the mutable role catalog rather than
+            // trusting the session projection or a role-name shortcut.
+            const access = await newsroomIdentity(identity, env);
+            if (!access.platformOwner || !access.cmsAccess) {
+              const capability = newsroomAnalyticsReads.get(path);
+              if (request.method !== 'GET' || !capability || !access.newsroomPermissions.has(capability)) throw new CmsError('access_denied', 403);
+            }
           }
           if (newsroomRequest) {
             const origin = request.headers.get('Origin');

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef } from 'vue';
 import { ApiError, request } from '../api';
+import type { AdminSession } from '../types';
+import { platformOwner } from '../newsroom';
 import { formatCount, formatTimestamp } from './report';
 import { formatUptime, hasStationMismatch, parseRadioReport, type RadioAnalyticsReport } from './radioReport';
 import RadioListenerAnalytics from './RadioListenerAnalytics.vue';
@@ -10,6 +12,8 @@ import RadioTransferMonitor from './RadioTransferMonitor.vue';
 import RadioListenerHistory from './RadioListenerHistory.vue';
 import RadioBroadcastConfiguration from './RadioBroadcastConfiguration.vue';
 
+const props = withDefaults(defineProps<{ session?: AdminSession | null }>(), { session: null });
+const canManage = computed(() => platformOwner(props.session) && props.session?.cmsAccess !== false);
 const emit = defineEmits<{ (event: 'auth-required'): void; (event: 'loaded'): void }>();
 const report = shallowRef<RadioAnalyticsReport | null>(null);
 const loading = ref(false);
@@ -58,7 +62,7 @@ function schedulePoll() {
 
 function failureInfo(error: unknown) {
   if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-    return { title: 'Sign in to view live radio analytics', message: 'Your manager session needs verification. Continue with the approved Google account.', auth: true };
+    return { title: 'Sign in to view live radio analytics', message: 'Your staff session needs verification. Continue with the approved Google account.', auth: true };
   }
   return {
     title: 'Live radio statistics are unavailable',
@@ -213,7 +217,10 @@ onBeforeUnmount(() => {
         <p>These figures are not a current live reading. Last successful stream update: <time :datetime="report.updatedAt">{{ formatTimestamp(report.updatedAt) }}</time>.</p>
       </div>
     </div>
-    <RadioListenerVisibility @auth-required="emit('auth-required')" />
+    <RadioListenerVisibility
+      v-if="canManage"
+      @auth-required="emit('auth-required')"
+    />
 
     <div class="lr-context">
       <div
@@ -318,11 +325,17 @@ onBeforeUnmount(() => {
     <p class="lr-source">
       Source: radio stream server. Listener counts are separate from website visits in Google Analytics. A dash (—) means the server did not provide that measurement.
     </p>
-    <RadioBroadcastConfiguration />
+    <RadioBroadcastConfiguration v-if="canManage" />
     <RadioListenerHistory @auth-required="emit('auth-required')" />
-    <RadioTransferMonitor @auth-required="emit('auth-required')" />
-    <RadioBroadcastSchedule @auth-required="emit('auth-required')" />
-    <RadioListenerAnalytics />
+    <RadioTransferMonitor
+      v-if="canManage"
+      @auth-required="emit('auth-required')"
+    />
+    <RadioBroadcastSchedule
+      v-if="canManage"
+      @auth-required="emit('auth-required')"
+    />
+    <RadioListenerAnalytics :can-manage-connection="canManage" />
   </main>
 </template>
 

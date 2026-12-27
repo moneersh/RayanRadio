@@ -12,7 +12,7 @@ These are the default role presets. The Owner can edit their capabilities and cr
 | --- | --- | --- |
 | Writer | Create/edit own drafts in assigned categories and submit for review. Reviewed content must be returned before the Writer can edit it. | No announcement or category/member administration. |
 | Publisher | Writer abilities plus read/review/return category articles and immediately edit other authors' draft, review or approved articles. Publish, schedule and stop unrestricted articles when the member publishing flag permits it. | No general announcement or role administration. |
-| Broadcaster | Writer's own-article drafting and submission controls. | Own structured livestream announcements; direct publication/stop requires the member announcement flag. |
+| Broadcaster | Writer's own-article drafting and submission controls. | Own structured livestream announcements; direct publication/stop requires the member announcement flag. Read-only Website and Live radio reports. |
 | Manager | Former Admin. Review/edit category articles and publish/schedule/stop with required approvals and the member publishing flag. | Own general/livestream announcements, category policies and Writer category assignments. Managing other authors' announcements requires explicit delegation. |
 | Owner | Full Newsroom authority, including editing eligible content by other authors and granting owner approval. | Memberships, add/edit/retire lower roles, their capabilities, all announcements and settings. |
 
@@ -22,7 +22,17 @@ There is one immutable Owner: `rayanfm90.2@gmail.com`, pinned in server code and
 
 Member grants also apply. `canPublish` enables eligible article publication/stop capabilities; `canPublishAnnouncements` enables eligible direct announcement publication; `canPublishBreakingNews` is a separate explicit opt-in that requires general article publishing authority. A grant cannot create a capability absent from the role. New Publisher/Manager memberships default to article publishing and new Broadcaster/Manager memberships to direct announcements. Direct Breaking News defaults off. Migration preserves existing grants, including disabled grants.
 
-Newsroom roles/custom capabilities grant no recruitment/HR access, analytics, station settings, staff management or other legacy CMS authority. Separately assigned HR access remains independent. Existing Owner station-CMS access is unchanged.
+Newsroom roles/custom capabilities grant no recruitment/HR access, station settings, staff management or other legacy CMS authority. The two explicit analytics read capabilities below delegate only their named reports. Separately assigned HR access remains independent. Existing Owner station-CMS access is unchanged.
+
+### Read-only analytics
+
+`newsroom.analytics.website.read` permits the Website report. `newsroom.analytics.radio.read` permits the Live radio summary, aggregate listener breakdowns and listener history. Both are default Broadcaster capabilities and can be selected by the Owner in the role catalog. Existing stored role permissions still govern access; a role's name or profile alone never grants a report.
+
+The server rechecks active membership and the current role on each request. These permissions allow only `GET /api/admin/analytics/website`, `GET /api/admin/analytics/radio`, `GET /api/admin/analytics/radio/listeners` and `GET /api/admin/analytics/radio/history`. They do not set `cmsAccess`. Other analytics providers, station management and radio configuration endpoints remain restricted to the Owner's existing authority.
+
+Readers see actual listener counts in the report. The **Website listener count** panel and its **Show listener count on website** switch are not rendered for readers, and the server rejects both reads and changes to the visibility-setting endpoint. Radio connection setup, operational configuration, schedule and transfer panels also remain Owner-only. Owner controls and the website's saved listener-count setting are preserved.
+
+For an existing database, deploy the capability-aware Worker before adding the new identifiers to the saved Broadcaster role. The compatibility deployment accepts the historical role permissions without granting analytics prematurely. Apply the reviewed role backfill only after that code is active; it grants the two report reads without replacing memberships or publishing grants.
 
 ### Cloudflare Access admission
 
@@ -130,7 +140,11 @@ The form collects a **verified Google respondent email**, required first/last na
 
 Accepted ingestion stores a **pending review** response in `newsroom_staff_intake` and atomically queues two email receipts: a short acknowledgment to the verified respondent and a review notice to `rayanfm90.2@gmail.com`. The acknowledgment confirms receipt only. The Owner notice links to User management and contains the submitted contact details; full links remain available in the private CMS. These emails do not claim a role or sign-in privilege has been granted.
 
+Private contact validation also accepts Facebook's HTTPS `/share/<id>/` profile-sharing links; public biography validation remains separate. A rejected optional social link can otherwise block the entire form import. The bound script's `inspectStaffIntake` reports aggregate delivery health and sanitized failure categories without contact details or tokens. After reviewing and fixing a failure, the Owner can use `requeueReviewedStaffResponses` and `retryStaffIntake` to retry eligible recent attention records with their original IDs and timestamps. Completed deliveries and known conflicts are skipped. See [staff intake recovery](../automation/google-forms/README.md#checking-and-recovering-missing-responses).
+
 Owner reviews pending responses in User management. **Accept contact details** saves the private profile and queues Google Contacts synchronization; an existing profile needs a named replacement confirmation and its current profile revision. **Dismiss** retains the reviewed response without changing the saved profile. Neither operation creates a membership or changes a role, activation, publishing grant or category scope. Role assignment remains a separate deliberate Owner operation. New names may update an existing membership's display name/revision while retaining its access settings.
+
+For accepted responses, **Add to Newsroom team** fills the access form from the current saved contact profile, including all social links. The email stays tied to that profile and the role starts unselected. The Owner chooses a role, reviews publishing grants/category access, then uses **Save access** to save the contact details and membership together. **Edit access** preserves an existing member's role, activation, grants and categories until the Owner changes them. **Edit contact only** remains available for updates that do not involve access, including the permanent Owner. Opening either form does not write data or grant access.
 
 Private binding `STAFF_DIRECTORY` targets the existing `rayan-fm-contact-api` entrypoint `StaffDirectoryService`. Its `/contact` handler resolves the canonical email in the station's Google account, updates the structured name and staff-managed phone/URLs, and adds the exact user label **Staff**, creating that label if necessary. Unrelated labels, email addresses, notes, phones and URLs are preserved. Multiple exact contact matches or uncertain creation stop for review rather than selecting an arbitrary person or blindly creating a duplicate. This path shares canonical-email ownership with recruitment and serializes Google mutations; it does not create a second OAuth account or grant recruitment access.
 
@@ -147,10 +161,13 @@ Private binding `STAFF_DIRECTORY` targets the existing `rayan-fm-contact-api` en
 | `0028_breaking_news_expiry.sql` | Nullable announcement duration/deadlines and live deadline; preserves existing visibility/permissions. |
 | `0029_newsroom_role_catalog.sql` | Editable lower-role catalog, general/livestream kinds and publication requester; preserves old member grants/scopes/activation/versions/tokens and existing content/receipts/live settings/history. |
 | `0030_staff_directory.sql` | Adds private staff profiles, pending/reviewed form intake and durable contact/email jobs. Does not seed contacts, send mail, assign roles or change existing staff grants/content. |
+| `0031_broadcaster_analytics.sql` | Adds only the Website/Live radio read capabilities to the saved built-in Broadcaster role, with a role audit and deduped active-staff notices. Preserves other role choices, memberships, publishing flags and public listener visibility. |
 
 Migration 29 maps `editor → writer`, `admin → manager`, and old review-only `manager → publisher`. **Old Manager `canPublish=0` stays zero**: the new name does not activate publishing. Nonprimary old `owner` rows become inert `legacy-owner`; pinned Owner stays intrinsic/unassignable. Existing announcements become `general` without content/token changes. Approved/queued publication authority comes from the latest publish/schedule audit actor, falling back to the post updater. Existing opted-in direct Breaking News grants remain effective when the migrated member still meets current requirements.
 
 The release helper requires applied migration records and required schema columns before deployment. It performs read-only inspection and does not auto-apply remote migrations.
+
+Migration 31 has a code-first requirement: the compatibility Worker from commit `8d7c0f0f40197849498e01b8313f36e0532d89c1` was deployed with the previous 30 migrations before applying the role backfill. That code recognizes the new permission identifiers while retaining the historical role's existing access. After applying 31, deploy the final guarded release. Do not activate code older than that compatibility release against the expanded role permissions. Existing Owner choices made after the backfill are not re-granted by a migration retry.
 
 Activation is separate from local development:
 

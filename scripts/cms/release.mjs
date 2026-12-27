@@ -95,6 +95,7 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   if (!migrations.includes('0028_breaking_news_expiry.sql')) throw new Error('CMS release requires the local Breaking News duration and expiry migration.');
   if (!migrations.includes('0029_newsroom_role_catalog.sql')) throw new Error('CMS release requires the local Newsroom role catalog migration.');
   if (!migrations.includes('0030_staff_directory.sql')) throw new Error('CMS release requires the local staff directory migration.');
+  if (!migrations.includes('0031_broadcaster_analytics.sql')) throw new Error('CMS release requires the local Broadcaster analytics permissions migration.');
   const emailBindings = Array.isArray(config.services) ? config.services.filter(service => service?.binding === 'NEWSROOM_EMAIL') : [];
   if (emailBindings.length !== 1 || emailBindings[0].service !== 'rayan-fm-contact-api'
     || emailBindings[0].entrypoint !== 'NewsroomEmailService' || emailBindings[0].environment !== undefined) {

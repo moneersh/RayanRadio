@@ -65,7 +65,7 @@ test('public estimates never enter provider history while protected live reads r
       assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM cms_radio_listener_history').get().count, recordFailure ? 0 : 1);
     } finally { f.close(); }
   }
-  const worker = createCmsWorker({ authenticate: async () => ({ email: 'manager@example.test', sub: 'manager' }),
+  const worker = createCmsWorker({ authenticate: async () => ({ email: 'rayanfm90.2@gmail.com', sub: 'manager' }),
     radioStatus: async () => snapshot, radioHistory: { record() { throw new Error('Missing D1 must not attempt a write'); } } });
   assert.equal((await worker.fetch(new globalThis.Request(origin + '/api/admin/analytics/radio'), {})).status, 200);
 });
