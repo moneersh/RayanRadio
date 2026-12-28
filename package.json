@@ -99,6 +99,10 @@
     "test:broadcast": "node --test tests/integration/broadcast/*.test.mjs"
   },
   "dependencies": {
+    "@tiptap/core": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "@tiptap/vue-3": "3.35.3",
     "@unhead/vue": "^1.1.29",
     "@vue-leaflet/vue-leaflet": "0.10.1",
     "@vueuse/core": "10.11.1",
@@ -112,6 +116,7 @@
     "leaflet": "1.9.4",
     "markdown-it": "^15.0.3",
     "pinia": "^2.1.4",
+    "prosemirror-markdown": "1.14.3",
     "puppeteer": "^24.30.0",
     "qrcode": "^1.5.4",
     "shaka-player": "5.3.8",

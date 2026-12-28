@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, ref, type Component } from 'vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
+import ArticleVisualEditor from '../src/components/ArticleVisualEditor.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
@@ -44,6 +45,8 @@ async function open(component: Component = PublishingCenter) {
   const wrapper = mount(component);
   wrappers.push(wrapper);
   await flushPromises();
+  const sourceMode = wrapper.find('#publishing-mode-source');
+  if (sourceMode.exists()) { await sourceMode.trigger('click'); await flushPromises(); }
   return wrapper;
 }
 
@@ -151,6 +154,85 @@ afterEach(() => {
 });
 
 describe('Publishing Center', () => {
+  it('opens saved articles as formatted visual content and preserves the exact source when switching modes without editing', async () => {
+    const body = '## Report heading\n\nAn **original bold** statement.\n\n@[Report clip](https://youtu.be/abcdefghijk)\n\n';
+    posts = [post({ body })];
+    const host = document.createElement('div'); document.body.append(host);
+    const wrapper = mount(PublishingCenter, { attachTo: host }); wrappers.push(wrapper);
+    try {
+      await flushPromises(); await select(wrapper);
+      const visual = wrapper.get('#publishing-visual-body');
+      expect(visual.isVisible()).toBe(true);
+      expect(visual.get('h2').text()).toBe('Report heading');
+      expect(visual.get('strong').text()).toBe('original bold');
+      expect(visual.get('.article-video iframe').attributes('src')).toBe('https://www.youtube-nocookie.com/embed/abcdefghijk');
+      expect(wrapper.get('#publishing-body').isVisible()).toBe(false);
+      expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Draft');
+      await wrapper.get('#publishing-mode-source').trigger('click'); await flushPromises();
+      expect(wrapper.get('#publishing-mode-source').attributes('aria-pressed')).toBe('true');
+      expect(wrapper.get('#publishing-body').attributes('style') || '').not.toContain('display: none');
+      expect(wrapper.get('#publishing-body').isVisible()).toBe(true);
+      expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+      await wrapper.get('#publishing-mode-visual').trigger('click'); await flushPromises();
+      expect(wrapper.get('#publishing-visual-body').get('strong').text()).toBe('original bold');
+      expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+      expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Draft');
+      expect(writes()).toHaveLength(0);
+    } finally { host.remove(); }
+  });
+
+  it('applies and removes bold on the actual visual selection through the toolbar', async () => {
+    const body = 'A report';
+    posts = [post({ body })];
+    const wrapper = mount(PublishingCenter); wrappers.push(wrapper); await flushPromises(); await select(wrapper);
+    const visualEditor = wrapper.getComponent(ArticleVisualEditor);
+    await visualEditor.vm.restoreSelection({ from: 3, to: 9 });
+    await button(wrapper, 'Bold').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-visual-body strong').text()).toBe('report');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', 'A **report**');
+    expect(button(wrapper, 'Bold').attributes('aria-pressed')).toBe('true');
+    expect(wrapper.find('.publishing-validation-summary').exists()).toBe(false);
+    await button(wrapper, 'Bold').trigger('click'); await flushPromises();
+    expect(wrapper.find('#publishing-visual-body strong').exists()).toBe(false);
+    expect(wrapper.get('#publishing-visual-body').text()).toBe(body);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    expect(posts[0].body).toBe(body);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('inserts a working video embed directly into the visual article at its bookmarked selection', async () => {
+    const body = 'Before the video.';
+    const imageUrl = 'https://admin.rayanfm.net/media/featured.jpg';
+    posts = [post({ body, imageUrl })];
+    const wrapper = mount(PublishingCenter); wrappers.push(wrapper); await flushPromises(); await select(wrapper);
+    await wrapper.getComponent(ArticleVisualEditor).vm.restoreSelection({ from: body.length + 1, to: body.length + 1 });
+    await button(wrapper, 'Add video').trigger('click');
+    await wrapper.get('#publishing-link-label').setValue('Report clip');
+    await wrapper.get('#publishing-link-url').setValue('https://youtu.be/abcdefghijk');
+    await button(wrapper, 'Insert video').trigger('click'); await flushPromises();
+    const frame = wrapper.get('#publishing-visual-body .article-video iframe');
+    expect(frame.attributes('src')).toBe('https://www.youtube-nocookie.com/embed/abcdefghijk');
+    expect(frame.attributes('title')).toBe('Report clip');
+    expect(frame.attributes('autoplay')).toBeUndefined();
+    expect((wrapper.get('#publishing-body').element as HTMLTextAreaElement).value).toContain('@[Report clip](https://youtu.be/abcdefghijk)');
+    expect(wrapper.get('#publishing-visual-body').text()).toContain(body);
+    expect(wrapper.get('#publishing-image').element).toHaveProperty('value', imageUrl);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each(['review', 'approved', 'scheduled'] as const)('keeps visual article content and formatting readonly for a saved %s version', async state => {
+    posts = [post({ state, ...(state === 'scheduled' ? { deliveries: [delivered()] } : {}) })];
+    const wrapper = mount(PublishingCenter); wrappers.push(wrapper); await flushPromises(); await select(wrapper);
+    expect(wrapper.get('#publishing-visual-body').attributes('contenteditable')).toBe('false');
+    expect(button(wrapper, 'Bold').attributes('disabled')).toBeDefined();
+    expect(button(wrapper, 'Add video').attributes('disabled')).toBeDefined();
+    await button(wrapper, 'Bold').trigger('click');
+    await button(wrapper, 'Add video').trigger('click');
+    expect(wrapper.find('#publishing-link-editor').exists()).toBe(false);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', posts[0].body);
+    expect(writes()).toHaveLength(0);
+  });
+
   it.each(['en', 'ar'] as const)('lets an admin save a Breaking News draft from the visible editor action before owner approval in %s', async locale => {
     posts = [];
     const session = newsroomAdmin();
@@ -1253,6 +1335,83 @@ describe('Publishing Center', () => {
     }
     expect(preview.attributes('autoplay')).toBeUndefined();
     expect(writes()).toHaveLength(0);
+  });
+
+  it('opens the video controls beside the toolbar and focuses the required URL before its optional title', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const wrapper = mount(PublishingCenter, { attachTo: host }); wrappers.push(wrapper);
+    try {
+      await flushPromises(); await select(wrapper);
+      await button(wrapper, 'Add video').trigger('click'); await flushPromises();
+      const panel = wrapper.get('#publishing-link-editor');
+      const editor = wrapper.get('#publishing-body');
+      expect(panel.element.compareDocumentPosition(editor.element) & window.Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+      expect(document.activeElement).toBe(wrapper.get('#publishing-link-url').element);
+      expect(wrapper.get('#publishing-link-label').element).toHaveProperty('value', '');
+      expect(writes()).toHaveLength(0);
+    } finally { host.remove(); }
+  });
+
+  it.each([
+    { url: 'https://youtu.be/abcdefghijk', selector: 'iframe', source: 'https://www.youtube-nocookie.com/embed/abcdefghijk' },
+    { url: 'https://media.example.test/report.webm', selector: 'video source', source: 'https://media.example.test/report.webm' },
+  ])('previews a valid $selector in the video handler before insertion and removes it for an invalid URL', async ({ url, selector, source }) => {
+    const wrapper = await open(); await select(wrapper);
+    const original = posts[0].body;
+    await button(wrapper, 'Add video').trigger('click');
+    await wrapper.get('#publishing-link-label').setValue('Report recording');
+    await wrapper.get('#publishing-link-url').setValue(url);
+    const preview = wrapper.get(`#publishing-link-editor .publishing-insertion-preview ${selector}`);
+    expect(preview.attributes('src')).toBe(source);
+    expect(wrapper.find('#publishing-link-editor .publishing-insertion-preview [autoplay]').exists()).toBe(false);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    expect(writes()).toHaveLength(0);
+    await wrapper.get('#publishing-link-url').setValue('https://youtube.com.evil.test/watch?v=abcdefghijk');
+    expect(wrapper.find('#publishing-link-editor .publishing-insertion-preview iframe, #publishing-link-editor .publishing-insertion-preview video').exists()).toBe(false);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each(['Cancel', 'Escape'])('dismisses pending video controls with %s while preserving the article and selected text', async action => {
+    const body = 'Before the selected report text. After the selected text.';
+    posts = [post({ body })];
+    const wrapper = await open(); await select(wrapper);
+    const editor = wrapper.get('#publishing-body').element as HTMLTextAreaElement;
+    const start = body.indexOf('report'), end = start + 'report'.length;
+    editor.setSelectionRange(start, end);
+    await button(wrapper, 'Add video').trigger('click');
+    await wrapper.get('#publishing-link-url').setValue('https://youtu.be/abcdefghijk');
+    if (action === 'Cancel') await button(wrapper, 'Cancel').trigger('click');
+    else await wrapper.get('#publishing-link-url').trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(wrapper.find('#publishing-link-editor').exists()).toBe(false);
+    expect(editor.value).toBe(body);
+    expect(editor.selectionStart).toBe(start); expect(editor.selectionEnd).toBe(end);
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toBe('Draft');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('keeps a media handler open when Escape is pressed during an image upload', async () => {
+    const wrapper = await open(); await select(wrapper);
+    const body = posts[0].body;
+    await button(wrapper, 'Add image').trigger('click');
+    let finishPreparation!: (file: File) => void;
+    fixtures.prepareImage.mockImplementationOnce(() => new Promise<File>(resolve => { finishPreparation = resolve; }));
+    const input = wrapper.get('#publishing-inline-upload');
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [new File(['image'], 'report.png', { type: 'image/png' })] });
+    await input.trigger('change');
+    expect(button(wrapper, 'Cancel').attributes('disabled')).toBeDefined();
+    await wrapper.get('#publishing-link-editor').trigger('keydown', { key: 'Escape' });
+    expect(wrapper.find('#publishing-link-editor').exists()).toBe(true);
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    expect(writes()).toHaveLength(0);
+    finishPreparation(new File(['prepared'], 'report.jpg', { type: 'image/jpeg' })); await flushPromises();
+    expect(wrapper.get('#publishing-link-url').element).toHaveProperty('value', 'https://admin.rayanfm.net/media/prepared-photo.jpg');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', body);
+    await wrapper.get('#publishing-link-url').trigger('keydown', { key: 'Escape' }); await flushPromises();
+    expect(wrapper.find('#publishing-link-editor').exists()).toBe(false);
+    expect(writes()).toHaveLength(1); expect(writes()[0][0]).toBe('/api/admin/media');
   });
 
   it('uploads an inline image without changing the article or featured image until explicit insertion', async () => {

@@ -9,6 +9,8 @@ import { newsroomText, newsroomEventLabel, newsroomChangeLabel } from './newsroo
 import type { AdminSession } from './types';
 import { PRIMARY_OWNER, newsroomApi, newsroomPermission, newsroomRoleName, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
 import { preparePublishingImage } from './publishing-media';
+import ArticleVisualEditor from './components/ArticleVisualEditor.vue';
+import { articleSelectionFormats, formatArticleSelection } from './articleFormatting';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
   publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, publishingHasExpired,
@@ -95,6 +97,11 @@ const previewChannel = ref<PublishingChannel>('website');
 const previewLanguage = ref<PublishingLanguage | null>(null);
 const fieldErrors = ref<Record<string, string>>({});
 const bodyEditor = ref<InstanceType<typeof window.HTMLTextAreaElement> | null>(null);
+const articleVisualEditor = ref<InstanceType<typeof ArticleVisualEditor> | null>(null);
+const articleMode = ref<'visual' | 'source'>('visual');
+const sourceSelection = ref({ start: 0, end: 0 });
+const visualState = ref<{ active: Partial<Record<MarkdownFormat, boolean>>; canUndo: boolean; canRedo: boolean }>({ active: {}, canUndo: false, canRedo: false });
+const activeFormats = computed(() => articleMode.value === 'visual' ? visualState.value.active : articleSelectionFormats(draft.body, sourceSelection.value.start, sourceSelection.value.end));
 const linkLabelInput = ref<HTMLInputElement | null>(null);
 const linkUrlInput = ref<HTMLInputElement | null>(null);
 const linkEditorOpen = ref(false);
@@ -103,8 +110,14 @@ const insertionKind = ref<ArticleInsertion>('link');
 const linkLabel = ref('');
 const linkUrl = ref('');
 const linkError = ref('');
+const insertionPreview = computed(() => {
+  const markup = insertionKind.value === 'video' ? articleVideoMarkup(linkLabel.value, linkUrl.value.trim())
+    : insertionKind.value === 'image' ? articleImageMarkup(linkLabel.value, linkUrl.value.trim()) : null;
+  return markup ? renderArticleMarkdown(markup) : '';
+});
 const markdownChecked = ref(false);
 let linkSelection = { start: 0, end: 0, body: '' };
+let visualInsertion: { from: number; to: number } | null = null;
 let active = true;
 let destroyed = false;
 let readVersion = 0;
@@ -360,53 +373,47 @@ function resetLinkEditor() {
   linkEditorOpen.value = false;
   insertionKind.value = 'link';
   linkLabel.value = ''; linkUrl.value = ''; linkError.value = '';
+  visualInsertion = null;
 }
 
 type MarkdownFormat = 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbered' | 'quote';
+function captureArticleSelection() {
+  if (bodyEditor.value) sourceSelection.value = { start: bodyEditor.value.selectionStart, end: bodyEditor.value.selectionEnd };
+}
+
+function setArticleError(message: string) {
+  if (message) fieldErrors.value.body = message;
+  else delete fieldErrors.value.body;
+}
+
+async function setArticleMode(mode: 'visual' | 'source') {
+  if (busy.value || linkEditorOpen.value || articleMode.value === mode) return;
+  articleMode.value = mode;
+  await nextTick();
+  returnToArticle();
+}
+
 async function formatMarkdown(format: MarkdownFormat) {
   if (editorDisabled.value || linkEditorOpen.value) return;
-  const body = draft.body;
-  let start = bodyEditor.value?.selectionStart ?? body.length;
-  let end = bodyEditor.value?.selectionEnd ?? start;
-  const block = !['bold', 'italic'].includes(format);
-  if (block) {
-    start = start === 0 ? 0 : body.lastIndexOf('\n', start - 1) + 1;
-    const lineEnd = body.indexOf('\n', end > start && body[end - 1] === '\n' ? end - 1 : end);
-    end = lineEnd === -1 ? body.length : lineEnd;
+  if (articleMode.value === 'visual') {
+    articleVisualEditor.value?.format(format);
+    markdownChecked.value = true;
+    return;
   }
-  const selectedText = body.slice(start, end);
-  const arabic = detectedLanguage.value === 'ar';
-  let insertion: string;
-  let selectionStart: number;
-  let selectionEnd: number;
-  if (block) {
-    const placeholder = arabic ? (format === 'heading' || format === 'subheading' ? 'عنوان فرعي' : 'نص القائمة')
-      : format === 'heading' || format === 'subheading' ? 'Section heading' : 'List item';
-    insertion = (selectedText || placeholder).split('\n').map((line, index) => {
-      if (!line.trim()) return line;
-      const clean = line.replace(/^\s*(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+|>\s*)/u, '');
-      const prefix = format === 'heading' ? '## ' : format === 'subheading' ? '### ' : format === 'bullets' ? '- ' : format === 'numbered' ? `${index + 1}. ` : '> ';
-      return prefix + clean;
-    }).join('\n');
-    selectionStart = start;
-    selectionEnd = start + insertion.length;
-  } else {
-    const marker = format === 'bold' ? '**' : '*';
-    const content = selectedText || (arabic ? 'النص' : 'Text');
-    insertion = marker + content + marker;
-    selectionStart = start + marker.length;
-    selectionEnd = selectionStart + content.length;
-  }
-  if (body.length - (end - start) + insertion.length > 20000) {
+  const start = bodyEditor.value?.selectionStart ?? draft.body.length;
+  const end = bodyEditor.value?.selectionEnd ?? start;
+  const result = formatArticleSelection(draft.body, start, end, format, detectedLanguage.value || 'en');
+  if (!result) {
     fieldErrors.value.body = 'This formatting would exceed the article’s 20,000 character limit.';
     return;
   }
-  draft.body = body.slice(0, start) + insertion + body.slice(end);
+  draft.body = result.body;
   delete fieldErrors.value.body;
   markdownChecked.value = true;
   await nextTick();
   bodyEditor.value?.focus();
-  bodyEditor.value?.setSelectionRange(selectionStart, selectionEnd);
+  bodyEditor.value?.setSelectionRange(result.start, result.end);
+  captureArticleSelection();
 }
 
 function markdownShortcut(event: InstanceType<typeof window.KeyboardEvent>) {
@@ -434,6 +441,11 @@ async function previewArticle() {
 }
 
 function returnToArticle() {
+  if (articleMode.value === 'visual') {
+    document.getElementById('publishing-visual-body')?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+    articleVisualEditor.value?.focus();
+    return;
+  }
   bodyEditor.value?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
   bodyEditor.value?.focus({ preventScroll: true });
 }
@@ -443,23 +455,32 @@ async function addLink(kind: ArticleInsertion = 'link') {
   if (linkEditorOpen.value) { linkUrlInput.value?.focus(); return; }
   const start = bodyEditor.value?.selectionStart ?? draft.body.length;
   const end = bodyEditor.value?.selectionEnd ?? start;
-  const selection = draft.body.slice(start, end);
+  const visualSelection = articleMode.value === 'visual' ? articleVisualEditor.value?.selection() : null;
+  const selection = visualSelection?.text ?? draft.body.slice(start, end);
   const trimmed = selection.trim();
-  linkSelection = trimmed ? { start: start + selection.length - selection.trimStart().length, end: end - selection.length + selection.trimEnd().length, body: draft.body }
+  linkSelection = visualSelection ? { start: 0, end: 0, body: draft.body } : trimmed ? { start: start + selection.length - selection.trimStart().length, end: end - selection.length + selection.trimEnd().length, body: draft.body }
     : { start: end, end, body: draft.body };
   linkLabel.value = trimmed;
   linkUrl.value = '';
   linkError.value = '';
   insertionKind.value = kind;
+  visualInsertion = visualSelection ? { from: visualSelection.from, to: visualSelection.to } : null;
   linkEditorOpen.value = true;
   await nextTick();
-  (trimmed ? linkUrlInput.value : linkLabelInput.value)?.focus();
+  (kind !== 'link' || trimmed ? linkUrlInput.value : linkLabelInput.value)?.focus();
 }
 
 async function cancelLink() {
+  if (busy.value) return;
   const selection = linkSelection;
+  const visualSelection = visualInsertion;
   resetLinkEditor();
   await nextTick();
+  if (articleMode.value === 'visual') {
+    if (visualSelection && selection.body === draft.body) articleVisualEditor.value?.restoreSelection(visualSelection);
+    articleVisualEditor.value?.focus();
+    return;
+  }
   bodyEditor.value?.focus();
   if (selection.body === draft.body) bodyEditor.value?.setSelectionRange(selection.start, selection.end);
 }
@@ -478,6 +499,17 @@ async function insertLink() {
   const markup = kind === 'image' ? articleImageMarkup(linkLabel.value, url) : kind === 'video' ? articleVideoMarkup(linkLabel.value, url) : articleLinkMarkup(linkLabel.value, url);
   if (!markup) { linkError.value = 'Use a readable label on one line, without brackets, backslashes or hidden formatting characters.'; return; }
   if (linkSelection.body !== draft.body) { linkError.value = kind === 'link' ? 'The article changed. Cancel this link, select its insertion point and choose Add link again.' : t('The article changed. Cancel, select the insertion point and add the media again.', 'تغيّر نص الخبر. ألغِ العملية وحدّد موضع الإدراج ثم أضف الوسائط مجدداً.'); return; }
+  if (articleMode.value === 'visual' && visualInsertion) {
+    if (!articleVisualEditor.value?.insert(kind, url, linkLabel.value, visualInsertion)) {
+      linkError.value = t('This content could not be inserted. Check the description and the article’s 20,000 character limit.', 'تعذّر إدراج المحتوى. تحقّق من الوصف وحد الخبر البالغ 20,000 حرف.');
+      return;
+    }
+    markdownChecked.value = true;
+    resetLinkEditor();
+    await nextTick();
+    articleVisualEditor.value?.focus();
+    return;
+  }
   const before = draft.body.slice(0, linkSelection.start);
   const after = draft.body.slice(linkSelection.end);
   const inserting = linkSelection.start === linkSelection.end;
@@ -1189,11 +1221,35 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                       </p>
                     </div>
                     <div class="publishing-field">
-                      <label for="publishing-body">{{ ui("Article text") }} <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label>
+                      <label :for="articleMode === 'visual' ? 'publishing-visual-body' : 'publishing-body'">{{ ui("Article text") }} <span>{{ draft.body.length.toLocaleString('en') }} / 20,000</span></label>
+                      <div
+                        class="publishing-editor-modes"
+                        role="group"
+                        :aria-label="t('Article editor mode', 'طريقة تحرير الخبر')"
+                      >
+                        <button
+                          id="publishing-mode-visual"
+                          type="button"
+                          :aria-pressed="articleMode === 'visual'"
+                          :disabled="busy || linkEditorOpen"
+                          @click="setArticleMode('visual')"
+                        >
+                          {{ t('Visual editor', 'المحرّر المرئي') }}
+                        </button>
+                        <button
+                          id="publishing-mode-source"
+                          type="button"
+                          :aria-pressed="articleMode === 'source'"
+                          :disabled="busy || linkEditorOpen"
+                          @click="setArticleMode('source')"
+                        >
+                          {{ t('Markdown source', 'نص Markdown') }}
+                        </button>
+                      </div>
                       <div
                         class="publishing-markdown-toolbar"
-                        role="group"
-                        :aria-label="ui('Article Markdown formatting')"
+                        role="toolbar"
+                        :aria-label="articleMode === 'visual' ? t('Article text formatting', 'تنسيق نص الخبر') : ui('Article Markdown formatting')"
                       >
                         <button
                           v-for="tool in markdownTools"
@@ -1201,6 +1257,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                           type="button"
                           :title="ui(tool[1])"
                           :aria-label="ui(tool[1])"
+                          :aria-pressed="Boolean(activeFormats[tool[0]])"
                           :class="{ 'publishing-tool-group': tool[0] === 'heading' || tool[0] === 'bullets' }"
                           :disabled="editorDisabled || linkEditorOpen"
                           @mousedown.prevent
@@ -1247,6 +1304,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                           type="button"
                           :title="ui('Quote')"
                           :aria-label="ui('Quote')"
+                          :aria-pressed="Boolean(activeFormats.quote)"
                           :disabled="editorDisabled || linkEditorOpen"
                           @mousedown.prevent
                           @click="formatMarkdown('quote')"
@@ -1321,76 +1379,47 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                           /><path d="m15 10 6-4v12l-6-4z" /></svg>
                           <span class="publishing-sr-only">{{ t('Add video', 'إضافة فيديو') }}</span>
                         </button>
-                      </div>
-                      <textarea
-                        id="publishing-body"
-                        ref="bodyEditor"
-                        v-model="draft.body"
-                        :placeholder="t('Write your article here…', 'اكتب خبرك هنا…')"
-                        dir="auto"
-                        maxlength="20000"
-                        rows="10"
-                        :aria-invalid="Boolean(fieldErrors.body)"
-                        aria-describedby="publishing-body-help"
-                        @paste="checkPastedMarkdown"
-                        @keydown="markdownShortcut"
-                      /><p
-                        v-if="fieldErrors.body"
-                        class="publishing-field-error"
-                      >
-                        {{ ui(fieldErrors.body) }}
-                      </p><p
-                        id="publishing-body-help"
-                        class="publishing-help"
-                      >
-                        {{ ui("Paste Markdown or plain text. The website preview updates as you type. Use ## for section headings; the Title field supplies the main page heading. Full http:// and https:// URLs are clickable.") }}
-                      </p>
-                      <div class="publishing-markdown-actions">
                         <button
+                          v-if="articleMode === 'visual'"
                           type="button"
-                          class="publishing-text-button"
-                          @click="previewArticle"
+                          class="publishing-tool-group"
+                          :title="t('Undo', 'تراجع')"
+                          :aria-label="t('Undo', 'تراجع')"
+                          :disabled="editorDisabled || linkEditorOpen || !visualState.canUndo"
+                          @mousedown.prevent
+                          @click="articleVisualEditor?.undo()"
                         >
-                          {{ ui("Preview article") }}
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          ><path d="M4 9h9a6 6 0 0 1 6 6M4 9l4-4M4 9l4 4" /></svg>
+                          <span class="publishing-sr-only">{{ t('Undo', 'تراجع') }}</span>
                         </button>
                         <button
+                          v-if="articleMode === 'visual'"
                           type="button"
-                          class="publishing-text-button"
-                          @click="markdownChecked = true"
+                          :title="t('Redo', 'إعادة')"
+                          :aria-label="t('Redo', 'إعادة')"
+                          :disabled="editorDisabled || linkEditorOpen || !visualState.canRedo"
+                          @mousedown.prevent
+                          @click="articleVisualEditor?.redo()"
                         >
-                          {{ ui("Check formatting") }}
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          ><path d="M20 9h-9a6 6 0 0 0-6 6M20 9l-4-4M20 9l-4 4" /></svg>
+                          <span class="publishing-sr-only">{{ t('Redo', 'إعادة') }}</span>
                         </button>
-                        <details class="publishing-markdown-guide">
-                          <summary>{{ ui("Markdown guide") }}</summary>
-                          <ul>
-                            <li><code>## Heading</code> {{ ui("and") }} <code>### Subheading</code></li>
-                            <li><code>**Bold**</code>, <code>*italic*</code> {{ ui("and") }} <code>~~strikethrough~~</code></li>
-                            <li><code>- List item</code> {{ ui("or") }} <code>1. Numbered item</code></li>
-                            <li><code>&gt; Quote</code>, <code>`code`</code>{{ ui(", and") }} <code>---</code> {{ ui("for a divider") }}</li>
-                            <li><code>[Link label](https://example.com)</code> {{ ui("or use Add link") }}</li>
-                          </ul>
-                          <p>{{ t('Separate paragraphs with a blank line. Use Add image or Add video to insert media into the article. Formatting checks keep your original text.', 'افصل الفقرات بسطر فارغ. استخدم إضافة صورة أو إضافة فيديو لإدراج الوسائط في الخبر. تحافظ ملاحظات التنسيق على نصك الأصلي.') }}</p>
-                        </details>
-                      </div>
-                      <div
-                        v-if="markdownChecked && draft.body.trim()"
-                        id="publishing-markdown-check"
-                        class="publishing-markdown-check"
-                        :class="{ 'has-issues': markdownIssues.length }"
-                        role="status"
-                      >
-                        <template v-if="markdownIssues.length">
-                          <strong>{{ ui("Review these formatting suggestions:") }}</strong>
-                          <ul>
-                            <li
-                              v-for="(issue, index) in markdownIssues"
-                              :key="index"
-                            >
-                              {{ ui("Line") }} {{ issue.line }}: {{ issue.message }}
-                            </li>
-                          </ul>
-                        </template>
-                        <span v-else>{{ ui("Markdown check passed. Review the website preview before publishing.") }}</span>
                       </div>
                       <div
                         v-if="linkEditorOpen"
@@ -1398,7 +1427,11 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                         class="publishing-link-editor"
                         role="group"
                         :aria-label="insertionKind === 'image' ? t('Add an article image', 'إضافة صورة للخبر') : insertionKind === 'video' ? t('Add an article video', 'إضافة فيديو للخبر') : ui('Add an article link')"
+                        @keydown.esc.prevent.stop="cancelLink"
                       >
+                        <h4 class="publishing-insertion-title">
+                          {{ insertionKind === 'video' ? t('Add video', 'إضافة فيديو') : insertionKind === 'image' ? t('Add image', 'إضافة صورة') : ui('Add link') }}
+                        </h4>
                         <p class="publishing-help">
                           {{ insertionKind === 'link' ? ui('Select article text before opening Add link, or insert a link at the current cursor. Leave its label blank to show the full URL.') : insertionKind === 'image' ? t('Upload an image or paste its HTTPS URL. It will be inserted at your selected position in the article.', 'ارفع صورة أو الصق رابط HTTPS الخاص بها. ستُدرج في الموضع الذي حدّدته في الخبر.') : t('Paste a YouTube, Vimeo or direct HTTPS video URL to embed it in the article.', 'الصق رابط YouTube أو Vimeo أو رابط فيديو HTTPS مباشراً لتضمينه في الخبر.') }}
                         </p>
@@ -1455,6 +1488,17 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                         >
                           {{ ui(linkError) }}
                         </p>
+                        <!-- eslint-disable vue/no-v-html -- The shared renderer validates every media source and escapes the label. -->
+                        <div
+                          v-if="insertionPreview"
+                          class="publishing-insertion-preview publishing-markdown"
+                          :aria-label="t('Media preview', 'معاينة الوسائط')"
+                          v-html="insertionPreview"
+                        />
+                        <!-- eslint-enable vue/no-v-html -->
+                        <p class="publishing-help">
+                          {{ t('Insert or cancel to continue formatting the article.', 'أدرج الوسائط أو ألغِ العملية لمتابعة تنسيق الخبر.') }}
+                        </p>
                         <div class="publishing-link-actions">
                           <button
                             type="button"
@@ -1473,6 +1517,101 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                             {{ insertionKind === 'link' ? ui('Cancel link') : t('Cancel', 'إلغاء') }}
                           </button>
                         </div>
+                      </div>
+                      <ArticleVisualEditor
+                        v-show="articleMode === 'visual'"
+                        id="publishing-visual-body"
+                        :key="selected?.id || 'new-draft'"
+                        ref="articleVisualEditor"
+                        v-model="draft.body"
+                        :disabled="editorDisabled || articleMode !== 'visual'"
+                        :locale="locale"
+                        :placeholder="t('Write your article here…', 'اكتب خبرك هنا…')"
+                        :invalid="Boolean(fieldErrors.body)"
+                        described-by="publishing-body-help"
+                        @state-change="visualState = $event"
+                        @request-link="addLink()"
+                        @format-error="setArticleError"
+                      />
+                      <textarea
+                        v-show="articleMode === 'source'"
+                        id="publishing-body"
+                        ref="bodyEditor"
+                        v-model="draft.body"
+                        :placeholder="t('Write your article here…', 'اكتب خبرك هنا…')"
+                        dir="auto"
+                        maxlength="20000"
+                        rows="10"
+                        :aria-invalid="Boolean(fieldErrors.body)"
+                        aria-describedby="publishing-body-help"
+                        @paste="checkPastedMarkdown"
+                        @keydown="markdownShortcut"
+                        @select="captureArticleSelection"
+                        @keyup="captureArticleSelection"
+                        @mouseup="captureArticleSelection"
+                        @input="captureArticleSelection"
+                        @focus="captureArticleSelection"
+                      /><p
+                        v-if="fieldErrors.body"
+                        class="publishing-field-error"
+                      >
+                        {{ ui(fieldErrors.body) }}
+                      </p><p
+                        id="publishing-body-help"
+                        class="publishing-help"
+                      >
+                        {{ articleMode === 'visual' ? t('Select text to format it. Use the image and video buttons to add media directly to the article.', 'حدّد النص لتنسيقه. استخدم زري الصور والفيديو لإضافة الوسائط داخل الخبر مباشرةً.') : ui('Paste Markdown or plain text. The website preview updates as you type. Use ## for section headings; the Title field supplies the main page heading. Full http:// and https:// URLs are clickable.') }}
+                      </p>
+                      <div class="publishing-markdown-actions">
+                        <button
+                          type="button"
+                          class="publishing-text-button"
+                          @click="previewArticle"
+                        >
+                          {{ ui("Preview article") }}
+                        </button>
+                        <button
+                          v-show="articleMode === 'source'"
+                          type="button"
+                          class="publishing-text-button"
+                          @click="markdownChecked = true"
+                        >
+                          {{ ui("Check formatting") }}
+                        </button>
+                        <details
+                          v-show="articleMode === 'source'"
+                          class="publishing-markdown-guide"
+                        >
+                          <summary>{{ ui("Markdown guide") }}</summary>
+                          <ul>
+                            <li><code>## Heading</code> {{ ui("and") }} <code>### Subheading</code></li>
+                            <li><code>**Bold**</code>, <code>*italic*</code> {{ ui("and") }} <code>~~strikethrough~~</code></li>
+                            <li><code>- List item</code> {{ ui("or") }} <code>1. Numbered item</code></li>
+                            <li><code>&gt; Quote</code>, <code>`code`</code>{{ ui(", and") }} <code>---</code> {{ ui("for a divider") }}</li>
+                            <li><code>[Link label](https://example.com)</code> {{ ui("or use Add link") }}</li>
+                          </ul>
+                          <p>{{ t('Separate paragraphs with a blank line. Use Add image or Add video to insert media into the article. Formatting checks keep your original text.', 'افصل الفقرات بسطر فارغ. استخدم إضافة صورة أو إضافة فيديو لإدراج الوسائط في الخبر. تحافظ ملاحظات التنسيق على نصك الأصلي.') }}</p>
+                        </details>
+                      </div>
+                      <div
+                        v-if="articleMode === 'source' && markdownChecked && draft.body.trim()"
+                        id="publishing-markdown-check"
+                        class="publishing-markdown-check"
+                        :class="{ 'has-issues': markdownIssues.length }"
+                        role="status"
+                      >
+                        <template v-if="markdownIssues.length">
+                          <strong>{{ ui("Review these formatting suggestions:") }}</strong>
+                          <ul>
+                            <li
+                              v-for="(issue, index) in markdownIssues"
+                              :key="index"
+                            >
+                              {{ ui("Line") }} {{ issue.line }}: {{ issue.message }}
+                            </li>
+                          </ul>
+                        </template>
+                        <span v-else>{{ ui("Markdown check passed. Review the website preview before publishing.") }}</span>
                       </div>
                     </div>
                   </fieldset>
@@ -2434,10 +2573,20 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
 .publishing-markdown-toolbar button > svg { display: block; width: 17px; height: 17px; flex: none; }
 .publishing-markdown-toolbar button:hover:not(:disabled) { background: #eaf0fa; }
 .publishing-markdown-toolbar button[aria-expanded=true] { background: #e3ebfa; color: #25397c; }
+.publishing-markdown-toolbar button[aria-pressed=true] { background: #dfe8fa; color: #25397c; border-color: #c3d1ed; }
+.publishing-editor-modes { display: flex; gap: 4px; margin-bottom: 12px; padding: 3px; width: fit-content; border: 1px solid #e0e6f0; border-radius: 8px; background: #f1f4f9; }
+.publishing-editor-modes button { min-height: 36px; padding: 7px 13px; border: 1px solid transparent; border-radius: 6px; color: #73819a; background: transparent; font: inherit; font-size: .75rem; font-weight: 600; }
+.publishing-editor-modes button[aria-pressed=true] { border-color: #dce3ef; background: #fff; color: #25397c; box-shadow: 0 1px 3px #25397c08; }
 .publishing-markdown-toolbar .publishing-add-link { margin: 0; padding: 6px; }
 .publishing-markdown-toolbar .publishing-tool-group { margin-inline-start: 10px; }
 .publishing-tool-group::before { content: ''; position: absolute; inset-inline-start: -7px; top: 7px; bottom: 7px; width: 1px; background: #dce3ef; }
 .publishing-inline-upload input { font-size: .75rem; }
+.publishing-link-editor { margin: 0 0 12px; border-start-start-radius: 0; border-start-end-radius: 0; }
+.publishing-insertion-title { margin: 0 0 10px; color: #25397c; font-size: .9375rem; }
+.publishing-insertion-preview { max-width: 640px; margin: 14px 0; }
+.publishing-insertion-preview :deep(p) { margin: 0; }
+.publishing-insertion-preview :deep(.article-video) { margin: 0; }
+.publishing-insertion-preview :deep(.article-image) { max-height: 280px; }
 .publishing-inline-upload input::file-selector-button { min-height: 36px; margin-inline-end: 12px; padding: 7px 12px; border: 1px solid #d7ddea; border-radius: 7px; background: #fff; color: #354460; font: inherit; font-weight: 600; cursor: pointer; }
 .publishing-markdown :deep(.article-image) { display: block; width: auto; max-width: 100%; max-height: 560px; margin: 1em auto; border-radius: 8px; object-fit: contain; }
 .publishing-markdown :deep(.article-video) { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 1em 0; overflow: hidden; border: 1px solid #dce3ef; border-radius: 8px; background: #14213d; }

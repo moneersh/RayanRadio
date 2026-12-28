@@ -179,6 +179,18 @@ function parsed(value, options = {}) {
   return tokens;
 }
 
+/** The visual editor loads the same inert tokens used by public rendering. */
+export function articleMarkdownEditorTokens(value) {
+  const source = sourceText(value);
+  if (source.length <= MAX_MARKDOWN_LENGTH) return parsed(source);
+  // Match the public oversized-input fallback: retain every character as inert
+  // text rather than parsing or silently cutting an invalid legacy document.
+  const tokens = markdown.parse('text', {});
+  tokens[1].content = source;
+  tokens[1].children[0].content = source;
+  return tokens;
+}
+
 /** Identical, escaped Markdown HTML for the live CMS preview and public news. */
 export function renderArticleMarkdown(value, options = {}) {
   const source = sourceText(value);

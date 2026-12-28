@@ -5,3 +5,4 @@ export declare function validateArticleMarkdown(value: unknown): ArticleMarkdown
 export declare function articleMarkdownPlainText(value: unknown): string;
 export interface ArticleMarkdownRange { start: number; end: number }
 export declare function articleMarkdownCodeRanges(value: unknown): { blocks: ArticleMarkdownRange[]; inline: ArticleMarkdownRange[] };
+export declare function articleMarkdownEditorTokens(value: unknown): import('markdown-it').Token[];
