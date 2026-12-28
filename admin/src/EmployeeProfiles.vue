@@ -8,6 +8,7 @@ import MarkdownContent from '../../src/components/common/MarkdownContent.vue';
 import type { AdminSession, StaffDraft, StaffMember } from './types';
 import { STAFF_SOCIAL_PLATFORMS, emptyStaffSocialLinks, normalizeStaffSocialLink } from '../../shared/staff-social-links.mjs';
 import { staffProfilePath } from '../../shared/staff-profile.mjs';
+import stationLogo from '../../src/assets/logos/logo.png';
 
 const socialLabels = { facebook: 'Facebook', instagram: 'Instagram', linkedin: 'LinkedIn', github: 'GitHub', youtube: 'YouTube episodes' };
 const socialPlaceholders = {
@@ -278,10 +279,7 @@ onBeforeUnmount(() => { disposed = true; activeRequest?.abort(); window.removeEv
       href="https://rayanfm.net/"
       target="_blank"
       rel="noopener noreferrer"
-    ><span
-      class="brand-mark"
-      aria-hidden="true"
-    >R</span><span>Rayan FM <b>Staff CMS</b></span></a>
+    ><span class="brand-logo-frame" aria-hidden="true"><img :src="stationLogo" alt=""></span><span>Rayan FM <b>Staff CMS</b></span></a>
     <main
       class="entry-card"
       aria-labelledby="entry-title"
@@ -364,10 +362,7 @@ onBeforeUnmount(() => { disposed = true; activeRequest?.abort(); window.removeEv
       aria-labelledby="directory-title"
     >
       <div class="workspace-brand">
-        <span
-          class="brand-mark"
-          aria-hidden="true"
-        >R</span><div><strong>Rayan FM</strong><span>Staff workspace</span></div>
+        <span class="brand-logo-frame" aria-hidden="true"><img :src="stationLogo" alt=""></span><div><strong>Rayan FM</strong><span>Staff workspace</span></div>
       </div>
       <div class="directory-heading">
         <div>

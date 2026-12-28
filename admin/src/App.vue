@@ -334,10 +334,7 @@ onBeforeUnmount(() => {
           aria-label="Rayan FM CMS home"
           @click="navigate(homeSection, $event)"
         >
-          <span
-            class="cms-home-mark"
-            aria-hidden="true"
-          >R</span>
+          <span class="cms-home-mark" aria-hidden="true"><img :src="stationLogo" alt=""></span>
           <span>Rayan FM <strong>{{ t('Newsroom', 'غرفة الأخبار') }}</strong></span>
         </a>
         <div class="cms-account-actions">
@@ -548,6 +545,8 @@ onBeforeUnmount(() => {
 .cms-home { display: inline-flex; align-items: center; gap: 11px; flex-shrink: 0; color: #25397c; font-size: 1rem; font-weight: 700; text-decoration: none; }
 .cms-home strong { margin-left: 5px; font-size: .875rem; font-weight: 500; }
 .cms-home-mark { display: grid; place-items: center; width: 34px; height: 40px; border-radius: 9px; box-shadow: inset 0 -3px #f57e20; background: #25397c; color: #fff; font-size: 1.4rem; font-weight: 800; }
+.cms-home-mark { width: 42px; height: 48px; padding: 4px; overflow: hidden; border: 1px solid rgb(255 255 255 / 22%); border-radius: 10px; background: #fff; box-shadow: 0 3px 12px rgb(3 10 28 / 18%); }
+.cms-home-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cms-navigation nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .cms-navigation nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 14px; border-radius: 8px; color: #53627b; font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .cms-navigation nav a:hover { background: #f2f5fb; color: #25397c; }
@@ -595,6 +594,19 @@ onBeforeUnmount(() => {
 
 /* A persistent vertical navigation keeps Newsroom and station tools distinct. */
 .cms-shell{display:grid;grid-template-columns:250px minmax(0,1fr);--cms-navigation-height:0px}.cms-navigation{align-self:start;position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;gap:18px;padding:22px 16px;border-inline-end:1px solid #dce3ef;border-bottom:0}.cms-navigation-heading{align-items:flex-start;gap:20px}.cms-home{width:100%}.cms-home strong{display:block;margin:3px 0 0;font-weight:600}.cms-account-actions{justify-content:flex-start;flex-wrap:wrap;gap:4px;margin:0}.cms-account-actions a,.cms-language-toggle{padding:8px 9px;font-size:.75rem}.cms-language-toggle{min-height:44px;border:1px solid #d7ddea;border-radius:8px;color:#25397c;background:#fff;font-family:inherit;font-weight:600;cursor:pointer}.cms-navigation nav{flex-direction:column;align-items:stretch;justify-content:flex-start;flex-wrap:nowrap;gap:4px;overflow:visible}.cms-navigation nav a{white-space:normal;padding:11px 13px}.cms-navigation nav a[aria-current="page"]{box-shadow:inset 3px 0 #f57e20}.cms-shell[dir=rtl] .cms-navigation nav a[aria-current="page"]{box-shadow:inset -3px 0 #f57e20}.cms-nav-label{margin:17px 12px 7px;color:#7a869b;font-size:.6875rem;font-weight:700;letter-spacing:.04em}.cms-analytics-navigation{flex-direction:column;align-items:stretch;border:0;padding:0;gap:3px}.cms-analytics-navigation>span{display:block;margin:14px 12px 5px;font-size:.6875rem}.cms-menu-toggle{display:none}.cms-section.analytics-section{max-width:none;padding:32px clamp(18px,3vw,42px) 48px}.cms-section :deep(.workspace),.cms-section :deep(.entry-page){min-height:100vh;min-height:100dvh}.cms-language-toggle:focus-visible,.cms-menu-toggle:focus-visible,.cms-navigation a:focus-visible{outline:3px solid #f57e20;outline-offset:3px}
+.cms-navigation { color: #f5f7ff; border-color: #25345c; background: linear-gradient(180deg, #14244b 0%, #101c3b 100%); box-shadow: 5px 0 24px rgb(13 26 56 / 8%); }
+.cms-home { color: #fff; }
+.cms-home strong { color: #c7d2ee; }
+.cms-account-actions a { color: #e7edff; }
+.cms-account-actions a:hover { color: #fff; background: rgb(255 255 255 / 9%); }
+.cms-account-actions .cms-sign-out,.cms-language-toggle { color: #f6f8ff; border-color: rgb(255 255 255 / 23%); background: rgb(255 255 255 / 7%); }
+.cms-account-actions .cms-sign-out:hover,.cms-language-toggle:hover { background: rgb(255 255 255 / 14%); }
+.cms-navigation nav a { color: #c7d2ee; }
+.cms-navigation nav a:hover { color: #fff; background: rgb(255 255 255 / 8%); }
+.cms-navigation nav a[aria-current="page"] { color: #fff; background: rgb(255 255 255 / 11%); box-shadow: inset 3px 0 #f57e20; }
+.cms-shell[dir="rtl"] .cms-navigation nav a[aria-current="page"] { box-shadow: inset -3px 0 #f57e20; }
+.cms-nav-label,.cms-analytics-navigation > span { color: #9baed8; }
+.cms-navigation nav a:focus-visible,.cms-language-toggle:focus-visible,.cms-menu-toggle:focus-visible { outline-color: #ff9b4b; }
 @media(max-width:900px){.cms-shell{display:block}.cms-navigation{height:auto;max-height:100dvh;gap:10px;padding:12px 16px;border-inline-end:0;border-bottom:1px solid #dce3ef}.cms-navigation-heading{flex-direction:row;align-items:center;flex-wrap:nowrap;gap:10px}.cms-home{width:auto}.cms-account-actions{margin-inline-start:auto;justify-content:flex-end}.cms-account-actions>a:first-of-type{display:none}.cms-menu-toggle{display:block;align-self:stretch;min-height:44px;border:1px solid #dce3ef;border-radius:8px;color:#25397c;background:#f5f8fe;font-family:inherit;font-size:.875rem;text-align:start;padding:8px 13px}.cms-navigation nav{display:none;max-height:60vh;overflow-y:auto;gap:3px}.cms-navigation.is-open nav{display:flex}.cms-nav-label{margin-top:9px}.cms-analytics-navigation{display:flex;flex-direction:column}.cms-analytics-navigation>span{display:block}.cms-section.analytics-section{padding:22px 16px 36px}.cms-section :deep(.workspace),.cms-section :deep(.entry-page){min-height:calc(100dvh - var(--cms-navigation-height))}.cms-section :deep(.directory-panel){top:auto;height:auto}}
 @media(max-width:420px){.cms-home{font-size:.875rem}.cms-home strong{font-size:.75rem}.cms-home-mark{width:30px;height:36px}.cms-account-actions a,.cms-language-toggle{font-size:.6875rem;padding:7px 8px}.cms-navigation{padding-inline:10px}}
 
