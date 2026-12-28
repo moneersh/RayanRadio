@@ -158,6 +158,45 @@ describe('News player presentation parity', () => {
     expect(NewsParityAudio.instances).toEqual([audio]);
   });
 
+  it('reflects native volume and mute in News controls and preferences without restarting playback', async () => {
+    open();
+    await flushPromises();
+    play().click();
+    await flushPromises();
+    const audio = NewsParityAudio.instances[0];
+    const range = element<HTMLInputElement>('volume');
+    const mute = element<HTMLButtonElement>('mute');
+
+    audio.volume = 0.27;
+    audio.dispatchEvent(new Event('volumechange'));
+    expect(range.value).toBe('0.27');
+    expect(range.style.getPropertyValue('--volume')).toBe('27%');
+    expect(JSON.parse(localStorage.getItem(PLAYER_PREFERENCES_KEY)!)).toEqual({ volume: 0.27, isMuted: false });
+
+    audio.muted = true;
+    audio.dispatchEvent(new Event('volumechange'));
+    expect(range.value).toBe('0');
+    expect(range.style.getPropertyValue('--volume')).toBe('0%');
+    expect(mute.getAttribute('aria-label')).toBe('Unmute');
+    expect(JSON.parse(localStorage.getItem(PLAYER_PREFERENCES_KEY)!)).toEqual({ volume: 0.27, isMuted: true });
+
+    audio.muted = false;
+    audio.dispatchEvent(new Event('volumechange'));
+    expect(range.value).toBe('0.27');
+    expect(range.style.getPropertyValue('--volume')).toBe('27%');
+    expect(mute.getAttribute('aria-label')).toBe('Mute');
+    range.value = '0.61';
+    range.dispatchEvent(new Event('input'));
+    expect(audio.volume).toBe(0.61);
+    expect(range.style.getPropertyValue('--volume')).toBe('61%');
+    expect(JSON.parse(localStorage.getItem(PLAYER_PREFERENCES_KEY)!)).toEqual({ volume: 0.61, isMuted: false });
+    expect(root().classList.contains('is-playing')).toBe(true);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(NewsParityAudio.instances).toEqual([audio]);
+  });
+
   it('uses live artwork with a station fallback, restores track artwork and treats provider strings as text', async () => {
     metadata.title = 'Rayan FM | مباشر الآن | LIVE NOW';
     open();

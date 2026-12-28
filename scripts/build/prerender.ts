@@ -107,9 +107,7 @@ try {
       // The SSR manifest tracks source modules even when Rollup merges route chunks.
       const routeCss = [...new Set([...context.modules].flatMap(id => cssByModule.get(id) || []))]
         .filter(file => !template.includes(file));
-      const heroRoutes = ['/', '/live', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', '/careers'];
       const head = [
-        ...((heroRoutes.includes(route) || Boolean(opportunity)) ? ['<link data-seo-prerender rel="preload" as="image" href="/images/background/backgroundMic.webp" fetchpriority="high">'] : []),
         ...routeCss.map(file => `<link rel="stylesheet" href="${escape(file)}">`),
         `<title>${escape(seo.title)}</title>`,
         ...seoMetaTags(seo, locale).map(tag => `<meta ${tag.property ? 'property' : 'name'}="${tag.property || tag.name}" content="${escape(tag.content)}">`),

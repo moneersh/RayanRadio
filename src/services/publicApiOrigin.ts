@@ -11,10 +11,16 @@ export function isLocalPublicApiPage(location: Pick<Location, 'protocol' | 'host
 
 export const STAFF_CMS_ORIGIN = 'https://admin.rayanfm.net';
 
+/** Vite preview marks its HTML only when its public-read adapter is available. */
+export function isPublicApiPreview(): boolean {
+  return typeof document !== 'undefined'
+    && document.querySelector('meta[name="rayan-preview-api"][content="same-origin"]') !== null;
+}
+
 /** Only the public CMS origin belongs in frontend configuration. */
 export function resolveStaffApiOrigin(baseUrl: string | undefined, development = false): string | null {
   const configured = baseUrl?.trim();
-  if (!configured) return development ? '' : STAFF_CMS_ORIGIN;
+  if (!configured) return development || isPublicApiPreview() ? '' : STAFF_CMS_ORIGIN;
   if (!/^https?:\/\/[^/]+\/?$/i.test(configured) || /[\s\\@?#]/.test(configured)
     || [...configured].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return null;
   try {
@@ -22,7 +28,7 @@ export function resolveStaffApiOrigin(baseUrl: string | undefined, development =
     const loopback = url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
     if (url.username || url.password || url.pathname !== '/' || url.search || url.hash
       || (url.protocol !== 'https:' && !(development && url.protocol === 'http:' && loopback))) return null;
-    return url.origin;
+    return url.origin === STAFF_CMS_ORIGIN && isPublicApiPreview() ? '' : url.origin;
   } catch { return null; }
 }
 

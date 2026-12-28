@@ -12,6 +12,7 @@ import { usePlayerStore } from '../../src/features/radio/stores/usePlayerStore';
 import { useSiteStore } from '../../src/stores/useSiteStore';
 import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
 import { radioConfig } from '../../src/features/radio/config/radio';
+import { PLAYER_PREFERENCES_KEY } from '../../src/features/radio/composables/usePlayerPreferences';
 import platformData from '../../src/features/radio/config/BroadcastingPlatforms.json';
 import ar from '../../src/i18n/ar.json';
 import en from '../../src/i18n/en.json';
@@ -448,6 +449,69 @@ describe('native radio player', () => {
     await player.get('.player-range').setValue('0.25');
     expect(store.volume).toBe(0.25);
     expect(RadioAudio.instances[0].volume).toBe(0.25);
+  });
+
+  it('keeps Live and floating volume controls and saved preferences synchronized with native changes', async () => {
+    fetchMetadata.mockImplementation((url: string) => Promise.resolve(url === radioConfig.jsonUrl
+      ? { ok: true, text: async () => JSON.stringify({ songtitle: 'Rayan FM live' }) }
+      : url.endsWith('/api/radio/status')
+        ? { ok: true, json: async () => ({ station: 'Rayan FM', online: true, currentListeners: null, currentSong: null, updatedAt: new Date().toISOString(), stale: false }) }
+        : { ok: true, json: async () => platformData }));
+    const pinia = createPinia();
+    const store = usePlayerStore(pinia);
+    const router = createRouter({ history: createMemoryHistory(), routes: siteRoutes });
+    await router.push('/en/live/');
+    await router.isReady();
+    wrapper = mount(App, { global: {
+      plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { ar, en } }), router, createHead()],
+      stubs: { AppHeader: true, AppFooter: true, RadioSchedule: true, ListenerCountries: true,
+        ShoutstreamListenerMap: true, ShoutstreamStatus: true },
+    } });
+    await flushPromises();
+    await store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    const ranges = () => wrapper!.findAll<HTMLInputElement>('.player-range, .live-volume input');
+    const checkRanges = (value: string, fill: string) => {
+      expect(ranges()).toHaveLength(2);
+      for (const range of ranges()) {
+        expect(range.element.value).toBe(value);
+        expect(range.element.style.getPropertyValue('--volume')).toBe(fill);
+      }
+    };
+
+    audio.volume = 0.27;
+    audio.dispatchEvent(new Event('volumechange'));
+    await flushPromises();
+    checkRanges('0.27', '27%');
+    expect(store.volume).toBe(0.27);
+    expect(JSON.parse(localStorage.getItem(PLAYER_PREFERENCES_KEY)!)).toEqual({ volume: 0.27, isMuted: false });
+
+    audio.muted = true;
+    audio.dispatchEvent(new Event('volumechange'));
+    await flushPromises();
+    checkRanges('0', '0%');
+    expect(store.isMuted).toBe(true);
+    expect(wrapper.get('.player-mute').attributes('aria-label')).toBe(en.player.unmute);
+    expect(wrapper.get('.live-volume button').attributes('aria-label')).toBe(en.player.unmute);
+    expect(JSON.parse(localStorage.getItem(PLAYER_PREFERENCES_KEY)!)).toEqual({ volume: 0.27, isMuted: true });
+
+    audio.muted = false;
+    audio.dispatchEvent(new Event('volumechange'));
+    await flushPromises();
+    checkRanges('0.27', '27%');
+    expect(store.isMuted).toBe(false);
+    await wrapper.get('.live-volume input').setValue('0.63');
+    checkRanges('0.63', '63%');
+    expect(audio.volume).toBe(0.63);
+    await wrapper.get('.player-range').setValue('0.41');
+    checkRanges('0.41', '41%');
+    expect(audio.volume).toBe(0.41);
+    expect(JSON.parse(localStorage.getItem(PLAYER_PREFERENCES_KEY)!)).toEqual({ volume: 0.41, isMuted: false });
+    expect(store.isPlaying).toBe(true);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(RadioAudio.instances).toEqual([audio]);
   });
 
   it('restores saved volume and mute on reload without restoring playback intent', async () => {

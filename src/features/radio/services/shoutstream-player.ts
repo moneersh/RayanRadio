@@ -41,7 +41,7 @@ export interface ShoutstreamPlaybackState {
 
 export interface ShoutstreamPlayerController {
   play(): Promise<void>;
-  pause(): void;
+  pause(source?: "user" | "media-session"): void;
   togglePlay(): Promise<void>;
   setVolume(volume: number): void;
   setMuted(muted: boolean): void;
@@ -177,8 +177,12 @@ export function createShoutstreamPlayer(
       : 0.8;
   let audio: HTMLAudioElement | null = null;
   let audioCleanup: (() => void) | null = null;
+  let nativeVolume: { element: HTMLAudioElement; volume: number; muted: boolean } | null = null;
+  let syncingVolume = false;
   let animationFrame = 0;
+  let visualizationVersion = 0;
   let streamVisualizer: ReturnType<typeof createStreamVisualizer> = null;
+  let visualizationSamples: readonly VisualizerBar[] | null = null;
   let wantedPlaying = false,
     generation = 0;
   let playPromise: Promise<void> | null = null;
@@ -248,14 +252,22 @@ export function createShoutstreamPlayer(
     loading = mode === "loading";
     emit();
   };
-  const syncVolume = () => {
-    if (audio) {
-      audio.volume = volume;
+  const writeVolume = (element: HTMLAudioElement) => {
+    syncingVolume = true;
+    try {
+      if (element.volume !== volume) element.volume = volume;
       // iOS keeps media volume under hardware control, including a requested
       // zero. Native mute must still silence it without changing preferences.
-      audio.muted = muted || volume === 0;
+      const outputMuted = muted || volume === 0;
+      if (element.muted !== outputMuted) element.muted = outputMuted;
+    } finally {
+      // Read back after both writes. Fixed-volume devices can keep returning 1;
+      // their own queued mute events must not overwrite the requested volume.
+      nativeVolume = { element, volume: element.volume, muted: element.muted };
+      syncingVolume = false;
     }
   };
+  const syncVolume = () => { if (audio) writeVolume(audio); };
   const restoreAudioSession = () => {
     const owned = ownedAudioSession;
     ownedAudioSession = null;
@@ -275,6 +287,17 @@ export function createShoutstreamPlayer(
       session.type = "playback";
       if (session.type === "playback") ownedAudioSession = { session, previousType };
     } catch { /* Browsers without writable audio sessions use native defaults. */ }
+  };
+  const nativePlaybackDetails = () => {
+    let audioSessionState: BrowserAudioSession["state"] | null = null;
+    try { audioSessionState = browserAudioSession?.state ?? null; } catch { /* Optional API. */ }
+    return {
+      nativePaused: audio?.paused ?? null,
+      readyState: audio?.readyState ?? null,
+      errorCode: audio?.error?.code ?? null,
+      audioSessionState,
+      visibility: document.visibilityState,
+    };
   };
   const setArtwork = (url: unknown) => {
     if (!destroyed) artworkCandidate = cleanUrl(url) || logo;
@@ -545,37 +568,62 @@ export function createShoutstreamPlayer(
   const publishBars = (bars: readonly VisualizerBar[]) => {
     if (!destroyed) options.onVisualization?.(bars);
   };
-  const idleBars = () => publishBars(IDLE_VISUALIZER_BARS);
+  const refreshVisualization = () => {
+    if (!visualizationSamples) return;
+    // captureStream samples are before the element's volume/mute adjustment.
+    // Scale once here so every shared waveform reflects the player controls.
+    const gain = muted ? 0 : volume;
+    publishBars(visualizationSamples.map(bar => ({
+      height: 4 + (bar.height - 4) * gain,
+      opacity: 0.45 + (bar.opacity - 0.45) * gain,
+    })));
+  };
+  const idleBars = () => {
+    visualizationSamples = null;
+    publishBars(IDLE_VISUALIZER_BARS);
+  };
   const stopViz = () => {
+    visualizationVersion++;
     if (animationFrame) cancelAnimationFrame(animationFrame);
     animationFrame = 0;
     streamVisualizer?.dispose();
     streamVisualizer = null;
     idleBars();
   };
-  const fallbackViz = () => {
-    if (destroyed || !playing || reducedMotion?.matches || document.visibilityState === "hidden") return;
+  const fallbackViz = (version: number) => {
+    if (version !== visualizationVersion) return;
+    // The callback no longer owns a pending frame. A canceled older callback
+    // must not clear the sentinel belonging to a newer visualization.
+    animationFrame = 0;
+    if (destroyed || !playing || reducedMotion?.matches || document.visibilityState === "hidden") {
+      stopViz();
+      return;
+    }
     const now = performance.now() / 120;
     const measured = streamVisualizer?.read(IDLE_VISUALIZER_BARS.length);
-    publishBars(
-      measured ?? IDLE_VISUALIZER_BARS.map((_, index) => {
-        const bass = (Math.sin(now * 0.68 + index * 0.52) + 1) / 2;
-        const mid = (Math.sin(now * 0.96 + index * 0.87) + 1) / 2;
-        const hit = (Math.sin(now * 0.31 + index * 1.71) + 1) / 2;
-        return {
-          height: 5 + (bass * 0.5 + mid * 0.35 + hit * 0.15) * 27,
-          opacity: 0.55 + bass * 0.4,
-        };
-      }),
-    );
-    animationFrame = requestAnimationFrame(fallbackViz);
+    visualizationSamples = measured ?? IDLE_VISUALIZER_BARS.map((_, index) => {
+      const bass = (Math.sin(now * 0.68 + index * 0.52) + 1) / 2;
+      const mid = (Math.sin(now * 0.96 + index * 0.87) + 1) / 2;
+      const hit = (Math.sin(now * 0.31 + index * 1.71) + 1) / 2;
+      return {
+        height: 5 + (bass * 0.5 + mid * 0.35 + hit * 0.15) * 27,
+        opacity: 0.55 + bass * 0.4,
+      };
+    });
+    refreshVisualization();
+    animationFrame = requestAnimationFrame(() => fallbackViz(version));
   };
   const startViz = () => {
-    stopViz();
-    if (playing && !reducedMotion?.matches && document.visibilityState !== "hidden") {
-      streamVisualizer = audio ? createStreamVisualizer(audio) : null;
-      animationFrame = requestAnimationFrame(fallbackViz);
+    if (!playing || reducedMotion?.matches || document.visibilityState === "hidden") {
+      stopViz();
+      return;
     }
+    // Native playing, media progress and the play promise can all confirm one
+    // connection. Keep its capture stream, AudioContext and RAF alive once.
+    if (animationFrame) return;
+    streamVisualizer ??= audio ? createStreamVisualizer(audio) : null;
+    const version = visualizationVersion;
+    animationFrame = requestAnimationFrame(() => fallbackViz(version));
   };
   const clearRecoveryTimeout = () => {
     clearTimeout(recoveryTimeout);
@@ -703,7 +751,11 @@ export function createShoutstreamPlayer(
       && (!playing || buffering || recoveryTimeout !== undefined)) markPlaying();
     return true;
   };
-  const stopListening = (key: string, nextMode: PlaybackMode = "idle") => {
+  const stopListening = (
+    key: string,
+    nextMode: PlaybackMode = "idle",
+    pauseSource: "native" | "user" | "media-session" = "native",
+  ) => {
     // The browser may already have queued a native resume for after the call.
     // An explicit controller Play can clear this cancellation; that queued
     // event must not override the listener's intervening Pause.
@@ -727,8 +779,10 @@ export function createShoutstreamPlayer(
     startupRequestedAt = null;
     if (key === "paused" && wasWantedPlaying) {
       diagnostics.record("playback-paused", "info", {
+        source: pauseSource,
         recovering: wasRecovering,
         confirmedPlayback: hasConfirmedPlayback,
+        ...nativePlaybackDetails(),
       });
     } else if (nextMode === "error") {
       diagnostics.record("playback-failed", "error", {
@@ -849,6 +903,7 @@ export function createShoutstreamPlayer(
   const releaseAudio = () => {
     const previous = audio;
     audio = null;
+    nativeVolume = null;
     audioCleanup?.();
     audioCleanup = null;
     if (previous) {
@@ -870,8 +925,7 @@ export function createShoutstreamPlayer(
     // contexts, which browsers can suspend when the page enters the background.
     const element = new Audio();
     element.preload = "none";
-    element.volume = volume;
-    element.muted = muted || volume === 0;
+    writeVolume(element);
     const cleanups: (() => void)[] = [];
     const bind = (
       event: keyof HTMLMediaElementEventMap,
@@ -883,6 +937,33 @@ export function createShoutstreamPlayer(
       element.addEventListener(event, guarded);
       cleanups.push(() => element.removeEventListener(event, guarded));
     };
+    bind("volumechange", () => {
+      if (syncingVolume || nativeVolume?.element !== element) return;
+      const previous = nativeVolume;
+      const nextVolume = element.volume;
+      const nextMuted = element.muted;
+      const volumeChanged = Number.isFinite(nextVolume) && nextVolume !== previous.volume;
+      const muteChanged = nextMuted !== previous.muted;
+      if (!volumeChanged && !muteChanged) return;
+      let changed = false;
+      // Only native deltas count. A fixed native reading of 1 does not reveal
+      // system volume and must not replace a lower website volume preference.
+      if (volumeChanged) {
+        const bounded = Math.max(0, Math.min(1, nextVolume));
+        if (volume !== bounded) { volume = bounded; changed = true; }
+      }
+      if (muteChanged && muted !== nextMuted) {
+        muted = nextMuted;
+        changed = true;
+      }
+      // Release only zero-volume safety mute when native volume rises, and
+      // reassert it if a native unmute arrives while volume is still zero.
+      syncVolume();
+      if (changed) {
+        refreshVisualization();
+        emit();
+      }
+    });
     bind("loadstart", () => {
       if (wantedPlaying) setMode(networkOffline ? "offline" : recoveryReason ? "reconnecting" : "connecting", "loading");
     });
@@ -1045,6 +1126,7 @@ export function createShoutstreamPlayer(
       online: !networkOffline,
       sourceIndex,
       sourceCount: sources.length,
+      ...nativePlaybackDetails(),
     });
     playAttemptStartedAt = Date.now();
     playing = false;
@@ -1069,6 +1151,10 @@ export function createShoutstreamPlayer(
     const pending = Promise.race([enginePlay, deadline])
       .then(() => {
         if (destroyed || !wantedPlaying || generation !== attempt || audio !== element) return;
+        // A resolved play promise can overtake a queued pause/error/waiting
+        // event. Only healthy native output confirms this attempt; its real
+        // events or the existing stall watchdog retain responsibility otherwise.
+        if (element.paused || element.error || element.ended || element.readyState < 3) return;
         markPlaying();
       })
       .catch((error) => {
@@ -1130,12 +1216,12 @@ export function createShoutstreamPlayer(
     startupRequestedAt = Date.now();
     return startPlayback(reload, true);
   };
-  const pause = () => {
+  const pause = (source: "user" | "media-session" = "user") => {
     if (destroyed) return;
     // A real Pause during the ordering window cancels even a native resume
     // that the browser has already queued for a later interruption end.
     if (nativePauseTimeout !== undefined) blockNativeInterruptionResume = true;
-    stopListening("paused");
+    stopListening("paused", "idle", source);
     audio?.pause();
   };
   const setVolume = (value: number) => {
@@ -1143,12 +1229,14 @@ export function createShoutstreamPlayer(
     volume = Math.max(0, Math.min(1, Number(value) || 0));
     if (volume > 0) muted = false;
     syncVolume();
+    refreshVisualization();
     emit();
   };
   const setMuted = (value: boolean) => {
     if (!destroyed) {
       muted = Boolean(value);
       syncVolume();
+      refreshVisualization();
       emit();
     }
   };

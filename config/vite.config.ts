@@ -5,6 +5,7 @@ import { adsenseIntegration } from "./adsense";
 import { radioWidgetDev } from "./radio-widget-dev.mjs";
 import { radioMetadataDev } from "./radio-metadata-dev.mjs";
 import { newsApiDev } from "./news-api-dev.mjs";
+import { publicApiPreview } from "./public-api-preview.mjs";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
@@ -57,6 +58,7 @@ export default defineConfig(({ command, mode }) => {
         apiOrigin: cmsDevApiTarget,
         siteOrigin: newsDevApiTarget,
       }),
+      publicApiPreview({ apiOrigin: cmsDevApiTarget, siteOrigin }),
     ],
     resolve: {
       alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) },
@@ -94,6 +96,8 @@ export default defineConfig(({ command, mode }) => {
       host: true,
       port: 4173,
       cors: true,
+      // Preview exposes only anonymous public reads through its dedicated plugin.
+      proxy: {},
       headers: {
         "Cache-Control": "no-cache",
         "Access-Control-Allow-Origin": "*",
@@ -101,6 +105,13 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       target: "es2020",
+      modulePreload: {
+        // Load a lazy route and its CSS ahead of use. Its ordinary imports
+        // load shared JavaScript without separate, unused dependency hints.
+        resolveDependencies: (file, dependencies, context) => context.hostType === "js"
+          ? dependencies.filter(dependency => dependency === file)
+          : dependencies,
+      },
       manifest: "asset-manifest.json",
       ssrManifest: "ssr-manifest.json",
       outDir: "dist",

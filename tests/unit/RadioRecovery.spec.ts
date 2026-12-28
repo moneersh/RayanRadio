@@ -25,6 +25,9 @@ class RecoveryAudio extends EventTarget {
     RecoveryAudio.playTimes.push(Date.now());
     this.paused = false;
     this.ended = false;
+    // A successful native play promise normally settles after loading enough
+    // media. Individual race tests override this before resolving instead.
+    this.readyState = 4;
     return RecoveryAudio.playResult();
   });
   pause = vi.fn(() => {
@@ -116,6 +119,71 @@ afterEach(() => {
 });
 
 describe('long-running live radio recovery', () => {
+  it.each(['paused', 'ended', 'error', 'waiting'])('does not confirm a fulfilled play promise while native output is %s', async state => {
+    RecoveryAudio.playResult = () => {
+      const audio = RecoveryAudio.instances[0];
+      if (state === 'paused') audio.paused = true;
+      else if (state === 'ended') audio.ended = true;
+      else if (state === 'error') audio.error = { code: 2 } as MediaError;
+      else audio.readyState = 2;
+      return Promise.resolve();
+    };
+    const player = setup();
+    await player.play();
+    const audio = RecoveryAudio.instances[0];
+    expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: true, isLoading: true });
+    expect(player.getDiagnostics().some(event => event.event === 'playback-started')).toBe(false);
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.stallTimeoutMs - 1);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('waits for native playing after an unready fulfilled promise without issuing another play request', async () => {
+    RecoveryAudio.playResult = () => {
+      RecoveryAudio.instances[0].readyState = 2;
+      return Promise.resolve();
+    };
+    const player = setup();
+    await player.play();
+    const audio = RecoveryAudio.instances[0];
+    expect(latest.isPlaying).toBe(false);
+    audio.readyState = 4;
+    audio.dispatchEvent(new Event('playing'));
+    expect(latest).toMatchObject({ isPlaying: true, hasPlayIntent: true, isLoading: false });
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-started')).toHaveLength(1);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('retains the initial failure classification when an error follows an unready fulfilled promise', async () => {
+    RecoveryAudio.playResult = () => {
+      RecoveryAudio.instances[0].readyState = 2;
+      return Promise.resolve();
+    };
+    const player = setup();
+    await player.play();
+    const audio = RecoveryAudio.instances[0];
+    await vi.advanceTimersByTimeAsync(5000);
+    audio.error = { code: 4 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: false, status: 'streamError', reconnectAttempts: 0 });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(player.getDiagnostics().some(event => event.event === 'playback-started')).toBe(false);
+    expect(player.getDiagnostics().find(event => event.event === 'playback-failed')?.details)
+      .toMatchObject({ confirmedPlayback: false });
+  });
+
+  it.each(['user', 'media-session', 'native'] as const)('records %s pause origin and native technical state', async source => {
+    const { player, audio } = await start();
+    if (source === 'native') audio.pause();
+    else player.pause(source);
+    expect(player.getDiagnostics().find(event => event.event === 'playback-paused')?.details)
+      .toMatchObject({ source, readyState: 4, errorCode: null, audioSessionState: null, visibility: 'visible' });
+    expect(player.getDiagnostics().find(event => event.event === 'playback-attempt')?.details)
+      .toMatchObject({ nativePaused: true, readyState: 4, errorCode: null, audioSessionState: null, visibility: 'visible' });
+  });
+
   it('silences restored zero volume when the device ignores media volume writes', async () => {
     useFixedDeviceVolume();
     controller = createShoutstreamPlayer({ meta: '' }, {

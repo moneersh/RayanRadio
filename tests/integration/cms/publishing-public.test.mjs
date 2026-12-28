@@ -588,7 +588,7 @@ test('Arabic and English News controls have a fixed nonced client and a working 
     assert.equal(document.querySelectorAll('audio').length, 0, 'No audio resource is created before a listener action');
     const policy = response.headers.get('Content-Security-Policy');
     assert.equal(document.querySelector('link[rel="manifest"]').href, 'https://rayanfm.net/manifest.json');
-    assert.ok(document.querySelector('meta[name="viewport"]').content.includes('interactive-widget=resizes-content'));
+    assert.equal(document.querySelector('meta[name="viewport"]').content, 'width=device-width, initial-scale=1.0');
     assert.ok(policy.includes("manifest-src 'self' https://rayanfm.net;"));
     assert.ok(policy.includes('media-src https:;'));
     assert.ok(policy.includes("img-src 'self' https:;"));

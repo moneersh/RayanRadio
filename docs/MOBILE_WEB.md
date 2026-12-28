@@ -2,7 +2,7 @@
 
 The public website supports its existing Arabic and English layouts in mobile browsers and when added to the home screen. The manifest keeps a stable `/` identity and allows portrait and landscape use; it does not lock the listener's device orientation.
 
-The viewport keeps pinch zoom available and requests `interactive-widget=resizes-content`. Supporting browsers, including Chrome on Android, can shrink the layout when the keyboard opens so the page scroller and fixed controls fit the remaining space. Browsers that do not support this hint retain their own keyboard behavior. See [Chrome's viewport and keyboard guidance](https://developer.chrome.com/blog/viewport-resize-behavior) and [MDN's viewport reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport).
+The viewport uses `width=device-width, initial-scale=1.0` and keeps pinch zoom available. Keyboard resizing and focused-field scrolling use the browser's default behavior. The optional `interactive-widget` key is omitted because WebKit reports it as an unrecognized viewport argument; Chrome on Android uses its default visual-viewport resize behavior. See [Chrome's viewport and keyboard guidance](https://developer.chrome.com/blog/viewport-resize-behavior) and [MDN's viewport reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport).
 
 Touchscreen text fields, text areas and selects use at least 16 CSS pixels, including contact and recruitment forms. Checkboxes, radio buttons, range sliders and file controls keep their component styles. The viewport does not disable user scaling or cap maximum zoom.
 
@@ -10,7 +10,7 @@ The page keeps the browser's default safe-area insetting. The player also has it
 
 The current radio stream uses native audio directly from the listener's Play action, without waiting for Shaka to initialize. The same element remains active across page navigation. Zero requested volume also applies native mute for devices that ignore media-volume writes, and unsupported optional Media Session features do not disable supported remote controls. See [player behavior](PLAYER.md) for engine selection, recovery limits and system integration.
 
-News pages receive the same keyboard viewport hint, home-screen metadata and generated player engine as the main website.
+News pages receive the same standard viewport, home-screen metadata and generated player engine as the main website.
 
 ## Automated verification
 

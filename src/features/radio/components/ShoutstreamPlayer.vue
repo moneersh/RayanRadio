@@ -129,8 +129,8 @@ onMounted(() => {
   });
   mediaSession = createRadioMediaSession({
     play: () => controller?.play(),
-    pause: () => controller?.pause(),
-    stop: () => controller?.pause(),
+    pause: () => controller?.pause('media-session'),
+    stop: () => controller?.pause('media-session'),
   });
   syncMediaSession();
   playerStore.registerController(controller);

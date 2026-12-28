@@ -152,7 +152,8 @@ export function installNewsRadio(document: Document = window.document) {
       }
     },
   });
-  media = createRadioMediaSession({ play: controller.play, pause: controller.pause, stop: controller.pause });
+  media = createRadioMediaSession({ play: controller.play,
+    pause: () => controller.pause('media-session'), stop: () => controller.pause('media-session') });
   if (state) render(state);
   const localHost = view?.location.hostname || '';
   const localStatus = ['localhost', '[::1]'].includes(localHost) || /^127\.\d+\.\d+\.\d+$/.test(localHost);

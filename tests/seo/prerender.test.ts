@@ -49,9 +49,9 @@ for (const locale of ['ar', 'en'] as const) {
       assert.ok(existsSync(filename));
       const html = readFileSync(filename, 'utf8');
       const document = new JSDOM(html).window.document;
+      assert.equal(document.querySelector('link[rel="preload"][as="image"][href="/images/background/backgroundMic.webp"]'), null,
+        'The background is discovered from rendered styles without an unused speculative preload');
       if (['/', '/live', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', '/careers'].includes(route)) {
-        const hero = document.querySelector('link[rel="preload"][as="image"][href="/images/background/backgroundMic.webp"]');
-        assert.equal(hero?.getAttribute('fetchpriority'), 'high');
         assert.doesNotMatch(document.querySelector('main')?.innerHTML || '', /background-image:url\(['"]?['"]?\)/);
       }
       assert.equal(document.documentElement.lang, locale);
@@ -112,6 +112,10 @@ for (const locale of ['ar', 'en'] as const) {
         const asset = path.join('dist', link.getAttribute('href')!);
         return readFileSync(asset, 'utf8');
       }).join('');
+      if (['/', '/live', '/about', '/programs', '/contact', '/privacy-policy', '/terms-of-service', '/careers'].includes(route)) {
+        assert.ok(((document.querySelector('main')?.innerHTML || '') + css).includes('/images/background/backgroundMic.webp'),
+          'The actual hero background remains available through rendered markup or linked CSS');
+      }
       for (const id of new Set(html.match(/data-v-[a-f0-9]+/g))) assert.ok(css.includes(id), `Missing production CSS for ${id}`);
       for (const selector of ['.page-navigation', '.station-hero']) {
         if (document.querySelector(selector)) assert.ok(css.includes(selector), `Missing shared CSS for ${selector}`);

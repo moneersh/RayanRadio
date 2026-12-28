@@ -87,6 +87,12 @@ jobs:
       - name: Verify frontend
         run: npm run test:unit -- --run
 
+      - name: Verify bundle preload hints
+        run: node --test tests/integration/cloudflare/preload-hints.test.mjs
+
+      - name: Verify local preview APIs
+        run: npm run test:preview-api
+
       - name: Verify staff CMS
         run: npm run test:cms && npm run test:hr && npm run test:cms:ui && npm run cms:worker:build && npm run test:public-content && npm run public-content:worker:build
 
