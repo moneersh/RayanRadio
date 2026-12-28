@@ -93,6 +93,7 @@ export const DEFAULT_SHOUTSTREAM_CONFIG: Readonly<
 });
 
 export const STREAM_RECOVERY = Object.freeze({
+  nativePauseGraceMs: 250,
   watchdogIntervalMs: 5000,
   stallTimeoutMs: 20000,
   playAttemptTimeoutMs: 20000,
@@ -184,6 +185,8 @@ export function createShoutstreamPlayer(
   let playAttemptStartedAt: number | null = null;
   let watchdogInterval: ReturnType<typeof setInterval> | undefined;
   let recoveryTimeout: ReturnType<typeof setTimeout> | undefined;
+  let nativePauseTimeout: ReturnType<typeof setTimeout> | undefined;
+  let nativePauseVersion = 0;
   let cancelPlayAttempt: (() => void) | null = null;
   let retryDelay: number = STREAM_RECOVERY.retryDelayMs;
   let recoveryReason: string | null = null;
@@ -578,6 +581,11 @@ export function createShoutstreamPlayer(
     clearTimeout(recoveryTimeout);
     recoveryTimeout = undefined;
   };
+  const clearNativePause = () => {
+    clearTimeout(nativePauseTimeout);
+    nativePauseTimeout = undefined;
+    nativePauseVersion++;
+  };
   const cancelAttempt = () => {
     const cancel = cancelPlayAttempt;
     cancelPlayAttempt = null;
@@ -606,8 +614,16 @@ export function createShoutstreamPlayer(
   const sessionInterrupted = () => {
     try { return browserAudioSession?.state === "interrupted"; } catch { return false; }
   };
+  const canClassifyNativePause = () => {
+    try {
+      const state = browserAudioSession?.state;
+      return state === "active" || state === "inactive";
+    }
+    catch { return false; }
+  };
   const suspendForInterruption = () => {
     if (destroyed || !wantedPlaying || interruptionPending) return;
+    clearNativePause();
     noteRecovery("interruption");
     diagnostics.record("interruption", "warn", {
       source: "audio-session",
@@ -631,6 +647,7 @@ export function createShoutstreamPlayer(
   };
   const markPlaying = () => {
     if (sessionInterrupted()) { suspendForInterruption(); return; }
+    clearNativePause();
     const wasPlaying = playing;
     const recoveredFrom = recoveryReason;
     const recoveryAttemptCount = recoveredFrom ? recoveryAttempts : 0;
@@ -693,6 +710,7 @@ export function createShoutstreamPlayer(
     const wasWantedPlaying = wantedPlaying;
     const wasRecovering = recoveryReason !== null;
     blockNativeInterruptionResume ||= interruptionPending || sessionInterrupted();
+    clearNativePause();
     wantedPlaying = false;
     interruptionPending = false;
     needsFreshConnection = Boolean(audio);
@@ -722,6 +740,40 @@ export function createShoutstreamPlayer(
     }
     setMode(key, nextMode);
   };
+  const classifyNativePause = () => {
+    // Native media can pause before Audio Session reports the interruption.
+    // Keep that short ordering window separate from explicit Pause commands.
+    if (nativePauseTimeout !== undefined) return;
+    const version = ++nativePauseVersion;
+    playing = false;
+    buffering = false;
+    needsFreshConnection = true;
+    stableSince = null;
+    generation++;
+    clearRecoveryTimeout();
+    clearInterval(watchdogInterval);
+    watchdogInterval = undefined;
+    cancelAttempt();
+    stopViz();
+    nativePauseTimeout = setTimeout(() => {
+      if (destroyed || version !== nativePauseVersion || !wantedPlaying) return;
+      nativePauseTimeout = undefined;
+      if (sessionInterrupted()) suspendForInterruption();
+      else if (audio && !audio.paused && !audio.error && !audio.ended) {
+        // Native output can resume while JavaScript media events are delayed.
+        // Keep that connection instead of converting its old pause into Stop.
+        if (!observeProgress()) resetProgress();
+        watchPlayback();
+        if (audio.readyState >= 3) markPlaying();
+        else {
+          buffering = true;
+          setMode("buffering", "loading");
+        }
+      }
+      else stopListening("paused");
+    }, STREAM_RECOVERY.nativePauseGraceMs);
+    setMode("paused");
+  };
   // Chrome can use MEDIA_ERR_SRC_NOT_SUPPORTED/NotSupportedError for an
   // offline or failed HTTP request too. A previously working stream retains
   // retry intent. On initial failure, try each configured route before treating
@@ -746,7 +798,7 @@ export function createShoutstreamPlayer(
   const scheduleReconnect = (delay: number = retryDelay, reason = "playback") => {
     if (destroyed || !wantedPlaying || recoveryTimeout !== undefined) return;
     if (sessionInterrupted()) { suspendForInterruption(); return; }
-    if (interruptionPending) return;
+    if (interruptionPending || nativePauseTimeout !== undefined) return;
     if (reconnectAttempts >= STREAM_RECOVERY.maxReconnectAttempts) { exhaustRecovery(); return; }
     const wasRecovering = recoveryReason !== null;
     if (!wasRecovering) {
@@ -771,7 +823,7 @@ export function createShoutstreamPlayer(
     });
     recoveryTimeout = setTimeout(() => {
       recoveryTimeout = undefined;
-      if (destroyed || !wantedPlaying) return;
+      if (destroyed || !wantedPlaying || nativePauseTimeout !== undefined) return;
       if (observeProgress() && playing) return;
       void startPlayback(true, false, true);
     }, wait);
@@ -779,6 +831,7 @@ export function createShoutstreamPlayer(
   const checkPlayback = () => {
     if (destroyed || !wantedPlaying || !audio) return;
     if (sessionInterrupted()) { suspendForInterruption(); return; }
+    if (nativePauseTimeout !== undefined) return;
     // A frozen page can miss the focus-return event even though the native
     // Audio Session now reports active. Reconcile that confirmed state before
     // leaving recovery suspended; inactive still does not grant audio focus.
@@ -839,6 +892,7 @@ export function createShoutstreamPlayer(
       if (element.paused) return;
       if (blockNativeInterruptionResume) { element.pause(); return; }
       if (sessionInterrupted()) { suspendForInterruption(); return; }
+      clearNativePause();
       claimAudioSession();
       if (!wantedPlaying) {
         reconnectAttempts = 0;
@@ -916,10 +970,15 @@ export function createShoutstreamPlayer(
         scheduleReconnect(undefined, "ended");
         return;
       }
+      if (wantedPlaying && !element.error && !element.ended && canClassifyNativePause()) {
+        classifyNativePause();
+        return;
+      }
       stopListening("paused");
     });
     bind("error", () => {
       if (!wantedPlaying) return;
+      clearNativePause();
       const code = element.error?.code;
       recordMediaFailure(code);
       if (code === 4 && unsupportedFormat()) stopListening("streamError", "error");
@@ -928,7 +987,10 @@ export function createShoutstreamPlayer(
       }
     });
     bind("ended", () => {
-      if (wantedPlaying) scheduleReconnect(undefined, "ended");
+      if (wantedPlaying) {
+        clearNativePause();
+        scheduleReconnect(undefined, "ended");
+      }
     });
     audioCleanup = () => cleanups.forEach((cleanup) => cleanup());
     return element;
@@ -939,12 +1001,15 @@ export function createShoutstreamPlayer(
     onLoading: value => { reloadingAudio = value; },
     onError: code => {
       if (destroyed || !wantedPlaying || reloadingAudio || recoveryTimeout !== undefined) return;
+      clearNativePause();
       diagnostics.record('playback-failed', 'warn', { reason: `shaka-error-${code}` });
       scheduleReconnect(undefined, 'shaka-error');
     },
   });
   const startPlayback = (reload = false, explicit = false, failover = false): Promise<void> => {
     if (destroyed) return Promise.resolve();
+    if (!explicit && nativePauseTimeout !== undefined) return Promise.resolve();
+    clearNativePause();
     if (!sources.length) {
       diagnostics.record("playback-failed", "error", { reason: "missing-stream-url" });
       setMode("addStreamUrl", "error");
@@ -1034,6 +1099,7 @@ export function createShoutstreamPlayer(
   };
   const play = (): Promise<void> => {
     if (destroyed) return Promise.resolve();
+    clearNativePause();
     blockNativeInterruptionResume = false;
     if (sessionInterrupted()) {
       // A notification Play is a new listener action. Let native playback
@@ -1066,6 +1132,9 @@ export function createShoutstreamPlayer(
   };
   const pause = () => {
     if (destroyed) return;
+    // A real Pause during the ordering window cancels even a native resume
+    // that the browser has already queued for a later interruption end.
+    if (nativePauseTimeout !== undefined) blockNativeInterruptionResume = true;
     stopListening("paused");
     audio?.pause();
   };
@@ -1118,6 +1187,10 @@ export function createShoutstreamPlayer(
     emit();
     void fetchMetadata();
     if (!wantedPlaying) return;
+    if (nativePauseTimeout !== undefined) {
+      if (sessionInterrupted()) suspendForInterruption();
+      return;
+    }
     if (observeProgress()) return;
     if (recoveryTimeout !== undefined) {
       clearRecoveryTimeout();
@@ -1157,6 +1230,7 @@ export function createShoutstreamPlayer(
       wantedPlaying = false;
       playing = false;
       generation++;
+      clearNativePause();
       clearRecoveryTimeout();
       clearInterval(watchdogInterval);
       cancelAttempt();

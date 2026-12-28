@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRadioMediaSession } from '../../src/features/radio/services/media-session';
+import * as shakaAudio from '../../src/features/radio/services/shaka-audio';
 import {
   createShoutstreamPlayer,
   STREAM_RECOVERY,
@@ -87,6 +89,180 @@ afterEach(() => {
 });
 
 describe('phone-call interruption recovery', () => {
+  it.each(['statechange', 'deadline'] as const)('retains a hidden native pause until delayed interruption confirmation through %s', async confirmation => {
+    const { audio } = await start();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    audio.pause();
+    expect(session.state).toBe('active');
+    expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: true, status: 'paused' });
+    expect(session.type).toBe('playback');
+
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs - 1);
+    session.state = 'interrupted';
+    if (confirmation === 'statechange') session.dispatchEvent(new Event('statechange'));
+    await vi.advanceTimersByTimeAsync(2 * 60000);
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(session.type).toBe('playback');
+
+    session.change('active');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(latest.isPlaying).toBe(true);
+    expect(InterruptedAudio.instances).toEqual([audio]);
+  });
+
+  it('commits an unconfirmed native pause and never recovers it on page or network events', async () => {
+    const { audio } = await start();
+    // The old progress clock must not cause a reconnect during classification.
+    vi.setSystemTime(Date.now() + STREAM_RECOVERY.stallTimeoutMs + 1);
+    audio.pause();
+    for (const event of ['focus', 'online', 'pageshow']) window.dispatchEvent(new Event(event));
+    document.dispatchEvent(new Event('resume'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs - 1);
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(latest.hasPlayIntent).toBe(false);
+    expect(session.type).toBe('auto');
+    session.change('interrupted');
+    session.change('active');
+    for (const event of ['focus', 'online', 'pageshow']) window.dispatchEvent(new Event(event));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+
+    // Committing an ordinary pause must not disable a new native/headset Play.
+    await audio.play();
+    expect(latest.isPlaying).toBe(true);
+    expect(latest.hasPlayIntent).toBe(true);
+  });
+
+  it.each(['controller', 'media-session'] as const)('honors an explicit %s Pause during classification and blocks a queued interruption resume', async source => {
+    const { player, audio } = await start();
+    const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
+    const bridge = createRadioMediaSession({ play: () => player.play(), pause: () => player.pause() }, {
+      mediaSession: { metadata: null, playbackState: 'none', setActionHandler: (action, handler) => { handlers.set(action, handler); } },
+      MediaMetadata: null,
+    });
+    bridge.update({ playbackState: 'playing' });
+    try {
+      audio.pause();
+      await vi.advanceTimersByTimeAsync(100);
+      if (source === 'controller') player.pause();
+      else handlers.get('pause')?.({ action: 'pause' });
+      expect(latest.hasPlayIntent).toBe(false);
+      expect(session.type).toBe('auto');
+      session.change('interrupted');
+      session.change('active');
+      audio.paused = false;
+      audio.dispatchEvent(new Event('play'));
+      audio.dispatchEvent(new Event('playing'));
+      await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs + 1);
+      expect(audio.paused).toBe(true);
+      expect(latest.hasPlayIntent).toBe(false);
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.load).not.toHaveBeenCalled();
+
+      await player.play();
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      expect(audio.load).toHaveBeenCalledOnce();
+      expect(latest.isPlaying).toBe(true);
+    } finally { bridge.destroy(); }
+  });
+
+  it.each(['native', 'controller'] as const)('cancels native-pause classification when a valid %s Play arrives', async source => {
+    const { player, audio } = await start();
+    audio.pause();
+    await vi.advanceTimersByTimeAsync(100);
+    if (source === 'native') await audio.play();
+    else await player.play();
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs + 1);
+    expect(latest.isPlaying).toBe(true);
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(audio.paused).toBe(false);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledTimes(source === 'native' ? 0 : 1);
+    expect(InterruptedAudio.instances).toEqual([audio]);
+  });
+
+  it('preserves native output that resumes during classification without delivering media events', async () => {
+    const { audio } = await start();
+    audio.pause();
+    await vi.advanceTimersByTimeAsync(100);
+    // Safari can restore output before its queued play/playing/timeupdate events.
+    audio.paused = false;
+    audio.currentTime += 1;
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs);
+    expect(latest.isPlaying).toBe(true);
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(session.type).toBe('playback');
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(InterruptedAudio.instances).toEqual([audio]);
+  });
+
+  it('keeps native pause immediate when the browser has no Audio Session state', async () => {
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: undefined });
+    const { audio } = await start();
+    audio.pause();
+    expect(latest.hasPlayIntent).toBe(false);
+    expect(latest.isPlaying).toBe(false);
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending native-pause classification on destruction', async () => {
+    const { player, audio } = await start();
+    audio.pause();
+    expect(latest.hasPlayIntent).toBe(true);
+    player.destroy();
+    controller = undefined;
+    const calls = audio.play.mock.calls.length;
+    session.change('interrupted');
+    session.change('active');
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledTimes(calls);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('retains normal stream-error recovery when a native pause is followed by a media error', async () => {
+    const { audio } = await start();
+    audio.pause();
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(latest.isPlaying).toBe(true);
+  });
+
+  it('retains engine-error recovery when the engine reports a failure during classification', async () => {
+    let reportError!: (code: number) => void;
+    const createEngine = shakaAudio.createShakaAudio;
+    vi.spyOn(shakaAudio, 'createShakaAudio').mockImplementation(options => {
+      reportError = options.onError;
+      return createEngine(options);
+    });
+    const { audio } = await start();
+    audio.pause();
+    reportError(1001);
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(latest.isPlaying).toBe(true);
+  });
+
   it.each(['pause-first', 'statechange-first'])('preserves listening intent for %s ordering and waits until the call finishes', async order => {
     const { audio } = await start();
     session.state = 'interrupted';
