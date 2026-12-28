@@ -1,8 +1,9 @@
 import { SHOUTSTREAM_LINKS } from "./shoutstream";
 import { SITE_URL } from "../../../config/siteIdentity";
+import { isLocalPublicApiPage } from "../../../services/publicApiOrigin";
 import { resolveRadioStatusOrigin } from "../services/radio-status";
 
-const metadataOrigin = resolveRadioStatusOrigin(import.meta.env.VITE_RADIO_API_BASE_URL, import.meta.env.DEV);
+const metadataOrigin = resolveRadioStatusOrigin(import.meta.env.VITE_RADIO_API_BASE_URL, import.meta.env.DEV || isLocalPublicApiPage());
 const metadataUrl = metadataOrigin === null ? "" : metadataOrigin === ""
   ? typeof window === "undefined" ? "" : `${window.location.origin}/api/radio/metadata`
   : `${metadataOrigin}/api/radio/metadata`;

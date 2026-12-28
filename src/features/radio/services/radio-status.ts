@@ -1,3 +1,5 @@
+import { isLocalPublicApiPage } from '../../../services/publicApiOrigin';
+
 export interface PublicRadioStatus {
   station: 'Rayan FM';
   online: boolean;
@@ -55,7 +57,7 @@ export function parseRadioStatus(value: unknown, now = Date.now()): PublicRadioS
 
 export async function fetchRadioStatus(signal?: AbortSignal, options: { baseUrl?: string; development?: boolean } = {}): Promise<PublicRadioStatus> {
   const origin = resolveRadioStatusOrigin(options.baseUrl ?? import.meta.env.VITE_RADIO_API_BASE_URL,
-    options.development ?? import.meta.env.DEV);
+    options.development ?? (import.meta.env.DEV || isLocalPublicApiPage()));
   if (origin === null) throw new Error('invalid_radio_configuration');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
