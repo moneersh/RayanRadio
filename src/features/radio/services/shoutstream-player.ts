@@ -2,6 +2,7 @@ import { useEventListener } from "@vueuse/core";
 import { createStreamVisualizer } from "./stream-visualizer";
 import { createShakaAudio } from "./shaka-audio";
 import { SHOUTSTREAM_LINKS } from '../config/shoutstream';
+import { installPlayerDebug, type PlaybackSnapshot } from '../analytics/player-debug';
 import {
   createPlayerDiagnostics,
   type PlayerDiagnosticEvent,
@@ -48,6 +49,7 @@ export interface ShoutstreamPlayerController {
   setLabels(labels: Record<string, string>): void;
   onArtworkError(): void;
   getDiagnostics(): readonly PlayerDiagnosticEvent[];
+  getPlaybackSnapshot(): Readonly<PlaybackSnapshot>;
   destroy(): void;
 }
 
@@ -288,15 +290,63 @@ export function createShoutstreamPlayer(
       if (session.type === "playback") ownedAudioSession = { session, previousType };
     } catch { /* Browsers without writable audio sessions use native defaults. */ }
   };
-  const nativePlaybackDetails = () => {
+  const getPlaybackSnapshot = (): Readonly<PlaybackSnapshot> => {
     let audioSessionState: BrowserAudioSession["state"] | null = null;
     try { audioSessionState = browserAudioSession?.state ?? null; } catch { /* Optional API. */ }
-    return {
-      nativePaused: audio?.paused ?? null,
+    const nativeTime = audio?.currentTime;
+    const currentTime = typeof nativeTime === 'number' && Number.isFinite(nativeTime) ? nativeTime : null;
+    let bufferedRanges: PlaybackSnapshot['bufferedRanges'] = null;
+    let bufferedAhead: number | null = null;
+    try {
+      const buffered = audio?.buffered;
+      if (buffered && currentTime !== null) {
+        const ranges: { start: number; end: number }[] = [];
+        let ahead = 0;
+        const rangeCount = buffered.length;
+        for (let index = 0; index < rangeCount; index++) {
+          const start = buffered.start(index), end = buffered.end(index);
+          if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
+          if (ranges.length < 32) ranges.push(Object.freeze({ start, end }));
+          if (start <= currentTime && currentTime <= end) ahead = Math.max(ahead, end - currentTime);
+        }
+        bufferedRanges = Object.freeze(ranges);
+        // Later buffered islands cannot bridge a gap at the playback position.
+        // The serialized range cap must not hide the actual containing range.
+        bufferedAhead = ahead;
+      }
+    } catch { /* Native TimeRanges can change while the stream is reloading. */ }
+    return Object.freeze({
+      timestamp: performance.now(),
+      currentTime,
+      paused: audio?.paused ?? null,
+      ended: audio?.ended ?? null,
       readyState: audio?.readyState ?? null,
+      networkState: audio?.networkState ?? null,
       errorCode: audio?.error?.code ?? null,
+      bufferedRanges,
+      bufferedAhead,
+      muted: audio?.muted ?? null,
+      volume: audio?.volume ?? null,
       audioSessionState,
       visibility: document.visibilityState,
+      wantedPlaying,
+      buffering,
+      recovering: recoveryReason !== null,
+      sourceIndex,
+      sourceCount: sources.length,
+    });
+  };
+  const nativePlaybackDetails = () => {
+    const snapshot = getPlaybackSnapshot();
+    return {
+      nativePaused: snapshot.paused,
+      currentTime: snapshot.currentTime,
+      readyState: snapshot.readyState,
+      networkState: snapshot.networkState,
+      bufferedAhead: snapshot.bufferedAhead,
+      errorCode: snapshot.errorCode,
+      audioSessionState: snapshot.audioSessionState,
+      visibility: snapshot.visibility,
     };
   };
   const setArtwork = (url: unknown) => {
@@ -695,6 +745,9 @@ export function createShoutstreamPlayer(
   };
   const markPlaying = () => {
     if (sessionInterrupted()) { suspendForInterruption(); return; }
+    // A queued playing/timeupdate event can arrive after readiness has fallen.
+    // Keep the deadline and recovery state until native media can play ahead.
+    if (!audio || audio.paused || audio.error || audio.ended || audio.readyState < 3) return;
     clearNativePause();
     const wasPlaying = playing;
     const recoveredFrom = recoveryReason;
@@ -874,6 +927,7 @@ export function createShoutstreamPlayer(
       attempt: recoveryAttempts + 1,
       delayMs: wait,
       online: !networkOffline,
+      ...nativePlaybackDetails(),
     });
     recoveryTimeout = setTimeout(() => {
       recoveryTimeout = undefined;
@@ -918,6 +972,7 @@ export function createShoutstreamPlayer(
       confirmedPlayback: hasConfirmedPlayback,
       recovering: recoveryReason !== null,
       online: !networkOffline,
+      ...nativePlaybackDetails(),
     });
   };
   const makeAudio = () => {
@@ -995,8 +1050,8 @@ export function createShoutstreamPlayer(
       stopViz();
       if (!wasBuffering) diagnostics.record("buffering", "warn", {
         reason: "waiting",
-        readyState: element.readyState,
         online: !networkOffline,
+        ...nativePlaybackDetails(),
       });
       setMode(networkOffline ? "offline" : "buffering", "loading");
     });
@@ -1012,8 +1067,8 @@ export function createShoutstreamPlayer(
         stopViz();
         if (!wasBuffering) diagnostics.record("buffering", "warn", {
           reason: "stalled",
-          readyState: element.readyState,
           online: !networkOffline,
+          ...nativePlaybackDetails(),
         });
         setMode(networkOffline ? "offline" : "buffering", "loading");
       }
@@ -1302,6 +1357,7 @@ export function createShoutstreamPlayer(
     if (playing) startViz();
   };
   const stopWindowEvents: (() => void)[] = [];
+  const stopPlayerDebug = installPlayerDebug(getPlaybackSnapshot, () => diagnostics.getEntries());
   const controller: ShoutstreamPlayerController = {
     play,
     pause,
@@ -1312,9 +1368,11 @@ export function createShoutstreamPlayer(
     setLabels,
     onArtworkError,
     getDiagnostics: () => diagnostics.getEntries(),
+    getPlaybackSnapshot,
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      stopPlayerDebug();
       wantedPlaying = false;
       playing = false;
       generation++;

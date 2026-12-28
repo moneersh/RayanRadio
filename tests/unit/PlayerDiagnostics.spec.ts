@@ -16,6 +16,8 @@ class DiagnosticAudio extends EventTarget {
   paused = true;
   currentTime = 0;
   readyState = 4;
+  networkState = 2;
+  buffered = { length: 0, start: (_index: number) => 0, end: (_index: number) => 0 };
   ended = false;
   error: MediaError | null = null;
   play = vi.fn(async () => {
@@ -94,6 +96,70 @@ afterEach(() => {
 });
 
 describe('structured player diagnostics', () => {
+  it('inspects the detached element without creating media or changing playback', async () => {
+    controller = createShoutstreamPlayer({ meta: '' }, { logDiagnostics: false });
+    expect(controller.getPlaybackSnapshot()).toMatchObject({
+      currentTime: null, paused: null, readyState: null, networkState: null,
+      bufferedAhead: null, bufferedRanges: null, wantedPlaying: false,
+    });
+    expect(DiagnosticAudio.instances).toHaveLength(0);
+    await controller.play();
+    const audio = DiagnosticAudio.instances[0];
+    audio.currentTime = 12;
+    audio.buffered = { length: 2, start: index => [10, 30][index], end: index => [20, 45][index] };
+    const snapshot = controller.getPlaybackSnapshot();
+    expect(snapshot).toMatchObject({
+      currentTime: 12, paused: false, readyState: 4, networkState: 2,
+      bufferedAhead: 8, bufferedRanges: [{ start: 10, end: 20 }, { start: 30, end: 45 }],
+      wantedPlaying: true, muted: false, volume: 0.8,
+    });
+    expect(Object.isFrozen(snapshot)).toBe(true);
+    expect(Object.isFrozen(snapshot.bufferedRanges)).toBe(true);
+    expect(Object.isFrozen(snapshot.bufferedRanges?.[0])).toBe(true);
+    expect(document.querySelector('audio')).toBeNull();
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('reports zero contiguous buffer in a gap rather than counting a later range', async () => {
+    const { player, audio } = await start();
+    audio.currentTime = 7;
+    audio.buffered = { length: 2, start: index => [0, 10][index], end: index => [5, 20][index] };
+    expect(player.getPlaybackSnapshot().bufferedAhead).toBe(0);
+    audio.dispatchEvent(new Event('waiting'));
+    expect(player.getDiagnostics().find(event => event.event === 'buffering')?.details)
+      .toMatchObject({ currentTime: 7, networkState: 2, bufferedAhead: 0, readyState: 4 });
+  });
+
+  it('tolerates unavailable native ranges without cancelling playback', async () => {
+    const { player, audio } = await start();
+    audio.buffered = { length: 1, start: () => { throw new DOMException('Range changed'); }, end: () => 15 };
+    expect(player.getPlaybackSnapshot()).toMatchObject({ bufferedRanges: null, bufferedAhead: null });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('finds the current buffer beyond the serialized range limit', async () => {
+    const { player, audio } = await start();
+    audio.currentTime = 102;
+    audio.buffered = { length: 40, start: index => index * 3, end: index => index * 3 + 2 };
+    const snapshot = player.getPlaybackSnapshot();
+    expect(snapshot.bufferedRanges).toHaveLength(32);
+    expect(snapshot.bufferedAhead).toBe(2);
+  });
+
+  it('snapshot reads do not move the stall deadline or keep a frozen stream alive', async () => {
+    const { player, audio } = await start();
+    for (let index = 0; index < STREAM_RECOVERY.stallTimeoutMs / 250; index++) {
+      player.getPlaybackSnapshot();
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-scheduled')).toBe(true);
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.load).toHaveBeenCalledOnce();
+  });
+
   it('keeps a bounded frozen history, normalizes values and emits structured console entries', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

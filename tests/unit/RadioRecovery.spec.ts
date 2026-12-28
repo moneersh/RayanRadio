@@ -138,6 +138,55 @@ describe('long-running live radio recovery', () => {
     expect(audio.load).not.toHaveBeenCalled();
   });
 
+  it('keeps an unready queued playing event from confirming startup or cancelling its deadline', async () => {
+    RecoveryAudio.playResult = () => new Promise<void>(() => {});
+    const player = setup();
+    let settled = false;
+    const pending = player.play().then(() => { settled = true; });
+    const audio = RecoveryAudio.instances[0];
+    // Readiness can fall again before the browser delivers its queued event.
+    audio.readyState = 2;
+    audio.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: true, isLoading: true });
+    expect(player.getDiagnostics().some(event => event.event === 'playback-started')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.playAttemptTimeoutMs + STREAM_RECOVERY.retryDelayMs);
+    await pending;
+    expect(settled).toBe(true);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-scheduled')).toBe(true);
+    expect(player.getDiagnostics().some(event => event.event === 'playback-started')).toBe(false);
+  });
+
+  it('preserves buffering and recovery intent when residual clock progress arrives without future data', async () => {
+    const { player, audio } = await start();
+    RecoveryAudio.playResult = () => {
+      audio.readyState = 2;
+      return new Promise<void>(() => {});
+    };
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    audio.dispatchEvent(new Event('waiting'));
+    // The final current frame can move the clock while future data is absent.
+    audio.currentTime += 0.25;
+    audio.dispatchEvent(new Event('timeupdate'));
+    expect(latest).toMatchObject({ isPlaying: false, isBuffering: true, hasPlayIntent: true });
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-succeeded')).toBe(false);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+
+    audio.readyState = 3;
+    audio.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest).toMatchObject({ isPlaying: true, isBuffering: false });
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(1);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+  });
+
   it('waits for native playing after an unready fulfilled promise without issuing another play request', async () => {
     RecoveryAudio.playResult = () => {
       RecoveryAudio.instances[0].readyState = 2;
