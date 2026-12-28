@@ -19,6 +19,10 @@ export interface RadioMediaSessionEnvironment {
   mediaSession?: MediaSessionLike | null;
   MediaMetadata?: typeof MediaMetadata | null;
   origin?: string;
+  /** Preserve browser interruption handling during confirmed native playback. */
+  nativePauseWhilePlaying?: boolean;
+  /** Let the persistent native media element manage system playback state. */
+  nativePlaybackState?: boolean;
 }
 
 const owners = new WeakMap<object, symbol>();
@@ -60,6 +64,8 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
   let metadataMarker: MediaMetadata | null | undefined;
   let metadataObserved = false;
   let metadataKey = '';
+  let pausePolicy: 'native' | 'custom' | undefined;
+  let pauseVersion = 0;
 
   function ownsSession() {
     if (!session || owners.get(session) !== token) return false;
@@ -89,7 +95,23 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
       if (typeof session?.setActionHandler !== 'function') return;
       session.setActionHandler(action, handler);
       if (handler) registered.add(action);
+      else registered.delete(action);
     } catch { /* Each browser supports a different subset of media actions. */ }
+  }
+
+  function syncPauseHandler() {
+    const nextPolicy = environment.nativePauseWhilePlaying && lastIncomingState === 'playing' ? 'native' : 'custom';
+    if (pausePolicy === nextPolicy) return;
+    pausePolicy = nextPolicy;
+    const version = ++pauseVersion;
+    // A call can arrive as the same Pause action as a headset command. Let
+    // native playback retain the browser's own interruption/resume bookkeeping.
+    // Pending connections still need our handler: pausing an already-paused
+    // element may emit no event and would otherwise leave retries running.
+    setHandler('pause', nextPolicy === 'native' ? null : () => {
+      if (version !== pauseVersion) return;
+      invoke(() => commands.pause());
+    });
   }
 
   function claim() {
@@ -99,7 +121,8 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
     metadataKey = '';
     try { metadataMarker = session.metadata; metadataObserved = true; } catch { /* Partial implementation. */ }
     setHandler('play', () => invoke(() => commands.play()));
-    setHandler('pause', () => invoke(() => commands.pause()));
+    pausePolicy = undefined;
+    syncPauseHandler();
     setHandler('stop', () => invoke(() => commands.stop ? commands.stop() : commands.pause()));
     for (const action of UNSUPPORTED_LIVE_ACTIONS) setHandler(action, null);
     // This is a non-seekable stream. Clear an earlier player's position; never invent duration.
@@ -112,6 +135,7 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
     lastIncomingState = state.playbackState;
     if (startedPlaying && !ownsSession()) claim();
     if (!ownsSession()) return;
+    syncPauseHandler();
     const station = cleanText(state.stationName, STATION_NAME);
     const album = /90[.,]2/.test(station) ? station : `${station} 90.2`;
     const art = artworkUrl(state.artwork, origin);
@@ -135,12 +159,18 @@ export function createRadioMediaSession(commands: RadioMediaSessionCommands, env
         metadataKey = key;
       } catch { /* Metadata failure must never interrupt native audio or other controls. */ }
     }
-    try { session.playbackState = state.playbackState; } catch { /* Read-only/partial implementation. */ }
+    // Native HTML media already updates the browser's playback state. A script
+    // write after an interruption pause can cancel its saved resume eligibility.
+    // Keep the incoming state for our controls without feeding it back to the OS.
+    if (!environment.nativePlaybackState) {
+      try { session.playbackState = state.playbackState; } catch { /* Read-only/partial implementation. */ }
+    }
   }
 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    pauseVersion++;
     if (ownsSession() && session) {
       for (const action of registered) {
         try { session.setActionHandler?.(action, null); } catch { /* Unsupported cleanup remains harmless. */ }

@@ -10,11 +10,18 @@ import { STREAM_RECOVERY } from '../../src/features/radio/services/shoutstream-p
 
 class PhoneAudio extends EventTarget {
   static instances: PhoneAudio[] = [];
+  static nativePlaybackChanged: (state: MediaSessionPlaybackState) => void = () => {};
   src = '';
   preload = '';
   volume = 1;
   muted = false;
-  paused = true;
+  private nativePaused = true;
+  get paused() { return this.nativePaused; }
+  set paused(value: boolean) {
+    this.nativePaused = value;
+    // The browser mirrors native media internally without using the JS setter.
+    PhoneAudio.nativePlaybackChanged(value ? 'paused' : 'playing');
+  }
   error: { code: number } | null = null;
   play = vi.fn(async () => {
     this.paused = false;
@@ -44,6 +51,8 @@ describe('radio lock-screen integration', () => {
   let wrapper: VueWrapper | undefined;
   let handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
   let session: { metadata: PhoneMetadata | null; playbackState: MediaSessionPlaybackState; setActionHandler: ReturnType<typeof vi.fn>; setPositionState: ReturnType<typeof vi.fn> };
+  let nativePlaybackState: MediaSessionPlaybackState;
+  let setPlaybackState: ReturnType<typeof vi.fn>;
   let hidden: boolean;
   let song: { title: string; artist: string; art?: string } | null;
   let publicSong: string | null;
@@ -57,8 +66,16 @@ describe('radio lock-screen integration', () => {
     publicSong = 'Stream server programme';
     activeSource = null;
     handlers = new Map();
-    session = { metadata: null, playbackState: 'none', setActionHandler: vi.fn((action, handler) => handlers.set(action, handler)), setPositionState: vi.fn() };
+    nativePlaybackState = 'none';
+    setPlaybackState = vi.fn((value: MediaSessionPlaybackState) => { nativePlaybackState = value; });
+    session = {
+      metadata: null,
+      get playbackState() { return nativePlaybackState; },
+      set playbackState(value) { setPlaybackState(value); },
+      setActionHandler: vi.fn((action, handler) => handlers.set(action, handler)), setPositionState: vi.fn(),
+    };
     PhoneAudio.instances = [];
+    PhoneAudio.nativePlaybackChanged = value => { nativePlaybackState = value; };
     vi.stubGlobal('Audio', PhoneAudio);
     vi.stubGlobal('MediaMetadata', PhoneMetadata);
     vi.stubGlobal('navigator', { mediaSession: session, userAgent: navigator.userAgent, onLine: true });
@@ -80,6 +97,12 @@ describe('radio lock-screen integration', () => {
     return { store: usePlayerStore(pinia), i18n };
   }
 
+  function systemPause(audio: PhoneAudio) {
+    const handler = handlers.get('pause');
+    if (handler) handler({ action: 'pause' });
+    else audio.pause();
+  }
+
   it('publishes the visible programme and station artwork only after playback begins', async () => {
     const { store } = await open();
     expect(session.metadata).toBeNull();
@@ -92,6 +115,7 @@ describe('radio lock-screen integration', () => {
     await vi.advanceTimersByTimeAsync(15000); await flushPromises();
     expect(session.metadata?.title).toBe(wrapper!.get('.player-title').text());
     expect(session.metadata?.title).toBe('Next programme');
+    expect(setPlaybackState).not.toHaveBeenCalled();
   });
 
   it('uses live-title artwork in Media Session and restores song art when the marker clears', async () => {
@@ -127,7 +151,8 @@ describe('radio lock-screen integration', () => {
     hidden = true; document.dispatchEvent(new Event('visibilitychange')); await flushPromises();
     expect(audio.pause).not.toHaveBeenCalled();
     expect(store.isPlaying).toBe(true);
-    handlers.get('pause')?.({ action: 'pause' }); await flushPromises();
+    expect(handlers.get('pause')).toBeNull();
+    systemPause(audio); await flushPromises();
     expect(audio.paused).toBe(true);
     expect(session.playbackState).toBe('paused');
     handlers.get('play')?.({ action: 'play' }); await flushPromises();
@@ -137,6 +162,85 @@ describe('radio lock-screen integration', () => {
     wrapper!.unmount(); wrapper = undefined;
     expect(session.metadata).toBeNull();
     expect(session.playbackState).toBe('none');
+  });
+
+  it('preserves browser-owned state across two foreground interruptions and retains system Play and Stop', async () => {
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    expect(document.visibilityState).toBe('visible');
+    expect(handlers.get('pause')).toBeNull();
+    expect(audio.pause).not.toHaveBeenCalled();
+
+    for (let interruption = 0; interruption < 2; interruption++) {
+      // The platform changes its native state; the website may observe it but
+      // must not write a second state transition into the system session.
+      audio.paused = true;
+      audio.dispatchEvent(new Event('pause'));
+      await flushPromises();
+      expect(audio.pause).not.toHaveBeenCalled();
+      expect(store.isPlaying).toBe(false);
+      expect(session.playbackState).toBe('paused');
+      expect(setPlaybackState).not.toHaveBeenCalled();
+      expect(handlers.get('pause')).toBeTypeOf('function');
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(store.isPlaying).toBe(false);
+
+      // Only a real native resume changes website playback back to playing.
+      audio.paused = false;
+      audio.dispatchEvent(new Event('play'));
+      audio.dispatchEvent(new Event('playing'));
+      await flushPromises();
+      expect(document.visibilityState).toBe('visible');
+      expect(store.isPlaying).toBe(true);
+      expect(session.playbackState).toBe('playing');
+      expect(setPlaybackState).not.toHaveBeenCalled();
+      expect(handlers.get('pause')).toBeNull();
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.pause).not.toHaveBeenCalled();
+      expect(audio.load).not.toHaveBeenCalled();
+    }
+
+    handlers.get('stop')?.({ action: 'stop' });
+    await flushPromises();
+    expect(audio.paused).toBe(true);
+    expect(store.hasPlayIntent).toBe(false);
+    expect(audio.pause).toHaveBeenCalledOnce();
+    handlers.get('play')?.({ action: 'play' });
+    await flushPromises();
+    expect(store.isPlaying).toBe(true);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(setPlaybackState).not.toHaveBeenCalled();
+    expect(PhoneAudio.instances).toEqual([audio]);
+  });
+
+  it('keeps a custom system Pause available to cancel recovery while native audio is already paused', async () => {
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    audio.paused = true;
+    audio.error = { code: 2 };
+    audio.dispatchEvent(new Event('error'));
+    await flushPromises();
+    expect(store.hasPlayIntent).toBe(true);
+    expect(store.isPlaying).toBe(false);
+    expect(handlers.get('pause')).toBeTypeOf('function');
+
+    systemPause(audio);
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(60000); await flushPromises();
+    expect(store.hasPlayIntent).toBe(false);
+    expect(store.isPlaying).toBe(false);
+    expect(session.playbackState).toBe('paused');
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(PhoneAudio.instances).toEqual([audio]);
   });
 
   it('retains the last reported title when the hidden page suspends public status polling', async () => {
@@ -208,7 +312,7 @@ describe('radio lock-screen integration', () => {
     hidden = true; document.dispatchEvent(new Event('visibilitychange'));
     audio.pause();
     await vi.advanceTimersByTimeAsync(31 * 60000);
-    session.playbackState = 'none';
+    nativePlaybackState = 'none';
 
     handlers.get('play')?.({ action: 'play' });
     // Reopen the stream during the notification action itself, preserving
@@ -249,13 +353,14 @@ describe('radio lock-screen integration', () => {
     expect(PhoneAudio.instances).toEqual([audio]);
   });
 
-  it('keeps an Android notification Pause stopped across foreground and online events', async () => {
+  it('keeps a native notification Pause stopped across foreground and online events', async () => {
     expect('audioSession' in navigator).toBe(false);
     const { store } = await open();
     await store.playLiveStream(); await flushPromises();
     const audio = PhoneAudio.instances[0];
     hidden = true; document.dispatchEvent(new Event('visibilitychange'));
-    handlers.get('pause')?.({ action: 'pause' });
+    expect(handlers.get('pause')).toBeNull();
+    systemPause(audio);
     hidden = false; document.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(60000); await flushPromises();

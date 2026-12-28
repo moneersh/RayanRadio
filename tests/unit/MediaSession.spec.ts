@@ -12,7 +12,7 @@ class FakeMetadata implements MediaMetadata {
   }
 }
 
-function setup() {
+function setup(nativePauseWhilePlaying = false, nativePlaybackState = false) {
   const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
   const session = {
     metadata: null as MediaMetadata | null,
@@ -21,8 +21,55 @@ function setup() {
     setPositionState: vi.fn(),
   };
   const commands = { play: vi.fn(async () => {}), pause: vi.fn(), stop: vi.fn() };
-  const bridge = createRadioMediaSession(commands, { mediaSession: session, MediaMetadata: FakeMetadata, origin: 'https://rayanfm.net' });
+  const bridge = createRadioMediaSession(commands, { mediaSession: session, MediaMetadata: FakeMetadata, origin: 'https://rayanfm.net', nativePauseWhilePlaying, nativePlaybackState });
   return { bridge, commands, handlers, session };
+}
+
+// WebKit-style declared-session restoration model for variant event ordering,
+// not a reproduction of a physical iPhone call. An effective explicit Playing
+// -> Paused assignment during an interruption cancels restoration; an internal
+// native mirror update does not. Current and older engines can settle the
+// public mirror and queued media event in different orders.
+class InterruptionMediaSession {
+  metadata: MediaMetadata | null = null;
+  private mirroredState: MediaSessionPlaybackState = 'none';
+  private nativePlaying = false;
+  private interrupted = false;
+  private restorePlayback = false;
+  readonly writes: MediaSessionPlaybackState[] = [];
+  resumes = 0;
+  handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
+  setActionHandler = vi.fn((action: MediaSessionAction, handler: MediaSessionActionHandler | null) => { this.handlers.set(action, handler); });
+  setPositionState = vi.fn();
+
+  get playbackState() { return this.mirroredState; }
+  set playbackState(next: MediaSessionPlaybackState) {
+    this.writes.push(next);
+    if (this.mirroredState === next) return;
+    if (this.interrupted && this.mirroredState === 'playing' && next !== 'playing') this.restorePlayback = false;
+    this.mirroredState = next;
+  }
+
+  nativeStateChanged(state: 'playing' | 'paused') {
+    this.nativePlaying = state === 'playing';
+    // The browser's internal mirror bypasses the JavaScript property setter.
+    this.mirroredState = state;
+  }
+
+  beginInterruption(mirrorBeforeEvent: boolean) {
+    this.restorePlayback = this.nativePlaying;
+    this.interrupted = true;
+    this.nativePlaying = false;
+    if (mirrorBeforeEvent) this.nativeStateChanged('paused');
+  }
+
+  endInterruption(mayResumePlaying = true) {
+    this.interrupted = false;
+    if (!mayResumePlaying || !this.restorePlayback) return false;
+    this.nativeStateChanged('playing');
+    this.resumes++;
+    return true;
+  }
 }
 const playing = (changes: Partial<RadioMediaSessionState> = {}): RadioMediaSessionState => ({ playbackState: 'playing', ...changes });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -288,5 +335,237 @@ describe('radio media session bridge', () => {
     bridge.update(playing({ artwork: 'https://user:secret@covers.example/art.png' }));
     expect(session.metadata?.artwork).toEqual([{ src: 'http://localhost:3000/assets/logos/rayan-icon-512.png', sizes: '512x512', type: 'image/png' }]);
     bridge.destroy();
+  });
+
+  it('delegates Pause during confirmed playback without changing custom Play or Stop commands', () => {
+    const { bridge, commands, handlers, session } = setup(true);
+    bridge.update({ playbackState: 'paused', title: 'Connecting' });
+    expect(session.setActionHandler).not.toHaveBeenCalled();
+    bridge.update(playing({ title: 'Current broadcast' }));
+    expect(handlers.get('pause')).toBeNull();
+    expect(session.playbackState).toBe('playing');
+    handlers.get('play')?.({ action: 'play' });
+    handlers.get('stop')?.({ action: 'stop' });
+    expect(commands.play).toHaveBeenCalledOnce();
+    expect(commands.stop).toHaveBeenCalledOnce();
+    expect(commands.pause).not.toHaveBeenCalled();
+    bridge.destroy();
+  });
+
+  it('keeps the native-pause policy cached across metadata updates in each playback state', () => {
+    const { bridge, handlers, session } = setup(true);
+    bridge.update(playing({ title: 'First broadcast' }));
+    const registrations = session.setActionHandler.mock.calls.length;
+    bridge.update(playing({ title: 'Second broadcast', artwork: 'https://covers.example/second.webp' }));
+    bridge.update(playing({ title: 'Third broadcast', stationName: 'راديو الريان' }));
+    expect(session.setActionHandler).toHaveBeenCalledTimes(registrations);
+    expect(handlers.get('pause')).toBeNull();
+    bridge.update({ playbackState: 'paused', title: 'Connection interrupted' });
+    const pause = handlers.get('pause');
+    expect(pause).toBeTypeOf('function');
+    const pausedRegistrations = session.setActionHandler.mock.calls.length;
+    bridge.update({ playbackState: 'paused', title: 'Waiting for connection' });
+    bridge.update({ playbackState: 'paused', title: 'Connection failed' });
+    expect(session.setActionHandler).toHaveBeenCalledTimes(pausedRegistrations);
+    expect(handlers.get('pause')).toBe(pause);
+    bridge.destroy();
+  });
+
+  it('invalidates a retained custom Pause when confirmed playback restores native handling', () => {
+    const { bridge, commands, handlers } = setup(true);
+    bridge.update(playing());
+    bridge.update({ playbackState: 'paused' });
+    const previousPause = handlers.get('pause');
+    expect(previousPause).toBeTypeOf('function');
+    bridge.update(playing());
+    expect(handlers.get('pause')).toBeNull();
+    previousPause?.({ action: 'pause' });
+    expect(commands.pause).not.toHaveBeenCalled();
+
+    // A callback queued for an older paused period must not cancel a later
+    // request even if that newer request is also waiting for playback.
+    bridge.update({ playbackState: 'paused' });
+    const currentPause = handlers.get('pause');
+    expect(currentPause).toBeTypeOf('function');
+    expect(currentPause).not.toBe(previousPause);
+    previousPause?.({ action: 'pause' });
+    expect(commands.pause).not.toHaveBeenCalled();
+    currentPause?.({ action: 'pause' });
+    expect(commands.pause).toHaveBeenCalledOnce();
+    bridge.destroy();
+  });
+
+  it('routes Pause to cancellation while an established session is paused during a failed reconnect', async () => {
+    const { bridge, commands, handlers, session } = setup(true);
+    bridge.update(playing());
+    bridge.update({ playbackState: 'paused', title: 'Reconnecting' });
+    let finish!: () => void;
+    commands.play.mockImplementationOnce(() => new Promise<undefined>(resolve => { finish = () => resolve(undefined); }));
+    handlers.get('play')?.({ action: 'play' });
+    expect(commands.play).toHaveBeenCalledOnce();
+    // No confirmed playing state has arrived, so the native element cannot
+    // cancel the controller's outstanding request on its own.
+    bridge.update({ playbackState: 'paused', title: 'Press play' });
+    session.playbackState = 'none';
+    handlers.get('pause')?.({ action: 'pause' });
+    expect(commands.pause).toHaveBeenCalledOnce();
+    finish();
+    await flushPromises();
+    bridge.destroy();
+  });
+
+  it('makes retained native-policy callbacks inert after another bridge takes ownership or is destroyed', () => {
+    const { bridge: first, session, handlers, commands: firstCommands } = setup(true);
+    first.update(playing({ title: 'First stream' }));
+    first.update({ playbackState: 'paused', title: 'First stream' });
+    const previousPause = handlers.get('pause');
+    const previousPlay = handlers.get('play');
+    const secondCommands = { play: vi.fn(), pause: vi.fn(), stop: vi.fn() };
+    const second = createRadioMediaSession(secondCommands, {
+      mediaSession: session, MediaMetadata: FakeMetadata, nativePauseWhilePlaying: true,
+    });
+    second.update(playing({ title: 'Second stream' }));
+    expect(handlers.get('pause')).toBeNull();
+    second.update({ playbackState: 'paused', title: 'Second stream' });
+    const currentPause = handlers.get('pause');
+    const secondMetadata = session.metadata;
+    first.update({ playbackState: 'paused', title: 'Late first update' });
+    first.destroy();
+    previousPause?.({ action: 'pause' });
+    previousPlay?.({ action: 'play' });
+    expect(firstCommands.pause).not.toHaveBeenCalled();
+    expect(firstCommands.play).not.toHaveBeenCalled();
+    expect(session.metadata).toBe(secondMetadata);
+    expect(handlers.get('pause')).toBe(currentPause);
+    currentPause?.({ action: 'pause' });
+    expect(secondCommands.pause).toHaveBeenCalledOnce();
+    second.destroy();
+    currentPause?.({ action: 'pause' });
+    second.update(playing());
+    expect(secondCommands.pause).toHaveBeenCalledOnce();
+    expect(session.metadata).toBeNull();
+    for (const action of ['play', 'pause', 'stop'] as const) expect(handlers.get(action)).toBeNull();
+  });
+
+  it('does not assign the native playback-state mirror during claim, metadata updates or pauses', () => {
+    const { bridge, session, handlers } = setup(true, true);
+    let nativeState: MediaSessionPlaybackState = 'playing';
+    const assignState = vi.fn((value: MediaSessionPlaybackState) => { nativeState = value; });
+    Object.defineProperty(session, 'playbackState', { configurable: true, get: () => nativeState, set: assignState });
+
+    bridge.update(playing({ title: 'First broadcast' }));
+    bridge.update(playing({ title: 'Second broadcast' }));
+    expect(session.playbackState).toBe('playing');
+    expect(handlers.get('pause')).toBeNull();
+    expect(assignState).not.toHaveBeenCalled();
+
+    nativeState = 'paused';
+    bridge.update({ playbackState: 'paused', title: 'Second broadcast' });
+    bridge.update({ playbackState: 'paused', title: 'Updated while paused' });
+    expect(session.metadata?.title).toBe('Updated while paused');
+    expect(handlers.get('pause')).toBeTypeOf('function');
+    expect(assignState).not.toHaveBeenCalled();
+
+    nativeState = 'playing';
+    bridge.update(playing());
+    expect(handlers.get('pause')).toBeNull();
+    expect(assignState).not.toHaveBeenCalled();
+    bridge.destroy();
+    expect(assignState).toHaveBeenCalledOnce();
+    expect(assignState).toHaveBeenCalledWith('none');
+  });
+
+  it.each([
+    { nativePlaybackState: true, expectedResumes: [true, true] },
+    { nativePlaybackState: false, expectedResumes: [true, false] },
+  ])('preserves modeled repeated interruption restoration with native state delegation $nativePlaybackState', ({ nativePlaybackState, expectedResumes }) => {
+    const session = new InterruptionMediaSession();
+    const commands = { play: vi.fn(), pause: vi.fn(), stop: vi.fn() };
+    const bridge = createRadioMediaSession(commands, {
+      mediaSession: session, MediaMetadata: FakeMetadata,
+      nativePauseWhilePlaying: true, nativePlaybackState,
+    });
+    session.nativeStateChanged('playing');
+    bridge.update(playing({ title: 'Current broadcast' }));
+    const restored: boolean[] = [];
+
+    for (const mirrorBeforeEvent of [true, false]) {
+      // The first cycle mirrors state before the page handles its native pause;
+      // the next delivers the pause before that mirror update has settled.
+      session.beginInterruption(mirrorBeforeEvent);
+      bridge.update({ playbackState: 'paused', title: 'Current broadcast' });
+      expect(session.handlers.get('pause')).toBeTypeOf('function');
+      if (nativePlaybackState) expect(session.playbackState).toBe(mirrorBeforeEvent ? 'paused' : 'playing');
+      session.nativeStateChanged('paused');
+      const shouldResume = session.endInterruption();
+      restored.push(shouldResume);
+      // Resume is conditional on the modeled platform decision, not an event
+      // the test fires unconditionally to make the controller appear healthy.
+      if (shouldResume) bridge.update(playing({ title: 'Current broadcast' }));
+    }
+
+    expect(restored).toEqual(expectedResumes);
+    expect(session.resumes).toBe(expectedResumes.filter(Boolean).length);
+    expect(commands.play).not.toHaveBeenCalled();
+    expect(commands.pause).not.toHaveBeenCalled();
+    if (nativePlaybackState) {
+      expect(session.writes).toEqual([]);
+      expect(session.playbackState).toBe('playing');
+      expect(session.handlers.get('pause')).toBeNull();
+    } else {
+      // The explicit-state mode remains available for non-native engines;
+      // this contrast proves the model detects the interruption setter hazard.
+      expect(session.writes).toEqual(['playing', 'paused', 'playing', 'paused']);
+      expect(session.playbackState).toBe('paused');
+    }
+    bridge.destroy();
+  });
+
+  it('does not invent native resumption when the platform withholds resume permission', () => {
+    const session = new InterruptionMediaSession();
+    const commands = { play: vi.fn(), pause: vi.fn(), stop: vi.fn() };
+    const bridge = createRadioMediaSession(commands, {
+      mediaSession: session, MediaMetadata: FakeMetadata,
+      nativePauseWhilePlaying: true, nativePlaybackState: true,
+    });
+    session.nativeStateChanged('playing');
+    bridge.update(playing());
+    session.beginInterruption(false);
+    bridge.update({ playbackState: 'paused' });
+    expect(session.playbackState).toBe('playing');
+    session.nativeStateChanged('paused');
+    expect(session.endInterruption(false)).toBe(false);
+    bridge.update({ playbackState: 'paused', title: 'Paused by the platform' });
+    expect(session.resumes).toBe(0);
+    expect(session.playbackState).toBe('paused');
+    expect(session.writes).toEqual([]);
+    expect(commands.play).not.toHaveBeenCalled();
+    expect(session.handlers.get('play')).toBeTypeOf('function');
+    expect(session.handlers.get('stop')).toBeTypeOf('function');
+    bridge.destroy();
+  });
+
+  it('retains pending Play, cancellation and Stop without writing native playback state', async () => {
+    const { bridge, commands, session, handlers } = setup(true, true);
+    const assignState = vi.fn();
+    Object.defineProperty(session, 'playbackState', { configurable: true, get: () => 'none', set: assignState });
+    bridge.update(playing({ title: 'Current broadcast' }));
+    bridge.update({ playbackState: 'paused', title: 'Reconnecting' });
+    let finish!: () => void;
+    commands.play.mockImplementationOnce(() => new Promise<undefined>(resolve => { finish = () => resolve(undefined); }));
+    handlers.get('play')?.({ action: 'play' });
+    bridge.update({ playbackState: 'paused', title: 'Connection failed' });
+    handlers.get('pause')?.({ action: 'pause' });
+    handlers.get('stop')?.({ action: 'stop' });
+    expect(commands.play).toHaveBeenCalledOnce();
+    expect(commands.pause).toHaveBeenCalledOnce();
+    expect(commands.stop).toHaveBeenCalledOnce();
+    expect(session.metadata?.title).toBe('Connection failed');
+    expect(assignState).not.toHaveBeenCalled();
+    finish();
+    await flushPromises();
+    bridge.destroy();
+    expect(assignState).toHaveBeenCalledOnce();
+    expect(assignState).toHaveBeenCalledWith('none');
   });
 });

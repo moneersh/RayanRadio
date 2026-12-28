@@ -6,7 +6,15 @@ import { renderNewsWaveBackdrop, STATION_DIAL_WAVE } from '../../shared/station-
 class NewsAudio extends EventTarget {
   static instances: NewsAudio[] = [];
   static result = () => Promise.resolve();
-  src = ''; preload = ''; volume = 1; muted = false; paused = true; ended = false;
+  static nativePlaybackChanged: (state: MediaSessionPlaybackState) => void = () => {};
+  src = ''; preload = ''; volume = 1; muted = false; ended = false;
+  private nativePaused = true;
+  get paused() { return this.nativePaused; }
+  set paused(value: boolean) {
+    this.nativePaused = value;
+    // Internal browser mirroring does not invoke the JavaScript state setter.
+    NewsAudio.nativePlaybackChanged(value ? 'paused' : 'playing');
+  }
   currentTime = 0; readyState = 4; error: { code: number } | null = null;
   play = vi.fn(() => {
     this.paused = false; this.dispatchEvent(new Event('play'));
@@ -25,8 +33,15 @@ describe('News radio controls', () => {
   let cleanup: (() => void) | undefined;
   let handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
   let session: { metadata: MediaMetadata | null; playbackState: MediaSessionPlaybackState; setActionHandler: ReturnType<typeof vi.fn>; setPositionState: ReturnType<typeof vi.fn> };
+  let nativePlaybackState: MediaSessionPlaybackState;
+  let setPlaybackState: ReturnType<typeof vi.fn>;
   const anchor = () => document.querySelector<HTMLAnchorElement>('#listen')!;
   const button = () => document.querySelector<HTMLButtonElement>('#radio-toggle')!;
+  function systemPause(audio: NewsAudio) {
+    const handler = handlers.get('pause');
+    if (handler) handler({ action: 'pause' });
+    else audio.pause();
+  }
   function open(locale = 'en') {
     document.documentElement.lang = locale;
     document.body.innerHTML = '<main>' + renderNewsWaveBackdrop() + `<svg class="waveform"><path d="${STATION_DIAL_WAVE}"/></svg>` + '<p id="article">Published article stays intact</p><a id="listen" href="https://rayanfm.net/en/#home-listen-title" data-news-radio-toggle><span data-news-radio-label>Listen Live</span><svg></svg></a></main>'
@@ -37,7 +52,15 @@ describe('News radio controls', () => {
     localStorage.clear();
     vi.useFakeTimers(); NewsAudio.instances = []; NewsAudio.result = () => Promise.resolve();
     handlers = new Map();
-    session = { metadata: null, playbackState: 'none', setActionHandler: vi.fn((action, handler) => handlers.set(action, handler)), setPositionState: vi.fn() };
+    nativePlaybackState = 'none';
+    setPlaybackState = vi.fn((value: MediaSessionPlaybackState) => { nativePlaybackState = value; });
+    session = {
+      metadata: null,
+      get playbackState() { return nativePlaybackState; },
+      set playbackState(value) { setPlaybackState(value); },
+      setActionHandler: vi.fn((action, handler) => handlers.set(action, handler)), setPositionState: vi.fn(),
+    };
+    NewsAudio.nativePlaybackChanged = value => { nativePlaybackState = value; };
     vi.stubGlobal('Audio', NewsAudio); vi.stubGlobal('MediaMetadata', Metadata);
     vi.stubGlobal('navigator', { mediaSession: session, onLine: true });
     vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1)); vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -114,7 +137,8 @@ describe('News radio controls', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
     expect(audio.paused).toBe(false);
-    handlers.get('pause')?.({ action: 'pause' }); await flushPromises();
+    expect(handlers.get('pause')).toBeNull();
+    systemPause(audio); await flushPromises();
     expect(button().getAttribute('aria-pressed')).toBe('false');
     handlers.get('play')?.({ action: 'play' }); await flushPromises();
     expect(audio.paused).toBe(false); expect(NewsAudio.instances).toHaveLength(1);
@@ -123,6 +147,73 @@ describe('News radio controls', () => {
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
     expect(audio.paused).toBe(true); expect(session.metadata).toBeNull();
     expect(document.getElementById('news-radio-player')?.hidden).toBe(true);
+  });
+
+  it('keeps browser-owned state across two foreground interruptions and retains system Play and Stop', async () => {
+    open(); await flushPromises(); anchor().click(); await flushPromises();
+    const audio = NewsAudio.instances[0];
+    expect(document.visibilityState).toBe('visible');
+    expect(handlers.get('pause')).toBeNull();
+    for (let interruption = 0; interruption < 2; interruption++) {
+      audio.paused = true;
+      audio.dispatchEvent(new Event('pause'));
+      await flushPromises();
+      expect(audio.pause).not.toHaveBeenCalled();
+      expect(button().getAttribute('aria-pressed')).toBe('false');
+      expect(session.playbackState).toBe('paused');
+      expect(setPlaybackState).not.toHaveBeenCalled();
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(button().getAttribute('aria-pressed')).toBe('false');
+
+      audio.paused = false;
+      audio.dispatchEvent(new Event('play'));
+      audio.dispatchEvent(new Event('playing'));
+      await flushPromises();
+      expect(document.visibilityState).toBe('visible');
+      expect(button().getAttribute('aria-pressed')).toBe('true');
+      expect(session.playbackState).toBe('playing');
+      expect(setPlaybackState).not.toHaveBeenCalled();
+      expect(handlers.get('pause')).toBeNull();
+      expect(audio.pause).not.toHaveBeenCalled();
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.load).not.toHaveBeenCalled();
+    }
+
+    handlers.get('stop')?.({ action: 'stop' });
+    await flushPromises();
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(audio.pause).toHaveBeenCalledOnce();
+    handlers.get('play')?.({ action: 'play' });
+    await flushPromises();
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(setPlaybackState).not.toHaveBeenCalled();
+    expect(NewsAudio.instances).toEqual([audio]);
+  });
+
+  it('uses a custom system Pause to cancel retry backoff when native audio is already paused', async () => {
+    open(); await flushPromises(); anchor().click(); await flushPromises();
+    const audio = NewsAudio.instances[0];
+    audio.paused = true;
+    audio.error = { code: 2 };
+    audio.dispatchEvent(new Event('error'));
+    await flushPromises();
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(handlers.get('pause')).toBeTypeOf('function');
+    systemPause(audio);
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(60000); await flushPromises();
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(session.playbackState).toBe('paused');
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    expect(NewsAudio.instances).toEqual([audio]);
   });
 
   it('reserves the measured player height through label changes, resize and BFCache and removes it on cleanup', () => {

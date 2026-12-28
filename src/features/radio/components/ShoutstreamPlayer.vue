@@ -131,7 +131,7 @@ onMounted(() => {
     play: () => controller?.play(),
     pause: () => controller?.pause('media-session'),
     stop: () => controller?.pause('media-session'),
-  });
+  }, { nativePauseWhilePlaying: true, nativePlaybackState: true });
   syncMediaSession();
   playerStore.registerController(controller);
   stopRadioStatusPolling = installRadioStatusPolling(status => {
