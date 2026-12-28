@@ -279,7 +279,13 @@ onBeforeUnmount(() => { disposed = true; activeRequest?.abort(); window.removeEv
       href="https://rayanfm.net/"
       target="_blank"
       rel="noopener noreferrer"
-    ><span class="brand-logo-frame" aria-hidden="true"><img :src="stationLogo" alt=""></span><span>Rayan FM <b>Staff CMS</b></span></a>
+    ><span
+      class="brand-logo-frame"
+      aria-hidden="true"
+    ><img
+      :src="stationLogo"
+      alt=""
+    ></span><span>Rayan FM <b>Staff CMS</b></span></a>
     <main
       class="entry-card"
       aria-labelledby="entry-title"
@@ -362,7 +368,13 @@ onBeforeUnmount(() => { disposed = true; activeRequest?.abort(); window.removeEv
       aria-labelledby="directory-title"
     >
       <div class="workspace-brand">
-        <span class="brand-logo-frame" aria-hidden="true"><img :src="stationLogo" alt=""></span><div><strong>Rayan FM</strong><span>Staff workspace</span></div>
+        <span
+          class="brand-logo-frame"
+          aria-hidden="true"
+        ><img
+          :src="stationLogo"
+          alt=""
+        ></span><div><strong>Rayan FM</strong><span>Staff workspace</span></div>
       </div>
       <div class="directory-heading">
         <div>

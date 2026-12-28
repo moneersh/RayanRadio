@@ -334,7 +334,13 @@ onBeforeUnmount(() => {
           aria-label="Rayan FM CMS home"
           @click="navigate(homeSection, $event)"
         >
-          <span class="cms-home-mark" aria-hidden="true"><img :src="stationLogo" alt=""></span>
+          <span
+            class="cms-home-mark"
+            aria-hidden="true"
+          ><img
+            :src="stationLogo"
+            alt=""
+          ></span>
           <span>Rayan FM <strong>{{ t('Newsroom', 'غرفة الأخبار') }}</strong></span>
         </a>
         <div class="cms-account-actions">
