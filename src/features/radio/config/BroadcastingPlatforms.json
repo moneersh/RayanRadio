@@ -10,7 +10,7 @@
       "icon": "/assets/logos/rayan-player.png",
       "iconType": "image",
       "url": "/live/",
-      "streamUrl": "https://broadcast.shoutstream.co.uk:8078/stream",
+      "streamUrl": "https://broadcast.shoutstream.co.uk/stream/8078",
       "external": false,
       "priority": 1,
       "status": "active",

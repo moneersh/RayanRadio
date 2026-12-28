@@ -10,7 +10,7 @@ const platformUrl = (id: string, field: 'url' | 'streamUrl' = 'url'): string => 
 /** Public provider destinations shared by playback, page links, and health checks. */
 export const SHOUTSTREAM_LINKS = Object.freeze({
   stream: platformUrl('local-shoutstream-player', 'streamUrl'),
-  proxyStream: 'https://broadcast.shoutstream.co.uk/stream/8078',
+  directStream: 'https://broadcast.shoutstream.co.uk:8078/stream',
   metadata: 'https://broadcast.shoutstream.co.uk/json/stream/8078',
   publicMetadata: 'https://admin.rayanfm.net/api/radio/metadata',
   statistics: 'https://broadcast.shoutstream.co.uk:8078/stats?sid=1&json=1',
@@ -20,9 +20,8 @@ export const SHOUTSTREAM_LINKS = Object.freeze({
   referral: 'https://clients.shoutstream.co.uk/aff.php?aff=36',
 });
 
-/** The provider proxy is another route to this service, not a backup station. */
+/** Retry the selected HTTPS service; only an explicit legacy source adds a route. */
 export function shoutstreamFallbacks(source: string): readonly string[] {
-  if (source === SHOUTSTREAM_LINKS.stream) return [SHOUTSTREAM_LINKS.proxyStream];
-  if (source === SHOUTSTREAM_LINKS.proxyStream) return [SHOUTSTREAM_LINKS.stream];
+  if (source === SHOUTSTREAM_LINKS.directStream) return [SHOUTSTREAM_LINKS.stream];
   return [];
 }

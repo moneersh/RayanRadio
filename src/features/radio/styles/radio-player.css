@@ -27,7 +27,7 @@
 .radio-player .player-artwork.is-station-artwork { padding: 4px; background: #fff; }
 .radio-player .player-artwork.is-station-artwork img { object-fit: contain; }
 .radio-player .player-artwork > svg { width: 26px; height: 26px; }
-.radio-player .player-play, .radio-player .player-mute { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; font: inherit; cursor: pointer; transition: background 180ms ease, transform 180ms ease; }
+.radio-player .player-play, .radio-player .player-mute, .radio-player .player-restart { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; font: inherit; cursor: pointer; transition: background 180ms ease, transform 180ms ease; }
 .radio-player .player-play { width: 52px; height: 52px; min-width: 44px; min-height: 44px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 50%; color: #172656; background: var(--rayan-orange, #f57e20); box-shadow: 0 3px 12px rgb(0 0 0 / 10%); }
 .radio-player .player-play:hover { background: #ffa356; transform: translateY(-1px); }
 .radio-player .player-play:active { transform: scale(.97); }
@@ -55,9 +55,9 @@
 .radio-player .player-volume .smart-share-trigger { width: 44px; height: 44px; min-height: 44px; padding: 0; border-color: rgb(255 255 255 / 22%); border-radius: 12px; background: rgb(255 255 255 / 5%); color: #fff; }
 .radio-player .player-volume .smart-share-trigger:hover { border-color: var(--rayan-orange, #f57e20); background: rgb(255 255 255 / 12%); }
 .radio-player .player-volume .smart-share-trigger:focus-visible { outline: 2px solid #ffb47b; outline-offset: 4px; }
-.radio-player .player-mute { width: 44px; height: 44px; min-width: 44px; min-height: 44px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 12px; background: rgb(255 255 255 / 5%); color: #fff; }
-.radio-player .player-mute:hover { border-color: var(--rayan-orange, #f57e20); background: rgb(255 255 255 / 12%); }
-.radio-player .player-mute svg { width: 19px; height: 19px; }
+.radio-player .player-mute, .radio-player .player-restart { width: 44px; height: 44px; min-width: 44px; min-height: 44px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 12px; background: rgb(255 255 255 / 5%); color: #fff; }
+.radio-player .player-mute:hover, .radio-player .player-restart:hover { border-color: var(--rayan-orange, #f57e20); background: rgb(255 255 255 / 12%); }
+.radio-player .player-mute svg, .radio-player .player-restart svg { width: 19px; height: 19px; }
 .radio-player .player-range { width: 96px; height: 44px; min-height: 44px; margin: 0; padding: 0; appearance: none; border: 0; background: transparent; cursor: pointer; direction: ltr; }
 .radio-player .player-range::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #ffb47b var(--volume, 80%), rgb(255 255 255 / 22%) var(--volume, 80%)); }
 .radio-player .player-range::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #ffb47b var(--volume, 80%), rgb(255 255 255 / 22%) var(--volume, 80%)); }
@@ -90,6 +90,7 @@
 @media (max-width: 620px) {
   .radio-player .player-inner { grid-template-columns: 44px 44px minmax(0, 1fr) 30px auto; gap: 10px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
   .radio-player .player-volume { gap: 8px; }
+  .radio-player.has-restart .player-expand { display: none; }
   .radio-player .player-artwork, .radio-player .player-play { width: 44px; height: 44px; }
   .radio-player .player-artwork { border-radius: 10px; }
   .radio-player .player-title { font-size: 14px; }
@@ -106,5 +107,9 @@
   .radio-player .player-soundbar { width: 22px; height: 26px; gap: 2px; }
   .radio-player .player-soundbar-line { max-height: 22px; }
   .radio-player .player-soundbar-line:nth-child(n+6) { display: none; }
+}
+@media (max-width: 360px) {
+  .radio-player .player-inner { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .radio-player .player-artwork, .radio-player .player-soundbar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .radio-player *, .radio-player *::before { animation: none !important; transition: none !important; } }

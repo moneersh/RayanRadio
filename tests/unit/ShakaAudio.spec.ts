@@ -120,7 +120,7 @@ afterEach(async () => {
 describe('Shaka radio engine', () => {
   it.each([
     SHOUTSTREAM_LINKS.stream,
-    SHOUTSTREAM_LINKS.proxyStream,
+    SHOUTSTREAM_LINKS.directStream,
     'https://media.example/radio.aac',
     'https://media.example/radio.mp3',
     'https://media.example/live',

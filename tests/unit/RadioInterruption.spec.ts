@@ -61,6 +61,13 @@ async function start() {
   return { player: controller, audio: InterruptedAudio.instances[0] };
 }
 
+async function startWithoutInterruptionState(nativeSession: { type: string }) {
+  Object.defineProperty(navigator, 'audioSession', { configurable: true, value: nativeSession });
+  controller = createShoutstreamPlayer({ meta: '' }, { onState: state => { latest = state; } });
+  await controller.play();
+  return { player: controller, audio: InterruptedAudio.instances[0] };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   InterruptedAudio.instances = [];
@@ -115,7 +122,7 @@ describe('phone-call interruption recovery', () => {
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
 
-  it('commits an unconfirmed native pause and never recovers it on page or network events', async () => {
+  it('commits an unconfirmed native pause without changing its category or recovering on page and network events', async () => {
     const { audio } = await start();
     // The old progress clock must not cause a reconnect during classification.
     vi.setSystemTime(Date.now() + STREAM_RECOVERY.stallTimeoutMs + 1);
@@ -128,7 +135,7 @@ describe('phone-call interruption recovery', () => {
     expect(audio.load).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(latest.hasPlayIntent).toBe(false);
-    expect(session.type).toBe('auto');
+    expect(session.type).toBe('playback');
     session.change('interrupted');
     session.change('active');
     for (const event of ['focus', 'online', 'pageshow']) window.dispatchEvent(new Event(event));
@@ -141,6 +148,85 @@ describe('phone-call interruption recovery', () => {
     await audio.play();
     expect(latest.isPlaying).toBe(true);
     expect(latest.hasPlayIntent).toBe(true);
+  });
+
+  it('keeps the owned playback category through two native pause and resume cycles without interruption state', async () => {
+    let type = 'auto';
+    const writes: string[] = [];
+    const nativeSession = {
+      get type() { return type; },
+      set type(value: string) { writes.push(value); type = value; },
+    };
+    const { player, audio } = await startWithoutInterruptionState(nativeSession);
+    expect(writes).toEqual(['playback']);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      audio.pause();
+      expect(latest).toMatchObject({ hasPlayIntent: false, isPlaying: false });
+      expect(nativeSession.type).toBe('playback');
+      for (const event of ['focus', 'online', 'pageshow']) window.dispatchEvent(new Event(event));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(audio.play).toHaveBeenCalledTimes(cycle + 1);
+      expect(audio.load).not.toHaveBeenCalled();
+      // This models an actual native resume signal; the controller does not
+      // infer that a phone call ended or request playback itself.
+      await audio.play();
+      expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: true });
+      expect(nativeSession.type).toBe('playback');
+      expect(writes).toEqual(['playback']);
+    }
+    player.pause();
+    expect(nativeSession.type).toBe('auto');
+    expect(writes).toEqual(['playback', 'auto']);
+  });
+
+  it.each(['user', 'media-session'] as const)('restores the category on an explicit %s Pause after an unclassified native pause', async source => {
+    const nativeSession = { type: 'auto' };
+    const { player, audio } = await startWithoutInterruptionState(nativeSession);
+    audio.pause();
+    expect(nativeSession.type).toBe('playback');
+    player.pause(source);
+    expect(nativeSession.type).toBe('auto');
+    expect(latest.hasPlayIntent).toBe(false);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('restores the owned category when a player paused natively is destroyed', async () => {
+    const nativeSession = { type: 'auto' };
+    const { player, audio } = await startWithoutInterruptionState(nativeSession);
+    audio.pause();
+    expect(nativeSession.type).toBe('playback');
+    player.destroy();
+    controller = undefined;
+    expect(nativeSession.type).toBe('auto');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('restores the category on a terminal retry rejection after an unclassified native pause', async () => {
+    const nativeSession = { type: 'auto' };
+    const { player, audio } = await startWithoutInterruptionState(nativeSession);
+    audio.pause();
+    expect(nativeSession.type).toBe('playback');
+    audio.play.mockRejectedValueOnce(new DOMException('A listener action is required', 'NotAllowedError'));
+    await player.play();
+    expect(nativeSession.type).toBe('auto');
+    expect(latest).toMatchObject({ hasPlayIntent: false, isPlaying: false, status: 'pressPlay' });
+  });
+
+  it('restores the category for an initial aborted play rather than treating it as a native interruption pause', async () => {
+    class AbortedStartAudio extends InterruptedAudio {
+      play = vi.fn(async () => { throw new DOMException('Initial playback aborted', 'AbortError'); });
+    }
+    vi.stubGlobal('Audio', AbortedStartAudio);
+    const nativeSession = { type: 'auto' };
+    const { audio } = await startWithoutInterruptionState(nativeSession);
+    expect(nativeSession.type).toBe('auto');
+    expect(latest).toMatchObject({ hasPlayIntent: false, isPlaying: false, status: 'paused' });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
   });
 
   it.each(['controller', 'media-session'] as const)('honors an explicit %s Pause during classification and blocks a queued interruption resume', async source => {

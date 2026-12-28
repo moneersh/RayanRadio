@@ -131,6 +131,7 @@
     "addStreamUrl": "Stream unavailable",
     "couldNotPlay": "Unable to play",
     "play": "Play",
+    "restart": "Restart live audio",
     "pause": "Pause",
     "cancelPlayback": "Cancel playback",
     "stop": "Stop",

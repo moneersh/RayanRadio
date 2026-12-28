@@ -7,7 +7,7 @@ import { createHead } from '@unhead/vue';
 import App from '../../src/app/App.vue';
 import { routes as siteRoutes } from '../../src/app/router/routes';
 import ShoutstreamPlayer from '../../src/features/radio/components/ShoutstreamPlayer.vue';
-import { isLiveBroadcastTitle } from '../../src/features/radio/services/shoutstream-player';
+import { isLiveBroadcastTitle, STREAM_RECOVERY } from '../../src/features/radio/services/shoutstream-player';
 import { usePlayerStore } from '../../src/features/radio/stores/usePlayerStore';
 import { useSiteStore } from '../../src/stores/useSiteStore';
 import { SHOUTSTREAM_LINKS } from '../../src/features/radio/config/shoutstream';
@@ -149,6 +149,23 @@ describe('native radio player', () => {
     expect(RadioAudio.instances).toEqual([audio]);
   });
 
+  it('reconnects the selected HTTPS service without switching to the legacy stream port', async () => {
+    const { store } = setup();
+    await store.playLiveStream();
+    const audio = RadioAudio.instances[0];
+    const source = 'https://broadcast.shoutstream.co.uk/stream/8078';
+    expect(audio.src).toBe(source);
+
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+
+    expect(audio.src).toBe(source);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(RadioAudio.instances).toEqual([audio]);
+  });
+
   it('opens Rayan Player on Live while preserving one configured audio session', async () => {
     fetchMetadata.mockImplementation((url: string) => Promise.resolve(url === radioConfig.jsonUrl
       ? { ok: true, text: async () => JSON.stringify({ songtitle: 'Rayan FM live' }) }
@@ -174,7 +191,7 @@ describe('native radio player', () => {
     await wrapper.get('.hero-actions button').trigger('click');
     await flushPromises();
     const audio = RadioAudio.instances[0];
-    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.src).toBe('https://broadcast.shoutstream.co.uk/stream/8078');
     expect(audio.src).toBe(useSiteStore(pinia).settings.radioStream.liveUrl);
     expect(store.isPlaying).toBe(true);
 
@@ -387,6 +404,41 @@ describe('native radio player', () => {
     player.unmount();
     wrapper = undefined;
     expect(session.type).toBe('ambient');
+  });
+
+  it('preserves the playback category during an unclassified native pause until an explicit stop', async () => {
+    const session = { type: 'auto' };
+    installAudioSession(session);
+    const { store } = setup();
+    await store.playLiveStream();
+    const audio = Object.assign(RadioAudio.instances[0], { currentTime: 12, readyState: 4, ended: false });
+    audio.pause();
+    expect(store.isPlaying).toBe(false);
+    expect(store.hasPlayIntent).toBe(false);
+    expect(session.type).toBe('playback');
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    audio.paused = false;
+    audio.dispatchEvent(new Event('play'));
+    audio.dispatchEvent(new Event('playing'));
+    await flushPromises();
+    expect(store.isPlaying).toBe(true);
+    expect(session.type).toBe('playback');
+    store.stop();
+    expect(session.type).toBe('auto');
+  });
+
+  it('restores the owned category on unmount after an unclassified native pause', async () => {
+    const session = { type: 'auto' };
+    installAudioSession(session);
+    const { store, player } = setup();
+    await store.playLiveStream();
+    RadioAudio.instances[0].pause();
+    expect(session.type).toBe('playback');
+    player.unmount();
+    wrapper = undefined;
+    expect(session.type).toBe('auto');
   });
 
   it('continues native playback when the optional audio-session API rejects writes', async () => {

@@ -51,13 +51,13 @@ describe('radio performance analytics', () => {
     });
   });
 
-  it('records retry, success duration and exhausted recovery for recovery-rate comparisons', () => {
-    trackRadioPlaybackDiagnostic(diagnostic('recovery-scheduled', { reason: 'stalled', attempt: 2, delayMs: 2000, online: true }));
-    trackRadioPlaybackDiagnostic(diagnostic('recovery-succeeded', { reason: 'stalled', attempts: 2, downtimeMs: 4250 }));
+  it.each(['stalled', 'buffering'])('records %s retry, success duration and exhausted recovery for recovery-rate comparisons', reason => {
+    trackRadioPlaybackDiagnostic(diagnostic('recovery-scheduled', { reason, attempt: 2, delayMs: 2000, online: true }));
+    trackRadioPlaybackDiagnostic(diagnostic('recovery-succeeded', { reason, attempts: 2, downtimeMs: 4250 }));
     trackRadioPlaybackDiagnostic(diagnostic('recovery-exhausted', { reason: 'network-error', attempts: 5, online: true }));
     expect(gtag.mock.calls.map(call => [call[1], call[2]])).toEqual([
-      ['radio_reconnect', expect.objectContaining({ recovery_attempts: 2, retry_delay_ms: 2000, reason: 'stalled', online: true })],
-      ['radio_recovery_success', expect.objectContaining({ recovery_attempts: 2, recovery_ms: 4250, reason: 'stalled' })],
+      ['radio_reconnect', expect.objectContaining({ recovery_attempts: 2, retry_delay_ms: 2000, reason, online: true })],
+      ['radio_recovery_success', expect.objectContaining({ recovery_attempts: 2, recovery_ms: 4250, reason })],
       ['radio_recovery_exhausted', expect.objectContaining({ recovery_attempts: 5, reason: 'network-error', online: true })],
     ]);
   });

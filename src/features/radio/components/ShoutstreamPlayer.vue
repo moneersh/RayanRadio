@@ -45,6 +45,7 @@ const trackTitle = computed(() => broadcastTitle.value || playback.value?.curren
 const artist = computed(() => playback.value?.artist || stationName.value);
 const statusLabel = computed(() => t(`player.${playback.value?.status || "ready"}`));
 const wantsPlayback = computed(() => Boolean(playback.value?.isPlaying || playback.value?.hasPlayIntent));
+const canRestart = computed(() => Boolean(playback.value?.hasPlayIntent || playback.value?.mode === 'error'));
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
 const artwork = computed(() => {
   const status = radioStatus.value;
@@ -79,6 +80,7 @@ const updateHeight = () => {
 };
 useEventListener(window, "resize", updateHeight);
 const togglePlayback = () => { void controller?.togglePlay(); };
+const restartPlayback = () => { void controller?.restart(); };
 const onArtworkError = () => {
   if (hasLiveBroadcastTitle.value) liveArtworkFailed.value = true;
   else controller?.onArtworkError();
@@ -128,7 +130,7 @@ onMounted(() => {
     onDiagnostic: trackRadioPlaybackDiagnostic,
   });
   mediaSession = createRadioMediaSession({
-    play: () => controller?.play(),
+    play: () => controller?.play('media-session'),
     pause: () => controller?.pause('media-session'),
     stop: () => controller?.pause('media-session'),
   }, { nativePauseWhilePlaying: true, nativePlaybackState: true });
@@ -169,7 +171,7 @@ onUnmounted(() => {
   <section
     ref="playerRef"
     class="radio-player"
-    :class="{ 'is-playing': playback?.isPlaying, 'has-error': playback?.mode === 'error' }"
+    :class="{ 'is-playing': playback?.isPlaying, 'has-error': playback?.mode === 'error', 'has-restart': canRestart }"
     :dir="locale === 'ar' ? 'rtl' : 'ltr'"
     :lang="locale"
     :aria-label="t('player.label')"
@@ -304,6 +306,27 @@ onUnmounted(() => {
       </div>
 
       <div class="player-volume">
+        <button
+          v-if="canRestart"
+          class="player-restart"
+          type="button"
+          :aria-label="t('player.restart')"
+          :title="t('player.restart')"
+          @click="restartPlayback"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 7v5h-5" />
+            <path d="M19.1 12a7.2 7.2 0 1 0-1.8 5.5M20 12l-3.3-3.3" />
+          </svg>
+        </button>
         <button
           class="player-mute"
           type="button"

@@ -152,7 +152,7 @@ export function installNewsRadio(document: Document = window.document) {
       }
     },
   });
-  media = createRadioMediaSession({ play: controller.play,
+  media = createRadioMediaSession({ play: () => controller.play('media-session'),
     pause: () => controller.pause('media-session'), stop: () => controller.pause('media-session') },
   { nativePauseWhilePlaying: true, nativePlaybackState: true });
   if (state) render(state);

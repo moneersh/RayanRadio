@@ -96,6 +96,95 @@ afterEach(() => {
 });
 
 describe('structured player diagnostics', () => {
+  it('records three native resumptions with pause durations and native state without reconnecting', async () => {
+    let monotonic = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => monotonic);
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
+    const { player, audio } = await start();
+    audio.buffered = { length: 1, start: () => 0, end: () => 90 };
+    for (let cycle = 0; cycle < 3; cycle++) {
+      monotonic += 1000;
+      audio.currentTime += 10;
+      audio.pause();
+      const pauseDuration = 10000 + cycle * 1000;
+      monotonic += pauseDuration;
+      // Native playback returns on the same connection; no controller Play.
+      await audio.play();
+      const resumed = player.getDiagnostics().filter(event => event.event === 'playback-started').at(-1)!;
+      expect(resumed.details).toMatchObject({
+        nativeResumeCount: cycle + 1, nativePauseDurationMs: pauseDuration,
+        nativePaused: false, currentTime: audio.currentTime, readyState: 4,
+        networkState: 2, bufferedAhead: 90 - audio.currentTime, errorCode: null,
+        audioSessionType: 'playback', audioSessionStateSupported: false,
+      });
+      audio.dispatchEvent(new Event('playing'));
+      expect(player.getPlaybackSnapshot().nativeResumeCount).toBe(cycle + 1);
+    }
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-attempt')).toHaveLength(1);
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('does not count explicit Play or brief rebuffering as a native resumption', async () => {
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
+    const { player, audio } = await start();
+    audio.pause();
+    await player.play();
+    expect(player.getPlaybackSnapshot().nativeResumeCount).toBe(0);
+    audio.dispatchEvent(new Event('waiting'));
+    audio.currentTime += 1;
+    audio.dispatchEvent(new Event('timeupdate'));
+    expect(player.getPlaybackSnapshot().nativeResumeCount).toBe(0);
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-started').at(-1)!.details.nativePauseDurationMs).toBeNull();
+  });
+
+  it('reads optional decoder statistics and capture support without starting capture', async () => {
+    const { player, audio } = await start();
+    expect(player.getPlaybackSnapshot()).toMatchObject({ audioDecodedBytes: null, captureStreamSupported: false, visualizerAttached: false });
+    const capture = vi.fn();
+    Object.assign(audio, { webkitAudioDecodedByteCount: 4096, captureStream: capture });
+    expect(player.getPlaybackSnapshot()).toMatchObject({ audioDecodedBytes: 4096, captureStreamSupported: true });
+    expect(capture).not.toHaveBeenCalled();
+    Object.defineProperty(audio, 'webkitAudioDecodedByteCount', { get: () => { throw new Error('Statistics unavailable'); } });
+    expect(player.getPlaybackSnapshot().audioDecodedBytes).toBeNull();
+    expect(latest.isPlaying).toBe(true);
+    expect(audio.load).not.toHaveBeenCalled();
+  });
+
+  it('prints complete native-pause context even without the optional debug query', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const nativeSession = { type: 'auto' };
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: nativeSession });
+    const { audio } = await start(true);
+    audio.currentTime = 75;
+    audio.pause();
+    const paused = info.mock.calls.find(call => call[1] === 'playback-paused');
+    expect(typeof paused?.[2]).toBe('string');
+    expect(JSON.parse(paused![2])).toMatchObject({
+      timestamp: expect.any(String), source: 'native', nativePaused: true, currentTime: 75,
+      audioSessionType: 'playback', audioSessionState: null, audioSessionStateSupported: false,
+      resumePolicy: 'await-native-resume',
+    });
+    expect(nativeSession.type).toBe('playback');
+    expect(latest.hasPlayIntent).toBe(false);
+    expect(audio.play).toHaveBeenCalledOnce();
+  });
+
+  it('distinguishes user, Media Session and recovery play requests', async () => {
+    const { player, audio } = await start();
+    player.pause();
+    await player.play('media-session');
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-attempt').map(event => ({
+      trigger: event.details.trigger, explicit: event.details.explicit,
+    }))).toEqual([
+      { trigger: 'user', explicit: true },
+      { trigger: 'media-session', explicit: true },
+      { trigger: 'recovery', explicit: false },
+    ]);
+  });
+
   it('inspects the detached element without creating media or changing playback', async () => {
     controller = createShoutstreamPlayer({ meta: '' }, { logDiagnostics: false });
     expect(controller.getPlaybackSnapshot()).toMatchObject({
@@ -186,8 +275,10 @@ describe('structured player diagnostics', () => {
     expect(entries[0].details).toEqual({ reason: 'x'.repeat(160), readyState: 2, online: true });
     expect(Object.isFrozen(last)).toBe(true);
     expect(Object.isFrozen(last.details)).toBe(true);
-    expect(info).toHaveBeenCalledWith('[Rayan FM player]', 'playback-attempt', { reload: false, attempt: 1 });
-    expect(warn).toHaveBeenCalledWith('[Rayan FM player]', 'buffering', entries[0].details);
+    expect(info).toHaveBeenCalledWith('[Rayan FM player]', 'playback-attempt', expect.any(String));
+    expect(JSON.parse(info.mock.calls[0][2])).toMatchObject({ reload: false, attempt: 1, timestamp: expect.any(String) });
+    expect(warn).toHaveBeenCalledWith('[Rayan FM player]', 'buffering', expect.any(String));
+    expect(JSON.parse(warn.mock.calls[0][2])).toMatchObject(entries[0].details);
     expect(received).toHaveLength(3);
     (entries as unknown as unknown[]).push(last);
     expect(diagnostics.getEntries()).toHaveLength(2);

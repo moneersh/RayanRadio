@@ -17,7 +17,7 @@ const loadLibrary = () => library ??= import('shaka-player').then(({ default: sh
 function mimeType(source: string): string | undefined {
   // The provider's URLs have no extension. Avoid a MIME-discovery HTTP request
   // against a continuous stream, whose response never finishes.
-  if (source === SHOUTSTREAM_LINKS.stream || source === SHOUTSTREAM_LINKS.proxyStream) return 'audio/aac';
+  if (source === SHOUTSTREAM_LINKS.stream || source === SHOUTSTREAM_LINKS.directStream) return 'audio/aac';
   const extension = new URL(source).pathname.split('.').pop()?.toLowerCase();
   return ({ aac: 'audio/aac', mp3: 'audio/mpeg', m3u8: 'application/x-mpegurl', mpd: 'application/dash+xml', ogg: 'audio/ogg' } as Record<string, string>)[extension || ''];
 }

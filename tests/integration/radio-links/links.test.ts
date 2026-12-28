@@ -13,7 +13,7 @@ function provider(change?: (url: string) => Response | undefined) {
     requests.push({ url, init });
     const changed = change?.(url);
     if (changed) return changed;
-    if (url === SHOUTSTREAM_LINKS.stream || url === SHOUTSTREAM_LINKS.proxyStream) {
+    if (url === SHOUTSTREAM_LINKS.stream || url === SHOUTSTREAM_LINKS.directStream) {
       return new Response(new ReadableStream({
         pull(controller) { controller.enqueue(new Uint8Array(1024).fill(255)); },
         cancel() { canceledAudio = true; },
@@ -54,11 +54,11 @@ test('detects a successful HTTP response that contains an error page instead of 
   assert.deepEqual(result.failures.map(check => check.name), ['Live audio']);
 });
 
-test('detects a broken proxy while the primary audio remains available', async () => {
-  const fixture = provider(url => url === SHOUTSTREAM_LINKS.proxyStream
+test('detects a broken legacy direct route while the selected HTTPS service remains available', async () => {
+  const fixture = provider(url => url === SHOUTSTREAM_LINKS.directStream
     ? new Response(html, { headers: { 'content-type': 'text/html' } }) : undefined);
   const result = await checkShoutstreamLinks(fixture.fetcher);
-  assert.deepEqual(result.failures.map(check => check.name), ['Proxy audio']);
+  assert.deepEqual(result.failures.map(check => check.name), ['Legacy direct audio']);
 });
 
 test('rejects offline metadata and metadata that a website browser cannot read', async () => {

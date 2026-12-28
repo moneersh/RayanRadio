@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { installNewsRadio } from '../../src/features/radio/services/news-radio';
+import { STREAM_RECOVERY } from '../../src/features/radio/services/shoutstream-player';
 import { renderNewsWaveBackdrop, STATION_DIAL_WAVE } from '../../shared/station-hero.mjs';
 
 class NewsAudio extends EventTarget {
@@ -112,6 +113,22 @@ describe('News radio controls', () => {
     expect(NewsAudio.instances).toHaveLength(1);
     expect(button().textContent).toBe('Pause');
     button().click(); expect(audio.paused).toBe(true);
+  });
+
+  it('retains the selected HTTPS stream when the News player reconnects', async () => {
+    open();
+    anchor().click();
+    await flushPromises();
+    const audio = NewsAudio.instances[0];
+    const source = 'https://broadcast.shoutstream.co.uk/stream/8078';
+    expect(audio.src).toBe(source);
+    audio.error = { code: 2 };
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.src).toBe(source);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(NewsAudio.instances).toEqual([audio]);
   });
 
   it('supports Space on enhanced links and leaves modified navigation clicks alone', async () => {

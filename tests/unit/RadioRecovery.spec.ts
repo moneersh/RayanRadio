@@ -119,6 +119,160 @@ afterEach(() => {
 });
 
 describe('long-running live radio recovery', () => {
+  it('restarts a healthy advancing connection synchronously on the same audio element with its volume and mute', async () => {
+    const { player, audio } = await start();
+    audio.currentTime = 12;
+    audio.dispatchEvent(new Event('timeupdate'));
+    const source = audio.src;
+
+    const restarted = player.restart();
+    // The native request must stay inside the listener's button gesture.
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(RecoveryAudio.instances).toEqual([audio]);
+    expect(audio).toMatchObject({ src: source, volume: 0.37, muted: true });
+    await restarted;
+
+    expect(latest).toMatchObject({ isPlaying: true, hasPlayIntent: true, reconnectAttempts: 0, volume: 0.37, isMuted: true });
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-attempt').at(-1)?.details)
+      .toMatchObject({ reload: true, explicit: true, trigger: 'restart' });
+  });
+
+  it('keeps the currently working fallback route and resets its retry budget when restarted', async () => {
+    controller = createShoutstreamPlayer({
+      src: SHOUTSTREAM_LINKS.directStream,
+      fallbackSrcs: [SHOUTSTREAM_LINKS.stream],
+      meta: '',
+    }, {
+      volume: 0.31, muted: true,
+      onState: state => { latest = state; },
+    });
+    const player = controller;
+    await player.play();
+    const audio = RecoveryAudio.instances[0];
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(latest.reconnectAttempts).toBe(1);
+    audio.currentTime = 4;
+    audio.dispatchEvent(new Event('timeupdate'));
+
+    const restarted = player.restart();
+    expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
+    expect(audio.play).toHaveBeenCalledTimes(3);
+    expect(audio.load).toHaveBeenCalledTimes(2);
+    await restarted;
+    expect(latest).toMatchObject({ reconnectAttempts: 0, isPlaying: true, volume: 0.31, isMuted: true });
+    expect(RecoveryAudio.instances).toEqual([audio]);
+
+    // A fresh failure receives the initial retry delay rather than the old backoff.
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(4);
+    expect(latest.reconnectAttempts).toBe(1);
+  });
+
+  it('replaces a hung play immediately and prevents its old completion from reviving a paused restart', async () => {
+    let finishOld!: () => void;
+    RecoveryAudio.playResult = () => new Promise<void>(resolve => { finishOld = resolve; });
+    const player = setup();
+    const obsolete = player.play();
+    const audio = RecoveryAudio.instances[0];
+    RecoveryAudio.playResult = () => Promise.resolve();
+
+    const restarted = player.restart();
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    await restarted;
+    await obsolete;
+    expect(latest.isPlaying).toBe(true);
+    player.pause();
+    finishOld();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: false });
+    expect(audio.paused).toBe(true);
+    expect(RecoveryAudio.instances).toEqual([audio]);
+  });
+
+  it('cancels a pending retry when an immediate restart is requested', async () => {
+    const { player, audio } = await start();
+    audio.error = { code: 2 } as MediaError;
+    audio.dispatchEvent(new Event('error'));
+    expect(latest.isBuffering).toBe(true);
+
+    await player.restart();
+    await vi.advanceTimersByTimeAsync(2 * STREAM_RECOVERY.retryDelayMs);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(latest).toMatchObject({ isPlaying: true, reconnectAttempts: 0 });
+  });
+
+  it('cancels a hung restart and all delayed recovery when the listener presses Pause', async () => {
+    const { player, audio } = await start();
+    let finish!: () => void;
+    RecoveryAudio.playResult = () => new Promise<void>(resolve => { finish = resolve; });
+    const restarted = player.restart();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    player.pause();
+    finish();
+    await restarted;
+    await vi.advanceTimersByTimeAsync(10 * 60000);
+    expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: false });
+    expect(audio.paused).toBe(true);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('allows one explicit restart while audio focus remains interrupted and still honors Pause', async () => {
+    class RestartAudioSession extends EventTarget {
+      type = 'auto';
+      state: 'active' | 'interrupted' = 'active';
+    }
+    const original = Object.getOwnPropertyDescriptor(navigator, 'audioSession');
+    const session = new RestartAudioSession();
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session });
+    try {
+      const { player, audio } = await start();
+      session.state = 'interrupted';
+      session.dispatchEvent(new Event('statechange'));
+      audio.pause();
+      const restarted = player.restart();
+      expect(audio.load).toHaveBeenCalledOnce();
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      await restarted;
+      await vi.advanceTimersByTimeAsync(2 * STREAM_RECOVERY.playAttemptTimeoutMs);
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      expect(latest.isPlaying).toBe(false);
+      player.pause();
+      session.state = 'active';
+      session.dispatchEvent(new Event('statechange'));
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      expect(latest.hasPlayIntent).toBe(false);
+    } finally {
+      if (original) Object.defineProperty(navigator, 'audioSession', original);
+      else delete (navigator as Navigator & { audioSession?: RestartAudioSession }).audioSession;
+    }
+  });
+
+  it('does not revive a destroyed player when Restart is requested', async () => {
+    const { player, audio } = await start();
+    player.destroy();
+    controller = undefined;
+    const calls = { play: audio.play.mock.calls.length, pause: audio.pause.mock.calls.length, load: audio.load.mock.calls.length };
+    await player.restart();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledTimes(calls.play);
+    expect(audio.pause).toHaveBeenCalledTimes(calls.pause);
+    expect(audio.load).toHaveBeenCalledTimes(calls.load);
+    expect(audio.src).toBe('');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it.each(['paused', 'ended', 'error', 'waiting'])('does not confirm a fulfilled play promise while native output is %s', async state => {
     RecoveryAudio.playResult = () => {
       const audio = RecoveryAudio.instances[0];
@@ -185,6 +339,112 @@ describe('long-running live radio recovery', () => {
     expect(latest).toMatchObject({ isPlaying: true, isBuffering: false });
     expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(1);
     expect(audio.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a queued readyState3 playing event from cancelling the established buffer restart', async () => {
+    const { player, audio } = await start();
+    audio.currentTime = 41.25;
+    audio.dispatchEvent(new Event('timeupdate'));
+    const starts = player.getDiagnostics().filter(event => event.event === 'playback-started').length;
+    audio.readyState = 2;
+    audio.dispatchEvent(new Event('waiting'));
+    expect(latest).toMatchObject({ isPlaying: false, isBuffering: true, hasPlayIntent: true });
+
+    // HAVE_FUTURE_DATA can represent only a tiny refill while output is frozen.
+    audio.readyState = 3;
+    audio.dispatchEvent(new Event('playing'));
+    expect(audio.currentTime).toBe(41.25);
+    expect(latest).toMatchObject({ isPlaying: false, isBuffering: true, isLoading: true });
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-started')).toHaveLength(starts);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest).toMatchObject({ isPlaying: true, isBuffering: false });
+  });
+
+  it('retains the established buffer restart when small readyState3 clock progress returns', async () => {
+    const { audio } = await start();
+    audio.currentTime = 51.5;
+    audio.dispatchEvent(new Event('timeupdate'));
+    audio.readyState = 2;
+    audio.dispatchEvent(new Event('waiting'));
+    audio.readyState = 3;
+    audio.dispatchEvent(new Event('playing'));
+    audio.currentTime += 0.005;
+    audio.dispatchEvent(new Event('timeupdate'));
+    expect(latest).toMatchObject({ isPlaying: false, isBuffering: true });
+
+    audio.currentTime += 0.02;
+    audio.dispatchEvent(new Event('timeupdate'));
+    expect(latest).toMatchObject({ isPlaying: false, isBuffering: true, isLoading: true });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest).toMatchObject({ isPlaying: true, isBuffering: false, isLoading: false });
+  });
+
+  it('keeps a queued readyState4 playing event from cancelling an established buffer restart', async () => {
+    const { audio } = await start();
+    audio.currentTime = 23.75;
+    audio.dispatchEvent(new Event('timeupdate'));
+    audio.readyState = 2;
+    audio.dispatchEvent(new Event('waiting'));
+    audio.readyState = 4;
+    audio.dispatchEvent(new Event('playing'));
+
+    expect(audio.currentTime).toBe(23.75);
+    expect(latest).toMatchObject({ isPlaying: false, isBuffering: true, isLoading: true });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.currentTime).toBe(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest).toMatchObject({ isPlaying: true, isBuffering: false });
+  });
+
+  it('clears an old buffer baseline for Restart while retaining the fresh startup deadline until valid confirmation', async () => {
+    const { player, audio } = await start();
+    audio.currentTime = 60;
+    audio.dispatchEvent(new Event('timeupdate'));
+    audio.readyState = 2;
+    audio.dispatchEvent(new Event('waiting'));
+    let finishRestart!: () => void;
+    RecoveryAudio.playResult = () => {
+      audio.readyState = 2;
+      return new Promise<void>(resolve => { finishRestart = resolve; });
+    };
+    let settled = false;
+    const restarted = player.restart().then(() => { settled = true; });
+    expect(audio.currentTime).toBe(0);
+    audio.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.playAttemptTimeoutMs - 1);
+    expect(settled).toBe(false);
+    expect(latest).toMatchObject({ isPlaying: false, isLoading: true });
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+
+    // Fresh startup must not be compared with media time 60 from the old source.
+    audio.readyState = 3;
+    audio.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(0);
+    await restarted;
+    expect(settled).toBe(true);
+    expect(audio.currentTime).toBe(0);
+    expect(latest).toMatchObject({ isPlaying: true, isBuffering: false });
+    audio.currentTime += 0.25;
+    audio.dispatchEvent(new Event('timeupdate'));
+    finishRestart();
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs + 1);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
   });
 
   it('waits for native playing after an unready fulfilled promise without issuing another play request', async () => {
@@ -809,5 +1069,232 @@ describe('long-running live radio recovery', () => {
     expect(audio.load).toHaveBeenCalledTimes(2);
     expect(latest.isPlaying).toBe(true);
     expect(RecoveryAudio.instances).toEqual([audio]);
+  });
+});
+
+describe('automatic buffering restart', () => {
+  const progress = (audio: RecoveryAudio) => {
+    audio.readyState = 4;
+    audio.currentTime += 0.25;
+    audio.dispatchEvent(new Event('timeupdate'));
+  };
+  const buffer = (audio: RecoveryAudio, event = 'waiting') => {
+    audio.readyState = 2;
+    audio.dispatchEvent(new Event(event));
+  };
+
+  it.each(['waiting', 'stalled'])('opens one fresh media connection immediately after the first genuine %s underflow', async event => {
+    const { player, audio } = await start();
+    progress(audio);
+    buffer(audio, event);
+    expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: false, isBuffering: true });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(RecoveryAudio.instances).toEqual([audio]);
+    expect(audio).toMatchObject({ volume: 0.37, muted: true });
+    expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: true, reconnectAttempts: 1 });
+    expect(player.getDiagnostics().filter(entry => entry.event === 'playback-attempt').at(-1)?.details)
+      .toMatchObject({ reload: true, explicit: false, trigger: 'recovery' });
+    expect(player.getDiagnostics().filter(entry => entry.event === 'recovery-scheduled').at(-1)?.details)
+      .toMatchObject({ reason: 'buffering', delayMs: 0 });
+  });
+
+  it('coalesces duplicate waiting, stalled and queued playing events into one restart', async () => {
+    const { audio } = await start();
+    progress(audio);
+    buffer(audio);
+    buffer(audio, 'stalled');
+    buffer(audio);
+    audio.readyState = 3;
+    audio.dispatchEvent(new Event('playing'));
+    buffer(audio, 'stalled');
+    audio.readyState = 4;
+    audio.dispatchEvent(new Event('playing'));
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest.reconnectAttempts).toBe(1);
+  });
+
+  it('ignores queued waiting with enough data but restarts if a subsequent event confirms an underflow', async () => {
+    const { audio } = await start();
+    progress(audio);
+    audio.dispatchEvent(new Event('waiting'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).not.toHaveBeenCalled();
+    // The later event can expose the underflow before the clock advances.
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+  });
+
+  it('completes the required restart even if queued media progress arrives before its timer', async () => {
+    const { audio } = await start();
+    progress(audio);
+    buffer(audio);
+    progress(audio);
+    audio.dispatchEvent(new Event('playing'));
+    expect(latest.isPlaying).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest).toMatchObject({ isPlaying: true, reconnectAttempts: 1 });
+  });
+
+  it.each(['before the underflow', 'after scheduling its restart'])('retains the required reload when connectivity changes %s', async phase => {
+    const { audio } = await start();
+    progress(audio);
+    if (phase === 'after scheduling its restart') buffer(audio);
+    online = false;
+    window.dispatchEvent(new Event('offline'));
+    if (phase === 'before the underflow') buffer(audio);
+    // Native progress while offline must not cancel the requested fresh load.
+    progress(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).not.toHaveBeenCalled();
+
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest).toMatchObject({ isPlaying: true, reconnectAttempts: 1 });
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.maxRetryDelayMs);
+    expect(audio.load).toHaveBeenCalledOnce();
+  });
+
+  it('excludes startup waiting and requires actual media progress before automatic buffering restarts', async () => {
+    RecoveryAudio.playResult = () => {
+      const audio = RecoveryAudio.instances[0];
+      audio.readyState = 2;
+      audio.dispatchEvent(new Event('waiting'));
+      audio.dispatchEvent(new Event('waiting'));
+      return Promise.resolve();
+    };
+    const player = setup();
+    await player.play();
+    const audio = RecoveryAudio.instances[0];
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).not.toHaveBeenCalled();
+    audio.readyState = 4;
+    audio.dispatchEvent(new Event('playing'));
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).not.toHaveBeenCalled();
+
+    RecoveryAudio.playResult = () => Promise.resolve();
+    progress(audio);
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+  });
+
+  it("excludes the fresh load's own waiting and rearms only after new media progress", async () => {
+    const { audio } = await start();
+    progress(audio);
+    RecoveryAudio.playResult = () => {
+      audio.readyState = 2;
+      audio.dispatchEvent(new Event('waiting'));
+      audio.dispatchEvent(new Event('stalled'));
+      audio.dispatchEvent(new Event('waiting'));
+      return Promise.resolve();
+    };
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    audio.readyState = 4;
+    audio.dispatchEvent(new Event('playing'));
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+
+    RecoveryAudio.playResult = () => Promise.resolve();
+    progress(audio);
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledTimes(2);
+    expect(audio.play).toHaveBeenCalledTimes(3);
+    expect(latest.reconnectAttempts).toBe(2);
+  });
+
+  it.each(['pause', 'destroy'])('cancels a queued buffering restart when the listener requests %s', async action => {
+    const { player, audio } = await start();
+    progress(audio);
+    buffer(audio);
+    if (action === 'pause') player.pause();
+    else player.destroy();
+    const loadsAfterAction = audio.load.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * 60000);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).toHaveBeenCalledTimes(loadsAfterAction);
+    expect(player.getPlaybackSnapshot().wantedPlaying).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['before the underflow', 'after scheduling its restart'])('honors native audio focus interruption %s', async phase => {
+    class BufferAudioSession extends EventTarget {
+      type = 'auto';
+      state: 'active' | 'interrupted' = 'active';
+    }
+    const original = Object.getOwnPropertyDescriptor(navigator, 'audioSession');
+    const session = new BufferAudioSession();
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session });
+    try {
+      const { audio } = await start();
+      progress(audio);
+      if (phase === 'after scheduling its restart') buffer(audio);
+      session.state = 'interrupted';
+      session.dispatchEvent(new Event('statechange'));
+      buffer(audio);
+      buffer(audio, 'stalled');
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.load).not.toHaveBeenCalled();
+      expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: true });
+    } finally {
+      controller?.destroy();
+      controller = undefined;
+      if (original) Object.defineProperty(navigator, 'audioSession', original);
+      else Reflect.deleteProperty(navigator, 'audioSession');
+    }
+  });
+
+  it('clears an old progress marker when the listener pauses and starts a new session', async () => {
+    const { player, audio } = await start();
+    progress(audio);
+    player.pause();
+    await player.play();
+    const loadsAfterPlay = audio.load.mock.calls.length;
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledTimes(loadsAfterPlay);
+
+    progress(audio);
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledTimes(loadsAfterPlay + 1);
+  });
+
+  it('spends the existing retry budget instead of granting repeated buffering unlimited restarts', async () => {
+    const { audio } = await start();
+    for (let attempt = 1; attempt <= STREAM_RECOVERY.maxReconnectAttempts; attempt++) {
+      progress(audio);
+      buffer(audio);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(audio.load).toHaveBeenCalledTimes(attempt);
+      expect(latest).toMatchObject({ isPlaying: true, hasPlayIntent: true, reconnectAttempts: attempt });
+    }
+    progress(audio);
+    buffer(audio);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(audio.play).toHaveBeenCalledTimes(1 + STREAM_RECOVERY.maxReconnectAttempts);
+    expect(audio.load).toHaveBeenCalledTimes(STREAM_RECOVERY.maxReconnectAttempts);
+    expect(latest).toMatchObject({ status: 'pressPlay', hasPlayIntent: false, reconnectAttempts: 5 });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

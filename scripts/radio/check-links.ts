@@ -64,7 +64,7 @@ export async function checkShoutstreamLinks(fetcher: typeof fetch = fetch) {
       checks.push({ name, ok: false, detail: error instanceof Error ? error.message : 'Request failed' });
     }
   };
-  for (const [name, url] of [['Live audio', SHOUTSTREAM_LINKS.stream], ['Proxy audio', SHOUTSTREAM_LINKS.proxyStream]]) {
+  for (const [name, url] of [['Live audio', SHOUTSTREAM_LINKS.stream], ['Legacy direct audio', SHOUTSTREAM_LINKS.directStream]]) {
     await inspect(name, async () => {
       const response = await request(url);
       if (!/^audio\//i.test(response.headers.get('content-type') || '')) {

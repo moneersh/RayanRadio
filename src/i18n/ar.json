@@ -131,6 +131,7 @@
     "addStreamUrl": "البث غير متاح",
     "couldNotPlay": "تعذر تشغيل البث",
     "play": "تشغيل",
+    "restart": "إعادة تشغيل البث المباشر",
     "pause": "إيقاف",
     "cancelPlayback": "إلغاء التشغيل",
     "stop": "توقف",

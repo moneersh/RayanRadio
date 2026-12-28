@@ -65,10 +65,13 @@ export function createPlayerDiagnostics(options: PlayerDiagnosticsOptions = {}) 
   const write = (entry: PlayerDiagnosticEvent) => {
     if (!shouldLog) return;
     try {
-      if (entry.level === "error") console.error("[Rayan FM player]", entry.event, entry.details);
-      else if (entry.level === "warn") console.warn("[Rayan FM player]", entry.event, entry.details);
+      // A complete line survives copied Safari/Chrome logs without requiring
+      // expansion of a lazily inspected object in the remote console.
+      const line = JSON.stringify({ timestamp: entry.timestamp, ...entry.details });
+      if (entry.level === "error") console.error("[Rayan FM player]", entry.event, line);
+      else if (entry.level === "warn") console.warn("[Rayan FM player]", entry.event, line);
       // eslint-disable-next-line no-console -- Structured player diagnostics are intentionally emitted to the browser console.
-      else console.info("[Rayan FM player]", entry.event, entry.details);
+      else console.info("[Rayan FM player]", entry.event, line);
     } catch {
       /* Console access must never affect native playback. */
     }
