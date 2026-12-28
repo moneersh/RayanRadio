@@ -6,8 +6,9 @@ import { usePlayerStore } from '../stores/usePlayerStore';
 export function useRadioToggle(idleLabel: () => string) {
   const playerStore = usePlayerStore();
   const { t } = useI18n();
-  const radioActive = computed(() => Boolean(playerStore.hasPlayIntent || playerStore.isPlaying || playerStore.isLoading));
-  const radioConnecting = computed(() => Boolean(playerStore.isLoading));
+  const radioActive = computed(() => Boolean(!playerStore.isAwaitingNativeResume
+    && (playerStore.hasPlayIntent || playerStore.isPlaying || playerStore.isLoading)));
+  const radioConnecting = computed(() => Boolean(!playerStore.isAwaitingNativeResume && playerStore.isLoading));
   const radioActionLabel = computed(() => playerStore.isPlaying
     ? t('player.pause')
     : radioActive.value ? t('player.cancelPlayback') : idleLabel());

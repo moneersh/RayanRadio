@@ -47,6 +47,17 @@ class PhoneMetadata {
   constructor(init: MediaMetadataInit = {}) { Object.assign(this, init); }
 }
 
+function advanceMedia(audio: PhoneAudio) {
+  const media = audio as PhoneAudio & { currentTime: number; readyState: number; ended: boolean };
+  Object.assign(media, { readyState: 4, ended: false });
+  if (!Number.isFinite(media.currentTime)) {
+    media.currentTime = 0;
+    media.dispatchEvent(new Event('timeupdate'));
+  }
+  media.currentTime += 0.25;
+  media.dispatchEvent(new Event('timeupdate'));
+}
+
 describe('radio lock-screen integration', () => {
   let wrapper: VueWrapper | undefined;
   let handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
@@ -157,6 +168,9 @@ describe('radio lock-screen integration', () => {
     expect(session.playbackState).toBe('paused');
     handlers.get('play')?.({ action: 'play' }); await flushPromises();
     expect(audio.paused).toBe(false);
+    expect(store.isPlaying).toBe(false);
+    advanceMedia(audio);
+    expect(store.isPlaying).toBe(true);
     expect(session.playbackState).toBe('playing');
     expect(PhoneAudio.instances).toHaveLength(1);
     wrapper!.unmount(); wrapper = undefined;
@@ -164,7 +178,7 @@ describe('radio lock-screen integration', () => {
     expect(session.playbackState).toBe('none');
   });
 
-  it('preserves browser-owned state across two foreground interruptions and retains system Play and Stop', async () => {
+  it('reloads each foreground native resume while retaining browser-owned state and system Play and Stop', async () => {
     const { store } = await open();
     await store.playLiveStream(); await flushPromises();
     const audio = PhoneAudio.instances[0];
@@ -187,7 +201,7 @@ describe('radio lock-screen integration', () => {
       window.dispatchEvent(new Event('online'));
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.advanceTimersByTimeAsync(2000);
-      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.play).toHaveBeenCalledTimes(1 + interruption);
       expect(store.isPlaying).toBe(false);
 
       // Only a real native resume changes website playback back to playing.
@@ -196,13 +210,18 @@ describe('radio lock-screen integration', () => {
       audio.dispatchEvent(new Event('playing'));
       await flushPromises();
       expect(document.visibilityState).toBe('visible');
+      expect(store.isPlaying).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(audio.play).toHaveBeenCalledTimes(2 + interruption);
+      expect(audio.load).toHaveBeenCalledTimes(1 + interruption);
+      expect(audio.src).toBe('https://broadcast.shoutstream.co.uk/stream/8078');
+      advanceMedia(audio);
       expect(store.isPlaying).toBe(true);
       expect(session.playbackState).toBe('playing');
       expect(setPlaybackState).not.toHaveBeenCalled();
       expect(handlers.get('pause')).toBeNull();
-      expect(audio.play).toHaveBeenCalledOnce();
       expect(audio.pause).not.toHaveBeenCalled();
-      expect(audio.load).not.toHaveBeenCalled();
+      expect(PhoneAudio.instances).toEqual([audio]);
     }
 
     handlers.get('stop')?.({ action: 'stop' });
@@ -212,9 +231,11 @@ describe('radio lock-screen integration', () => {
     expect(audio.pause).toHaveBeenCalledOnce();
     handlers.get('play')?.({ action: 'play' });
     await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
-    expect(audio.play).toHaveBeenCalledTimes(2);
-    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(4);
+    expect(audio.load).toHaveBeenCalledTimes(3);
     expect(setPlaybackState).not.toHaveBeenCalled();
     expect(PhoneAudio.instances).toEqual([audio]);
   });
@@ -241,6 +262,33 @@ describe('radio lock-screen integration', () => {
     expect(audio.play).toHaveBeenCalledOnce();
     expect(audio.load).not.toHaveBeenCalled();
     expect(PhoneAudio.instances).toEqual([audio]);
+  });
+
+  it('keeps an explicit system Pause stopped when an older unknown interruption resumes late', async () => {
+    const { store } = await open();
+    await store.playLiveStream(); await flushPromises();
+    const audio = PhoneAudio.instances[0];
+    audio.pause();
+    await flushPromises();
+    expect(store.hasPlayIntent).toBe(true);
+    expect(handlers.get('pause')).toBeTypeOf('function');
+    systemPause(audio);
+    expect(store.hasPlayIntent).toBe(false);
+
+    audio.paused = false;
+    audio.dispatchEvent(new Event('play'));
+    audio.dispatchEvent(new Event('playing'));
+    await flushPromises();
+    expect(audio.paused).toBe(true);
+    expect(store.hasPlayIntent).toBe(false);
+    expect(store.isPlaying).toBe(false);
+    expect(audio.load).not.toHaveBeenCalled();
+
+    handlers.get('play')?.({ action: 'play' });
+    await flushPromises();
+    advanceMedia(audio);
+    expect(store.isPlaying).toBe(true);
+    expect(audio.play).toHaveBeenCalledTimes(2);
   });
 
   it('retains the last reported title when the hidden page suspends public status polling', async () => {
@@ -272,12 +320,14 @@ describe('radio lock-screen integration', () => {
     handlers.get('play')?.({ action: 'play' });
     expect(audio.play).toHaveBeenCalledTimes(3);
     await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(session.playbackState).toBe('playing');
     expect(PhoneAudio.instances).toEqual([audio]);
   });
 
-  it('accepts Android native call resumption without the optional Audio Session API', async () => {
+  it('opens a fresh connection on Android native call resumption without the optional Audio Session API', async () => {
     expect('audioSession' in navigator).toBe(false);
     const { store } = await open();
     await store.playLiveStream(); await flushPromises();
@@ -297,10 +347,16 @@ describe('radio lock-screen integration', () => {
     audio.dispatchEvent(new Event('play'));
     audio.dispatchEvent(new Event('playing'));
     await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.src).toBe('https://broadcast.shoutstream.co.uk/stream/8078');
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(session.playbackState).toBe('playing');
-    expect(audio.play).toHaveBeenCalledOnce();
-    expect(audio.load).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
     expect(PhoneAudio.instances).toEqual([audio]);
   });
 
@@ -322,6 +378,8 @@ describe('radio lock-screen integration', () => {
     await flushPromises();
     expect(hidden).toBe(true);
     expect(audio.paused).toBe(false);
+    expect(store.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(session.playbackState).toBe('playing');
     expect(PhoneAudio.instances).toEqual([audio]);
@@ -348,6 +406,10 @@ describe('radio lock-screen integration', () => {
     expect(hidden).toBe(true);
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledTimes(2);
+    Object.assign(audio, { currentTime: 0, readyState: 4, ended: false });
+    audio.dispatchEvent(new Event('timeupdate'));
+    Object.assign(audio, { currentTime: 0.25 });
+    audio.dispatchEvent(new Event('timeupdate'));
     expect(store.isPlaying).toBe(true);
     expect(session.playbackState).toBe('playing');
     expect(PhoneAudio.instances).toEqual([audio]);

@@ -52,6 +52,7 @@ const countriesShareUrl = computed(() => new URL(
 ).href);
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
 const liveStatus = computed(() => {
+  if (playerStore.isAwaitingNativeResume) return t("player.paused");
   if (playerStore.status && !["ready", "loadingInfo"].includes(playerStore.status)) {
     return t(`player.${playerStore.status}`);
   }

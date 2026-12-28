@@ -60,7 +60,7 @@ export function installNewsRadio(document: Document = window.document) {
   const render = (next: ShoutstreamPlaybackState) => {
     state = next;
     preferences.persist(next);
-    const active = next.isPlaying || next.hasPlayIntent;
+    const active = !next.isAwaitingNativeResume && (next.isPlaying || next.hasPlayIntent);
     const label = active ? next.isLoading ? t.cancel : t.pause : t.listen;
     for (const control of controls) {
       control.setAttribute('aria-pressed', String(active));

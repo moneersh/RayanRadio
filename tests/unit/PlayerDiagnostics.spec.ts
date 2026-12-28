@@ -65,6 +65,10 @@ async function start(logDiagnostics = false) {
   await controller.play();
   return { player: controller, audio: DiagnosticAudio.instances[0] };
 }
+const advanceMedia = (audio: DiagnosticAudio) => {
+  audio.currentTime += 0.25;
+  audio.dispatchEvent(new Event('timeupdate'));
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -96,7 +100,7 @@ afterEach(() => {
 });
 
 describe('structured player diagnostics', () => {
-  it('records three native resumptions with pause durations and native state without reconnecting', async () => {
+  it('records fresh buffering and confirmed playback for every native resumption while preserving pause timing', async () => {
     let monotonic = 1000;
     vi.spyOn(performance, 'now').mockImplementation(() => monotonic);
     Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
@@ -106,12 +110,26 @@ describe('structured player diagnostics', () => {
       monotonic += 1000;
       audio.currentTime += 10;
       audio.pause();
+      expect(player.getPlaybackSnapshot()).toMatchObject({ wantedPlaying: true, recovering: true, paused: true });
+      expect(latest).toMatchObject({ isPlaying: false, hasPlayIntent: true, isAwaitingNativeResume: true });
       const pauseDuration = 10000 + cycle * 1000;
       monotonic += pauseDuration;
-      // Native playback returns on the same connection; no controller Play.
+      const eventOffset = player.getDiagnostics().length;
+      // A native Play signal requires a fresh load on the same element.
       await audio.play();
-      const resumed = player.getDiagnostics().filter(event => event.event === 'playback-started').at(-1)!;
+      expect(player.getPlaybackSnapshot().recovering).toBe(true);
+      expect(latest.isAwaitingNativeResume).toBe(false);
+      expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(cycle);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(audio.currentTime).toBe(0);
+      expect(audio.load).toHaveBeenCalledTimes(cycle + 1);
+      const pendingEvents = player.getDiagnostics().slice(eventOffset);
+      expect(pendingEvents.some(event => event.event === 'buffering')).toBe(true);
+      expect(pendingEvents.some(event => event.event === 'playback-started' || event.event === 'recovery-succeeded')).toBe(false);
+      advanceMedia(audio);
+      const resumed = player.getDiagnostics().filter(event => event.event === 'recovery-succeeded').at(-1)!;
       expect(resumed.details).toMatchObject({
+        reason: 'native-pause',
         nativeResumeCount: cycle + 1, nativePauseDurationMs: pauseDuration,
         nativePaused: false, currentTime: audio.currentTime, readyState: 4,
         networkState: 2, bufferedAhead: 90 - audio.currentTime, errorCode: null,
@@ -120,8 +138,10 @@ describe('structured player diagnostics', () => {
       audio.dispatchEvent(new Event('playing'));
       expect(player.getPlaybackSnapshot().nativeResumeCount).toBe(cycle + 1);
     }
-    expect(player.getDiagnostics().filter(event => event.event === 'playback-attempt')).toHaveLength(1);
-    expect(audio.load).not.toHaveBeenCalled();
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-attempt')).toHaveLength(4);
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-started')).toHaveLength(4);
+    expect(audio.play).toHaveBeenCalledTimes(7);
+    expect(audio.load).toHaveBeenCalledTimes(3);
   });
 
   it('does not count explicit Play or brief rebuffering as a native resumption', async () => {
@@ -129,12 +149,13 @@ describe('structured player diagnostics', () => {
     const { player, audio } = await start();
     audio.pause();
     await player.play();
+    advanceMedia(audio);
     expect(player.getPlaybackSnapshot().nativeResumeCount).toBe(0);
     audio.dispatchEvent(new Event('waiting'));
     audio.currentTime += 1;
     audio.dispatchEvent(new Event('timeupdate'));
     expect(player.getPlaybackSnapshot().nativeResumeCount).toBe(0);
-    expect(player.getDiagnostics().filter(event => event.event === 'playback-started').at(-1)!.details.nativePauseDurationMs).toBeNull();
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded').at(-1)!.details.nativePauseDurationMs).toBeNull();
   });
 
   it('reads optional decoder statistics and capture support without starting capture', async () => {
@@ -162,10 +183,11 @@ describe('structured player diagnostics', () => {
     expect(JSON.parse(paused![2])).toMatchObject({
       timestamp: expect.any(String), source: 'native', nativePaused: true, currentTime: 75,
       audioSessionType: 'playback', audioSessionState: null, audioSessionStateSupported: false,
-      resumePolicy: 'await-native-resume',
+      resumePolicy: 'await-native-resume', recovering: true,
     });
     expect(nativeSession.type).toBe('playback');
-    expect(latest.hasPlayIntent).toBe(false);
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(controller!.getPlaybackSnapshot().recovering).toBe(true);
     expect(audio.play).toHaveBeenCalledOnce();
   });
 
@@ -312,6 +334,10 @@ describe('structured player diagnostics', () => {
     const pending = controller.play();
     await vi.advanceTimersByTimeAsync((failFirst ? STREAM_RECOVERY.retryDelayMs : 0) + 725);
     await pending;
+    if (failFirst) {
+      expect(controller.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(0);
+      advanceMedia(DiagnosticAudio.instances[0]);
+    }
     const starts = controller.getDiagnostics().filter(event => event.event === 'playback-started');
     expect(starts).toHaveLength(1);
     expect(starts[0].details).toMatchObject({ startupMs: failFirst ? 1725 : 725, confirmedPlayback: true });
@@ -343,6 +369,8 @@ describe('structured player diagnostics', () => {
       .toMatchObject({ reason: 'media-error', attempt: 1, delayMs: STREAM_RECOVERY.retryDelayMs, online: true });
 
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
+    expect(controller.getDiagnostics().some(entry => entry.event === 'recovery-succeeded')).toBe(false);
+    advanceMedia(audio);
     expect(controller.getDiagnostics().find(entry => entry.event === 'recovery-succeeded')?.details)
       .toMatchObject({ reason: 'media-error', attempts: 1 });
     expect(latest.isPlaying).toBe(true);
@@ -385,6 +413,8 @@ describe('structured player diagnostics', () => {
     const { audio } = await start();
     session.change('interrupted');
     session.change('active');
+    expect(controller?.getDiagnostics().some(event => event.event === 'recovery-succeeded')).toBe(false);
+    advanceMedia(audio);
     expect(controller?.getDiagnostics().find(event => event.event === 'recovery-succeeded')?.details)
       .toMatchObject({ reason: 'interruption', attempts: 0 });
     expect(latest).toMatchObject({ isPlaying: true, reconnectAttempts: 0 });
@@ -407,6 +437,8 @@ describe('structured player diagnostics', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(controller?.getDiagnostics().find(entry => entry.event === 'recovery-succeeded')?.details)
       .toMatchObject({ reason: 'interruption' });

@@ -30,6 +30,11 @@ class Metadata {
   constructor(init: MediaMetadataInit) { Object.assign(this, init); }
 }
 
+function advanceMedia(audio: NewsAudio) {
+  audio.currentTime += 0.25;
+  audio.dispatchEvent(new Event('timeupdate'));
+}
+
 describe('News radio controls', () => {
   let cleanup: (() => void) | undefined;
   let handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
@@ -157,8 +162,12 @@ describe('News radio controls', () => {
     expect(handlers.get('pause')).toBeNull();
     systemPause(audio); await flushPromises();
     expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(audio.paused).toBe(true);
     handlers.get('play')?.({ action: 'play' }); await flushPromises();
     expect(audio.paused).toBe(false); expect(NewsAudio.instances).toHaveLength(1);
+    expect(handlers.get('pause')).toBeTypeOf('function');
+    advanceMedia(audio);
+    expect(handlers.get('pause')).toBeNull();
     const cached = new PageTransitionEvent('pagehide', { persisted: true }); window.dispatchEvent(cached);
     expect(audio.paused).toBe(false);
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
@@ -166,7 +175,7 @@ describe('News radio controls', () => {
     expect(document.getElementById('news-radio-player')?.hidden).toBe(true);
   });
 
-  it('keeps browser-owned state across two foreground interruptions and retains system Play and Stop', async () => {
+  it('reloads each foreground native resume while retaining browser-owned state and system Play and Stop', async () => {
     open(); await flushPromises(); anchor().click(); await flushPromises();
     const audio = NewsAudio.instances[0];
     expect(document.visibilityState).toBe('visible');
@@ -183,7 +192,7 @@ describe('News radio controls', () => {
       window.dispatchEvent(new Event('online'));
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.advanceTimersByTimeAsync(2000);
-      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.play).toHaveBeenCalledTimes(1 + interruption);
       expect(button().getAttribute('aria-pressed')).toBe('false');
 
       audio.paused = false;
@@ -192,12 +201,17 @@ describe('News radio controls', () => {
       await flushPromises();
       expect(document.visibilityState).toBe('visible');
       expect(button().getAttribute('aria-pressed')).toBe('true');
+      expect(handlers.get('pause')).toBeTypeOf('function');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(audio.load).toHaveBeenCalledTimes(1 + interruption);
+      expect(audio.play).toHaveBeenCalledTimes(2 + interruption);
+      expect(audio.src).toBe('https://broadcast.shoutstream.co.uk/stream/8078');
+      advanceMedia(audio);
       expect(session.playbackState).toBe('playing');
       expect(setPlaybackState).not.toHaveBeenCalled();
       expect(handlers.get('pause')).toBeNull();
       expect(audio.pause).not.toHaveBeenCalled();
-      expect(audio.play).toHaveBeenCalledOnce();
-      expect(audio.load).not.toHaveBeenCalled();
+      expect(NewsAudio.instances).toEqual([audio]);
     }
 
     handlers.get('stop')?.({ action: 'stop' });
@@ -206,10 +220,31 @@ describe('News radio controls', () => {
     expect(audio.pause).toHaveBeenCalledOnce();
     handlers.get('play')?.({ action: 'play' });
     await flushPromises();
+    expect(handlers.get('pause')).toBeTypeOf('function');
+    advanceMedia(audio);
     expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(audio.play).toHaveBeenCalledTimes(4);
+    expect(audio.load).toHaveBeenCalledTimes(3);
+    expect(setPlaybackState).not.toHaveBeenCalled();
+    expect(NewsAudio.instances).toEqual([audio]);
+  });
+
+  it('resumes an awaiting native pause with one tap on the News play control', async () => {
+    open(); anchor().click(); await flushPromises();
+    const audio = NewsAudio.instances[0];
+    const source = audio.src;
+    audio.pause();
+    await flushPromises();
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(button().textContent).toBe('Listen Live');
+    button().click();
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.load).toHaveBeenCalledOnce();
-    expect(setPlaybackState).not.toHaveBeenCalled();
+    await flushPromises();
+    expect(audio.paused).toBe(false);
+    advanceMedia(audio);
+    expect(handlers.get('pause')).toBeNull();
+    expect(audio.src).toBe(source);
     expect(NewsAudio.instances).toEqual([audio]);
   });
 

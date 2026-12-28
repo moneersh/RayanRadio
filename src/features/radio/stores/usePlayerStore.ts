@@ -13,6 +13,7 @@ export interface PlayerController {
 export interface PlayerState {
   isPlaying: boolean;
   hasPlayIntent: boolean;
+  isAwaitingNativeResume: boolean;
   isLive: boolean;
   isLoading: boolean;
   currentTrack: { title: string; image?: string } | null;
@@ -40,6 +41,7 @@ export const usePlayerStore = defineStore("player", {
   state: (): PlayerState => ({
     isPlaying: false,
     hasPlayIntent: false,
+    isAwaitingNativeResume: false,
     isLive: true,
     isLoading: false,
     currentTrack: null,
@@ -74,6 +76,7 @@ export const usePlayerStore = defineStore("player", {
       activeController = null;
       this.isPlaying = false;
       this.hasPlayIntent = false;
+      this.isAwaitingNativeResume = false;
       this.isLoading = false;
       this.isLive = true;
       this.currentTrack = null;
@@ -89,6 +92,7 @@ export const usePlayerStore = defineStore("player", {
     updatePlayback(update: PlaybackUpdate) {
       if (update.isPlaying !== undefined) this.isPlaying = update.isPlaying;
       if (update.hasPlayIntent !== undefined) this.hasPlayIntent = update.hasPlayIntent;
+      if (update.isAwaitingNativeResume !== undefined) this.isAwaitingNativeResume = update.isAwaitingNativeResume;
       if (update.isLoading !== undefined) this.isLoading = update.isLoading;
       if (update.isLive !== undefined) this.isLive = update.isLive;
       if (update.isMuted !== undefined) this.isMuted = update.isMuted;
@@ -123,6 +127,7 @@ export const usePlayerStore = defineStore("player", {
       activeController?.pause();
       this.isPlaying = false;
       this.hasPlayIntent = false;
+      this.isAwaitingNativeResume = false;
       this.isLoading = false;
       this.status = "paused";
       this.isBuffering = false;

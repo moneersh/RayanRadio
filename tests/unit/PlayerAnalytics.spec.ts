@@ -51,7 +51,7 @@ describe('radio performance analytics', () => {
     });
   });
 
-  it.each(['stalled', 'buffering'])('records %s retry, success duration and exhausted recovery for recovery-rate comparisons', reason => {
+  it.each(['stalled', 'buffering', 'native-pause', 'resume', 'restart'])('records %s retry, success duration and exhausted recovery for recovery-rate comparisons', reason => {
     trackRadioPlaybackDiagnostic(diagnostic('recovery-scheduled', { reason, attempt: 2, delayMs: 2000, online: true }));
     trackRadioPlaybackDiagnostic(diagnostic('recovery-succeeded', { reason, attempts: 2, downtimeMs: 4250 }));
     trackRadioPlaybackDiagnostic(diagnostic('recovery-exhausted', { reason: 'network-error', attempts: 5, online: true }));
@@ -60,6 +60,12 @@ describe('radio performance analytics', () => {
       ['radio_recovery_success', expect.objectContaining({ recovery_attempts: 2, recovery_ms: 4250, reason })],
       ['radio_recovery_exhausted', expect.objectContaining({ recovery_attempts: 5, reason: 'network-error', online: true })],
     ]);
+  });
+
+  it('counts recovery success once when it is followed by its playback-started confirmation', () => {
+    trackRadioPlaybackDiagnostic(diagnostic('recovery-succeeded', { reason: 'restart', attempts: 1, downtimeMs: 1500 }));
+    trackRadioPlaybackDiagnostic(diagnostic('playback-started', { confirmedPlayback: true, recoveryConfirmation: true }));
+    expect(gtag.mock.calls.map(call => call[1])).toEqual(['radio_recovery_success']);
   });
 
   it('counts autoplay rejection once and omits duplicate terminal UI summaries', () => {

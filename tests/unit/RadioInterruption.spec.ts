@@ -53,6 +53,10 @@ let controller: ShoutstreamPlayerController | undefined;
 let latest: ShoutstreamPlaybackState;
 let session: PhoneAudioSession;
 let restoreSession: (() => void) | undefined;
+const advanceMedia = (audio: InterruptedAudio) => {
+  audio.currentTime += 0.25;
+  audio.dispatchEvent(new Event('timeupdate'));
+};
 
 async function start() {
   controller = createShoutstreamPlayer({ meta: '' }, { onState: state => { latest = state; } });
@@ -118,12 +122,13 @@ describe('phone-call interruption recovery', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.load).toHaveBeenCalledOnce();
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
 
-  it('commits an unconfirmed native pause without changing its category or recovering on page and network events', async () => {
-    const { audio } = await start();
+  it('retains recovery intent after an unconfirmed native pause without guessing that playback may resume', async () => {
+    const { player, audio } = await start();
     // The old progress clock must not cause a reconnect during classification.
     vi.setSystemTime(Date.now() + STREAM_RECOVERY.stallTimeoutMs + 1);
     audio.pause();
@@ -134,20 +139,26 @@ describe('phone-call interruption recovery', () => {
     expect(audio.play).toHaveBeenCalledOnce();
     expect(audio.load).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(latest.hasPlayIntent).toBe(false);
+    expect(latest.hasPlayIntent).toBe(true);
     expect(session.type).toBe('playback');
-    session.change('interrupted');
-    session.change('active');
+    expect(player.getPlaybackSnapshot().recovering).toBe(true);
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-scheduled').at(-1)?.details)
+      .toMatchObject({ reason: 'native-pause', waitingForNativeResume: true, delayMs: null });
     for (const event of ['focus', 'online', 'pageshow']) window.dispatchEvent(new Event(event));
     document.dispatchEvent(new Event('visibilitychange'));
     await vi.advanceTimersByTimeAsync(60000);
     expect(audio.play).toHaveBeenCalledOnce();
     expect(audio.load).not.toHaveBeenCalled();
 
-    // Committing an ordinary pause must not disable a new native/headset Play.
+    // Browser-owned resumption can proceed without a website playback request.
     await audio.play();
+    expect(latest.isPlaying).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(latest.hasPlayIntent).toBe(true);
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(1);
   });
 
   it('keeps the owned playback category through two native pause and resume cycles without interruption state', async () => {
@@ -161,16 +172,20 @@ describe('phone-call interruption recovery', () => {
     expect(writes).toEqual(['playback']);
     for (let cycle = 0; cycle < 2; cycle++) {
       audio.pause();
-      expect(latest).toMatchObject({ hasPlayIntent: false, isPlaying: false });
+      expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: false });
       expect(nativeSession.type).toBe('playback');
       for (const event of ['focus', 'online', 'pageshow']) window.dispatchEvent(new Event(event));
       document.dispatchEvent(new Event('visibilitychange'));
       await vi.advanceTimersByTimeAsync(60000);
-      expect(audio.play).toHaveBeenCalledTimes(cycle + 1);
-      expect(audio.load).not.toHaveBeenCalled();
-      // This models an actual native resume signal; the controller does not
-      // infer that a phone call ended or request playback itself.
+      expect(audio.play).toHaveBeenCalledTimes(1 + cycle * 2);
+      expect(audio.load).toHaveBeenCalledTimes(cycle);
+      // A native resume always replaces the old resource before the new
+      // connection's clock can confirm recovery.
       await audio.play();
+      expect(latest.isPlaying).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(audio.load).toHaveBeenCalledTimes(cycle + 1);
+      advanceMedia(audio);
       expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: true });
       expect(nativeSession.type).toBe('playback');
       expect(writes).toEqual(['playback']);
@@ -178,6 +193,80 @@ describe('phone-call interruption recovery', () => {
     player.pause();
     expect(nativeSession.type).toBe('auto');
     expect(writes).toEqual(['playback', 'auto']);
+  });
+
+  it('buffers a fresh connection for every hidden native pause and resume even with healthy buffered audio', async () => {
+    const nativeSession = { type: 'auto' };
+    const { player, audio } = await startWithoutInterruptionState(nativeSession);
+    player.setVolume(0.37);
+    player.setMuted(true);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    audio.currentTime = 42;
+    advanceMedia(audio);
+
+    for (const pauseMs of [2708, 3541, 6094, 15206]) {
+      audio.pause();
+      expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: false });
+      expect(player.getPlaybackSnapshot().recovering).toBe(true);
+      await vi.advanceTimersByTimeAsync(pauseMs);
+      const completedBeforeResume = player.getDiagnostics().filter(event => event.event === 'recovery-succeeded').length;
+      const eventsBeforeResume = player.getDiagnostics().length;
+      await audio.play();
+      expect(audio.readyState).toBe(4);
+      expect(latest.isPlaying).toBe(false);
+      // Queued events and progress on the old buffered resource cannot cancel
+      // the required fresh connection or create multiple reload requests.
+      audio.dispatchEvent(new Event('play'));
+      audio.dispatchEvent(new Event('playing'));
+      advanceMedia(audio);
+      expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(completedBeforeResume);
+      await vi.advanceTimersByTimeAsync(0);
+      const pendingEvents = player.getDiagnostics().slice(eventsBeforeResume);
+      const buffered = pendingEvents.findIndex(event => event.event === 'buffering');
+      const scheduled = pendingEvents.findIndex(event => event.event === 'recovery-scheduled' && event.details.delayMs === 0);
+      expect(buffered).toBeGreaterThanOrEqual(0);
+      expect(scheduled).toBeGreaterThan(buffered);
+      expect(pendingEvents.some(event => event.event === 'playback-started' || event.event === 'recovery-succeeded')).toBe(false);
+      expect(audio.currentTime).toBe(0);
+      advanceMedia(audio);
+      expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: true, volume: 0.37, isMuted: true });
+      expect(player.getPlaybackSnapshot().recovering).toBe(false);
+      const completedEvents = player.getDiagnostics().slice(eventsBeforeResume);
+      const recovered = completedEvents.findIndex(event => event.event === 'recovery-succeeded');
+      const started = completedEvents.findIndex(event => event.event === 'playback-started');
+      expect(recovered).toBeGreaterThan(scheduled);
+      expect(started).toBeGreaterThan(recovered);
+    }
+
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-scheduled'
+      && event.details.waitingForNativeResume === true)).toHaveLength(4);
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(4);
+    expect(player.getDiagnostics().filter(event => event.event === 'playback-started')).toHaveLength(5);
+    expect(audio.play).toHaveBeenCalledTimes(9);
+    expect(audio.load).toHaveBeenCalledTimes(4);
+    expect(InterruptedAudio.instances).toEqual([audio]);
+    expect(nativeSession.type).toBe('playback');
+  });
+
+  it('retries a stationary ready native resume after its fill deadline and succeeds only after progress', async () => {
+    const { player, audio } = await startWithoutInterruptionState({ type: 'auto' });
+    audio.pause();
+    await vi.advanceTimersByTimeAsync(3000);
+    await audio.play();
+    expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.bufferingTimeoutMs - 1);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-succeeded')).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(audio.load).toHaveBeenCalledTimes(2);
+    expect(audio.play).toHaveBeenCalledTimes(4);
+    expect(latest.isPlaying).toBe(false);
+    advanceMedia(audio);
+    expect(latest.isPlaying).toBe(true);
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(1);
   });
 
   it.each(['user', 'media-session'] as const)('restores the category on an explicit %s Pause after an unclassified native pause', async source => {
@@ -258,6 +347,8 @@ describe('phone-call interruption recovery', () => {
       await player.play();
       expect(audio.play).toHaveBeenCalledTimes(2);
       expect(audio.load).toHaveBeenCalledOnce();
+      expect(latest.isPlaying).toBe(false);
+      advanceMedia(audio);
       expect(latest.isPlaying).toBe(true);
     } finally { bridge.destroy(); }
   });
@@ -268,36 +359,41 @@ describe('phone-call interruption recovery', () => {
     await vi.advanceTimersByTimeAsync(100);
     if (source === 'native') await audio.play();
     else await player.play();
+    await vi.advanceTimersByTimeAsync(0);
+    advanceMedia(audio);
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs + 1);
     expect(latest.isPlaying).toBe(true);
     expect(latest.hasPlayIntent).toBe(true);
     expect(audio.paused).toBe(false);
-    expect(audio.play).toHaveBeenCalledTimes(2);
-    expect(audio.load).toHaveBeenCalledTimes(source === 'native' ? 0 : 1);
+    expect(audio.play).toHaveBeenCalledTimes(source === 'native' ? 3 : 2);
+    expect(audio.load).toHaveBeenCalledOnce();
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
 
-  it('preserves native output that resumes during classification without delivering media events', async () => {
-    const { audio } = await start();
+  it('checks recovery progress when native output resumes during classification without media events', async () => {
+    const { player, audio } = await start();
     audio.pause();
     await vi.advanceTimersByTimeAsync(100);
     // Safari can restore output before its queued play/playing/timeupdate events.
     audio.paused = false;
     audio.currentTime += 1;
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs);
+    expect(latest.isPlaying).toBe(false);
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-succeeded')).toBe(false);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(latest.hasPlayIntent).toBe(true);
     expect(session.type).toBe('playback');
-    expect(audio.play).toHaveBeenCalledOnce();
-    expect(audio.load).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
 
-  it('keeps native pause immediate when the browser has no Audio Session state', async () => {
+  it('waits for native resume when the browser has no Audio Session state', async () => {
     Object.defineProperty(navigator, 'audioSession', { configurable: true, value: undefined });
     const { audio } = await start();
     audio.pause();
-    expect(latest.hasPlayIntent).toBe(false);
+    expect(latest.hasPlayIntent).toBe(true);
     expect(latest.isPlaying).toBe(false);
     window.dispatchEvent(new Event('online'));
     document.dispatchEvent(new Event('visibilitychange'));
@@ -329,6 +425,64 @@ describe('phone-call interruption recovery', () => {
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.load).toHaveBeenCalledOnce();
     expect(latest.hasPlayIntent).toBe(true);
+    advanceMedia(audio);
+    expect(latest.isPlaying).toBe(true);
+  });
+
+  it('immediately replaces an unready native resume during classification before filling the fresh connection', async () => {
+    const { player, audio } = await start();
+    audio.pause();
+    audio.paused = false;
+    audio.readyState = 2;
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs);
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-scheduled'
+      && event.details.reason === 'native-pause' && event.details.delayMs === 0)).toBe(true);
+    // Fake timers defer a zero-delay task created inside the grace callback to
+    // the next millisecond, matching a subsequent event-loop turn.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: false });
+    audio.readyState = 4;
+    advanceMedia(audio);
+    expect(latest.isPlaying).toBe(true);
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(1);
+  });
+
+  it.each(['focus', 'online'])('reconciles a missed native Play on %s and waits for new clock progress', async event => {
+    const { player, audio } = await startWithoutInterruptionState({ type: 'auto' });
+    audio.pause();
+    expect(latest.isAwaitingNativeResume).toBe(true);
+    audio.paused = false;
+    window.dispatchEvent(new Event(event));
+    expect(latest).toMatchObject({ isAwaitingNativeResume: false, isPlaying: false, hasPlayIntent: true });
+    expect(player.getPlaybackSnapshot().recovering).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(player.getDiagnostics().some(entry => entry.event === 'recovery-succeeded')).toBe(false);
+    advanceMedia(audio);
+    expect(latest.isPlaying).toBe(true);
+    expect(player.getDiagnostics().filter(entry => entry.event === 'recovery-succeeded')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+  });
+
+  it('retries a stationary native connection after audio focus returns without a waiting event', async () => {
+    const { player, audio } = await start();
+    session.change('interrupted');
+    // Native output remains unpaused and ready, but its clock never resumes.
+    session.change('active');
+    expect(latest).toMatchObject({ hasPlayIntent: true, isPlaying: false });
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.bufferingTimeoutMs - 1);
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-succeeded')).toBe(false);
+    advanceMedia(audio);
+    expect(player.getDiagnostics().filter(event => event.event === 'recovery-succeeded')).toHaveLength(1);
     expect(latest.isPlaying).toBe(true);
   });
 
@@ -346,6 +500,7 @@ describe('phone-call interruption recovery', () => {
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.load).toHaveBeenCalledOnce();
     expect(latest.hasPlayIntent).toBe(true);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
   });
 
@@ -368,12 +523,13 @@ describe('phone-call interruption recovery', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.load).toHaveBeenCalledOnce();
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
 
-  it('preserves healthy native playback when the browser resumes before reporting the active session', async () => {
-    const { audio } = await start();
+  it('replaces healthy buffered native playback after a pause even when it resumes before the active session event', async () => {
+    const { player, audio } = await start();
     session.change('interrupted');
     audio.pause();
     audio.paused = false;
@@ -382,8 +538,12 @@ describe('phone-call interruption recovery', () => {
     audio.dispatchEvent(new Event('play'));
     audio.dispatchEvent(new Event('playing'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(audio.play).toHaveBeenCalledOnce();
-    expect(audio.load).not.toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.currentTime).toBe(0);
+    expect(player.getDiagnostics().some(event => event.event === 'buffering')).toBe(true);
+    expect(player.getDiagnostics().some(event => event.event === 'recovery-succeeded')).toBe(false);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
   });
 
@@ -421,7 +581,37 @@ describe('phone-call interruption recovery', () => {
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.paused).toBe(false);
+    expect(latest.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
+    expect(InterruptedAudio.instances).toEqual([audio]);
+  });
+
+  it.each(['user', 'media-session'] as const)('blocks a late native resume after %s Pause before the native pause event arrives', async source => {
+    const nativeSession = { type: 'auto' };
+    const { player, audio } = await startWithoutInterruptionState(nativeSession);
+    const stream = audio.src;
+    // The platform changed the native property, but its pause event is queued.
+    audio.paused = true;
+    player.pause(source);
+    expect(latest.hasPlayIntent).toBe(false);
+    expect(nativeSession.type).toBe('auto');
+    audio.paused = false;
+    audio.dispatchEvent(new Event('play'));
+    audio.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.nativePauseGraceMs + 1);
+    expect(audio.paused).toBe(true);
+    expect(latest).toMatchObject({ hasPlayIntent: false, isPlaying: false });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(audio.load).not.toHaveBeenCalled();
+
+    await player.play();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(latest.isPlaying).toBe(false);
+    advanceMedia(audio);
+    expect(latest.isPlaying).toBe(true);
+    expect(audio.src).toBe(stream);
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
 
@@ -436,29 +626,32 @@ describe('phone-call interruption recovery', () => {
     expect(latest.isPlaying).toBe(false);
   });
 
-  it('honors an ordinary native pause when no phone interruption is reported', async () => {
-    const { audio } = await start();
+  it('keeps native-pause recovery pending when inactive and active states do not confirm an interruption', async () => {
+    const { player, audio } = await start();
     audio.pause();
     session.change('inactive');
     session.change('active');
     await vi.advanceTimersByTimeAsync(60000);
-    expect(latest.hasPlayIntent).toBe(false);
+    expect(latest.hasPlayIntent).toBe(true);
+    expect(player.getPlaybackSnapshot().recovering).toBe(true);
     expect(audio.play).toHaveBeenCalledOnce();
     expect(audio.load).not.toHaveBeenCalled();
   });
 
-  it('reopens the live connection on an explicit resume after a long pause', async () => {
+  it('reopens the live connection on an explicit resume after a long pause and confirms progress', async () => {
     const { player, audio } = await start();
     player.pause();
     await vi.advanceTimersByTimeAsync(31 * 60000);
     await player.play();
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(latest.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
 
-  it('reconnects on listener Play when the native pause notification has not reached JavaScript', async () => {
+  it('recovers on listener Play after a delayed native pause notification and waits for progress', async () => {
     const { player, audio } = await start();
     // iOS can change native playback while background event delivery is delayed.
     audio.paused = true;
@@ -467,6 +660,8 @@ describe('phone-call interruption recovery', () => {
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.paused).toBe(false);
+    expect(latest.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(InterruptedAudio.instances).toEqual([audio]);
   });
@@ -484,6 +679,7 @@ describe('phone-call interruption recovery', () => {
     session.change('active');
     await vi.advanceTimersByTimeAsync(0);
     expect(audio.load).toHaveBeenCalledOnce();
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
   });
 

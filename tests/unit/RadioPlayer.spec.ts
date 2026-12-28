@@ -42,6 +42,13 @@ let wrapper: VueWrapper | undefined;
 let restoreAudioSession: (() => void) | undefined;
 const fetchMetadata = vi.fn();
 const removeMotionListener = vi.fn();
+function advanceMedia(audio: RadioAudio) {
+  // These UI fixtures expose a native clock only when the test models output.
+  Object.assign(audio, { currentTime: 0, readyState: 4, ended: false });
+  audio.dispatchEvent(new Event('timeupdate'));
+  Object.assign(audio, { currentTime: 0.25 });
+  audio.dispatchEvent(new Event('timeupdate'));
+}
 
 function setup(initialMuted = false) {
   const pinia = createPinia();
@@ -135,7 +142,7 @@ describe('native radio player', () => {
     expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
   });
 
-  it('checks native playback when a site Listen action arrives before a delayed pause notification', async () => {
+  it('recovers a site Listen action after a delayed native pause notification and waits for progress', async () => {
     const { store } = setup();
     await store.playLiveStream();
     const audio = RadioAudio.instances[0];
@@ -145,6 +152,8 @@ describe('native radio player', () => {
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(audio.paused).toBe(false);
+    expect(store.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(RadioAudio.instances).toEqual([audio]);
   });
@@ -213,6 +222,8 @@ describe('native radio player', () => {
     expect(playerLink.element.closest('.card')?.querySelector('h3')?.textContent?.trim()).toBe('Rayan Player');
     expect(playerLink.text()).toBe(en.player.openPlayer);
     await openPlayer();
+    expect(store.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(RadioAudio.instances).toEqual([audio]);
     expect(audio.src).toBe(SHOUTSTREAM_LINKS.stream);
@@ -270,6 +281,7 @@ describe('native radio player', () => {
     expect(audio.play).toHaveBeenCalledTimes(1);
     expect(window.AudioContext).not.toHaveBeenCalled();
     await store.playLiveStream();
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(audio.play).toHaveBeenCalledTimes(2);
     expect(RadioAudio.instances).toHaveLength(1);
@@ -308,7 +320,7 @@ describe('native radio player', () => {
     expect(RadioAudio.instances).toHaveLength(1);
   });
 
-  it('honors an OS pause and does not automatically restart when the page returns to the foreground', async () => {
+  it('keeps recovery intent through an OS pause and waits for native resume instead of foreground events', async () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     const { store, player } = setup();
     await store.playLiveStream();
@@ -316,6 +328,7 @@ describe('native radio player', () => {
     audio.pause();
     await flushPromises();
     expect(store.isPlaying).toBe(false);
+    expect(store.hasPlayIntent).toBe(true);
     expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
     expect(player.get('.player-play').attributes('aria-label')).toBe(en.player.play);
     visibility.mockReturnValue('hidden');
@@ -331,6 +344,12 @@ describe('native radio player', () => {
     audio.dispatchEvent(new Event('play'));
     audio.dispatchEvent(new Event('playing'));
     await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.src).toBe('https://broadcast.shoutstream.co.uk/stream/8078');
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
   });
 
@@ -353,7 +372,7 @@ describe('native radio player', () => {
     expect(RadioAudio.instances).toHaveLength(1);
   });
 
-  it('clears loading intent on an OS pause while play is pending and ignores obsolete queued pause events after resume', async () => {
+  it('retains recovery intent on an OS pause while play is pending and ignores obsolete pause events after resume', async () => {
     let finish!: () => void;
     RadioAudio.playResult = () => new Promise<void>(resolve => { finish = resolve; });
     const { store, player } = setup();
@@ -363,10 +382,12 @@ describe('native radio player', () => {
     finish();
     await pending;
     expect(store.isLoading).toBe(false);
+    expect(store.hasPlayIntent).toBe(true);
     expect(player.get('.player-play').attributes('aria-pressed')).toBe('false');
     RadioAudio.playResult = () => Promise.resolve();
     await store.playLiveStream();
     audio.dispatchEvent(new Event('pause'));
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(audio.paused).toBe(false);
   });
@@ -387,6 +408,7 @@ describe('native radio player', () => {
     expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.src).toBe(stream);
     expect(RadioAudio.instances).toHaveLength(1);
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
   });
 
@@ -414,7 +436,7 @@ describe('native radio player', () => {
     const audio = Object.assign(RadioAudio.instances[0], { currentTime: 12, readyState: 4, ended: false });
     audio.pause();
     expect(store.isPlaying).toBe(false);
-    expect(store.hasPlayIntent).toBe(false);
+    expect(store.hasPlayIntent).toBe(true);
     expect(session.type).toBe('playback');
     await vi.advanceTimersByTimeAsync(60000);
     expect(audio.play).toHaveBeenCalledOnce();
@@ -423,6 +445,12 @@ describe('native radio player', () => {
     audio.dispatchEvent(new Event('play'));
     audio.dispatchEvent(new Event('playing'));
     await flushPromises();
+    expect(store.isPlaying).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.src).toBe('https://broadcast.shoutstream.co.uk/stream/8078');
+    advanceMedia(audio);
     expect(store.isPlaying).toBe(true);
     expect(session.type).toBe('playback');
     store.stop();

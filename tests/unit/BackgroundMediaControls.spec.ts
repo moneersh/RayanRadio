@@ -69,6 +69,10 @@ let player: ShoutstreamPlayerController | undefined;
 let bridge: ReturnType<typeof createRadioMediaSession> | undefined;
 let latest: ShoutstreamPlaybackState;
 let hidden: boolean;
+const advanceMedia = (audio: BackgroundAudio) => {
+  audio.currentTime += 0.25;
+  audio.dispatchEvent(new Event('timeupdate'));
+};
 let handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
 let session: {
   metadata: MediaMetadata | null;
@@ -153,6 +157,8 @@ describe.each([
     expect(audio.play).toHaveBeenCalledTimes(3);
     expect(audio.load).toHaveBeenCalledTimes(2);
     await flushPromises();
+    expect(latest.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(latest.isPlaying).toBe(true);
     expect(session.playbackState).toBe('playing');
     expect(hidden).toBe(true);
@@ -217,13 +223,15 @@ describe.each([
         expect(audio.play).toHaveBeenCalledTimes(2);
         expect(audio.load).toHaveBeenCalledOnce();
         await flushPromises();
+        expect(latest.isPlaying).toBe(false);
+        advanceMedia(audio);
         expect(latest.isPlaying).toBe(true);
         expect(session.playbackState).toBe('playing');
         expect(BackgroundAudio.instances).toEqual([audio]);
       },
     );
 
-    it('preserves a native resume when focus returns without a statechange callback', async () => {
+    it('replaces a natively resumed connection when focus returns without a statechange callback', async () => {
       const { audio } = await start();
       const phoneSession = (navigator as Navigator & { audioSession: ActiveAudioSession }).audioSession;
       phoneSession.change('interrupted');
@@ -233,9 +241,14 @@ describe.each([
       hidden = false;
       document.dispatchEvent(new Event('visibilitychange'));
       await flushPromises();
+      expect(latest.isPlaying).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      expect(audio.load).toHaveBeenCalledOnce();
+      expect(audio.src).toBe('https://broadcast.shoutstream.co.uk/stream/8078');
+      advanceMedia(audio);
       expect(latest.isPlaying).toBe(true);
-      expect(audio.play).toHaveBeenCalledOnce();
-      expect(audio.load).not.toHaveBeenCalled();
+      expect(BackgroundAudio.instances).toEqual([audio]);
     });
 
     it('does not resume on page restoration until focus is active, or after the listener cancels', async () => {
@@ -307,6 +320,7 @@ describe.each([
       expect(audio.load).toHaveBeenCalledOnce();
       expect(audio.paused).toBe(false);
       await flushPromises();
+      advanceMedia(audio);
       expect(latest.isPlaying).toBe(true);
       expect(session.playbackState).toBe('playing');
       expect(hidden).toBe(true);

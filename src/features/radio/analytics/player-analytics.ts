@@ -23,6 +23,9 @@ export function trackRadioPlaybackDiagnostic(event: PlayerDiagnosticEvent): void
 
   switch (event.event) {
     case 'playback-started':
+      // Recovery has its own success event. The accompanying native-started
+      // confirmation must not count the same recovery as another listener Play.
+      if (details.recoveryConfirmation === true) return;
       name = 'radio_play';
       if (typeof details.startupMs === 'number') metrics.startup_ms = details.startupMs;
       break;

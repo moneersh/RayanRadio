@@ -44,7 +44,8 @@ const hasLiveBroadcastTitle = computed(() => isLiveBroadcastTitle(broadcastTitle
 const trackTitle = computed(() => broadcastTitle.value || playback.value?.currentTrack?.title || t("player.liveStream"));
 const artist = computed(() => playback.value?.artist || stationName.value);
 const statusLabel = computed(() => t(`player.${playback.value?.status || "ready"}`));
-const wantsPlayback = computed(() => Boolean(playback.value?.isPlaying || playback.value?.hasPlayIntent));
+const wantsPlayback = computed(() => Boolean(!playback.value?.isAwaitingNativeResume
+  && (playback.value?.isPlaying || playback.value?.hasPlayIntent)));
 const canRestart = computed(() => Boolean(playback.value?.hasPlayIntent || playback.value?.mode === 'error'));
 const effectiveVolume = computed(() => playerStore.isMuted ? 0 : playerStore.volume);
 const artwork = computed(() => {

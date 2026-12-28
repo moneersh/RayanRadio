@@ -13,7 +13,7 @@ export interface RadioDiagnosticParameters {
 }
 
 const RADIO_DIAGNOSTIC_REASONS = new Set([
-  'waiting', 'stalled', 'buffering', 'interruption', 'media-error', 'media-error-1', 'media-error-2',
+  'waiting', 'stalled', 'buffering', 'interruption', 'native-pause', 'resume', 'restart', 'media-error', 'media-error-1', 'media-error-2',
   'media-error-3', 'media-error-4', 'media-error-unknown', 'ended', 'network-error',
   'play-rejected', 'playback', 'online', 'offline', 'missing-stream-url',
   'NotAllowedError', 'NotSupportedError', 'NetworkError', 'AbortError', 'PlaybackError', 'Error',

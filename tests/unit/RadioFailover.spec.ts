@@ -58,6 +58,10 @@ const fail = (audio: FailoverAudio, code = 2) => {
   audio.error = { code } as MediaError;
   audio.dispatchEvent(new Event('error'));
 };
+const advanceMedia = (audio: FailoverAudio) => {
+  audio.currentTime += 0.25;
+  audio.dispatchEvent(new Event('timeupdate'));
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -92,6 +96,8 @@ describe('native radio route failover', () => {
     expect(audio.src).toBe(proxy);
     expect(FailoverAudio.instances).toEqual([audio]);
     expect(audio).toMatchObject({ volume: 0.43, muted: true });
+    expect(state.isPlaying).toBe(false);
+    advanceMedia(audio);
     expect(state).toMatchObject({ isPlaying: true, hasPlayIntent: true, reconnectAttempts: 1 });
 
     const progress = setInterval(() => {
@@ -116,6 +122,7 @@ describe('native radio route failover', () => {
     expect(state.hasPlayIntent).toBe(true);
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.retryDelayMs);
     expect(FailoverAudio.instances[0].src).toBe(proxy);
+    advanceMedia(FailoverAudio.instances[0]);
     expect(state).toMatchObject({ isPlaying: true, status: 'onAir' });
   });
 
@@ -135,17 +142,29 @@ describe('native radio route failover', () => {
     expect(state).toMatchObject({ isPlaying: true, reconnectAttempts: 0 });
   });
 
-  it('uses the existing bounded backoff across both routes when neither responds', async () => {
+  it('continues retrying both routes with capped delays until the listener pauses', async () => {
     const routes: string[] = [];
+    const attemptsAt: number[] = [];
     FailoverAudio.result = src => {
       routes.push(src);
+      attemptsAt.push(Date.now());
       return Promise.reject(new DOMException('Network failure', 'NetworkError'));
     };
-    await setup().play();
+    const player = setup();
+    await player.play();
     await vi.advanceTimersByTimeAsync(120000);
-    expect(routes).toEqual([primary, proxy, primary, proxy, primary, proxy]);
-    expect(state).toMatchObject({ status: 'pressPlay', hasPlayIntent: false, reconnectAttempts: 5 });
+    expect(routes.length).toBeGreaterThan(6);
+    expect(routes.every((route, index) => route === (index % 2 ? proxy : primary))).toBe(true);
+    expect(attemptsAt.slice(-3).map((time, index, times) => index ? time - times[index - 1] : 0).slice(1))
+      .toEqual([STREAM_RECOVERY.maxRetryDelayMs, STREAM_RECOVERY.maxRetryDelayMs]);
+    expect(state).toMatchObject({ status: 'reconnecting', hasPlayIntent: true, isPlaying: false });
+    expect(state.reconnectAttempts).toBeGreaterThan(5);
     expect(FailoverAudio.instances).toHaveLength(1);
+    const requestsBeforePause = routes.length;
+    player.pause();
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(routes).toHaveLength(requestsBeforePause);
+    expect(state).toMatchObject({ status: 'paused', hasPlayIntent: false });
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -173,6 +192,7 @@ describe('native radio route failover', () => {
     await vi.advanceTimersByTimeAsync(STREAM_RECOVERY.playAttemptTimeoutMs + STREAM_RECOVERY.retryDelayMs);
     const audio = FailoverAudio.instances[0];
     expect(audio.src).toBe(proxy);
+    advanceMedia(audio);
     expect(state.isPlaying).toBe(true);
     finish();
     await pending;
@@ -207,6 +227,7 @@ describe('native radio route failover', () => {
     window.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(0);
     expect(audio.src).toBe(proxy);
+    advanceMedia(audio);
     expect(state.isPlaying).toBe(true);
   });
 
@@ -221,7 +242,8 @@ describe('native radio route failover', () => {
       '//example.com/stream', 'https://example.com/stream#fragment', 'https://example.com/stream with space',
     ] }).play();
     await vi.advanceTimersByTimeAsync(120000);
-    expect(routes).toEqual([primary, proxy, primary, proxy, primary, proxy]);
+    expect(routes.length).toBeGreaterThan(6);
+    expect(routes.every((route, index) => route === (index % 2 ? proxy : primary))).toBe(true);
   });
 
   it('keeps a custom stream isolated when no fallback was explicitly configured', async () => {
@@ -233,7 +255,7 @@ describe('native radio route failover', () => {
     };
     await setup({ src: custom, fallbackSrcs: undefined }).play();
     await vi.advanceTimersByTimeAsync(120000);
-    expect(routes).toHaveLength(6);
+    expect(routes.length).toBeGreaterThan(6);
     expect(new Set(routes)).toEqual(new Set([custom]));
   });
 });
