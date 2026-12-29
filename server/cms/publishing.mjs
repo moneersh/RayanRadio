@@ -99,7 +99,7 @@ function text(value, max, required = false, singleLine = false) {
 }
 
 function content(input, updating) {
-  only(input, [...FIELDS, ...(updating ? ['revision'] : [])]);
+  only(input, [...FIELDS, ...(updating ? ['revision', 'translation'] : [])]);
   if (updating) revision(input.revision);
   if (!validSlug(input.slug)) fail('invalid_slug');
   if (!Array.isArray(input.channels) || !input.channels.length || input.channels.length > CHANNELS.length
@@ -276,6 +276,16 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
       return { ...translated, status: 'current', sourceLanguage, hash };
     } catch { return { ...emptyTranslation(opposite(sourceLanguage), 'failed'), sourceLanguage, hash }; }
   };
+  const prepareManualTranslation = async (value, translation, current) => {
+    const fields = ['language', 'title', 'summary', 'body', 'author'];
+    if (!object(translation) || Object.keys(translation).some(key => !fields.includes(key)) || !validTranslation(translation)) fail('invalid_translation');
+    if (!await currentTranslation(current)) fail('translation_required', 409);
+    const sourceLanguage = detectArticleLanguage(sourceText(value));
+    const hash = await sourceHash(value, sourceLanguage);
+    if (sourceLanguage !== current.source_language || hash !== current.translation_source_hash) fail('translation_source_changed', 409);
+    if (translation.language !== opposite(sourceLanguage)) fail('invalid_translation');
+    return { ...translation, status: 'current', sourceLanguage, hash };
+  };
   const requireTranslation = async row => {
     if (!opposite(row.source_language)) fail('language_required', 409);
     if (!await currentTranslation(row)) fail('translation_required', 409);
@@ -314,7 +324,8 @@ export function createPublishingCenter({ now = Date.now, provider, translate = t
     if (current.deleted_at !== null) fail('deleted', 409);
     if (current.state !== 'draft' && !(options?.allowReviewEdit === true && ['review', 'approved'].includes(current.state))) fail('draft_required', 409);
     const removeAt = Object.hasOwn(input, 'removeAt') ? removalTime(input.removeAt, at) : current.remove_at;
-    const translated = await prepareTranslation(env, value, current);
+    const translated = Object.hasOwn(input, 'translation')
+      ? await prepareManualTranslation(value, input.translation, current) : await prepareTranslation(env, value, current);
     const access = authorization(options);
     await mutate(env, [statement(env, `UPDATE cms_publishing_posts SET title=?,slug=?,summary=?,body=?,image_url=?,author=?,
       facebook_caption=?,instagram_caption=?,channels_json=?,state='draft',approved_revision=NULL,approved_at=NULL,approved_by=NULL,

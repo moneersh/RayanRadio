@@ -190,6 +190,99 @@ test('non-text edits reuse the saved translation while any original text edit re
   assert.equal(saved.translation.status, 'failed');
 });
 
+test('manual corrections preserve either source language and survive unrelated saves without AI', async t => {
+  for (const arabic of [false, true]) await t.test(arabic ? 'Arabic source' : 'English source', async t => {
+    const f = fixture(); t.after(f.close);
+    const source = draft(arabic ? { title: 'خبر من الإذاعة', summary: 'ملخص الخبر.', body: 'تفاصيل الخبر الأصلي من إذاعة الريان.', author: 'فريق التحرير' } : {});
+    let saved = await f.create(source);
+    const hash = f.sqlite.prepare('SELECT translation_source_hash FROM cms_publishing_posts WHERE id=?').get(saved.id).translation_source_hash;
+    const translation = { language: arabic ? 'en' : 'ar', title: arabic ? 'Corrected station news' : 'عنوان مصحح',
+      summary: '', body: arabic ? '**Reviewed** article.\n\n[Source](https://example.com/)' : '**محتوى مصحح**\n\n[المصدر](https://example.com/)', author: '' };
+    const ai = f.env.AI; delete f.env.AI;
+    saved = await f.center.update(f.env, saved.id, { ...source, revision: saved.revision, translation }, actor);
+    assert.deepEqual(saved.translation, { ...translation, status: 'current' });
+    for (const key of ['title', 'summary', 'body', 'author']) assert.equal(saved[key], source[key] || '');
+    saved = await f.center.update(f.env, saved.id, { ...source, slug: 'changed-route', revision: saved.revision, facebookCaption: 'Custom social caption' }, actor);
+    assert.deepEqual(saved.translation, { ...translation, status: 'current' });
+    assert.equal(f.sqlite.prepare('SELECT translation_source_hash FROM cms_publishing_posts WHERE id=?').get(saved.id).translation_source_hash, hash);
+    assert.equal(f.translationCalls.length, 1);
+    f.env.AI = ai;
+    saved = await f.center.update(f.env, saved.id, { ...source, revision: saved.revision,
+      body: arabic ? 'تفاصيل جديدة بعد تصحيح النص الأصلي في الإذاعة.' : 'A new source article after correcting the original.' }, actor);
+    assert.equal(f.translationCalls.length, 2);
+    assert.notEqual(saved.translation.body, translation.body);
+  });
+});
+
+test('manual translation input rejects unsupported fields, malformed text and every translated field limit', async t => {
+  const f = fixture(); t.after(f.close);
+  const saved = await f.create(), count = f.auditCount();
+  const translation = { language: 'ar', title: 'عنوان مصحح', summary: '', body: 'نص الخبر المصحح.', author: '' };
+  const invalid = [null, [], 'replacement', { ...translation, status: 'current' }, { ...translation, hash: 'forged' },
+    { ...translation, language: 'en' }, { ...translation, language: 'fr' }, { ...translation, title: '' }, { ...translation, body: ' \n\t' },
+    { ...translation, summary: undefined }, { ...translation, author: null }, { ...translation, title: 'First\nSecond' },
+    { ...translation, summary: 'First\tSecond' }, { ...translation, author: 'First\rSecond' }, { ...translation, body: 'Text\u0000' },
+    ...Object.entries({ title: 720, summary: 1280, body: 80000, author: 480 }).map(([key, maximum]) => ({ ...translation, [key]: 'a'.repeat(maximum + 1) }))];
+  for (const value of invalid) {
+    await assert.rejects(f.center.update(f.env, saved.id, draft({ revision: saved.revision, translation: value }), actor), errorCode('invalid_translation'));
+  }
+  assert.equal(f.auditCount(), count); assert.equal(f.translationCalls.length, 1);
+  assert.deepEqual((await f.center.get(f.env, saved.id)).translation, saved.translation);
+  await assert.rejects(f.create({ slug: 'manual-create', translation }), errorCode('invalid_input'));
+  const boundary = { language: 'ar', title: 'ع'.repeat(720), summary: 'ع'.repeat(1280), body: 'ع'.repeat(79997) + '\n\tع', author: 'ع'.repeat(480) };
+  const corrected = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, translation: boundary }), actor);
+  assert.deepEqual(corrected.translation, { ...boundary, status: 'current' });
+});
+
+test('manual corrections require the current generated translation and an unchanged source', async t => {
+  const f = fixture(); t.after(f.close);
+  const source = draft({ summary: 'Original summary.', author: 'Editorial team' });
+  const saved = await f.create(source), count = f.auditCount();
+  const translation = { language: 'ar', title: 'عنوان مصحح', summary: '', body: 'نص مصحح.', author: '' };
+  for (const change of [{ title: 'Changed title' }, { summary: 'Changed summary.' }, { body: 'A changed source body.' },
+    { author: 'A different author' }, { title: 'عنوان عربي', body: 'نص أصلي مختلف باللغة العربية من الإذاعة.' }]) {
+    await assert.rejects(f.center.update(f.env, saved.id, { ...source, ...change, revision: saved.revision, translation }, actor), errorCode('translation_source_changed', 409));
+  }
+  assert.equal(f.auditCount(), count); assert.equal(f.translationCalls.length, 1);
+  for (const sql of ["translation_status='failed'", "translation_status='none'", "translation_status='current',translation_source_hash='stale'"]) {
+    f.sqlite.prepare(`UPDATE cms_publishing_posts SET ${sql} WHERE id=?`).run(saved.id);
+    await assert.rejects(f.center.update(f.env, saved.id, { ...source, revision: saved.revision, translation }, actor), errorCode('translation_required', 409));
+  }
+  assert.equal(f.auditCount(), count); assert.equal(f.translationCalls.length, 1);
+});
+
+test('simultaneous manual corrections have one revision winner and audit failures roll back corrections', async t => {
+  const f = fixture(); t.after(f.close);
+  const saved = await f.create(), count = f.auditCount();
+  const translation = { language: 'ar', title: 'عنوان مصحح', summary: '', body: 'نص مصحح.', author: '' };
+  const results = await Promise.allSettled(['الأول', 'الثاني'].map(body => f.center.update(f.env, saved.id,
+    draft({ revision: saved.revision, translation: { ...translation, body } }), actor)));
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.ok(errorCode('revision_conflict', 409)(results.find(result => result.status === 'rejected').reason));
+  const current = await f.center.get(f.env, saved.id);
+  assert.equal(current.revision, saved.revision + 1); assert.equal(f.auditCount(), count + 1);
+  f.failAudit(true);
+  await assert.rejects(f.center.update(f.env, saved.id, draft({ revision: current.revision, translation }), actor), errorCode('storage_unavailable', 503));
+  f.failAudit(false);
+  assert.deepEqual(await f.center.get(f.env, saved.id), current);
+  assert.equal(f.auditCount(), count + 1); assert.equal(f.translationCalls.length, 1);
+});
+
+test('a stale AI regeneration cannot overwrite a newer manual correction', async t => {
+  const f = fixture(); t.after(f.close);
+  const saved = await f.create();
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  f.setTranslate(async () => { started(); return new Promise(resolve => { release = resolve; }); });
+  const stale = f.center.command(f.env, saved.id, 'translate', { revision: saved.revision }, actor);
+  await ready;
+  const translation = { language: 'ar', title: 'عنوان مصحح', summary: '', body: 'تصحيح المحرر المعتمد.', author: '' };
+  const corrected = await f.center.update(f.env, saved.id, draft({ revision: saved.revision, translation }), actor);
+  release({ language: 'ar', title: 'عنوان آلي قديم', summary: '', body: 'ترجمة آلية قديمة.', author: '' });
+  await assert.rejects(stale, errorCode('revision_conflict', 409));
+  assert.deepEqual(await f.center.get(f.env, saved.id), corrected);
+});
+
 test('translation retry invalidates an editorial approval and stale AI completion cannot overwrite a newer draft', async t => {
   const f = fixture(); t.after(f.close);
   let saved = await f.approve();

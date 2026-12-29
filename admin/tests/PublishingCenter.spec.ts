@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, ref, type Component } from 'vue';
 import PublishingCenter from '../src/PublishingCenter.vue';
 import ArticleVisualEditor from '../src/components/ArticleVisualEditor.vue';
+import ArticleTranslationEditor from '../src/components/ArticleTranslationEditor.vue';
 import App from '../src/App.vue';
 import { ApiError } from '../src/api';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
@@ -114,7 +115,12 @@ beforeEach(() => {
     if (!found) throw new ApiError(404, 'publishing_post_not_found');
     if (!options?.method) return structuredClone(found);
     if (payload.revision !== found.revision) throw new ApiError(409, 'publishing_revision_conflict');
-    if (options.method === 'PUT') { Object.assign(found, payload, { revision: found.revision + 1 }); generateTranslation(found); }
+    if (options.method === 'PUT') {
+      const source = JSON.stringify([found.title, found.summary, found.body, found.author]);
+      Object.assign(found, payload, { revision: found.revision + 1 });
+      if (payload.translation) found.translation = { ...payload.translation, status: 'current' };
+      else if (!found.translation || source !== JSON.stringify([found.title, found.summary, found.body, found.author])) generateTranslation(found);
+    }
     else {
       const action = match[2];
       found.revision++;
@@ -1701,6 +1707,96 @@ describe('Publishing Center', () => {
     expect(wrapper.get('.publishing-preview-copy').text()).toContain('+963 940 780 144');
     expect(wrapper.get('.publishing-preview-copy a').attributes('href')).toBe('https://rayanfm.net/contact/');
     expect(wrapper.get('#publishing-body').element).toHaveProperty('value', original);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('edits and saves the English version independently of the Arabic original and retains corrections on metadata saves', async () => {
+    posts = [post({ sourceLanguage: 'ar', translation: translation(), channels: ['website', 'facebook'], facebookCaption: 'تعليق أصلي' })];
+    status.translation!.configured = false;
+    const original = posts[0].body;
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-edit-translation').trigger('click');
+    expect(wrapper.get('#publishing-title').isVisible()).toBe(false);
+    expect(wrapper.get('#publishing-translation-body').attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('#publishing-translation-body').attributes('dir')).toBe('ltr');
+    await wrapper.get('#publishing-translation-title').setValue('Reviewed English title');
+    await wrapper.get('#publishing-translation-summary').setValue('A corrected summary.');
+    await wrapper.get('#publishing-translation-body').setValue('## Reviewed report\n\nCorrected **English** details.');
+    await wrapper.get('#publishing-translation-author').setValue('Rayan newsroom');
+    expect(wrapper.get('.publishing-preview-card h4').text()).toBe('Reviewed English title');
+    expect(wrapper.get('.publishing-preview-copy strong').text()).toBe('English');
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toContain('Unsaved');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[0][1].body)).toMatchObject({ body: original, facebookCaption: 'تعليق أصلي', revision: 1,
+      translation: { language: 'en', title: 'Reviewed English title', summary: 'A corrected summary.', body: '## Reviewed report\n\nCorrected **English** details.', author: 'Rayan newsroom' } });
+    expect(JSON.parse(writes()[0][1].body).translation).not.toHaveProperty('status');
+    expect(wrapper.get('.publishing-notice').text()).toContain('Translation saved');
+    expect(wrapper.get('#publishing-translation-title').element).toHaveProperty('value', 'Reviewed English title');
+    expect(wrapper.get('.publishing-language-detected').text()).toContain('Arabic');
+    await wrapper.get('#publishing-slug').setValue('reviewed-news');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[1][1].body)).not.toHaveProperty('translation');
+    expect(posts[0].translation?.title).toBe('Reviewed English title');
+    expect(posts[0].body).toBe(original);
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-translation-title').element).toHaveProperty('value', 'Reviewed English title');
+  });
+
+  it('keeps unsaved translation edits on refresh and revision conflict without retrying', async () => {
+    posts = [post({ sourceLanguage: 'ar', translation: translation() })];
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-edit-translation').trigger('click');
+    await wrapper.get('#publishing-translation-body').setValue('English changes to keep.');
+    await button(wrapper, 'Reload saved list').trigger('click'); await flushPromises();
+    expect(wrapper.get('#publishing-translation-body').element).toHaveProperty('value', 'English changes to keep.');
+    mutationError = new ApiError(409, 'publishing_revision_conflict');
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(wrapper.get('#publishing-translation-body').element).toHaveProperty('value', 'English changes to keep.');
+    expect(wrapper.get('.publishing-error').text()).toContain('This saved post changed');
+    expect(writes()).toHaveLength(1);
+    expect(button(wrapper, 'Save draft').attributes('disabled')).toBeDefined();
+  });
+
+  it('requires resolving mixed source and translation edits and discards only the translation on request', async () => {
+    posts = [post({ sourceLanguage: 'ar', translation: translation() })];
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-edit-translation').trigger('click');
+    await wrapper.get('#publishing-translation-title').setValue('A correction');
+    await wrapper.get('#publishing-edit-original').trigger('click');
+    const changedSource = 'تحديث جديد للنص الأصلي من إذاعة الريان.';
+    await wrapper.get('#publishing-body').setValue(changedSource);
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(writes()).toHaveLength(0);
+    expect(wrapper.get('.publishing-validation-summary').text()).toContain('discard the translation edits');
+    expect(wrapper.get('#publishing-translation-title').element).toHaveProperty('value', 'A correction');
+    await button(wrapper, 'Discard translation edits').trigger('click');
+    expect(wrapper.get('#publishing-body').element).toHaveProperty('value', changedSource);
+    expect(wrapper.get('#publishing-translation-title').element).toHaveProperty('value', translation().title);
+    translationResult = translation({ title: 'Regenerated for the new original' });
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    expect(JSON.parse(writes()[0][1].body)).not.toHaveProperty('translation');
+    expect(posts[0].body).toBe(changedSource);
+    expect(posts[0].translation?.title).toBe('Regenerated for the new original');
+  });
+
+  it('preserves a newer translation edit even when it returns to its old baseline during a save', async () => {
+    posts = [post({ sourceLanguage: 'ar', translation: translation() })];
+    const wrapper = await open(); await select(wrapper);
+    await wrapper.get('#publishing-edit-translation').trigger('click');
+    await wrapper.get('#publishing-translation-body').setValue('Correction sent to save.');
+    const read = fixtures.request.getMockImplementation()!;
+    let finish!: (value: PublishingPost) => void;
+    fixtures.request.mockImplementation((path: string, options?: RequestInit) => path === `${endpoint}/posts/post-1` && options?.method === 'PUT'
+      ? new Promise<PublishingPost>(resolve => { finish = resolve; }) : read(path, options));
+    await wrapper.get('form').trigger('submit'); await flushPromises();
+    const previous = translation();
+    wrapper.getComponent(ArticleTranslationEditor).vm.$emit('update:modelValue', { language: 'en', title: previous.title, summary: previous.summary, body: previous.body, author: previous.author });
+    await flushPromises();
+    finish(post({ revision: 2, sourceLanguage: 'ar', translation: translation({ body: 'Correction sent to save.' }) }));
+    await flushPromises();
+    expect(wrapper.get('#publishing-translation-body').element).toHaveProperty('value', previous.body);
+    expect(wrapper.get('.publishing-editor-heading .publishing-state').text()).toContain('Unsaved');
+    expect(wrapper.get('.publishing-notice').text()).toContain('newer unsaved changes are still here');
     expect(writes()).toHaveLength(1);
   });
 

@@ -353,13 +353,13 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
       return get(env, created.id, identity);
     }),
     update: (env, id, input, identity) => safe(async () => {
-      actorEmail(identity); only(input, [...CORE_FIELDS, ...META_FIELDS, 'revision']); checkRevision(input.revision);
+      actorEmail(identity); only(input, [...CORE_FIELDS, ...META_FIELDS, 'revision', 'translation']); checkRevision(input.revision);
       const current = await center.get(env, id), meta = await workflow(env, id);
       readScope(identity, meta);
       if (current.revision !== input.revision) fail('revision_conflict', 409);
       if (!mayExecute(identity, current, meta, 'update')) fail('action_not_allowed', 403);
       const next = await metadataInput(env, identity, input, meta);
-      const core = Object.fromEntries([...CORE_FIELDS, 'revision'].filter(key => Object.hasOwn(input, key)).map(key => [key, input[key]]));
+      const core = Object.fromEntries([...CORE_FIELDS, 'revision', 'translation'].filter(key => Object.hasOwn(input, key)).map(key => [key, input[key]]));
       const changes = [...CORE_FIELDS, ...META_FIELDS].filter(key => {
         const before = key === 'categoryId' ? meta.category_id : key === 'reviewerEmail' ? meta.reviewer_email
           : key === 'requireOwnerApproval' ? Boolean(meta.owner_required) : current[key];
@@ -367,6 +367,8 @@ export function createNewsroomEditorial({ center, now = Date.now } = {}) {
           : key === 'requireOwnerApproval' ? next.requireOwnerApproval : input[key];
         return Object.hasOwn(input, key) && JSON.stringify(before) !== JSON.stringify(after);
       });
+      if (Object.hasOwn(input, 'translation') && ['language', 'title', 'summary', 'body', 'author']
+        .some(key => current.translation?.[key] !== input.translation?.[key])) changes.push('translation');
       const saved = await center.update(env, id, core, identity.email, {
         authorization: writeGuard(identity, meta, 'update', current, next), allowReviewEdit: has(identity, 'edit-direct'), effects: effects(env, identity, {
         metadata: { ...meta, ...next }, event: 'article_edited', changes, clearConsent: true, clearOwnerApproval: true,

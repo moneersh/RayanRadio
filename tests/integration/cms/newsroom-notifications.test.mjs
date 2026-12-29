@@ -32,12 +32,13 @@ function fixture(mailer = async () => ({ id: 'gmail-confirmed' })) {
 test('Newsroom templates cover every allowed event with bounded bilingual plain text', () => {
   for (const event of NEWSROOM_NOTIFICATION_EVENTS) for (const locale of ['ar', 'en']) {
     const mail = newsroomNotificationEmail({ id: crypto.randomUUID(), recipient: 'staff@example.com', event, locale,
-      payload_json: JSON.stringify({ title: '<Article>\u0000', feedback: 'Review\nthis date', changes: ['title', 'body'], role: 'editor', categoryIds: ['breaking-news'] }) });
+      payload_json: JSON.stringify({ title: '<Article>\u0000', feedback: 'Review\nthis date', changes: ['title', 'body', 'translation'], role: 'editor', categoryIds: ['breaking-news'] }) });
     assert.equal(mail.event, event);
     assert.equal(mail.locale, locale);
     assert.ok(mail.subject.startsWith('Rayan FM | '));
     assert.ok(mail.text.endsWith(event.startsWith('announcement_') ? 'https://admin.rayanfm.net/#/newsroom/announcements' : 'https://admin.rayanfm.net/#/publishing'));
     assert.equal(mail.text.includes('\0'), false);
+    assert.ok(mail.text.includes(locale === 'ar' ? 'ترجمة الخبر' : 'Article translation'));
     assert.ok(mail.text.length <= 12000);
   }
   assert.throws(() => newsroomNotificationEmail({ event: 'arbitrary' }));

@@ -19,6 +19,14 @@ export interface PublishingTranslation {
   author: string;
   status: 'none' | 'current' | 'failed';
 }
+export interface PublishingTranslationDraft {
+  language: PublishingLanguage;
+  title: string;
+  summary: string;
+  body: string;
+  author: string;
+}
+export type PublishingUpdate = PublishingDraft & { translation?: PublishingTranslationDraft };
 
 export interface PublishingStatus {
   enabled: boolean;
@@ -116,7 +124,7 @@ export const publishingApi = {
   },
   get: (id: string, signal?: AbortSignal) => request<PublishingPost>(`${endpoint}/posts/${idPath(id)}`, { signal }),
   create: (draft: PublishingDraft) => mutate<PublishingPost>('/posts', 'POST', draft, translationDeadlineMs),
-  update: (id: string, revision: number, draft: PublishingDraft) => mutate<PublishingPost>(`/posts/${idPath(id)}`, 'PUT', { ...draft, revision }, translationDeadlineMs),
+  update: (id: string, revision: number, draft: PublishingUpdate) => mutate<PublishingPost>(`/posts/${idPath(id)}`, 'PUT', { ...draft, revision }, translationDeadlineMs),
   command: (id: string, action: PublishingCommand, revision: number, when?: string | null, editorial?: { feedback?: string; reviewerEmail?: string | null }) =>
     mutate<PublishingPost>(`/posts/${idPath(id)}/${action}`, 'POST', {
       revision, ...(editorial || {}), ...(action === 'schedule' ? { scheduledAt: when ?? null } : action === 'expiry' ? { removeAt: when ?? null } : {}),
@@ -231,6 +239,8 @@ export function publishingPublicLink(value: string | null | undefined, channel: 
 
 export function publishingFailure(cause: unknown): string {
   if (cause instanceof ApiError) {
+    if (cause.code === 'publishing_translation_source_changed') return 'The original text changed. Save the original first, then review and edit its new translation.';
+    if (cause.code === 'publishing_invalid_translation') return 'Check the translated title, summary, article text and author, then save again.';
     if (cause.code === 'newsroom_feedback_required') return 'Add feedback before requesting revisions or an edit.';
     if (cause.code === 'newsroom_owner_approval_required') return 'This category or article requires owner approval before publication.';
     if (['newsroom_edit_approval_required', 'newsroom_editor_approval_required'].includes(cause.code)) return 'Ask the original author to approve your edit of this saved version.';

@@ -326,6 +326,42 @@ test('saving Arabic generates a stored English version that publishes and expire
   assert.equal(f.translationCalls(), 1);
 });
 
+test('authenticated manual translation corrections save without AI and publish in the selected website language', async t => {
+  const f = await fixture(t);
+  const source = { title: 'أخبار المجتمع من الإذاعة', slug: 'reviewed-translation', summary: 'ملخص الخبر الأصلي.',
+    body: 'تفاصيل الخبر الأصلي من إذاعة الريان إلى المستمعين.', author: 'فريق التحرير', channels: ['website'] };
+  let response = await f.write(endpoint, source);
+  assert.equal(response.status, 201); let post = await response.json();
+  const translation = { language: 'en', title: 'Reviewed community report', summary: 'The corrected summary.',
+    body: '**Corrected** English report.\n\n[Verified source](https://example.com/report)', author: 'Reviewed byline' };
+  delete f.env.AI;
+  response = await f.write(`${endpoint}/${post.id}`, { ...source, revision: post.revision, translation }, 'PUT');
+  assert.equal(response.status, 200, await response.clone().text()); post = await response.json();
+  assert.deepEqual(post.translation, { ...translation, status: 'current' });
+  assert.equal(post.body, source.body); assert.equal(post.sourceLanguage, 'ar');
+  assert.equal(f.translationCalls(), 1);
+  const beforeRevision = post.revision;
+  response = await f.write(`${endpoint}/${post.id}`, { ...source, body: source.body + ' نص جديد.', revision: post.revision, translation }, 'PUT');
+  assert.equal(response.status, 409); assert.equal((await response.json()).error, 'publishing_translation_source_changed');
+  response = await f.write(`${endpoint}/${post.id}`, { ...source, revision: post.revision, translation: { ...translation, status: 'current' } }, 'PUT');
+  assert.equal(response.status, 400); assert.equal((await response.json()).error, 'publishing_invalid_translation');
+  post = await (await f.read(`${endpoint}/${post.id}`)).json(); assert.equal(post.revision, beforeRevision);
+  for (const action of ['submit', 'approve', 'schedule']) {
+    response = await f.write(`${endpoint}/${post.id}/${action}`, { revision: post.revision });
+    assert.equal(response.status, 200, `${action}: ${await response.clone().text()}`); post = await response.json();
+  }
+  await f.center.tick(f.env);
+  const original = new JSDOM(await (await f.read(`/news/${source.slug}/`)).text()).window.document;
+  const reviewed = new JSDOM(await (await f.read(`/news/${source.slug}/?lang=en`)).text()).window.document;
+  assert.equal(original.querySelector('h1').textContent, source.title);
+  assert.equal(reviewed.querySelector('h1').textContent, translation.title);
+  assert.equal(reviewed.querySelector('article').lang, 'en');
+  assert.equal(reviewed.querySelector('.article-body strong').textContent, 'Corrected');
+  const visible = await (await f.read(`/api/news/${source.slug}?lang=en`)).json();
+  assert.equal(visible.post.title, translation.title); assert.equal(visible.post.body, translation.body);
+  assert.equal(f.translationCalls(), 1);
+});
+
 test('translation failure saves the source and authenticated retry/backfill adds both languages without republishing', async t => {
   const f = await fixture(t);
   f.failTranslation(true);

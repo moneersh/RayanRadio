@@ -11,12 +11,13 @@ import type { AdminSession } from './types';
 import { PRIMARY_OWNER, newsroomApi, newsroomPermission, newsroomRoleName, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
 import { preparePublishingImage } from './publishing-media';
 import ArticleVisualEditor from './components/ArticleVisualEditor.vue';
+import ArticleTranslationEditor from './components/ArticleTranslationEditor.vue';
 import { articleSelectionFormats, formatArticleSelection } from './articleFormatting';
 import {
   emptyPublishingDraft, publishingApi, publishingDraft, publishingFailure, publishingImage,
   publishingPublicLink, publishingSession, publishingCaption, publishingStateLabel, publishingHasExpired,
   publishingCanView, publishingCanReopen, publishingCanUnpublish, publishingRemovalConfirmed, publishingDateInput, publishingLocalIso, PUBLISHING_CHANNELS,
-  type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery, type PublishingLanguage,
+  type PublishingChannel, type PublishingCommand, type PublishingPost, type PublishingStatus, type PublishingDelivery, type PublishingLanguage, type PublishingTranslationDraft, type PublishingUpdate,
 } from './publishing';
 
 const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale }>(), { session: null, locale: 'en' });
@@ -96,6 +97,11 @@ const policyBaseline = ref<string | null>(null);
 const currentTime = ref(Date.now());
 const previewChannel = ref<PublishingChannel>('website');
 const previewLanguage = ref<PublishingLanguage | null>(null);
+const translationDraft = ref<PublishingTranslationDraft | null>(null);
+const translationBaseline = ref('null');
+const translationEditorOpen = ref(false);
+const translationDirty = computed(() => JSON.stringify(translationDraft.value) !== translationBaseline.value);
+const showTranslationEditor = computed(() => translationEditorOpen.value && translationDraft.value !== null);
 const fieldErrors = ref<Record<string, string>>({});
 const libraryDrawer = ref<InstanceType<typeof window.HTMLDetailsElement> | null>(null);
 const editorPanel = ref<HTMLElement | null>(null);
@@ -130,7 +136,7 @@ let clock: number | undefined;
 const timezone = computed(() => cmsTimeZoneLabel(props.locale));
 const policyDirty = computed(() => policyRemoveAt.value !== policyBaseline.value);
 const linkDirty = computed(() => linkEditorOpen.value && Boolean(linkLabel.value || linkUrl.value));
-const dirty = computed(() => JSON.stringify(draft) !== baseline.value || policyDirty.value || linkDirty.value);
+const dirty = computed(() => JSON.stringify(draft) !== baseline.value || translationDirty.value || policyDirty.value || linkDirty.value);
 const removalEnabled = computed({ get: () => draft.removeAt != null, set: (value: boolean) => { draft.removeAt = value ? '' : null; } });
 const removalLocalTime = computed({ get: () => publishingDateInput(draft.removeAt), set: (value: string) => { draft.removeAt = publishingLocalIso(value) || value; } });
 const policyEnabled = computed({ get: () => policyRemoveAt.value !== null, set: (value: boolean) => { policyRemoveAt.value = value ? '' : null; } });
@@ -178,8 +184,8 @@ const websiteLanguage = computed(() => previewLanguage.value || detectedLanguage
 const sourceTextMatches = computed(() => Boolean(selected.value && (['title', 'summary', 'body', 'author'] as const).every(key => draft[key] === selected.value![key])));
 const translatedPreview = computed(() => Boolean(detectedLanguage.value && websiteLanguage.value !== detectedLanguage.value));
 const translationCurrent = computed(() => Boolean(sourceTextMatches.value && selected.value?.translation?.status === 'current'
-  && selected.value.translation.language === websiteLanguage.value));
-const websitePreview = computed(() => !translatedPreview.value ? draft : translationCurrent.value ? selected.value!.translation! : null);
+  && translationDraft.value?.language === websiteLanguage.value));
+const websitePreview = computed(() => !translatedPreview.value ? draft : translationCurrent.value ? translationDraft.value : null);
 const previewText = computed(() => previewChannel.value === 'website' ? websitePreview.value?.body || '' : publishingCaption(draft, previewChannel.value));
 const websiteMarkdown = computed(() => renderArticleMarkdown(websitePreview.value?.body || ''));
 const markdownIssues = computed(() => validateArticleMarkdown(draft.body));
@@ -199,10 +205,19 @@ function defaultTime() {
   return cmsDateTimeInput(Date.now() + 10 * 60000);
 }
 
+function translationFromPost(post: PublishingPost): PublishingTranslationDraft | null {
+  const value = post.translation;
+  return value?.status === 'current' && value.language ? {
+    language: value.language, title: value.title, summary: value.summary, body: value.body, author: value.author,
+  } : null;
+}
+
 function applyPost(post: PublishingPost) {
   if (!post || typeof post.id !== 'string' || !Number.isSafeInteger(post.revision) || !Array.isArray(post.channels) || !Array.isArray(post.deliveries)) throw new ApiError(503, 'unexpected_response');
-  if (selected.value?.id !== post.id) previewLanguage.value = null;
+  if (selected.value?.id !== post.id) { previewLanguage.value = null; translationEditorOpen.value = false; }
   selected.value = post;
+  translationDraft.value = translationFromPost(post);
+  translationBaseline.value = JSON.stringify(translationDraft.value);
   editorialFeedback.value = '';
   Object.assign(draft, publishingDraft(post));
   baseline.value = JSON.stringify(draft);
@@ -231,6 +246,7 @@ async function refresh(automatic = false) {
   const startDraft = JSON.stringify(draft);
   const startPolicy = policyRemoveAt.value;
   const startLink = JSON.stringify([linkEditorOpen.value, linkLabel.value, linkUrl.value]);
+  const startTranslation = JSON.stringify(translationDraft.value);
   const wasDirty = dirty.value;
   const previousNotice = notice.value;
   const id = selected.value?.id;
@@ -259,7 +275,8 @@ async function refresh(automatic = false) {
     nextOffset.value = Number.isSafeInteger(list.nextOffset) && list.nextOffset! > 0 ? list.nextOffset! : null;
     totalPosts.value = Number.isSafeInteger(list.total) && list.total! >= 0 ? list.total! : null;
     signedOut.value = false;
-    const unchanged = JSON.stringify(draft) === startDraft && policyRemoveAt.value === startPolicy && JSON.stringify([linkEditorOpen.value, linkLabel.value, linkUrl.value]) === startLink;
+    const unchanged = JSON.stringify(draft) === startDraft && policyRemoveAt.value === startPolicy && JSON.stringify([linkEditorOpen.value, linkLabel.value, linkUrl.value]) === startLink
+      && JSON.stringify(translationDraft.value) === startTranslation;
     if (post && unchanged) applyPost(post);
     if (wasDirty || !unchanged) notice.value = 'Saved list refreshed. Your unsaved draft is still here.';
     else if (!automatic) notice.value = 'Saved posts and channel status refreshed.';
@@ -338,6 +355,7 @@ function newDraft() {
   if (busy.value || !capability('newsroom.posts.create')) return;
   if (dirty.value) { problem.value = 'Save or discard your unsaved draft before starting another post.'; return; }
   selected.value = null;
+  translationDraft.value = null; translationBaseline.value = 'null'; translationEditorOpen.value = false;
   Object.assign(draft, emptyPublishingDraft());
   if (newsroomEnabled.value) draft.categoryId = permittedCategories.value.find(value => value.active)?.id || '';
   baseline.value = JSON.stringify(draft);
@@ -360,6 +378,7 @@ async function changeLibrary(deleted: boolean) {
   if (busy.value || deletedView.value === deleted) return;
   if (dirty.value) { problem.value = 'Save or discard your unsaved changes before switching the content library.'; return; }
   selected.value = null;
+  translationDraft.value = null; translationBaseline.value = 'null'; translationEditorOpen.value = false;
   previewLanguage.value = null;
   Object.assign(draft, emptyPublishingDraft());
   baseline.value = JSON.stringify(draft);
@@ -383,6 +402,14 @@ function discard() {
   problem.value = '';
   resetLinkEditor();
   notice.value = 'Unsaved changes discarded. Reload the list to retrieve a newer saved version.';
+}
+
+function discardTranslation() {
+  if (busy.value || !selected.value) return;
+  translationDraft.value = translationFromPost(selected.value);
+  translationBaseline.value = JSON.stringify(translationDraft.value);
+  fieldErrors.value = Object.fromEntries(Object.entries(fieldErrors.value).filter(([key]) => !key.startsWith('translation')));
+  notice.value = t('Unsaved translation edits discarded.', 'تم تجاهل تعديلات الترجمة غير المحفوظة.');
 }
 
 function resetLinkEditor() {
@@ -448,7 +475,7 @@ async function checkPastedMarkdown() {
 
 async function previewArticle() {
   previewChannel.value = 'website';
-  previewLanguage.value = detectedLanguage.value;
+  previewLanguage.value = showTranslationEditor.value ? translationDraft.value!.language : detectedLanguage.value;
   markdownChecked.value = true;
   await nextTick();
   const heading = document.getElementById('publishing-preview-title');
@@ -457,6 +484,12 @@ async function previewArticle() {
 }
 
 function returnToArticle() {
+  if (showTranslationEditor.value) {
+    const editor = document.getElementById('publishing-translation-body');
+    editor?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+    editor?.focus({ preventScroll: true });
+    return;
+  }
   if (articleMode.value === 'visual') {
     document.getElementById('publishing-visual-body')?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
     articleVisualEditor.value?.focus();
@@ -578,6 +611,20 @@ function validate() {
   if (draft.channels.includes('instagram') && !publishingImage(draft.imageUrl, true)) errors.imageUrl = 'Instagram requires a public JPEG (.jpg or .jpeg) in the station’s /media/ library.';
   const removalError = validateRemoval(draft.removeAt ?? null);
   if (removalError) errors.removeAt = removalError;
+  if (translationDirty.value && translationDraft.value) {
+    if (!sourceTextMatches.value) errors.translationSource = t('Save translation edits before changing the original, or discard the translation edits to save your original changes.', 'احفظ تعديلات الترجمة قبل تغيير النص الأصلي، أو تجاهل تعديلات الترجمة لحفظ تغييرات النص الأصلي.');
+    const limits = { title: 720, summary: 1280, body: 80000, author: 480 };
+    for (const [field, maximum] of Object.entries(limits)) {
+      const value = translationDraft.value[field as keyof typeof limits];
+      const key = `translation${field[0].toUpperCase()}${field.slice(1)}`;
+      const controls = Array.from(value).some(character => { const code = character.charCodeAt(0); return code < 32 && ![9, 10, 13].includes(code) || code === 127; });
+      if (value.length > maximum || controls
+        || field !== 'body' && /[\r\n\t]/.test(value) || ['title', 'body'].includes(field) && !value.trim()) {
+        errors[key] = t(`Check the translated ${field}; its limit is ${maximum.toLocaleString('en')} characters.`, `تحقّق من حقل الترجمة؛ الحد الأقصى ${maximum.toLocaleString('ar')} حرفاً.`);
+      }
+    }
+    if (Object.keys(errors).some(key => key.startsWith('translation'))) translationEditorOpen.value = true;
+  }
   fieldErrors.value = errors;
   return !Object.keys(errors).length;
 }
@@ -662,11 +709,14 @@ async function uploadFile(file?: File) {
   finally { operation.value = ''; }
 }
 
-function editingSnapshot() { return JSON.stringify([draft, policyRemoveAt.value, linkEditorOpen.value, linkLabel.value, linkUrl.value]); }
+function editingSnapshot() { return JSON.stringify([draft, translationDraft.value, policyRemoveAt.value, linkEditorOpen.value, linkLabel.value, linkUrl.value]); }
 
-function remember(post: PublishingPost, preserveDraft = false) {
+function remember(post: PublishingPost, preserveDraft = false, preserveTranslation = false) {
   if (preserveDraft) {
     selected.value = post;
+    const translated = translationFromPost(post);
+    if (!preserveTranslation) translationDraft.value = translated;
+    translationBaseline.value = JSON.stringify(translated);
     baseline.value = JSON.stringify(publishingDraft(post));
     policyBaseline.value = post.removeAt ?? null;
   } else applyPost(post);
@@ -689,15 +739,18 @@ async function save() {
   problem.value = '';
   notice.value = '';
   try {
-    const input = publishingDraft(draft);
+    const input: PublishingUpdate = publishingDraft(draft);
+    if (translationDirty.value && translationDraft.value) input.translation = { ...translationDraft.value };
     const snapshot = editingSnapshot();
+    const translatedSnapshot = JSON.stringify(translationDraft.value);
     const creating = !selected.value;
     const result = selected.value ? await publishingApi.update(selected.value.id, selected.value.revision, input) : await publishingApi.create(input);
     if (destroyed) return;
     if (creating && totalPosts.value !== null) totalPosts.value++;
     const changed = editingSnapshot() !== snapshot;
-    remember(result, changed);
-    notice.value = changed ? 'Saved source text. Your newer unsaved changes are still here; save again to translate them.'
+    remember(result, changed, JSON.stringify(translationDraft.value) !== translatedSnapshot);
+    notice.value = changed ? t('Draft saved. Your newer unsaved changes are still here.', 'حُفظت المسودة. ما زالت تعديلاتك الأحدث غير المحفوظة هنا.')
+      : input.translation ? t('Translation saved. Review both website languages before publication.', 'تم حفظ الترجمة. راجع نسختَي الموقع قبل النشر.')
       : result.translation?.status === 'failed' ? 'Draft saved. Automatic translation failed; your original text is kept. Retry translation when the service is ready.' : 'Draft saved. Nothing has been published.';
   } catch (cause) { if (!destroyed) mutationFailure(cause); }
   finally { operation.value = ''; }
@@ -743,12 +796,13 @@ async function command(action: PublishingCommand, now = false) {
   readVersion++;
   readController?.abort();
   const snapshot = editingSnapshot();
+  const translatedSnapshot = JSON.stringify(translationDraft.value);
   try {
     const result = await publishingApi.command(current.id, action, current.revision, scheduledAt, current.newsroom ? { ...(editorialFeedback.value.trim() ? { feedback: editorialFeedback.value.trim() } : {}) } : undefined);
     if (destroyed) return;
     if (totalPosts.value !== null && Boolean(current.deletedAt) !== Boolean(result.deletedAt)) totalPosts.value = Math.max(0, totalPosts.value + (Boolean(result.deletedAt) === deletedView.value ? 1 : -1));
     const changed = action === 'translate' && editingSnapshot() !== snapshot;
-    remember(result, changed);
+    remember(result, changed, JSON.stringify(translationDraft.value) !== translatedSnapshot);
     notice.value = ['request-edit', 'approve-edit', 'request-owner-approval', 'owner-approve', 'publish'].includes(action)
       ? action === 'request-edit' ? t('Edit permission requested from the author.', 'تم إرسال طلب إذن التحرير إلى صاحب المسودة.')
         : action === 'approve-edit' ? t('Edit permission granted for this saved version.', 'تم منح إذن التحرير لهذه النسخة المحفوظة.')
@@ -772,6 +826,7 @@ async function command(action: PublishingCommand, now = false) {
 }
 
 watch(() => JSON.stringify(draft), () => { reviewed.value = false; notice.value = ''; }, { flush: 'sync' });
+watch(() => JSON.stringify(translationDraft.value), () => { reviewed.value = false; notice.value = ''; }, { flush: 'sync' });
 watch(() => draft.categoryId, () => { void loadReviewers(); });
 watch(localTime, () => { reviewed.value = false; });
 watch(policyRemoveAt, () => { notice.value = ''; });
@@ -1163,7 +1218,12 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                       class="publishing-translation-progress"
                       role="status"
                     >
-                      {{ ui(operation === 'save' ? 'Saving your original and preparing its translation…' : 'Preparing the other website language…') }} {{ ui("This can take up to three minutes.") }}
+                      <template v-if="operation === 'save' && translationDirty">
+                        {{ t('Saving your translation…', 'جارٍ حفظ الترجمة…') }}
+                      </template>
+                      <template v-else>
+                        {{ ui(operation === 'save' ? 'Saving your original and preparing its translation…' : 'Preparing the other website language…') }} {{ ui("This can take up to three minutes.") }}
+                      </template>
                     </p>
                     <p
                       v-else-if="selected?.translation?.status === 'failed'"
@@ -1175,7 +1235,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                       v-else-if="selected?.translation?.status === 'current'"
                       class="publishing-help"
                     >
-                      {{ ui(sourceTextMatches ? 'The automatic translation is ready. Use the website language tabs to review both versions.' : 'The source text has unsaved changes. Save to generate a translation for this version.') }}
+                      {{ sourceTextMatches ? t('The translated version is ready. Use the language buttons below to review and edit either version.', 'النسخة المترجمة جاهزة. استخدم زري اللغة أدناه لمراجعة أي من النسختين وتعديلها.') : ui('The source text has unsaved changes. Save to generate a translation for this version.') }}
                     </p>
                     <p
                       v-if="status?.translation && !translationReady"
@@ -1205,7 +1265,52 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                       {{ ui("A current Arabic and English version is needed before review, approval and publication.") }}
                     </p>
                   </details>
+                  <div
+                    v-if="translationDraft"
+                    class="publishing-edit-languages"
+                    role="group"
+                    :aria-label="t('Edit article language', 'لغة تحرير الخبر')"
+                  >
+                    <button
+                      id="publishing-edit-original"
+                      type="button"
+                      :aria-pressed="!showTranslationEditor"
+                      :disabled="busy || linkDirty"
+                      @click="translationEditorOpen = false; previewLanguage = detectedLanguage"
+                    >
+                      {{ ui(languageNames[selected?.sourceLanguage || detectedLanguage || 'ar']) }} · {{ t('Original', 'الأصل') }}
+                    </button>
+                    <button
+                      id="publishing-edit-translation"
+                      type="button"
+                      :aria-pressed="showTranslationEditor"
+                      :disabled="busy || linkDirty"
+                      @click="translationEditorOpen = true; previewLanguage = translationDraft.language"
+                    >
+                      {{ ui(languageNames[translationDraft.language]) }} · {{ t('Translation', 'الترجمة') }}
+                    </button>
+                    <button
+                      v-if="translationDirty"
+                      type="button"
+                      :disabled="busy"
+                      @click="discardTranslation"
+                    >
+                      {{ t('Discard translation edits', 'تجاهل تعديلات الترجمة') }}
+                    </button>
+                    <span
+                      v-if="!sourceTextMatches"
+                      class="publishing-help"
+                    >{{ t('Save your original changes to refresh the translation before editing it.', 'احفظ تعديلات النص الأصلي لتحديث الترجمة قبل تعديلها.') }}</span>
+                  </div>
+                  <ArticleTranslationEditor
+                    v-if="showTranslationEditor && translationDraft"
+                    v-model="translationDraft"
+                    :disabled="editorDisabled || !sourceTextMatches"
+                    :locale="locale"
+                    :errors="fieldErrors"
+                  />
                   <fieldset
+                    v-show="!showTranslationEditor"
                     class="publishing-content-fields"
                     :disabled="editorDisabled"
                   >
@@ -1739,9 +1844,10 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                         /news/{{ draft.slug || 'your-post-slug' }}/
                       </p>
                     </div><div class="publishing-field">
-                      <label for="publishing-author">{{ ui("Author") }} <span>{{ ui("Optional") }}</span></label><input
+                      <label for="publishing-author">{{ showTranslationEditor ? t('Original author', 'كاتب النص الأصلي') : ui("Author") }} <span>{{ ui("Optional") }}</span></label><input
                         id="publishing-author"
                         v-model="draft.author"
+                        :disabled="showTranslationEditor"
                         dir="auto"
                         maxlength="120"
                       ><p
@@ -2241,7 +2347,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
             >
               English
             </button>
-            <span class="publishing-help">{{ ui(languageNames[websiteLanguage]) }} · {{ ui(!translatedPreview ? 'Original source' : translationCurrent ? 'Automatic translation' : 'Translation not generated for this source') }}</span>
+            <span class="publishing-help">{{ ui(languageNames[websiteLanguage]) }} · {{ !translatedPreview ? ui('Original source') : translationCurrent ? t('Translated version', 'النسخة المترجمة') : ui('Translation not generated for this source') }}</span>
           </div>
           <p
             v-if="previewChannel === 'website' && translatedPreview && !translationCurrent"
@@ -2563,6 +2669,10 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
 .publishing-editor { padding: 0; border: 0; border-radius: 0; background: transparent; scroll-margin-top: calc(var(--cms-navigation-height, 0px) + 24px); }
 .publishing-editor-heading { gap: 20px; margin-bottom: 22px; }
 .publishing-editor-heading h2 { font-size: 1.5rem; }
+.publishing-edit-languages { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
+.publishing-edit-languages button { min-height: 44px; padding: 8px 14px; border: 1px solid #dce3ef; border-radius: 7px; background: #fff; color: #53647d; font: inherit; font-size: .8125rem; }
+.publishing-edit-languages button[aria-pressed=true] { background: #25397c; border-color: #25397c; color: #fff; }
+.publishing-edit-languages .publishing-help { flex-basis: 100%; }
 .publishing-editor-toolbar .publishing-state { margin-inline-end: 4px; font-size: .6875rem; }
 .publishing-compose-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; align-items: start; gap: 22px; }
 .publishing-compose-main, .publishing-compose-settings { display: grid; gap: 22px; min-width: 0; }

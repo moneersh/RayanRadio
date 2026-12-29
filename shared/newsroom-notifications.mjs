@@ -64,6 +64,7 @@ export function newsroomNotificationEmail(row) {
       imageUrl: ['Image', 'الصورة'], author: ['Byline', 'اسم الكاتب'], facebookCaption: ['Facebook caption', 'نص فيسبوك'],
       instagramCaption: ['Instagram caption', 'نص إنستغرام'], channels: ['Publication channels', 'قنوات النشر'], removeAt: ['Removal date', 'موعد الإزالة'],
       categoryId: ['Category', 'القسم'], reviewerEmail: ['Assigned reviewer', 'المراجع المكلّف'], requireOwnerApproval: ['Owner approval', 'موافقة المالك'],
+      translation: ['Article translation', 'ترجمة الخبر'],
     };
     const fieldLabel = key => Object.hasOwn(fields, key) ? fields[key][ar ? 1 : 0] : key;
     const changes = Array.isArray(payload.changes) ? payload.changes.filter(value => typeof value === 'string').map(fieldLabel).join(', ')

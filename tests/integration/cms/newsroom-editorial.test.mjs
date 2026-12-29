@@ -8,6 +8,7 @@ import { newsroomIdentity } from '../../../server/cms/newsroom-access.mjs';
 import { ADMIN_EMAIL } from '../../../server/cms/auth.mjs';
 
 const DRAFT = { title: 'A local news story', slug: 'local-news', summary: 'News from the community.', body: 'The newsroom reports from the community.', author: 'Rayan FM', channels: ['website'] };
+const CORRECTED_TRANSLATION = { language: 'ar', title: 'عنوان الخبر المصحح', summary: 'ملخص راجعه المحرر.', body: 'نص الخبر بعد التصحيح والمراجعة.', author: 'فريق التحرير' };
 function fixture({ beforeCatalog } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
@@ -15,7 +16,7 @@ function fixture({ beforeCatalog } = {}) {
     if (name === '0029_newsroom_role_catalog.sql') beforeCatalog?.(sqlite);
     sqlite.exec(readFileSync(new globalThis.URL('../../../deployment/cms/migrations/' + name, import.meta.url), 'utf8'));
   }
-  let at = Date.parse('2026-12-25T12:00:00Z'), failOutbox = false, beforeBatch = null, beforeStatement = null;
+  let at = Date.parse('2026-12-25T12:00:00Z'), failOutbox = false, beforeBatch = null, beforeStatement = null, translationCalls = 0;
   const queries = [], calls = [];
   const statement = (sql, args = []) => ({
     bind: (...values) => statement(sql, values),
@@ -39,7 +40,7 @@ function fixture({ beforeCatalog } = {}) {
   } };
   const ready = { configured: true };
   const center = createPublishingCenter({ now: () => at++, enforceNewsroom: true,
-    translate: async (_ai, source) => ({ language: 'ar', title: 'عنوان الخبر', summary: source.summary ? 'ملخص الخبر.' : '', body: 'نص الخبر المترجم.', author: source.author ? 'فريق الريان' : '' }),
+    translate: async (_ai, source) => { translationCalls++; return { language: 'ar', title: 'عنوان الخبر', summary: source.summary ? 'ملخص الخبر.' : '', body: 'نص الخبر المترجم.', author: source.author ? 'فريق الريان' : '' }; },
     provider: { status: () => ({ enabled: true, channels: { website: ready, facebook: ready, instagram: ready } }),
       removalStatus: () => ({ website: ready, facebook: ready, instagram: ready }),
       deliver: async (_env, post, delivery) => { calls.push({ id: post.id, channel: delivery.channel }); return { status: 'published', externalId: 'website-' + post.id, publicUrl: 'https://rayanfm.net/news/' + post.slug + '/' }; },
@@ -53,7 +54,7 @@ function fixture({ beforeCatalog } = {}) {
       VALUES(?,?,?,?,?,?,?)`).run(email, role, categoryIds === null ? null : JSON.stringify(categoryIds), canPublish ? 1 : 0, at, ADMIN_EMAIL, email);
     return newsroomIdentity({ email }, env);
   };
-  return { sqlite, env, center, newsroom, queries, calls, member, customRole,
+  return { sqlite, env, center, newsroom, queries, calls, member, customRole, get translationCalls() { return translationCalls; },
     beforeBatch: action => { beforeBatch = action; }, beforeStatement: action => { beforeStatement = action; },
     owner: () => newsroomIdentity({ email: ADMIN_EMAIL }, env),
     create: (identity, input = {}) => newsroom.create(env, { ...DRAFT, ...input }, identity),
@@ -105,6 +106,89 @@ test('feedback, assigned reviewer and resubmission notifications follow the revi
   assert.equal(f.notifications().at(-1).recipient, admin.email);
   assert.ok(post.newsroom.history.some(event => event.action === 'revisions_requested' && event.feedback.includes('confirm')));
   assert.equal(f.calls.length, 0, 'Review changes do not publish');
+});
+
+test('writers correct their own current translation without replacing the source or invoking AI', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer');
+  const original = await f.create(writer);
+  const sourceHash = f.sqlite.prepare('SELECT translation_source_hash FROM cms_publishing_posts WHERE id=?').get(original.id).translation_source_hash;
+  assert.equal(f.translationCalls, 1);
+  const saved = await f.update(original, writer, { translation: CORRECTED_TRANSLATION });
+  assert.equal(saved.revision, original.revision + 1);
+  assert.equal(saved.state, 'draft');
+  assert.deepEqual(saved.translation, { ...CORRECTED_TRANSLATION, status: 'current' });
+  for (const field of ['title', 'summary', 'body', 'author']) assert.equal(saved[field], original[field]);
+  assert.equal(f.sqlite.prepare('SELECT translation_source_hash FROM cms_publishing_posts WHERE id=?').get(saved.id).translation_source_hash, sourceHash);
+  assert.equal(f.translationCalls, 1, 'A manual correction must preserve the reviewed text without another model call');
+  assert.deepEqual(saved.newsroom.history[0].summary, ['translation']);
+  assert.equal(f.calls.length, 0);
+});
+
+test('Manager translation corrections return reviewed articles to draft and record only the changed field', async t => {
+  for (const state of ['review', 'approved']) await t.test(state, async t => {
+    const f = fixture(); t.after(f.close);
+    const writer = await f.member('writer@example.test', 'writer');
+    const manager = await f.member('manager@example.test', 'manager', ['general'], true);
+    let post = await f.create(writer, { requireOwnerApproval: true });
+    post = await f.command(post, writer, 'submit');
+    if (state === 'approved') post = await f.command(post, manager, 'approve');
+    const revision = post.revision;
+    post = await f.update(post, manager, { translation: CORRECTED_TRANSLATION });
+    assert.equal(post.state, 'draft'); assert.equal(post.revision, revision + 1);
+    assert.equal(post.newsroom.authorEmail, writer.email);
+    assert.equal(post.newsroom.ownerApprovalPending, true);
+    assert.deepEqual(post.translation, { ...CORRECTED_TRANSLATION, status: 'current' });
+    const approval = f.sqlite.prepare('SELECT approved_revision,approved_at,approved_by FROM cms_publishing_posts WHERE id=?').get(post.id);
+    assert.deepEqual({ ...approval }, { approved_revision: null, approved_at: null, approved_by: null });
+    assert.deepEqual(post.newsroom.history[0].summary, ['translation']);
+    const mail = f.notifications().at(-1);
+    assert.equal(mail.event, 'article_edited'); assert.equal(mail.recipient, writer.email);
+    assert.deepEqual(mail.payload.changes, ['translation']);
+    for (const value of Object.values(CORRECTED_TRANSLATION).slice(1)) {
+      assert.equal(JSON.stringify(mail.payload).includes(value), false, 'Notification summaries do not contain private translation text');
+      assert.equal(JSON.stringify(post.newsroom.history[0]).includes(value), false);
+    }
+    assert.equal(f.translationCalls, 1);
+    assert.equal(f.calls.length, 0);
+  });
+});
+
+test('translation corrections retain article author, revision and scheduled-state restrictions', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer');
+  const other = await f.member('other@example.test', 'writer');
+  const manager = await f.member('manager@example.test', 'manager', ['general'], true);
+  let post = await f.create(writer);
+  await assert.rejects(f.update(post, other, { translation: CORRECTED_TRANSLATION }), forbidden);
+  await assert.rejects(f.create(writer, { slug: 'translation-on-create', translation: CORRECTED_TRANSLATION }), { code: 'newsroom_invalid_input' });
+  await assert.rejects(f.command(post, writer, 'translate', { translation: CORRECTED_TRANSLATION }), { code: 'newsroom_invalid_input' });
+  const stale = post;
+  post = await f.update(post, writer, { translation: CORRECTED_TRANSLATION });
+  await assert.rejects(f.update(stale, writer, { translation: { ...CORRECTED_TRANSLATION, title: 'تصحيح قديم' } }), { status: 409 });
+  post = await f.command(post, writer, 'submit');
+  post = await f.command(post, manager, 'publish');
+  const before = f.sqlite.prepare('SELECT * FROM cms_publishing_posts WHERE id=?').get(post.id);
+  const events = f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n;
+  for (const identity of [writer, manager]) await assert.rejects(f.update(post, identity, { translation: CORRECTED_TRANSLATION }), forbidden);
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_posts WHERE id=?').get(post.id), before);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n, events);
+  assert.equal(f.translationCalls, 1);
+});
+
+test('revoking a writer during a translation correction leaves content and editorial effects unchanged', async t => {
+  const f = fixture(); t.after(f.close);
+  const writer = await f.member('writer@example.test', 'writer');
+  const post = await f.create(writer);
+  const before = f.sqlite.prepare('SELECT * FROM cms_publishing_posts WHERE id=?').get(post.id);
+  const events = f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n;
+  const notifications = f.notifications().length;
+  f.beforeBatch(() => f.sqlite.prepare('UPDATE newsroom_memberships SET active=0 WHERE email=?').run(writer.email));
+  await assert.rejects(f.update(post, writer, { translation: CORRECTED_TRANSLATION }), { status: 409 });
+  assert.deepEqual(f.sqlite.prepare('SELECT * FROM cms_publishing_posts WHERE id=?').get(post.id), before);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM newsroom_editorial_events').get().n, events);
+  assert.equal(f.notifications().length, notifications);
+  assert.equal(f.translationCalls, 1);
 });
 
 test('custom edit-request roles retain revision-bound author approval and consume it', async t => {
