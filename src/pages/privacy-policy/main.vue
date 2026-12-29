@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("privacy.lastUpdated") }}:
-              <time datetime="2026-12-20">{{
+              <time datetime="2026-12-29">{{
                 t("privacy.updateDate")
               }}</time></span>
           </p>
@@ -485,6 +485,7 @@ const sections = [
   { id: "privacy-inquiry-form", key: "contactForm", paragraphs: [] },
   { id: "privacy-use", key: "usage", paragraphs: [] },
   { id: "privacy-providers", key: "sharing", paragraphs: [] },
+  { id: "privacy-google-api-data", key: "googleApiData", paragraphs: ["content1", "content2", "content3", "content4"] },
   {
     id: "privacy-media",
     key: "media",
