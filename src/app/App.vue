@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useSiteStore } from "../stores/useSiteStore";
 import { useRtl } from "../composables/useRtl";
@@ -10,6 +10,10 @@ import ShoutstreamPlayer from "../features/radio/components/ShoutstreamPlayer.vu
 import { isPrivateRecruitmentPath } from "../features/careers/utils/recruitmentPrivacy";
 import { isNewsPath, newsRouteLocale } from "../features/news/utils/newsRoutes";
 import NewsroomAnnouncementBar from "../features/news/components/NewsroomAnnouncementBar.vue";
+import { useSeasonalTheme } from "../features/seasonal/useSeasonalTheme";
+
+const SeasonalDecorations = defineAsyncComponent(() => import("../features/seasonal/components/SeasonalDecorations.vue"));
+const { isActive: seasonalActive, remainingSeconds, isDocumentVisible } = useSeasonalTheme();
 
 const siteStore = useSiteStore();
 const { setLanguage } = useRtl();
@@ -71,6 +75,12 @@ onUnmounted(() => {
       <AppFooter />
     </div>
     <ShoutstreamPlayer v-if="!privateRecruitment" />
+    <SeasonalDecorations
+      v-if="seasonalActive && !privateRecruitment"
+      :locale="publicLocale"
+      :remaining-seconds="remainingSeconds"
+      :is-document-visible="isDocumentVisible"
+    />
   </div>
 </template>
 

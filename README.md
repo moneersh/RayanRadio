@@ -25,6 +25,8 @@ The listener map starts worker processing on mount when it needs geometry, cache
 
 The Web App Manifest configures the app name, colors, icons, and standalone display. Its shared launch URL is `/`, with Arabic and right-to-left defaults.
 
+Seasonal decorations are configured in [`src/features/seasonal/seasonal.config.ts`](src/features/seasonal/seasonal.config.ts). The current theme runs from December 29, 2026 at 00:00 through January 1, 2027 at 00:00, As-Suwayda time (`+03:00`), with CSS lights, snowfall, and an Arabic/English countdown. Change the window and feature switches there for a future occasion, or set `enabled: false` to disable it. The decorations load only during the active window on public pages, can be hidden with the close button, and unmount automatically at expiry without replacing the radio player. Background tabs pause animation and countdown updates; returning from sleep resynchronizes the schedule. Reduced-motion preferences disable snowfall and animated lights. Private recruitment forms omit the decorations.
+
 The player architecture is:
 
 ```text
@@ -82,6 +84,7 @@ src/
 │   ├── news/           # Published news, sharing copy, API, and state
 │   ├── programs/       # CMS programs, YouTube catalog, episodes
 │   ├── radio/          # Playback controller, optional Shaka, schedule, analytics
+│   ├── seasonal/       # Scheduled lights, snowfall, countdown, automatic expiry
 │   ├── sharing/        # Share dialog, platforms, clipboard integration
 │   └── staff/          # Published team directory and staff profiles
 ├── i18n/               # Arabic and English translations
