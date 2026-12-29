@@ -42,7 +42,7 @@ Content edits are permitted only in draft. Returning an approved post to draft i
 
 The UI displays and accepts As-Suwayda time (السويداء, using `Asia/Damascus`) regardless of the browser's timezone, and converts the selected datetime to an exact UTC timestamp. Schedules may be up to 180 days ahead. Cron executes in UTC; delivery is not guaranteed at an exact second. The scheduling guard requires every selected channel to be configured and the master publishing switch to be enabled.
 
-The saved content library loads 100 records at a time. Use **Load older posts** to retrieve additional records without discarding an unsaved draft. Search, state filters, and the schedule list use the records currently loaded in the workspace. Reloading the saved list starts with the newest page.
+The saved content library loads 100 records at a time. Selecting an article closes the library and brings its editor into view. Selecting the current article again keeps any unsaved changes. Use **Load older posts** to retrieve additional records without discarding an unsaved draft. Search, state filters, and the schedule list use the records currently loaded in the workspace. Reloading the saved list starts with the newest page.
 
 ### Article editing and live preview
 

@@ -97,6 +97,9 @@ const currentTime = ref(Date.now());
 const previewChannel = ref<PublishingChannel>('website');
 const previewLanguage = ref<PublishingLanguage | null>(null);
 const fieldErrors = ref<Record<string, string>>({});
+const libraryDrawer = ref<InstanceType<typeof window.HTMLDetailsElement> | null>(null);
+const editorPanel = ref<HTMLElement | null>(null);
+const editorHeading = ref<InstanceType<typeof window.HTMLHeadingElement> | null>(null);
 const bodyEditor = ref<InstanceType<typeof window.HTMLTextAreaElement> | null>(null);
 const articleVisualEditor = ref<InstanceType<typeof ArticleVisualEditor> | null>(null);
 const articleMode = ref<'visual' | 'source'>('visual');
@@ -300,8 +303,18 @@ async function loadOlderPosts() {
   }
 }
 
+async function revealPostEditor(version = readVersion) {
+  if (!active || destroyed) return;
+  if (libraryDrawer.value) libraryDrawer.value.open = false;
+  await nextTick();
+  if (!active || destroyed || version !== readVersion) return;
+  editorPanel.value?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+  editorHeading.value?.focus({ preventScroll: true });
+}
+
 async function openPost(post: PublishingPost) {
-  if (busy.value || selected.value?.id === post.id) return;
+  if (busy.value) return;
+  if (selected.value?.id === post.id) { await revealPostEditor(); return; }
   if (dirty.value) { problem.value = 'Save or discard your unsaved draft before opening another post.'; return; }
   const version = ++readVersion;
   readController?.abort();
@@ -313,7 +326,10 @@ async function openPost(post: PublishingPost) {
   notice.value = '';
   try {
     const value = await publishingApi.get(post.id, controller.signal);
-    if (active && !destroyed && version === readVersion) applyPost(value);
+    if (active && !destroyed && version === readVersion) {
+      applyPost(value);
+      await revealPostEditor(version);
+    }
   } catch (cause) { if (active && version === readVersion) problem.value = publishingFailure(cause); }
   finally { window.clearTimeout(timeout); if (version === readVersion) loading.value = false; }
 }
@@ -863,7 +879,10 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
     </p>
 
     <div class="publishing-layout">
-      <details class="publishing-library-drawer">
+      <details
+        ref="libraryDrawer"
+        class="publishing-library-drawer"
+      >
         <summary>
           <span>{{ t('Saved posts and calendar', 'الأخبار المحفوظة وتقويم النشر') }}</span>
           <span class="publishing-library-count">{{ posts.length }} {{ t('loaded posts', 'أخبار محمّلة') }}</span>
@@ -1008,6 +1027,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
       </details>
 
       <section
+        ref="editorPanel"
         class="publishing-editor"
         aria-labelledby="publishing-editor-title"
       >
@@ -1015,7 +1035,11 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
           <div>
             <p class="publishing-eyebrow">
               {{ selected ? `${t('REVISION', 'النسخة')} ${selected.revision}` : ui('NEW CONTENT') }}
-            </p><h2 id="publishing-editor-title">
+            </p><h2
+              id="publishing-editor-title"
+              ref="editorHeading"
+              tabindex="-1"
+            >
               {{ ui(selected ? 'Edit and review post' : 'Create a draft') }}
             </h2>
           </div><div class="publishing-editor-toolbar">
@@ -2536,7 +2560,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
 .publishing-library-drawer > .publishing-sidebar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); padding: 0 20px 20px; }
 .publishing-library, .publishing-calendar { background: #fafbfd; }
 .publishing-post-list { max-height: 320px; }
-.publishing-editor { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.publishing-editor { padding: 0; border: 0; border-radius: 0; background: transparent; scroll-margin-top: calc(var(--cms-navigation-height, 0px) + 24px); }
 .publishing-editor-heading { gap: 20px; margin-bottom: 22px; }
 .publishing-editor-heading h2 { font-size: 1.5rem; }
 .publishing-editor-toolbar .publishing-state { margin-inline-end: 4px; font-size: .6875rem; }
