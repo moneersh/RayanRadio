@@ -14,6 +14,24 @@ export interface FacebookMetric {
 }
 export interface FacebookMoneyMetric extends FacebookMetric { currency: string | null; unit: string | null }
 export interface FacebookConfiguration { configured: boolean; pageId: string | null; graphVersion: string | null }
+export interface FacebookFinancialAccess { visibility: 'owner_only' | 'newsroom_viewers'; canViewFinancials: boolean; canManage: boolean }
+export interface FacebookConnection {
+  configured: boolean; connected: boolean; page: { id: string; name: string } | null;
+  profileId: string | null; scopes: string[]; videoInsights: boolean;
+  connectedAt: string | null; expiresAt: string | null; source: 'oauth' | 'server_token' | 'none';
+}
+export interface FacebookVideo {
+  id: string; title: string; createdAt: string | null; url: string | null;
+  views: FacebookMetric; estimatedEarnings: FacebookMoneyMetric;
+}
+export interface FacebookVideoReport {
+  page: { id: string; name: string }; range: AnalyticsRange;
+  scope: 'published_video_sample'; metricPeriod: 'lifetime'; limit: 10;
+  hasMore: boolean; nextCursor: string | null; items: FacebookVideo[];
+  status: 'available' | 'unavailable'; reason: string | null; generatedAt: string;
+  cache: { cached: boolean; expiresAt: string | null; refreshAvailableAt: string | null };
+  financialAccess?: FacebookFinancialAccess;
+}
 export interface FacebookDaily { date: string; endTime: string; views: FacebookValue; uniqueViewers: FacebookValue; engagement: FacebookValue }
 export interface FacebookReport {
   page: { id: string; name: string };
@@ -32,6 +50,7 @@ export interface FacebookReport {
   revenue: { contentMonetizationEarnings: FacebookMoneyMetric; approximateEarnings: FacebookMoneyMetric };
   generatedAt: string;
   cache: { cached: boolean; expiresAt: string | null; refreshAvailableAt: string | null };
+  financialAccess?: FacebookFinancialAccess;
 }
 export interface FacebookMonthly { month: string; reportedBuckets: number; views: FacebookValue; engagement: FacebookValue }
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -72,9 +91,9 @@ function metric(value: unknown, fallbackPeriod: FacebookMetricPeriod, monetary =
     ...(count(coverage.expectedDays) !== null && count(coverage.observedDays) !== null && typeof coverage.complete === 'boolean' ? { coverage: { expectedDays: coverage.expectedDays as number, observedDays: coverage.observedDays as number, complete: coverage.complete } } : {}),
   };
 }
-function money(value: unknown): FacebookMoneyMetric {
+function money(value: unknown, period: FacebookMetricPeriod = 'day_sum'): FacebookMoneyMetric {
   const source = record(value);
-  const base = metric(source, 'day_sum', true);
+  const base = metric(source, period, true);
   const currency = /^[A-Z]{3}$/.test(text(source.currency)) ? text(source.currency) : null;
   const unit = text(source.unit) || null;
   // The current connector leaves both fields null. Never infer a currency or a cents conversion.
@@ -86,6 +105,61 @@ export function parseFacebookConfiguration(value: unknown): FacebookConfiguratio
   const source = record(value);
   if (typeof source.configured !== 'boolean') throw invalid();
   return { configured: source.configured, pageId: text(source.pageId) || null, graphVersion: text(source.graphVersion) || null };
+}
+export function parseFacebookFinancialAccess(value: unknown): FacebookFinancialAccess {
+  const source = record(value);
+  if (!['owner_only', 'newsroom_viewers'].includes(text(source.visibility)) || typeof source.canViewFinancials !== 'boolean'
+    || typeof source.canManage !== 'boolean') throw invalid();
+  return { visibility: source.visibility as FacebookFinancialAccess['visibility'], canViewFinancials: source.canViewFinancials, canManage: source.canManage };
+}
+export function parseFacebookConnection(value: unknown): FacebookConnection {
+  const source = record(value), page = record(source.page);
+  if (typeof source.configured !== 'boolean' || typeof source.connected !== 'boolean'
+    || !['oauth', 'server_token', 'none'].includes(text(source.source))
+    || typeof source.videoInsights !== 'boolean' || !Array.isArray(source.scopes)
+    || source.scopes.length > 40 || source.scopes.some(scope => typeof scope !== 'string' || !/^[a-z_]{1,100}$/.test(scope))
+    || source.connected && !/^[1-9]\d{0,24}$/.test(text(page.id))) throw invalid();
+  return {
+    configured: source.configured, connected: source.connected,
+    page: /^[1-9]\d{0,24}$/.test(text(page.id)) ? { id: text(page.id), name: text(page.name) || 'Facebook Page' } : null,
+    profileId: text(source.profileId) || null, scopes: [...source.scopes] as string[], videoInsights: source.videoInsights,
+    connectedAt: timestamp(source.connectedAt), expiresAt: timestamp(source.expiresAt), source: source.source as FacebookConnection['source'],
+  };
+}
+export function facebookAuthorizationDestination(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'www.facebook.com' && !url.port && !url.username && !url.password
+      && url.pathname === '/v27.0/dialog/oauth' && !url.hash ? url.href : null;
+  } catch { return null; }
+}
+export function navigateToFacebook(url: string): void { window.location.assign(url); }
+export function parseFacebookVideoReport(value: unknown, range: AnalyticsRange): FacebookVideoReport {
+  const source = record(value), page = record(source.page), cache = record(source.cache);
+  const generatedAt = timestamp(source.generatedAt), status = availability(source.status), cursor = text(source.nextCursor) || null;
+  if (source.range !== range || !/^[1-9]\d{0,24}$/.test(text(page.id)) || !generatedAt
+    || source.scope !== 'published_video_sample' || source.metricPeriod !== 'lifetime' || source.limit !== 10
+    || typeof source.hasMore !== 'boolean' || source.hasMore !== Boolean(cursor)
+    || cursor && !/^[A-Za-z0-9_=-]{1,2048}$/.test(cursor)) throw invalid();
+  const seen = new Set<string>();
+  const items = rows(source.items);
+  if (items.length > 10 || status === 'unavailable' && items.length) throw invalid();
+  return {
+    page: { id: text(page.id), name: text(page.name) || 'Facebook Page' }, range,
+    scope: 'published_video_sample', metricPeriod: 'lifetime', limit: 10, hasMore: source.hasMore, nextCursor: cursor,
+    status, reason: text(source.reason) || null, generatedAt,
+    items: items.map(row => {
+      const id = text(row.id), earnings = money(row.estimatedEarnings, 'lifetime');
+      if (!/^[1-9]\d{0,24}$/.test(id) || seen.has(id)) throw invalid();
+      seen.add(id);
+      const verified = earnings.source === 'total_video_ad_break_earnings' && earnings.currency === 'USD' && earnings.unit === 'major_currency';
+      return { id, title: text(row.title), createdAt: timestamp(row.createdAt), url: facebookHref(row.url), views: metric(row.views, 'lifetime'),
+        estimatedEarnings: verified ? earnings : { ...earnings, status: 'unavailable', value: null, reason: earnings.status === 'unavailable' ? earnings.reason : 'unknown_currency_unit' } };
+    }),
+    cache: { cached: cache.cached === true, expiresAt: timestamp(cache.expiresAt), refreshAvailableAt: timestamp(cache.refreshAvailableAt) },
+    ...(source.financialAccess ? { financialAccess: parseFacebookFinancialAccess(source.financialAccess) } : {}),
+  };
 }
 export function parseFacebookReport(value: unknown, range: AnalyticsRange): FacebookReport {
   const source = record(value), page = record(source.page), period = record(source.period), summary = record(source.summary), daily = record(source.daily), posts = record(source.posts), revenue = record(source.revenue), cache = record(source.cache);
@@ -115,6 +189,7 @@ export function parseFacebookReport(value: unknown, range: AnalyticsRange): Face
     reels: { status: 'unavailable', reason: text(record(source.reels).reason) || 'read_endpoint_unverified' },
     revenue: { contentMonetizationEarnings: money(revenue.contentMonetizationEarnings), approximateEarnings: money(revenue.approximateEarnings) },
     generatedAt, cache: { cached: cache.cached === true, expiresAt: timestamp(cache.expiresAt), refreshAvailableAt: timestamp(cache.refreshAvailableAt) },
+    ...(source.financialAccess ? { financialAccess: parseFacebookFinancialAccess(source.financialAccess) } : {}),
   };
 }
 export function facebookHref(value: unknown): string | null {
@@ -123,7 +198,7 @@ export function facebookHref(value: unknown): string | null {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.port || !['facebook.com', 'www.facebook.com', 'm.facebook.com', 'fb.watch'].includes(url.hostname) || url.username || url.password) return null;
     const safe = new URL(url.origin + url.pathname);
-    for (const key of ['id', 'story_fbid']) {
+    for (const key of ['id', 'story_fbid', 'v']) {
       const entry = url.searchParams.get(key);
       if (entry && /^[A-Za-z0-9_-]{1,100}$/.test(entry)) safe.searchParams.set(key, entry);
     }
@@ -145,6 +220,8 @@ export function facebookReason(reason: string | null | undefined): string {
     case 'unsupported_metric': return 'This metric is not supported by the current Page reporting connection.';
     case 'unknown_currency_unit': return 'Currency and monetary units are unverified. The amount remains unavailable.';
     case 'additional_permission_required': return 'Additional Page permissions are needed for this report.';
+    case 'facebook_analytics_video_insights_required': return 'Reconnect Facebook with read-only video reporting permission to request video earnings.';
+    case 'financial_access_restricted': return 'Financial figures are visible only to the owner. Page performance remains available to authorized viewers.';
     case 'read_endpoint_unverified': return 'A supported read-only report has not been verified for this content type.';
     case 'facebook_analytics_permission_denied': return 'The Page connection does not have permission to read this report.';
     case 'facebook_analytics_metric_unavailable': return 'Meta does not provide this metric for the Page or current API version.';

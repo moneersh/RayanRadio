@@ -56,6 +56,7 @@ const settingsAccess = computed(() => newsroomPermission(workspaceSession.value,
 const usersAccess = computed(() => isPlatformOwner.value || newsroomPermission(workspaceSession.value, 'newsroom.members.assign-writers'));
 const websiteAnalyticsAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.analytics.website.read'));
 const radioAnalyticsAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.analytics.radio.read'));
+const facebookAnalyticsAccess = computed(() => newsroomPermission(workspaceSession.value, 'newsroom.analytics.facebook.read'));
 const hrAccess = computed(() => permission(workspaceSession.value, 'hr.access'));
 const workspaceKey = computed(() => JSON.stringify([workspaceSession.value?.email, cmsAccess.value, workspaceSession.value?.hrRole, workspaceSession.value?.hrPermissions, workspaceSession.value?.newsroomRole, workspaceSession.value?.newsroomRoleRevision, workspaceSession.value?.newsroomRoleNameAr, workspaceSession.value?.newsroomRoleNameEn, workspaceSession.value?.newsroomPermissions, workspaceSession.value?.newsroomCategories, workspaceSession.value?.newsroomCanPublish, workspaceSession.value?.newsroomCanPublishAnnouncements, workspaceSession.value?.newsroomCanPublishBreakingNews]));
 const views = { employees: EmployeeProfiles, programs: ProgramManagement, opportunities: HRWorkspace, chairman: ChairmanMessage, comments: FacebookComments, messenger: MessengerManagement, publishing: PublishingCenter, 'newsroom-announcements': NewsroomAnnouncements, 'newsroom-settings': NewsroomSettings, 'newsroom-users': NewsroomUsers, 'newsroom-roles': NewsroomRoles, website: WebsiteAnalytics, radio: LiveRadioAnalytics, youtube: YouTubeAnalytics, 'youtube-sync': YouTubeSynchronization, facebook: FacebookAnalytics, instagram: InstagramAnalytics };
@@ -69,9 +70,10 @@ function sectionAllowed(next: Section): boolean {
   if (next === 'newsroom-roles') return isPlatformOwner.value;
   if (next === 'website') return websiteAnalyticsAccess.value;
   if (next === 'radio') return radioAnalyticsAccess.value;
+  if (next === 'facebook') return facebookAnalyticsAccess.value;
   return cmsAccess.value;
 }
-const homeSection = computed<Section>(() => (cmsAccess.value ? ['employees', 'publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities', 'website', 'radio'] : ['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities', 'website', 'radio']).find(value => sectionAllowed(value as Section)) as Section || 'publishing');
+const homeSection = computed<Section>(() => (cmsAccess.value ? ['employees', 'publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities', 'website', 'radio', 'facebook'] : ['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'opportunities', 'website', 'radio', 'facebook']).find(value => sectionAllowed(value as Section)) as Section || 'publishing');
 const authPhase = ref<'checking' | 'ready' | 'signed-out' | 'forbidden' | 'error'>('checking');
 let authVersion = 0;
 let active = true;
@@ -462,7 +464,7 @@ onBeforeUnmount(() => {
           @click="navigate('messenger', $event)"
         >Messenger</a>
         <div
-          v-if="cmsAccess || websiteAnalyticsAccess || radioAnalyticsAccess"
+          v-if="cmsAccess || websiteAnalyticsAccess || radioAnalyticsAccess || facebookAnalyticsAccess"
           class="cms-analytics-navigation"
         >
           <span>Unified Analytics</span>
@@ -485,7 +487,7 @@ onBeforeUnmount(() => {
             @click="navigate('youtube', $event)"
           >YouTube</a>
           <a
-            v-if="cmsAccess"
+            v-if="facebookAnalyticsAccess"
             href="#/analytics/facebook"
             :aria-current="section === 'facebook' ? 'page' : undefined"
             @click="navigate('facebook', $event)"
@@ -526,7 +528,7 @@ onBeforeUnmount(() => {
       <KeepAlive :key="workspaceKey">
         <component
           :is="currentView"
-          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'newsroom-roles'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync', 'radio'].includes(section) ? { session: workspaceSession } : {}"
+          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'newsroom-roles'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync', 'radio', 'facebook'].includes(section) ? { session: workspaceSession } : {}"
         />
       </KeepAlive>
     </div>

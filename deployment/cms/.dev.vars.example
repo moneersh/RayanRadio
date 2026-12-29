@@ -31,6 +31,14 @@ CMS_OAUTH_ENCRYPTION_KEY=
 META_PAGE_ID=
 META_GRAPH_VERSION=v27.0
 META_PAGE_ACCESS_TOKEN=
+# Optional owner Facebook Login for Business connection for analytics only.
+# Configure an approved Login for Business grant for the pinned Page. These
+# profile/app settings are server-only; OAuth credentials never use VITE_.
+META_APP_ID=
+META_LOGIN_CONFIG_ID=
+META_OWNER_USER_ID=
+# META_APP_SECRET below also serves the optional Facebook webhook. Use the
+# same verified Meta app, and retain the existing CMS_OAUTH_ENCRYPTION_KEY.
 # Comments additionally need pages_read_user_content. Optional signed Page feed
 # webhooks need pages_manage_metadata, the app secret and a private verify token.
 META_APP_SECRET=

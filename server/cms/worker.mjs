@@ -1,4 +1,4 @@
-import { authenticateAccess, assertMutation, csrfToken } from './auth.mjs';
+import { ADMIN_EMAIL, authenticateAccess, assertMutation, csrfToken } from './auth.mjs';
 import { CmsError } from './errors.mjs';
 import { CmsStore } from './store.mjs';
 import { translateStaffText, usesMarkdownTranslation } from './translate.mjs';
@@ -17,6 +17,9 @@ import { createBroadcastMonitor, parseBroadcastRunQuery } from './broadcast-moni
 import { createYouTubeOAuth, clearYouTubeCookie } from './youtube-oauth.mjs';
 import { createYouTubeAnalytics, createYouTubeLiveAnalytics } from './youtube-analytics.mjs';
 import { createFacebookAnalytics, facebookConfigurationStatus } from './facebook-analytics.mjs';
+import { createFacebookOAuth, clearFacebookCookie } from './facebook-oauth.mjs';
+import { createFacebookVideoAnalytics } from './facebook-videos.mjs';
+import { createFacebookFinancialAccess, projectFacebookFinancials } from './facebook-access.mjs';
 import { createFacebookComments } from './facebook-comments.mjs';
 import { createMessengerAdminProxy } from './messenger.mjs';
 import { createInstagramAnalytics, instagramConfigurationStatus } from './instagram-analytics.mjs';
@@ -54,6 +57,10 @@ const newsroomAnalyticsReads = new Map([
   ['/api/admin/analytics/radio', 'newsroom.analytics.radio.read'],
   ['/api/admin/analytics/radio/listeners', 'newsroom.analytics.radio.read'],
   ['/api/admin/analytics/radio/history', 'newsroom.analytics.radio.read'],
+  ['/api/admin/analytics/facebook', 'newsroom.analytics.facebook.read'],
+  ['/api/admin/analytics/facebook/status', 'newsroom.analytics.facebook.read'],
+  ['/api/admin/analytics/facebook/access', 'newsroom.analytics.facebook.read'],
+  ['/api/admin/analytics/facebook/videos', 'newsroom.analytics.facebook.read'],
 ]);
 const imageKey = /^[a-zA-Z0-9_-]{1,100}\.(?:webp|png|jpg|jpeg)$/;
 const staffId = /^[A-Za-z0-9_-]{1,80}$/;
@@ -192,6 +199,8 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
   broadcastMonitor = createBroadcastMonitor(),
   youtubeOAuth = createYouTubeOAuth({ logger }), youtubeAnalytics = createYouTubeAnalytics({ logger }), youtubeLive = createYouTubeLiveAnalytics({ logger }),
   facebookAnalytics = createFacebookAnalytics({ logger }), facebookStatus = facebookConfigurationStatus,
+  facebookOAuth = createFacebookOAuth(), facebookVideos = createFacebookVideoAnalytics({ logger }),
+  facebookFinancialAccess = createFacebookFinancialAccess(),
   facebookComments = createFacebookComments({ logger }),
   messengerAdmin = createMessengerAdminProxy(),
   instagramAnalytics = createInstagramAnalytics({ logger }), instagramStatus = instagramConfigurationStatus,
@@ -419,14 +428,15 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           return new Response(request.method === 'HEAD' ? null : imageBytes, { status: 200, headers });
         }
         if (path === '/api/admin' || path.startsWith('/api/admin/')) {
-          if (path.startsWith('/api/admin/analytics/')) headers.set('Cache-Control', 'private, no-store');
+          if (path.startsWith('/api/admin/analytics/') || path.startsWith('/api/admin/oauth/facebook/')) headers.set('Cache-Control', 'private, no-store');
           const hrRequest = path.startsWith('/api/admin/hr/') || path === '/api/admin/hr';
           const sessionRequest = path === '/api/admin/session';
           const newsroomRequest = path === '/api/admin/newsroom' || path.startsWith('/api/admin/newsroom/');
           const publishingRequest = path === '/api/admin/publishing' || path.startsWith('/api/admin/publishing/');
           const mediaRequest = path === '/api/admin/media';
           const scopedAnalyticsRequest = path === '/api/admin/analytics/website'
-            || path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/');
+            || path === '/api/admin/analytics/radio' || path.startsWith('/api/admin/analytics/radio/')
+            || path === '/api/admin/analytics/facebook' || path.startsWith('/api/admin/analytics/facebook/');
           const loginRequest = ['/api/admin', '/api/admin/', '/api/admin/login'].includes(path);
           let identity;
           if (sessionRequest || loginRequest) {
@@ -678,21 +688,92 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             }
             throw new CmsError('not_found', 404);
           }
-          if (path === '/api/admin/analytics/facebook' || path.startsWith('/api/admin/analytics/facebook/')) {
-            if (!['/api/admin/analytics/facebook', '/api/admin/analytics/facebook/status'].includes(path)) throw new CmsError('not_found', 404);
+          // Connection authority is never a selectable newsroom permission.
+          if (path.startsWith('/api/admin/oauth/facebook/')) {
+            if (identity.email !== ADMIN_EMAIL) throw new CmsError('access_denied', 403);
+          }
+          if (path === '/api/admin/oauth/facebook/callback') {
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+            headers.set('Referrer-Policy', 'no-referrer');
+            headers.set('Set-Cookie', clearFacebookCookie);
+            let result = 'connected';
+            let reason = '';
+            try { await facebookOAuth.callback(env, identity, request); }
+            catch (error) {
+              result = 'error';
+              const reasons = new Map([
+                ['facebook_oauth_denied', 'denied'], ['facebook_oauth_state_invalid', 'state_invalid'],
+                ['facebook_oauth_profile_mismatch', 'profile_mismatch'], ['facebook_oauth_page_mismatch', 'page_mismatch'],
+                ['facebook_oauth_scope_required', 'scope_required'],
+                ['facebook_analytics_scope_required', 'scope_required'],
+              ]);
+              reason = reasons.get(error?.code) || 'connection_failed';
+            }
+            headers.set('Location', `/?facebook=${result}${reason ? `&reason=${reason}` : ''}#/analytics/facebook`);
+            return new Response(null, { status: 303, headers });
+          }
+          if (path.startsWith('/api/admin/oauth/facebook/')) {
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            if (url.search) throw new CmsError('invalid_query', 400);
+            if (path === '/api/admin/oauth/facebook/status') {
+              if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
+              return respond(await facebookOAuth.status(env));
+            }
+            const connecting = path === '/api/admin/oauth/facebook/connect';
+            const disconnecting = path === '/api/admin/oauth/facebook/connection';
+            if (!connecting && !disconnecting) throw new CmsError('not_found', 404);
+            if (request.method !== (connecting ? 'POST' : 'DELETE')) throw new CmsError('method_not_allowed', 405);
+            await assertMutation(request, identity, env);
+            if (connecting) {
+              const input = await bodyJson(request, 1024);
+              if (!object(input) || Object.keys(input).length) throw new CmsError('invalid_query', 400);
+            } else if (request.body !== null) throw new CmsError('invalid_query', 400);
+            if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+            await storeFactory(env).consumeWriteRate(identity.email);
+            if (disconnecting) return respond(await facebookOAuth.disconnect(env, identity));
+            const flow = await facebookOAuth.start(env, identity);
+            headers.set('Set-Cookie', flow.cookie);
+            return respond({ authorizationUrl: flow.authorizationUrl });
+          }
+          if (path === '/api/admin/analytics/facebook' || path.startsWith('/api/admin/analytics/facebook/')) {
+            if (!['/api/admin/analytics/facebook', '/api/admin/analytics/facebook/status', '/api/admin/analytics/facebook/videos', '/api/admin/analytics/facebook/access'].includes(path)) throw new CmsError('not_found', 404);
+            const origin = request.headers.get('Origin');
+            if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
+            const reportIdentity = await newsroomIdentity(identity, env);
+            if (path.endsWith('/access')) {
+              if (url.search) throw new CmsError('facebook_analytics_invalid_query', 400);
+              if (request.method === 'GET') return respond(await facebookFinancialAccess.read(env, reportIdentity));
+              if (request.method !== 'PUT') throw new CmsError('method_not_allowed', 405);
+              if (identity.email !== ADMIN_EMAIL) throw new CmsError('access_denied', 403);
+              await assertMutation(request, identity, env);
+              if (!env.CMS_DB) throw new CmsError('cms_storage_not_configured');
+              await storeFactory(env).consumeWriteRate(identity.email);
+              return respond(await facebookFinancialAccess.update(env, reportIdentity, await bodyJson(request, 1024)));
+            }
+            if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
             if (path.endsWith('/status')) {
               if (url.search) throw new CmsError('facebook_analytics_invalid_query', 400);
-              return respond(await facebookStatus(env));
+              return respond(await facebookStatus(await facebookOAuth.environment(env)));
             }
             const query = url.searchParams;
-            if ([...query.keys()].some(key => !['range', 'refresh'].includes(key)) || query.getAll('range').length > 1 || query.getAll('refresh').length > 1
+            const videos = path.endsWith('/videos');
+            if ([...query.keys()].some(key => !['range', 'refresh', ...(videos ? ['cursor'] : [])].includes(key)) || query.getAll('range').length > 1 || query.getAll('refresh').length > 1 || query.getAll('cursor').length > 1
               || query.has('refresh') && query.get('refresh') !== '1') throw new CmsError('facebook_analytics_invalid_query', 400);
             const range = query.get('range') ?? '28d';
             if (!['7d', '28d', '90d'].includes(range)) throw new CmsError('facebook_analytics_invalid_range', 400);
-            return respond(await facebookAnalytics(env, { range, refresh: query.get('refresh') === '1' }));
+            const cursor = query.get('cursor');
+            if (cursor !== null && !/^[A-Za-z0-9_=-]{1,2048}$/.test(cursor)) throw new CmsError('facebook_analytics_invalid_query', 400);
+            const reportingEnv = await facebookOAuth.environment(env);
+            await facebookFinancialAccess.read(env, reportIdentity);
+            const report = videos
+              ? await facebookVideos(reportingEnv, { range, refresh: query.get('refresh') === '1', cursor })
+              : await facebookAnalytics(reportingEnv, { range, refresh: query.get('refresh') === '1' });
+            // Read visibility again after provider I/O so an owner restriction
+            // made during a slow report is applied before the response leaves.
+            const currentIdentity = identity.email === ADMIN_EMAIL ? reportIdentity : await newsroomIdentity(identity, env);
+            const currentAccess = await facebookFinancialAccess.read(env, currentIdentity);
+            return respond(projectFacebookFinancials(report, currentAccess));
           }
           if (path === '/api/admin/analytics/instagram' || path.startsWith('/api/admin/analytics/instagram/')) {
             if (!['/api/admin/analytics/instagram', '/api/admin/analytics/instagram/status'].includes(path)) throw new CmsError('not_found', 404);

@@ -28,6 +28,7 @@ const labels = [
   ['newsroom.reviewers.read','Read eligible reviewers','قراءة المراجعين المؤهلين'],
   ['newsroom.analytics.website.read','View website analytics','عرض تحليلات الموقع الإلكتروني'],
   ['newsroom.analytics.radio.read','View live radio analytics','عرض تحليلات البث الإذاعي المباشر'],
+  ['newsroom.analytics.facebook.read','View Facebook analytics','عرض تحليلات فيسبوك'],
 ];
 export const NEWSROOM_CAPABILITIES = Object.freeze(labels.map(([id,nameEn,nameAr]) => Object.freeze({id,nameEn,nameAr})));
 export const NEWSROOM_CAPABILITY_IDS = Object.freeze(NEWSROOM_CAPABILITIES.map(value => value.id));

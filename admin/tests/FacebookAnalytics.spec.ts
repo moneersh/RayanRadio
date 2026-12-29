@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, nextTick, ref } from 'vue';
 import FacebookAnalytics from '../src/analytics/FacebookAnalytics.vue';
-import { parseFacebookReport, type FacebookConfiguration, type FacebookMetric, type FacebookMetricPeriod, type FacebookReport } from '../src/analytics/facebookReport';
+import FacebookConnection from '../src/analytics/FacebookConnection.vue';
+import FacebookVideoEarnings from '../src/analytics/FacebookVideoEarnings.vue';
+import * as facebookHelpers from '../src/analytics/facebookReport';
+import { parseFacebookReport, parseFacebookVideoReport, type FacebookConfiguration, type FacebookConnection as Connection, type FacebookFinancialAccess, type FacebookMetric, type FacebookMetricPeriod, type FacebookReport, type FacebookVideoReport } from '../src/analytics/facebookReport';
 import type { AnalyticsRange } from '../src/analytics/types';
+import type { AdminSession } from '../src/types';
 
 const json = (value: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 const page = { id: '1000123456789', name: 'Rayan FM — Facebook' };
@@ -41,6 +45,233 @@ function deferred() {
   const promise = new Promise<Response>(done => { resolve = done; });
   return { promise, resolve };
 }
+
+const ownerSession: AdminSession = { email: 'rayanfm90.2@gmail.com', csrfToken: 'owner-csrf-fixture', cmsAccess: true };
+const viewerSession: AdminSession = { email: 'viewer@example.test', csrfToken: 'viewer-csrf-fixture', cmsAccess: false, newsroomRole: 'report-reader', newsroomPermissions: ['newsroom.access', 'newsroom.analytics.facebook.read'] };
+const financialPolicy = (changes: Partial<FacebookFinancialAccess> = {}): FacebookFinancialAccess => ({ visibility: 'owner_only', canViewFinancials: true, canManage: true, ...changes });
+const connectionStatus = (changes: Partial<Connection> = {}): Connection => ({ configured: true, connected: true, page, profileId: '100099999', scopes: ['pages_show_list', 'pages_read_engagement', 'read_insights'], videoInsights: true, connectedAt: '2026-11-19T12:00:00.000Z', expiresAt: '2027-01-19T12:00:00.000Z', source: 'oauth', ...changes });
+function videoReport(range: AnalyticsRange = '28d', id = '123', hasMore = false): FacebookVideoReport {
+  return { page, range, scope: 'published_video_sample', metricPeriod: 'lifetime', limit: 10, hasMore, nextCursor: hasMore ? 'signed_cursor_-a' : null,
+    status: 'available', reason: null, generatedAt: '2026-11-20T12:00:00.000Z',
+    items: [{ id, title: `Station video ${id}`, createdAt: '2026-11-18T10:00:00.000Z', url: `https://www.facebook.com/watch/?v=${id}&access_token=private-fixture`,
+      views: metric(125, 'total_video_views', 'lifetime'), estimatedEarnings: { ...metric(12.34, 'total_video_ad_break_earnings', 'lifetime'), currency: 'USD', unit: 'major_currency' } }],
+    cache: { cached: false, expiresAt: null, refreshAvailableAt: null }, financialAccess: financialPolicy(),
+  };
+}
+
+describe('Facebook owner connection and financial visibility', () => {
+  let view: VueWrapper | undefined;
+  let fetcher: ReturnType<typeof vi.fn>;
+  let savedPolicy: FacebookFinancialAccess;
+  let status: Connection;
+  beforeEach(() => {
+    savedPolicy = financialPolicy(); status = connectionStatus();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    fetcher = vi.fn(async (input: string, options: RequestInit = {}) => {
+      if (input.endsWith('/access')) {
+        if (options.method === 'PUT') savedPolicy = financialPolicy({ visibility: JSON.parse(String(options.body)).visibility });
+        return json(savedPolicy);
+      }
+      if (input.endsWith('/status')) return json(status);
+      if (input.endsWith('/connect')) return json({ authorizationUrl: 'https://www.facebook.com/v27.0/dialog/oauth?client_id=fixture&state=opaque' });
+      if (options.method === 'DELETE') { status = connectionStatus({ connected: false, page: null, source: 'none' }); return json({ disconnected: true }); }
+      return json({ error: 'not_found' }, 404);
+    });
+    vi.stubGlobal('fetch', fetcher);
+  });
+  afterEach(() => { view?.unmount(); view = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  async function open(session = ownerSession) { view = mount(FacebookConnection, { props: { session } }); await flushPromises(); return view; }
+
+  it('connects only through the fixed Meta authorization endpoint with the owner CSRF token', async () => {
+    const navigate = vi.spyOn(facebookHelpers, 'navigateToFacebook').mockImplementation(() => {});
+    const storage = vi.spyOn(Storage.prototype, 'setItem');
+    const current = await open();
+    expect(current.text()).toContain('Pinned Meta profile: 100099999');
+    expect(current.find('input[type="password"]').exists()).toBe(false);
+    await current.get('.facebook-connect').trigger('click'); await flushPromises();
+    const mutation = fetcher.mock.calls.find(call => String(call[0]).endsWith('/connect'))!;
+    expect(mutation[1]).toMatchObject({ method: 'POST', body: '{}', credentials: 'same-origin', redirect: 'manual', headers: { 'X-CSRF-Token': ownerSession.csrfToken } });
+    expect(navigate).toHaveBeenCalledWith('https://www.facebook.com/v27.0/dialog/oauth?client_id=fixture&state=opaque');
+    expect(storage).not.toHaveBeenCalled();
+    for (const url of ['http://www.facebook.com/v27.0/dialog/oauth', 'https://www.facebook.com.attacker.test/v27.0/dialog/oauth', 'https://user@www.facebook.com/v27.0/dialog/oauth', 'https://www.facebook.com/v27.0/dialog/oauth#token', 'https://www.facebook.com/other', '//www.facebook.com/v27.0/dialog/oauth']) expect(facebookHelpers.facebookAuthorizationDestination(url)).toBeNull();
+  });
+
+  it('saves both owner-controlled visibility choices without granting management to viewers', async () => {
+    const current = await open();
+    expect(current.get('#facebook-financial-visibility').element).toHaveProperty('value', 'owner_only');
+    expect(current.findAll('option').map(option => option.text())).toEqual(['Only rayanfm90.2@gmail.com', 'Authorized newsroom viewers (read-only)']);
+    for (const visibility of ['newsroom_viewers', 'owner_only']) {
+      await current.get('select').setValue(visibility); await current.get('form').trigger('submit'); await flushPromises();
+      expect(fetcher.mock.calls.filter(call => call[1]?.method === 'PUT').at(-1)?.[1]).toMatchObject({ body: JSON.stringify({ visibility }), headers: { 'X-CSRF-Token': ownerSession.csrfToken } });
+      expect(current.get('[role="status"]').text()).toContain('Financial visibility saved');
+    }
+    expect(current.emitted('changed')).toHaveLength(2);
+  });
+
+  it('rejects an unsafe authorization redirect and leaves connection controls usable', async () => {
+    const navigate = vi.spyOn(facebookHelpers, 'navigateToFacebook').mockImplementation(() => {});
+    fetcher.mockImplementation(async (input: string) => input.endsWith('/access') ? json(savedPolicy)
+      : input.endsWith('/status') ? json(status) : json({ authorizationUrl: 'https://www.facebook.com.attacker.test/v27.0/dialog/oauth' }));
+    const current = await open();
+    await current.get('.facebook-connect').trigger('click'); await flushPromises();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(current.get('[role="alert"]').text()).toContain('could not be confirmed');
+    expect(current.get('.facebook-connect').attributes('disabled')).toBeUndefined();
+  });
+
+  it('signals a visibility change from another session without emitting on the first status read', async () => {
+    const current = await open(); expect(current.emitted('changed')).toBeUndefined();
+    savedPolicy = financialPolicy({ visibility: 'newsroom_viewers' });
+    await current.findAll('button').find(button => button.text() === 'Refresh connection status')!.trigger('click');
+    await flushPromises();
+    expect(current.emitted('changed')).toHaveLength(1);
+    expect(current.get('select').element).toHaveProperty('value', 'newsroom_viewers');
+    await current.findAll('button').find(button => button.text() === 'Refresh connection status')!.trigger('click');
+    await flushPromises(); expect(current.emitted('changed')).toHaveLength(1);
+  });
+
+  it('disconnects reporting using the owner session and then reloads sanitized status', async () => {
+    const current = await open();
+    await current.get('.facebook-disconnect').trigger('click'); await flushPromises();
+    const mutation = fetcher.mock.calls.find(call => call[1]?.method === 'DELETE')!;
+    expect(mutation[0]).toBe('/api/admin/oauth/facebook/connection');
+    expect(mutation[1]).toMatchObject({ headers: { 'X-CSRF-Token': ownerSession.csrfToken } });
+    expect(current.emitted('changed')).toHaveLength(1);
+    expect(current.find('.facebook-disconnect').exists()).toBe(false);
+    expect(current.get('.facebook-connection-state').text()).toContain('Not connected');
+  });
+
+  it('shows read-only policy to a viewer without loading connection details or exposing payout links', async () => {
+    savedPolicy = financialPolicy({ canViewFinancials: false, canManage: false });
+    const current = await open(viewerSession);
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual(['/api/admin/analytics/facebook/access']);
+    expect(current.text()).toContain('Earnings are visible only to the owner');
+    expect(current.find('select').exists()).toBe(false);
+    expect(current.find('form').exists()).toBe(false);
+    expect(current.find('.facebook-connect').exists()).toBe(false);
+    expect(current.find('a[href="https://business.facebook.com/"]').exists()).toBe(false);
+  });
+
+  it('provides safe external Meta destinations and no bank details form', async () => {
+    const current = await open();
+    const payout = current.get('a[href="https://business.facebook.com/"]');
+    expect(payout.text()).toBe('Manage payouts in Meta');
+    expect(payout.attributes('rel')).toBe('noopener noreferrer');
+    expect(current.text()).toContain('authorized financial administrator');
+    expect(current.find('input').exists()).toBe(false);
+  });
+
+  it('clears already-displayed Page and video earnings after owner disconnection', async () => {
+    fetcher.mockImplementation(async (input: string, options: RequestInit = {}) => {
+      if (options.method === 'DELETE') { status = connectionStatus({ connected: false, source: 'none', page: null }); return json({ disconnected: true }); }
+      if (input.endsWith('/access')) return json(savedPolicy);
+      if (input === '/api/admin/oauth/facebook/status') return json(status);
+      if (input === '/api/admin/analytics/facebook/status') return json(configuration({ configured: status.connected, pageId: status.connected ? page.id : null }));
+      if (input.includes('/videos?')) return json(videoReport());
+      return json(report());
+    });
+    view = mount(FacebookAnalytics, { props: { session: ownerSession } }); await flushPromises();
+    expect(view.get('[data-metric="views"] > p').text()).toBe('1,120');
+    expect(view.get('.facebook-video-money').text()).toBe('USD 12.34');
+
+    await view.get('.facebook-disconnect').trigger('click'); await flushPromises();
+
+    expect(view.get('[data-metric="views"] > p').text()).toBe('—');
+    expect(view.find('.facebook-video-money').exists()).toBe(false);
+    expect(view.find('.fb-report-context').exists()).toBe(false);
+    expect(view.find('.facebook-disconnect').exists()).toBe(false);
+  });
+});
+
+describe('Facebook per-video lifetime estimates', () => {
+  let view: VueWrapper | undefined;
+  let fetcher: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    fetcher = vi.fn(async () => json(videoReport())); vi.stubGlobal('fetch', fetcher);
+  });
+  afterEach(() => { view?.unmount(); view = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  async function open() { view = mount(FacebookVideoEarnings, { props: { range: '28d', pageId: page.id } }); await flushPromises(); return view; }
+
+  it('shows provider USD estimates separately from dates and paginates the bounded sample', async () => {
+    fetcher.mockImplementation(async (input: string) => json(videoReport('28d', input.includes('cursor=') ? '456' : '123', !input.includes('cursor='))));
+    const current = await open();
+    expect(current.get('.facebook-video-money').text()).toBe('USD 12.34');
+    expect(current.get('tbody a').attributes('href')).toBe('https://www.facebook.com/watch/?v=123');
+    expect(current.html()).not.toContain('private-fixture');
+    expect(current.text()).toContain('not earnings for those dates');
+    expect(current.text()).toContain('not confirmed payouts or profit');
+    expect(current.get('thead').text()).toContain('Estimated ad-break earnings (USD)');
+    await current.get('.facebook-video-more').trigger('click'); await flushPromises();
+    const query = new URL(String(fetcher.mock.calls.at(-1)?.[0]), 'https://admin.rayanfm.net').searchParams;
+    expect(query.get('cursor')).toBe('signed_cursor_-a'); expect(query.has('refresh')).toBe(false);
+    expect(current.findAll('tbody tr')).toHaveLength(2); expect(current.find('.facebook-video-more').exists()).toBe(false);
+  });
+
+  it('preserves zero and withholds wrong source, currency or monetary units', () => {
+    const source = videoReport(); source.items[0].estimatedEarnings.value = 0;
+    expect(parseFacebookVideoReport(source, '28d').items[0].estimatedEarnings.value).toBe(0);
+    for (const changes of [{ currency: 'EUR' }, { unit: 'minor_currency' }, { source: 'page_monetization_earnings' }, { period: 'day_sum' }]) {
+      const value = parseFacebookVideoReport({ ...source, items: [{ ...source.items[0], estimatedEarnings: { ...source.items[0].estimatedEarnings, ...changes } }] }, '28d').items[0].estimatedEarnings;
+      expect(value.value).toBeNull(); expect(value.status).toBe('unavailable');
+    }
+    expect(() => parseFacebookVideoReport({ ...source, range: '7d' }, '28d')).toThrow();
+    expect(() => parseFacebookVideoReport({ ...source, items: [source.items[0], source.items[0]] }, '28d')).toThrow();
+    for (const nextCursor of ['invalid.cursor', 'a'.repeat(2049), 'invalid%cursor']) {
+      expect(() => parseFacebookVideoReport({ ...source, hasMore: true, nextCursor }, '28d')).toThrow();
+    }
+  });
+
+  it('keeps restricted financial data unavailable while retaining video performance', async () => {
+    const source = videoReport(); source.financialAccess = financialPolicy({ canViewFinancials: false, canManage: false });
+    source.items[0].estimatedEarnings = { ...metric(null, 'total_video_ad_break_earnings', 'lifetime', 'financial_access_restricted'), currency: null, unit: null };
+    fetcher.mockResolvedValue(json(source));
+    const current = await open();
+    expect(current.get('.facebook-video-restricted').text()).toContain('visible only to the owner');
+    expect(current.get('.facebook-video-money').text()).toContain('—');
+    expect(current.get('tbody').text()).toContain('125'); expect(current.text()).not.toContain('12.34');
+  });
+
+  it('redacts previously loaded video amounts if access is restricted before the next page arrives', async () => {
+    fetcher.mockImplementation(async (input: string) => {
+      const nextPage = input.includes('cursor='), source = videoReport('28d', nextPage ? '456' : '123', !nextPage);
+      if (nextPage) {
+        source.financialAccess = financialPolicy({ canViewFinancials: false, canManage: false });
+        source.items[0].estimatedEarnings = { ...metric(null, 'total_video_ad_break_earnings', 'lifetime', 'financial_access_restricted'), currency: null, unit: null };
+      }
+      return json(source);
+    });
+    const current = await open(); expect(current.text()).toContain('12.34');
+    await current.get('.facebook-video-more').trigger('click'); await flushPromises();
+    expect(current.findAll('tbody tr')).toHaveLength(2);
+    expect(current.text()).not.toContain('12.34');
+    expect(current.findAll('.facebook-video-money').every(cell => cell.text().includes('visible only to the owner'))).toBe(true);
+  });
+
+  it('clears an old range, aborts its pending request and ignores late responses', async () => {
+    const current = await open(), seven = deferred(), ninety = deferred();
+    fetcher.mockImplementation((input: string) => input.includes('range=7d') ? seven.promise : ninety.promise);
+    await current.setProps({ range: '7d' });
+    const oldSignal = fetcher.mock.calls.at(-1)?.[1].signal as AbortSignal;
+    expect(current.find('tbody').exists()).toBe(false);
+    await current.setProps({ range: '90d' }); expect(oldSignal.aborted).toBe(true);
+    ninety.resolve(json(videoReport('90d', '900'))); await flushPromises();
+    seven.resolve(json(videoReport('7d', '700'))); await flushPromises();
+    expect(current.get('tbody').text()).toContain('Station video 900');
+    expect(current.text()).not.toContain('Station video 700');
+  });
+
+  it('defers video requests in a hidden tab and aborts the resumed request on unmount', async () => {
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const pending = deferred(); fetcher.mockReturnValue(pending.promise);
+    const current = await open(); expect(fetcher).not.toHaveBeenCalled();
+    visible.mockReturnValue('visible'); document.dispatchEvent(new Event('visibilitychange')); await nextTick();
+    expect(fetcher).toHaveBeenCalledOnce();
+    const signal = fetcher.mock.calls[0][1].signal as AbortSignal;
+    current.unmount(); view = undefined; expect(signal.aborted).toBe(true);
+    pending.resolve(json(videoReport())); await flushPromises();
+  });
+});
 
 describe('Facebook Page analytics', () => {
   let wrapper: VueWrapper | undefined;

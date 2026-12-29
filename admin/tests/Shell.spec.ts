@@ -22,7 +22,7 @@ vi.mock('../src/analytics/YouTubeAnalytics.vue', () => ({
   default: { name: 'YouTubeAnalytics', template: '<main><h1>YouTube Analytics</h1></main>' },
 }));
 vi.mock('../src/analytics/FacebookAnalytics.vue', () => ({
-  default: { name: 'FacebookAnalytics', template: '<main><h1>Facebook Analytics</h1></main>' },
+  default: { name: 'FacebookAnalytics', props: ['session'], template: '<main><h1>Facebook Analytics</h1></main>' },
 }));
 vi.mock('../src/analytics/InstagramAnalytics.vue', () => ({
   default: { name: 'InstagramAnalytics', template: '<main><h1>Instagram Analytics</h1></main>' },
@@ -444,6 +444,23 @@ describe('CMS section navigation', () => {
     expect(wrapper.text()).toContain('Live Radio Analytics');
     expect(wrapper.get('.cms-analytics-navigation').findAll('a').map(link => link.attributes('href'))).toEqual(['#/analytics/radio']);
     onlySessionRequested();
+  });
+  it('opens only the explicitly granted Facebook report and removes its cached view after revocation', async () => {
+    let reader = analyticsReader(['newsroom.access', 'newsroom.analytics.facebook.read']);
+    sessionReply = async () => json(reader);
+    wrapper = mount(App); await flushPromises();
+    expect(window.location.hash).toBe('#/analytics/facebook');
+    expect(wrapper.get('.cms-analytics-navigation').findAll('a').map(link => link.attributes('href'))).toEqual(['#/analytics/facebook']);
+    const facebook = wrapper.getComponent({ name: 'FacebookAnalytics' });
+    expect(facebook.props('session')).toEqual(reader);
+    expect(wrapper.find('a[href="#/employees"]').exists()).toBe(false);
+    expect(wrapper.find('a[href="#/newsroom/roles"]').exists()).toBe(false);
+    reader = analyticsReader(['newsroom.access', 'newsroom.analytics.website.read']);
+    window.dispatchEvent(new Event('focus')); await flushPromises();
+    expect(window.location.hash).toBe('#/analytics/website');
+    expect(facebook.vm.$.isUnmounted).toBe(true);
+    expect(wrapper.find('a[href="#/analytics/facebook"]').exists()).toBe(false);
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual(['/api/admin/session', '/api/admin/session']);
   });
   it.each(['writer', 'publisher'])('denies report deep links without an explicit read grant for a %s', async newsroomRole => {
     sessionReply = async () => json({ ...analyticsReader(['newsroom.access', 'newsroom.posts.read']), newsroomRole });

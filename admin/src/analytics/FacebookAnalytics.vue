@@ -5,10 +5,17 @@ import { CMS_TIME_ZONE_LABEL } from '../time';
 import { formatDate, formatTimestamp, formatTimeZone } from './report';
 import { facebookReason, formatFacebookCount, formatFacebookMoney, formatFacebookMonth, groupFacebookMonths, parseFacebookConfiguration, parseFacebookReport, type FacebookConfiguration, type FacebookDaily, type FacebookMetric, type FacebookReport } from './facebookReport';
 import type { AnalyticsRange } from './types';
+import type { AdminSession } from '../types';
+import { newsroomPermission } from '../newsroom';
+import FacebookConnection from './FacebookConnection.vue';
+import FacebookVideoEarnings from './FacebookVideoEarnings.vue';
 
 type DailyMetric = 'views' | 'uniqueViewers' | 'engagement';
 type Failure = { title: string; message: string; auth: boolean };
+const props = defineProps<{ session?: AdminSession | null }>();
 const emit = defineEmits<{ (event: 'auth-required'): void; (event: 'loaded', range: AnalyticsRange): void }>();
+const facebookAccess = computed(() => newsroomPermission(props.session, 'newsroom.analytics.facebook.read'));
+const connectionRevision = ref(0);
 const range = ref<AnalyticsRange>('28d');
 const configuration = shallowRef<FacebookConfiguration | null>(null);
 const report = shallowRef<FacebookReport | null>(null);
@@ -91,6 +98,13 @@ async function checkConfiguration() {
     else report.value = null;
   } catch (error) { if (canRun() && id === setupSequence && !controller.signal.aborted) noteFailure(error); }
   finally { if (id === setupSequence) setupLoading.value = false; }
+}
+function connectionChanged() {
+  reportSequence++; reportController?.abort(); loading.value = false;
+  setupSequence++; setupController?.abort(); setupLoading.value = false;
+  configuration.value = null; report.value = null; failure.value = null; retryAvailableAt.value = 0;
+  connectionRevision.value++;
+  void checkConfiguration();
 }
 async function loadReport(refresh = false) {
   if (!canRun() || !configuration.value?.configured || setupLoading.value || refresh && refreshWait.value > 0) return;
@@ -180,6 +194,12 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
     >
       Refresh available in {{ refreshWait }}s.
     </p>
+    <FacebookConnection
+      v-if="facebookAccess && session"
+      :session="session"
+      @changed="connectionChanged"
+      @auth-required="emit('auth-required')"
+    />
     <div
       v-if="failure"
       class="fb-notice fb-error"
@@ -521,8 +541,16 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
         More posts exist beyond this bounded sample. Rankings apply only to the returned content.
       </p>
     </section>
+    <FacebookVideoEarnings
+      v-if="facebookAccess && configuration?.configured"
+      :key="connectionRevision"
+      :range="range"
+      :page-id="configuration.pageId"
+      @auth-required="emit('auth-required')"
+    />
     <div class="fb-content-availability">
       <section
+        v-if="!facebookAccess"
         class="fb-panel"
         aria-labelledby="fb-videos-title"
       >

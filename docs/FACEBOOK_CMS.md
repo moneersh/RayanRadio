@@ -4,6 +4,43 @@
 
 The separate [Facebook Comments and Listener Voices feature](FACEBOOK_COMMENTS.md) reuses the Page identity and token, with its own D1 tables, moderation and optional webhook permissions. Its comment access must be verified independently of the analytics connection.
 
+## Financial access and the owner connection
+
+The local implementation includes two saved financial visibility choices:
+
+1. **Only rayanfm90.2@gmail.com can view financial information** (the default).
+2. **Newsroom viewers can view it; only rayanfm90.2@gmail.com can manage settings**.
+
+The owner selects the mode in **Unified Analytics → Facebook**. A newsroom viewer must separately receive **View Facebook analytics** (`newsroom.analytics.facebook.read`) through Roles and privileges; existing roles do not automatically gain this permission. It grants report reads only. The exact verified Google identity `rayanfm90.2@gmail.com` is the sole identity allowed to save the visibility choice, connect or disconnect Facebook, or open the owner connection controls. Financial fields are projected on the server according to the saved choice, including cached reports; hiding a card in the browser is not the access boundary. Membership, role permissions and financial visibility are rechecked for report responses. These settings do not change permissions inside Meta.
+
+The owner connection uses Facebook Login for Business with one configured Facebook profile and the existing Rayan FM Page. Google CMS sign-in and Facebook asset authorization are separate checks. The server exchanges the authorization code, checks the pinned Facebook profile, verifies actual Page read grants and the selected Page token, and stores only an encrypted Page token in its dedicated table. The existing Page-token secret used by Facebook Comments is unchanged. Disconnecting analytics stores a disabled state so the old server token cannot silently resume analytics access.
+
+These changes are source edits. Activating the connection requires migration and server configuration, followed by owner authorization; local tests do not establish live Meta authorization or earnings availability.
+
+### Setup for the owner connection
+
+Apply `0032_facebook_oauth.sql` and `0033_facebook_financial_access.sql` to the intended CMS database before releasing the updated Worker. Keep the existing `CMS_OAUTH_ENCRYPTION_KEY`; rotating it without reauthorization also affects existing encrypted connections. Configure the following server settings privately:
+
+| Setting | Purpose |
+| --- | --- |
+| `META_APP_ID` | The verified Meta developer app |
+| `META_APP_SECRET` | Its server secret, also used by optional existing Facebook webhooks |
+| `META_LOGIN_CONFIG_ID` | The approved Facebook Login for Business configuration |
+| `META_OWNER_USER_ID` | The single Facebook profile allowed to authorize the connection |
+| `META_PAGE_ID` | Existing pinned Rayan FM Page ID `160133870515753` |
+| `META_GRAPH_VERSION` | `v27.0` |
+| `CMS_OAUTH_ENCRYPTION_KEY` | Existing base64url 32-byte encryption key |
+
+Register the exact redirect URI `https://admin.rayanfm.net/api/admin/oauth/facebook/callback`. The Login for Business configuration must permit the selected Page and `pages_show_list`, `pages_read_engagement`, `read_insights`. Video Insights additionally requires `pages_manage_engagement`; despite that permission's name, this reporting implementation makes no engagement-management requests. A Page administrator is required for earnings. Configure the permitted read grant in Meta, then authorize using **Connect Facebook** in the owner session. A configured server or successful CMS sign-in alone does not prove the profile can read a specific metric. [Facebook Login for Business](https://developers.facebook.com/documentation/facebook-login/facebook-login-for-business), [Video Insights requirements](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/).
+
+### Video earnings and bank payouts
+
+The video section discovers video IDs through paginated published-post attachments, verifies each video's Page ownership, and requests lifetime `total_video_views` and `total_video_ad_break_earnings` separately. Meta documents the latter in **U.S. cents**, which the server converts to USD by dividing by 100. Its label is **Estimated ad-break earnings (USD)**. It represents that supported advertising measure, not every monetization program, net profit, confirmed payout, or bank deposit. Missing or denied earnings remain unavailable, including when views are available. [Video Insights metric definitions](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/).
+
+Each request examines up to ten published posts and returns verified videos from that page of content. **Load more videos** continues through the provider's cursor. A page of posts can contain no video even when more content exists. The UI does not promise an exhaustive inventory or sum lifetime earnings into the selected date range. Reels are included only when discovered as a verifiable video with supported measurements; no unsupported Reels listing or publishing operation is called.
+
+Payout and bank-account administration remains in Meta Business Suite for the authorized financial administrator. The CMS provides an owner link to Meta; it does not read bank balances, collect bank credentials, transfer income, or change a Dubai/UAE payout account. Estimated earnings cannot confirm that a payout reached a bank. [Meta payout management](https://en-gb.facebook.com/business/learn/lessons/set-up-manage-payouts).
+
 ## Connection checkpoint — November 22, 2026
 
 The owner's Rayan FM browser profile opened Meta Business Suite and verified these existing assets:
@@ -41,7 +78,7 @@ Use the new app's actual Meta dashboard and Graph API Explorer to authorize the 
 
 Follow the access level shown by the actual app/use-case dashboard. In Meta's App Type access model, **Standard Access** is limited to users with roles on the app; accessing data for other users requires the appropriate **Advanced Access**, Business Verification and any required App Review. Use-case-based apps can present these requirements differently. Owner testing does not prove approval for other users or other Pages. [Meta access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels/).
 
-The CMS currently has no Facebook browser OAuth callback or automatic token-renewal flow. Maintain the token through Meta's supported lifecycle, inspect its granted permissions and actual expiration/data-access metadata privately, and replace it when expired, revoked or invalidated by account/Page access changes. Do not assume a generated token lasts indefinitely. Reauthorization and token replacement do not change the manager's Google Access sign-in. [Token lifecycle](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/).
+The legacy server-token path remains available until the owner connects through Facebook Login for Business or explicitly disconnects analytics. Maintain credentials through Meta's supported lifecycle and reauthorize when expired, revoked or invalidated by account/Page access changes. The new flow does not claim automatic perpetual token renewal. Reauthorization does not change the manager's Google Access sign-in. [Token lifecycle](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/).
 
 ## Worker configuration and release
 
@@ -63,7 +100,7 @@ npx wrangler secret put META_PAGE_ACCESS_TOKEN --config deployment/cms/wrangler.
 
 Do not put the token in Git, `VITE_` configuration, public assets, command arguments or diagnostic logs. Local placeholders are in `deployment/cms/.dev.vars.example`; real `.dev.vars` files remain ignored. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
-This Facebook integration adds **no D1 tables or migration**. The token stays in Worker secrets, and reports are cached only in memory. Existing D1 staff records and encrypted YouTube credentials are separate; Facebook report history, earnings snapshots and token copies are not written there.
+The original server-token integration stores its token only in Worker secrets. The optional owner connection adds dedicated D1 OAuth state and encrypted connection tables through migration `0032`; migration `0033` stores the financial visibility choice. Staff records and YouTube credentials remain separate. Reports are cached in memory; earnings history and bank details are not written to D1.
 
 ```sh
 node --test tests/integration/cms/facebook-analytics.test.mjs tests/integration/cms/facebook-route.test.mjs
@@ -82,8 +119,15 @@ These tests exercise fixtures and routing; they do not establish live Meta acces
 | --- | --- |
 | `GET /api/admin/analytics/facebook/status` | Configuration only: `{ configured, pageId, graphVersion }`; no provider request or D1 access; no query parameters |
 | `GET /api/admin/analytics/facebook?range=28d` | Read the verified Page's report; ranges `7d`, `28d`, `90d`, default `28d`; optional `refresh=1` |
+| `GET /api/admin/analytics/facebook/videos?range=28d` | Read verified sampled video views and permitted earnings; optional safe `cursor` and `refresh=1` |
+| `GET /api/admin/analytics/facebook/access` | Read the saved visibility choice and the current identity's financial/read-management permissions |
+| `PUT /api/admin/analytics/facebook/access` | Owner + CSRF only; JSON `{ "visibility": "owner_only" }` or `{ "visibility": "newsroom_viewers" }` |
+| `GET /api/admin/oauth/facebook/status` | Owner-only safe connection metadata, never token values |
+| `POST /api/admin/oauth/facebook/connect` | Owner + CSRF only; empty JSON object starts browser-bound authorization |
+| `GET /api/admin/oauth/facebook/callback` | Owner-bound, expiring, single-use authorization callback |
+| `DELETE /api/admin/oauth/facebook/connection` | Owner + CSRF only; disable analytics connection without changing Meta assets or the legacy Comments token |
 
-Both routes require the existing verified Google Access identity, reject cross-site reporting requests, and return `private, no-store` without public CORS. Other query parameters, duplicate parameters and non-GET methods are rejected before a provider call.
+Report routes require the existing verified Google Access identity and the explicit Facebook report capability, or the permanent owner. Connection and settings changes require the exact owner. Reporting requests reject cross-site access and return `private, no-store` without public CORS. Only the documented methods and query fields are accepted before a provider call.
 
 `configured: true` means the strict server settings are present, **not** that Meta access works. Missing/invalid settings return `{ configured: false, pageId: null, graphVersion: null }`. Each uncached report starts with `GET https://graph.facebook.com/v27.0/me?fields=id,name` using the Page token; a different identity fails before other Page data can be returned. The client cannot select another Page, version, endpoint, or token.
 
@@ -110,13 +154,13 @@ Each summary metric includes `status`, `value`, `source`, `reason`, `period`, an
 
 The content section examines **at most five returned Page-owned published posts created within the request window**. It sorts those candidates by available **lifetime** `post_media_view` counts. This is a bounded sample, not the global top five among all posts or a ranking of views earned only during the selected window. `scope`, `metricPeriod`, `limit`, and `hasMore` keep that distinction explicit. Post reactions, comments and shares are separate native counts; they are not added into a fabricated Page/post engagement metric. Unsupported post measures remain independently unavailable. [Published posts](https://developers.facebook.com/docs/graph-api/reference/page/published_posts/), [post insight metrics](https://developers.facebook.com/docs/graph-api/reference/insights/).
 
-Separate **Videos** and **Reels** sections currently remain unavailable. The current video-insights reference requires `pages_manage_engagement`, which is outside the approved read scope; the current Page Video Reels reference does not document a readable listing operation. The connector does not expand permissions or invoke publishing endpoints to fill these sections. [Video Insights requirements](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/), [Page Video Reels](https://developers.facebook.com/docs/graph-api/reference/page/video_reels/).
+The separate paginated video report described above requires an appropriately authorized Page credential. The historical grant at the November checkpoint omitted `pages_manage_engagement`, so it does not establish video authorization. The Page Video Reels reference does not document a readable listing operation; the connector discovers eligible video attachments instead and invokes no publishing operation. [Video Insights requirements](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/), [Page Video Reels](https://developers.facebook.com/docs/graph-api/reference/page/video_reels/).
 
 ## Monetization
 
 The helper probes `content_monetization_earnings` and `monetization_approximate_earnings` **independently**. A denied or unsupported monetary metric does not remove valid activity reports. Meta describes these as estimates, not settled payouts, and marks content monetization earnings as in development. [Meta earnings metric reference](https://developers.facebook.com/docs/graph-api/reference/insights).
 
-Their currency and units have not been established for this integration. Even a successful numeric response therefore remains `unavailable` / `unknown_currency_unit`, with **`value: null`, `currency: null`, and `unit: null`**. No USD/cents assumption, conversion, earnings total or earnings-per-thousand calculation is made. An empty monetary response is `no_data`; provider failures retain their safe reason. Adding monetary display requires verified source metadata/documentation or owner-confirmed unit evidence and an explicit implementation update.
+Those two Page-level metrics still have unverified currency and units in this integration. Even a successful numeric response remains `unavailable` / `unknown_currency_unit`, with **`value: null`, `currency: null`, and `unit: null`**. An empty monetary response is `no_data`; provider failures retain their safe reason. The documented U.S.-cent conversion applies only to the distinct `total_video_ad_break_earnings` video metric; it must not be copied onto unverified Page-level revenue metrics.
 
 ## Caching, quotas and safe diagnostics
 
