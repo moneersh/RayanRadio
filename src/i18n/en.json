@@ -350,7 +350,7 @@
     "subtitle": "How we handle your information",
     "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, Messenger interactions, and the information you send to our team.",
     "lastUpdated": "Last updated",
-    "updateDate": "December 20, 2026",
+    "updateDate": "December 29, 2026",
     "onThisPage": "On this page",
     "summaryTitle": "Browsing, listening, and contacting us",
     "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
@@ -431,6 +431,13 @@
       "point4": "Protect the form from spam, repeated submissions, and service errors.",
       "note": "Submitting this form does not automatically subscribe you to a newsletter or marketing list.",
       "point5": "Understand website use and improve content, navigation, streaming, and service reliability."
+    },
+    "googleApiData": {
+      "title": "Google API user data and authorized access",
+      "content1": "Rayan FM Contact uses the station-owned Google account rayanfm90.2@gmail.com to send messages and manage operational contacts. Visitors do not authorize access to their own Google accounts. The Gmail send permission sends inquiry notifications and receipts, recruitment and newsroom notifications, and staff communications; it does not read the station’s inbox. The Google Contacts permission finds existing contacts, creates records when needed, and updates only the fields and labels required for inquiry, applicant and staff workflows. Authorized staff may review relevant records in the station’s protected systems.",
+      "content2": "Google API data is processed by Google (Gmail and Contacts), our server-side Cloudflare Workers and necessary storage, and authorized Rayan FM personnel who need it for these workflows. Inquiry notices containing submitted contact details and messages are delivered to the station’s Titan-hosted inquiries mailbox, and confirmations or workflow notifications are sent to the relevant recipient. We may disclose data when required by applicable law. We do not sell Google API user data, share it with advertisers, or use it for advertising.",
+      "content3": "Our use and transfer of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements. We do not use Google Workspace API user data, including derived data, to create, train or improve generalized AI or machine learning models, or transfer it to model providers for those purposes. Our separate Cloudflare Workers AI translation feature processes staff-entered editorial text such as titles, biographies and articles; the Gmail and Contacts workflows do not send mailbox contents, contact API records or Google authorization credentials to that translation service.",
+      "content4": "Google authorization tokens are stored only in protected server configuration and are never included in public website code. To request access, correction or deletion of related records, contact inquiries@rayanfm.net. Copies held in Gmail, Google Contacts, inquiry storage and staff mail systems may need separate removal. The station account owner can revoke the app’s authorization in Google Account settings."
     },
     "sharing": {
       "title": "Services that process information",
