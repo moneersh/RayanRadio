@@ -1,6 +1,17 @@
-# GA4 website analytics in the CMS — Phase 1
+# Website analytics and Google tools in the CMS
 
-This integration adds **Unified Analytics → Website** to the existing CMS at `https://admin.rayanfm.net`. It reads aggregated website reports from Google Analytics. Staff profiles, Google sign-in, the public website, and the existing Cloudflare Access application remain separate from the reporting work. Phase 1 does not store reports or credentials in D1 and does not add other platform analytics.
+**Unified Analytics → Website** at `https://admin.rayanfm.net` reads aggregated website reports from Google Analytics. Reports and credentials are not stored in D1. The existing Google Tag Manager installation supplies website measurement; the owner tools card adds no tracking tag or measurement destination.
+
+## Quick guide for the station owner
+
+1. Open **Unified Analytics → Website**. Choose 7, 28, or 90 completed days. A successful report and its original retrieval time show that this CMS received data from Google; a setup error or an empty loading state does not establish a working connection. A valid report can contain zero activity.
+2. Use **Your Google tools → Open the station’s Google Analytics** to open [property 565274094](https://analytics.google.com/analytics/web/#/p565274094) with the owner’s Google account. If Google shows data but the CMS cannot load it, ask the site maintainer to check the reporting account’s access using the technical instructions below. Do not paste credentials into the website.
+3. Use **Open Search Console to check ownership** to open [the station’s URL property](https://search.google.com/search-console?resource_id=https%3A%2F%2Frayanfm.net%2F). Check ownership, sitemap processing, and indexing in Google. The owner tools card opens Search Console; it does not verify account ownership or import search reports. The repository’s Google verification file and historical sitemap receipts do not prove current account access or indexing.
+4. Treat approvals separately. Analytics reporting access, Search Console ownership, advertising approval, and Meta app review have separate requirements and status. “Pending review” in Meta remains a Meta approval step. It does not describe the status of the website’s Google reports.
+
+Visitors estimate how many people use the website; one person can appear on multiple devices. Visits (sessions) group interactions during a visit, and one visitor can make several visits. Page views include repeat views. Search clicks and impressions belong to Google Search: an impression is an appearance in search results, while a search click opens a result. These figures answer different questions and should not be combined into a single visitor count.
+
+Reports cover completed days and Google can continue processing recent activity for 24–48 hours. Refreshing the CMS asks for another available report; it does not speed up Google’s processing. Setup links and the owner checklist appear only for `rayanfm90.2@gmail.com`; existing website-report read permissions remain unchanged.
 
 ## Existing measurement and connection status
 
@@ -22,7 +33,7 @@ This property also contains web streams named `Youtube` and `Facebook`. Those ar
 
 [Existing measurement documentation](ANALYTICS.md) describes automatic page/history views, standard scrolling, outbound clicks, downloads, form interactions, and supported video activity configured through the Google tag. `src/services/analytics/analytics.ts` also sends production-only `rayan_content_scroll` at 90% visible content depth once per page visit. Its payload contains percentage, page title, language, and a page URL without query strings or fragments. This custom event does not contain inquiry-form field values. New player/contact events are not required for this reporting connection.
 
-The reporting connection was completed on November 22, 2026. The Analytics Data API is enabled in project `rayan-fm-contact`; `rayan-fm-analytics-reader@rayan-fm-contact.iam.gserviceaccount.com` has Viewer access to property `565274094` and no Google Cloud project roles. The owner generated its JSON key, which was loaded privately into the existing CMS Worker's encrypted `GA4_SERVICE_ACCOUNT_JSON` secret. Credential contents are not part of this repository or runbook.
+The November 22, 2026 setup record states that the Analytics Data API was enabled in project `rayan-fm-contact` and `rayan-fm-analytics-reader@rayan-fm-contact.iam.gserviceaccount.com` received Viewer access to property `565274094` with no Google Cloud project roles. The owner generated its JSON key, which was loaded privately into the existing CMS Worker's encrypted `GA4_SERVICE_ACCOUNT_JSON` secret. This is a historical setup record; current authorization requires a successful current report. Credential contents are not part of this repository or runbook.
 
 ## Owner setup in Google
 
@@ -76,7 +87,7 @@ For example, when the property's current date is November 21, a seven-day report
 
 The summary uses `activeUsers`, `totalUsers`, `screenPageViews`, `sessions`, `newUsers`, `engagementRate`, and `averageSessionDuration`. Trends group by `date`; tables use `pagePath`, `country`, `sessionDefaultChannelGroup`, `sessionSourceMedium`, and `eventName` with their relevant metrics. Acquisition channel groups remain separate from the top 20 source/medium rows, so the dashboard can show individual search/social referrals when Google attributes them. Referring sessions measure visits to the website; they are not the social channel's own views, followers, or outbound clicks. GA4 user counts for a whole period are not the sum of daily distinct users. Engagement rate is a fraction presented as a percentage; average session duration is measured in seconds. [GA4 dimensions and metrics](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema).
 
-The seven reports use two parallel batches of five and two requests, preserving the Data API limit of at most five reports per batch. Batching reduces HTTP overhead, but each report still consumes quota; it does not make a batch free. [Batch reporting](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/batchRunReports).
+The eight reports cover summary, daily activity, pages, countries, acquisition channels, events, source/medium, and page languages. They use two parallel batches of five and three requests, preserving the Data API limit of at most five reports per batch. Batching reduces HTTP overhead, but each report still consumes quota; it does not make a batch free. [Batch reporting](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/batchRunReports).
 
 ## Private caching, quotas, and failures
 
@@ -84,7 +95,7 @@ Keep OAuth tokens and short-lived report caches in Worker memory. Reuse a token 
 
 Authenticate before serving any cached response. Return `Cache-Control: private, no-store`; never place authenticated analytics responses in Cloudflare's shared/public cache. A short internal TTL and refresh cooldown limit repeated Google calls while a manual refresh requests updated data. Return capture/cache timestamps so the UI can identify the age of displayed results.
 
-The Website dashboard reloads its displayed report after the server's 15-minute cache expires while the tab is visible, and checks again when the tab becomes visible. Automatic loads use the normal cache-aware endpoint; only the manual Refresh button forces a refresh. Hidden tabs do not poll. Failed automatic attempts preserve the last successful report, retry no sooner than five minutes later, and respect any longer server cooldown; authentication failures require sign-in. Unmounting removes its timer and visibility listener. The dashboard identifies completed-day reporting and explains Google's processing delay, which can take 24–48 hours. Refreshing the CMS does not accelerate Google's processing. [GA4 data freshness](https://support.google.com/analytics/answer/11198161).
+The Website dashboard reloads its displayed report after the server's 15-minute cache expires while the tab and Website section are visible, and checks again when returning. Automatic loads use the normal cache-aware endpoint; only the manual Refresh button forces a refresh. Hidden tabs do not poll. Leaving the Website section aborts pending reads and removes its timer, observer, and visibility listener; returning resumes the report check. Failed automatic attempts preserve the last successful report, retry no sooner than five minutes later, and respect any longer server cooldown; authentication failures require sign-in. Unmounting also releases these resources. The dashboard identifies completed-day reporting and explains Google's processing delay, which can take 24–48 hours. Refreshing the CMS does not accelerate Google's processing. [GA4 data freshness](https://support.google.com/analytics/answer/11198161).
 
 Request `returnPropertyQuota` where useful, bound query sizes, coalesce identical in-flight reports, and limit concurrent upstream requests. Respect quota errors and use bounded retries/backoff for transient failures. Fixed numeric quotas are intentionally not repeated here because Google can revise them. [Data API quotas](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas).
 

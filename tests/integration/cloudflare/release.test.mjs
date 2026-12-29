@@ -159,8 +159,9 @@ test('frontend releases use the guarded CMS deployment and require full metadata
 
   const release = runShell(shellStep('Deploy station CMS API', frontendWorkflow));
   assert.equal(release.status, 0);
-  assert.deepEqual(release.calls, [{ command: 'npm', args: ['run', 'cms:deploy'] }]);
+  assert.deepEqual(release.calls, [{ command: 'npm', args: ['run', 'cms:deploy', '--', '--apply-reviewed-migrations'] }]);
   assert.doesNotMatch(frontendWorkflow, /d1 migrations apply|--apply-migrations/);
+  assert.equal((frontendWorkflow.match(/--apply-reviewed-migrations/g) || []).length, 1);
 });
 
 test('the metadata transport is configured only for the mandatory check and cannot weaken browser configuration', () => {

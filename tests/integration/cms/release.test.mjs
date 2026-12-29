@@ -5,13 +5,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { URL, fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { spawnSync } from 'node:child_process';
+import process from 'node:process';
 import ts from 'typescript';
-import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, HR_COLUMNS, RADIO_COLUMNS, NEWSROOM_COLUMNS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
+import { CMS_RELEASE, PUBLISHING_COLUMNS, PROGRAM_COLUMNS, HR_COLUMNS, RADIO_COLUMNS, NEWSROOM_COLUMNS, FACEBOOK_COLUMNS, REVIEWED_CMS_MIGRATIONS, loadCmsRelease, releaseCms, verifyCmsRelease } from '../../../scripts/cms/release.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const quiet = () => {};
 const reply = results => JSON.stringify([{ success: true, results }]);
-const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS, ...HR_COLUMNS, ...RADIO_COLUMNS, ...NEWSROOM_COLUMNS };
+const schemaColumns = { ...PUBLISHING_COLUMNS, ...PROGRAM_COLUMNS, ...HR_COLUMNS, ...RADIO_COLUMNS, ...NEWSROOM_COLUMNS, ...FACEBOOK_COLUMNS };
 const schemaReads = 3 + Object.keys(schemaColumns).length;
 
 function configurationFixture() {
@@ -27,10 +29,11 @@ function configurationFixture() {
   return { rootDir, configPath, close: () => rmSync(rootDir, { recursive: true, force: true }) };
 }
 
-function cloudflare({ pending = [], extraMigration, wrongDatabase, missingTable, missingColumn, invalidJson = false } = {}) {
-  const calls = [], events = [], service = loadCmsRelease({ env: {} });
+function cloudflare({ pending = [], extraMigration, wrongDatabase, missingTable, missingColumn, invalidJson = false,
+  rootDir = repository, applyFails = false, preservePending = false } = {}) {
+  const calls = [], events = [], service = loadCmsRelease({ rootDir, env: {} }), remaining = new Set(pending);
   const run = async args => {
-    calls.push([...args]); events.push(args[0] === 'deploy' ? 'deploy' : 'read');
+    calls.push([...args]); events.push(args[0] === 'deploy' ? 'deploy' : args[1] === 'migrations' ? 'migrate' : 'read');
     assert.equal(args[args.indexOf('--config') + 1], service.configPath);
     if (invalidJson) return 'invalid private-provider-output';
     if (args[0] === 'd1' && args[1] === 'info') {
@@ -42,11 +45,17 @@ function cloudflare({ pending = [], extraMigration, wrongDatabase, missingTable,
       const sql = args[args.indexOf('--command') + 1];
       if (sql.includes('sqlite_master')) return reply([{ name: 'd1_migrations' }]);
       if (sql === 'SELECT name FROM d1_migrations ORDER BY id') {
-        return reply([...service.migrations.filter(name => !pending.includes(name)), ...(extraMigration ? [extraMigration] : [])].map(name => ({ name })));
+        return reply([...service.migrations.filter(name => !remaining.has(name)), ...(extraMigration ? [extraMigration] : [])].map(name => ({ name })));
       }
       const table = /^PRAGMA table_info\(([a-z_]+)\)$/.exec(sql)?.[1];
       assert.ok(table && Object.hasOwn(schemaColumns, table), 'Only fixed schema metadata may be queried');
       return reply(table === missingTable ? [] : schemaColumns[table].filter(name => `${table}.${name}` !== missingColumn).map(name => ({ name })));
+    }
+    if (args[0] === 'd1' && args[1] === 'migrations') {
+      assert.deepEqual(args, ['d1', 'migrations', 'apply', CMS_RELEASE.binding, '--remote', '--config', service.configPath]);
+      if (applyFails) throw new Error('private-migration-provider-output');
+      if (!preservePending) remaining.clear();
+      return 'Reviewed migrations applied';
     }
     if (args[0] === 'deploy') return 'CMS deployed';
     throw new Error('Unexpected or unrelated resource operation');
@@ -68,6 +77,8 @@ test('CMS release is pinned to the existing station account, Worker and database
   assert.ok(service.migrations.includes('0024_newsroom.sql'));
   assert.ok(service.migrations.includes('0030_staff_directory.sql'));
   assert.ok(service.migrations.includes('0031_broadcaster_analytics.sql'));
+  assert.ok(service.migrations.includes('0032_facebook_oauth.sql'));
+  assert.ok(service.migrations.includes('0033_facebook_financial_access.sql'));
   assert.throws(() => loadCmsRelease({ env: { CLOUDFLARE_ACCOUNT_ID: 'unrelated-account' } }), /identity/);
 });
 
@@ -302,6 +313,131 @@ test('CMS assets build and all metadata reads precede the single CMS deployment'
   assert.deepEqual(f.calls.at(-1), ['deploy', '--config', loadCmsRelease({ env: {} }).configPath]);
   assert.ok(f.calls.slice(0, -1).every(args => args[0] === 'd1' && args[2] === 'CMS_DB'));
   assert.equal(f.calls.some(args => ['secret', 'queues', 'kv', 'r2'].includes(args[0])), false);
+});
+
+test('Facebook migrations remain blocked by default and standalone verification is always read-only', async () => {
+  for (const verify of [false, true]) {
+    const f = cloudflare({ pending: Object.keys(REVIEWED_CMS_MIGRATIONS) });
+    await assert.rejects(verify
+      ? verifyCmsRelease({ env: {}, run: f.run })
+      : releaseCms({ env: {}, run: f.run, build: f.build, log: quiet }), /Pending CMS migrations: 0032_facebook_oauth.sql, 0033_facebook_financial_access.sql/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy' || args[1] === 'migrations'), false);
+  }
+});
+
+test('explicit reviewed migration release applies only the fixed Facebook pending set then rechecks every schema', async () => {
+  for (const pending of [Object.keys(REVIEWED_CMS_MIGRATIONS), ['0032_facebook_oauth.sql'], ['0033_facebook_financial_access.sql']]) {
+    const f = cloudflare({ pending });
+    const result = await releaseCms({ env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: true });
+    assert.equal(result.schemaReady, true);
+    assert.deepEqual(f.events, ['build', 'read', 'read', 'read', 'migrate', ...Array(schemaReads).fill('read'), 'deploy']);
+    const migration = f.calls.find(args => args[1] === 'migrations');
+    assert.deepEqual(migration, ['d1', 'migrations', 'apply', 'CMS_DB', '--remote', '--config', loadCmsRelease({ env: {} }).configPath]);
+    assert.equal(f.calls.filter(args => args[0] === 'deploy').length, 1);
+    assert.equal(f.calls.filter(args => args[1] === 'info').length, 2, 'Remote identity is checked before and after migration');
+  }
+});
+
+test('reviewed migration mode does not write when the database is already current', async () => {
+  const f = cloudflare();
+  await releaseCms({ env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: true });
+  assert.deepEqual(f.events, ['build', ...Array(schemaReads).fill('read'), 'deploy']);
+  assert.equal(f.calls.some(args => args[1] === 'migrations'), false);
+});
+
+test('reviewed mode refuses older or mixed migrations and unknown remote history before any writes', async () => {
+  for (const options of [
+    { pending: ['0013_publishing.sql'] }, { pending: ['0031_broadcaster_analytics.sql', '0032_facebook_oauth.sql'] },
+    { pending: ['0033_facebook_financial_access.sql'], extraMigration: '9999_unknown_remote.sql' },
+    { pending: ['0032_facebook_oauth.sql'], wrongDatabase: true },
+  ]) {
+    const f = cloudflare(options);
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: true }), /only the reviewed|not represented|database identity/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy' || args[1] === 'migrations'), false);
+  }
+});
+
+test('a new local migration cannot enter the reviewed release allowlist by filename or mixed pending state', async t => {
+  const files = configurationFixture(); t.after(files.close);
+  writeFileSync(path.join(files.rootDir, 'deployment/cms/migrations/0034_unreviewed.sql'), 'DROP TABLE cms_publishing_posts;');
+  const f = cloudflare({ rootDir: files.rootDir, pending: ['0033_facebook_financial_access.sql', '0034_unreviewed.sql'] });
+  await assert.rejects(releaseCms({ rootDir: files.rootDir, env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: true }), /only the reviewed Facebook migrations/);
+  assert.equal(f.calls.some(args => args[0] === 'deploy' || args[1] === 'migrations'), false);
+});
+
+test('changed reviewed SQL cannot be applied even under the same approved filename', async t => {
+  for (const name of Object.keys(REVIEWED_CMS_MIGRATIONS)) {
+    const files = configurationFixture(); t.after(files.close);
+    writeFileSync(path.join(files.rootDir, 'deployment/cms/migrations', name), 'DROP TABLE cms_publishing_posts;');
+    const f = cloudflare({ rootDir: files.rootDir, pending: ['0033_facebook_financial_access.sql'] });
+    await assert.rejects(releaseCms({ rootDir: files.rootDir, env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: true }), /migration content changed/);
+    assert.equal(f.calls.some(args => args[0] === 'deploy' || args[1] === 'migrations'), false);
+  }
+});
+
+test('missing local Facebook migrations prevent even starting a release', t => {
+  for (const name of Object.keys(REVIEWED_CMS_MIGRATIONS)) {
+    const files = configurationFixture(); t.after(files.close);
+    rmSync(path.join(files.rootDir, 'deployment/cms/migrations', name));
+    assert.throws(() => loadCmsRelease({ rootDir: files.rootDir, env: {} }), /local Facebook connection and financial-access migrations/);
+  }
+});
+
+test('migration failures and unchanged remote history block deployment without automatic retry', async () => {
+  for (const options of [{ applyFails: true }, { preservePending: true }]) {
+    const f = cloudflare({ pending: Object.keys(REVIEWED_CMS_MIGRATIONS), ...options });
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: true }), error => /migration application failed|Pending CMS migrations/.test(error.message) && !error.message.includes('private'));
+    assert.equal(f.calls.filter(args => args[1] === 'migrations').length, 1);
+    assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
+  }
+});
+
+test('Facebook schema metadata is verified after migration and missing columns block deployment', async () => {
+  for (const options of Object.entries(FACEBOOK_COLUMNS).flatMap(([table, columns]) => [
+    { missingTable: table }, ...columns.map(name => ({ missingColumn: `${table}.${name}` })),
+  ])) {
+    const f = cloudflare({ pending: Object.keys(REVIEWED_CMS_MIGRATIONS), ...options });
+    await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: true }), /Facebook schema is incomplete/);
+    assert.equal(f.calls.filter(args => args[1] === 'migrations').length, 1);
+    assert.equal(f.calls.some(args => args[0] === 'deploy'), false);
+  }
+});
+
+test('a post-migration deployment failure reports that migrations may already be applied', async () => {
+  const f = cloudflare({ pending: Object.keys(REVIEWED_CMS_MIGRATIONS) });
+  await assert.rejects(releaseCms({ env: {}, build: f.build, log: quiet, applyReviewedMigrations: true, run: args => {
+    if (args[0] === 'deploy') throw new Error('private-deploy-failure');
+    return f.run(args);
+  } }), error => /deployment failed after reviewed migrations/.test(error.message) && !error.message.includes('private'));
+});
+
+test('reviewed migration mode cannot bypass a failed build or accept arbitrary CLI flags', async () => {
+  const f = cloudflare({ pending: Object.keys(REVIEWED_CMS_MIGRATIONS) });
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: async () => { throw new Error('private-build-failure'); }, log: quiet, applyReviewedMigrations: true }), /could not be built/);
+  assert.equal(f.calls.length, 0);
+  await assert.rejects(releaseCms({ env: {}, run: f.run, build: f.build, log: quiet, applyReviewedMigrations: 'true' }), /must be true or false/);
+  assert.equal(f.calls.length, 0);
+  for (const args of [['--apply-migrations'], ['--unknown'], ['--apply-reviewed-migrations', '--apply-reviewed-migrations']]) {
+    const result = spawnSync(process.execPath, [path.join(repository, 'scripts/cms/release.mjs'), ...args], { encoding: 'utf8', env: {} });
+    assert.equal(result.status, 1); assert.match(result.stderr, /accepts only --apply-reviewed-migrations/);
+  }
+});
+
+test('reviewed Facebook migrations add only isolated tables and keep existing publication data unchanged', () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    sqlite.exec(readFileSync(new URL('../../../deployment/cms/migrations/0013_publishing.sql', import.meta.url), 'utf8'));
+    sqlite.prepare(`INSERT INTO cms_publishing_posts(id,title,slug,body,channels_json,created_at,updated_at,updated_by,mutation_token)
+      VALUES('existing','Existing article','existing-article','Original body','["website"]',1,1,'owner','original')`).run();
+    const existing = sqlite.prepare('SELECT * FROM cms_publishing_posts').all();
+    for (const name of Object.keys(REVIEWED_CMS_MIGRATIONS)) sqlite.exec(readFileSync(new URL(`../../../deployment/cms/migrations/${name}`, import.meta.url), 'utf8'));
+    assert.deepEqual(sqlite.prepare('SELECT * FROM cms_publishing_posts').all(), existing);
+    for (const [table, required] of Object.entries(FACEBOOK_COLUMNS)) {
+      assert.deepEqual(new Set(sqlite.prepare(`PRAGMA table_info(${table})`).all().map(row => row.name)), new Set(required));
+    }
+    assert.equal(sqlite.prepare('SELECT visibility FROM cms_facebook_financial_settings WHERE id=1').get().visibility, 'owner_only');
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM cms_facebook_oauth_connections').get().count, 0);
+  } finally { sqlite.close(); }
 });
 
 test('standalone verification is read-only and uses schema metadata rather than publication values', async () => {

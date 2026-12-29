@@ -180,7 +180,7 @@ Staff can use MediaCP's existing Add Media and folder controls. Review playlist 
 
 ### 6.1 Hosting and scope
 
-The job runs on GitHub-hosted Ubuntu through [Approved broadcast media copy](../../.github/workflows/broadcast-sync.yml). It uses Node.js 24, pinned Rclone 1.73.1 and FFprobe. No studio workstation or new cloud VM is required. The older Linux timer is an alternative for the legacy Approved-only job and must not run alongside this mirror.
+The job runs on GitHub-hosted Ubuntu through [Approved broadcast media copy](../../../.github/workflows/broadcast-sync.yml). It uses Node.js 24, pinned Rclone 1.73.1 and FFprobe. No studio workstation or new cloud VM is required. The older Linux timer is an alternative for the legacy Approved-only job and must not run alongside this mirror.
 
 The mirror applies to eligible MP3/AAC recordings and their directory paths between **06_MediaCP_Library** and the full MediaCP media root. Submission, review, archive and document folders are not mirrored. The integration is implemented externally; it is not a native Google Drive button in MediaCP.
 
@@ -503,7 +503,7 @@ The user requested mirroring of deletions, moves and renames. Scheduled copying 
 | [Separate normal-mode idle verification](https://github.com/moneersh/RayanRadio/actions/runs/46147682071) | Successful at 13:05:14 UTC; all 116 cloud tests passed. Checkpoint revision 10; FTP usage 113,657,437 bytes. All copy, deletion, move, rename, recovery, Approved-ingest, planned, deferred and transfer-byte counts were zero, with no conflicts or storage warning. |
 | Operational gates and recurring activation | Mirror enabled and required, library connection enabled, media root verified and apply enabled. Initialization is disabled. Recurring execution was enabled and all final variables read back at 13:06:15 UTC (06:06:15 America/Denver). The workflow is active with cron `*/15 * * * *`; its first post-activation scheduled run has not yet been observed. |
 
-The tracked mirror has passed its live acceptance and is enabled for recurring operation. Refer to [implementation-status.json](../../deployment/broadcast/implementation-status.json) for the recorded deployment evidence and [the operator guide](../../deployment/broadcast/START_HERE.txt) for the operating gates.
+The tracked mirror has passed its live acceptance and is enabled for recurring operation. Refer to [implementation-status.json](../../../deployment/broadcast/implementation-status.json) for the recorded deployment evidence and [the operator guide](../../../deployment/broadcast/START_HERE.txt) for the operating gates.
 
 ## Technical References
 

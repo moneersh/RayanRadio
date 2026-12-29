@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
 import { ApiError, request } from '../api';
 import { countryDisplayName } from './countryPresentation';
 import { formatCount, formatDate, formatDuration, formatRate, formatTimestamp, formatTimeZone, parseReport } from './report';
 import type { AnalyticsRange, ChartMetric, WebsiteAnalyticsReport } from './types';
+import type { AdminSession } from '../types';
+import { platformOwner } from '../newsroom';
+import GoogleTools from './GoogleTools.vue';
 
+const props = defineProps<{ session?: AdminSession | null }>();
 const emit = defineEmits<{ (event: 'auth-required'): void; (event: 'loaded', range: AnalyticsRange): void }>();
 const ranges: { value: AnalyticsRange; label: string }[] = [{ value: '7d', label: '7 days' }, { value: '28d', label: '28 days' }, { value: '90d', label: '90 days' }];
 const metrics: { key: keyof WebsiteAnalyticsReport['summary']; label: string; format?: 'rate' | 'duration' }[] = [
@@ -27,7 +31,7 @@ let sequence = 0;
 let controller: AbortController | undefined;
 let observer: InstanceType<typeof window.ResizeObserver> | undefined;
 let clock: number | undefined;
-let active = true;
+let active = false;
 let nextAutomaticAttempt = 0;
 
 const rangeLabel = (value: AnalyticsRange) => `${Number(value.slice(0, -1))} completed days`;
@@ -134,6 +138,7 @@ function failureInfo(error: unknown) {
 }
 
 async function load(refresh = false) {
+  if (!active) return;
   const requestedRange = range.value;
   const requestId = ++sequence;
   controller?.abort();
@@ -179,16 +184,27 @@ function checkForUpdates() {
   if (Date.parse(expiresAt) <= now.value) void load();
 }
 
-watch(range, () => { void load(); });
-onMounted(() => {
-  const resize = () => { const width = chartElement.value?.clientWidth; if (width) chartWidth.value = Math.max(280, Math.min(1200, Math.round(width))); };
+const resize = () => { const width = chartElement.value?.clientWidth; if (width) chartWidth.value = Math.max(280, Math.min(1200, Math.round(width))); };
+function resume() {
+  if (active) return;
+  active = true;
   resize();
-  if (typeof window.ResizeObserver !== 'undefined' && chartElement.value) { observer = new window.ResizeObserver(resize); observer.observe(chartElement.value); }
+  if (typeof window.ResizeObserver !== 'undefined' && chartElement.value) { observer ??= new window.ResizeObserver(resize); observer.observe(chartElement.value); }
   clock = window.setInterval(checkForUpdates, 1000);
   document.addEventListener('visibilitychange', checkForUpdates);
-  void load();
-});
-onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observer?.disconnect(); if (clock) window.clearInterval(clock); document.removeEventListener('visibilitychange', checkForUpdates); });
+  if (!report.value || hasDifferentRange.value) void load();
+  else checkForUpdates();
+}
+function suspend() {
+  active = false; sequence++; controller?.abort(); controller = undefined; loading.value = false; observer?.disconnect();
+  if (clock !== undefined) window.clearInterval(clock);
+  clock = undefined; document.removeEventListener('visibilitychange', checkForUpdates);
+}
+watch(range, () => { void load(); });
+onMounted(resume);
+onActivated(resume);
+onDeactivated(suspend);
+onBeforeUnmount(suspend);
 </script>
 
 <template>
@@ -237,6 +253,12 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
         </button>
       </div>
     </div>
+    <GoogleTools
+      :owner="platformOwner(props.session)"
+      :checking="loading"
+      :failed="Boolean(failure)"
+      :generated-at="report?.generatedAt || null"
+    />
     <p
       v-if="refreshWait > 0"
       class="wa-cooldown"

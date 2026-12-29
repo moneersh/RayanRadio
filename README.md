@@ -5,6 +5,8 @@ The Arabic and English website for Rayan FM 90.2, serving Basalt Mountain and th
 - Website: [rayanfm.net](https://rayanfm.net/)
 - Repository: [moneersh/RayanRadio](https://github.com/moneersh/RayanRadio)
 
+For everyday dashboard use, start with the [owner quick start](docs/OWNER_QUICK_START.md): sign in, choose who sees Facebook earnings, connect the station's Page, and check Google reports.
+
 The site includes Rayan Player, station and program information, a YouTube program catalog, and an inquiry form. Arabic uses right-to-left layouts; English has its own `/en/` URLs. Production builds render readable HTML and metadata for both languages before JavaScript loads.
 
 The radio uses a custom controller and one persistent native audio element, with automatic primary/proxy recovery and Media Session controls for supported phone lock screens and Bluetooth receivers. Progressive AAC/MP3 and extensionless streams start through native playback directly from the listener's action. Shaka Player 5.3.8 remains optional for HLS/DASH that the browser cannot play natively. Vue controls and Pinia state remain shared across pages. Current metadata and recent tracks come through the cached Cloudflare API. See [player behavior and verification](docs/PLAYER.md) for engine selection, browser limits, and the real-device checklist.
@@ -153,7 +155,7 @@ Update interface and policy text in `src/i18n/ar.json` and `src/i18n/en.json`. E
 
 ## APIs and deployment
 
-The separate [staff CMS](docs/CMS.md) uses `admin/`, its own Cloudflare Worker, and a dedicated D1 database at `admin.rayanfm.net`. Google-only manager access is limited to `rayanfm90.2@gmail.com`. The manager supplies names in Arabic and English; English titles and biographies are translated into Arabic on save. Public staff cards read its separate read-only feed. Use `npm run cms:build`, `npm run test:cms`, and `npm run cms:deploy` for its release.
+The separate [staff CMS](docs/CMS.md) uses `admin/`, its own Cloudflare Worker, and a dedicated D1 database at `admin.rayanfm.net`. The verified Google account `rayanfm90.2@gmail.com` remains the platform owner; approved staff receive the specific Newsroom permissions assigned to their roles. The manager supplies names in Arabic and English; English titles and biographies are translated into Arabic on save. Public staff cards read its separate read-only feed. Use `npm run cms:build`, `npm run test:cms`, and `npm run cms:deploy` for its release.
 
 **Chairman Message** manages a separate bilingual statement for the About page. Arabic changes generate an English draft for review; publishing requires both versions and an uploaded chairman portrait. The original Contact-page statement is preserved as an unpublished draft by migration `0004_chairman_message.sql`. Public visitors receive only the published snapshot; later draft edits remain private until published. See [the chairman workflow](docs/CMS.md#chairman-message) for migration, review and release details.
 
@@ -161,9 +163,9 @@ The CMS also includes **Unified Analytics → Website** for 7-, 28-, and 90-day 
 
 **Unified Analytics → YouTube** adds channel-owner activity reports, optional estimated revenue and current livestream monitoring for **@RayanFMRadio**. Its dedicated OAuth connection is separate from Access, GA4 and the public video catalog. See [YouTube CMS setup](docs/YOUTUBE_CMS.md) for migration, authorization, caching and production verification.
 
-**Unified Analytics → Facebook** adds read-only Page views, engagement, current followers and a bounded published-post sample. Its Page credential is installed, and real 7/28/90-day reports have been verified. Unique viewers, coverage limits and unavailable earnings/video/Reels data remain explicit. See [Facebook CMS setup](docs/FACEBOOK_CMS.md) for Page identity, permissions, token handling and verification.
+**Unified Analytics → Facebook** includes read-only Page reports, paginated verified video measurements, an owner-controlled Facebook connection, and two saved choices for financial visibility. Earnings are owner-only by default; authorized viewers can receive read-only access when the owner enables it. Per-video ad-break earnings are estimates, and their availability depends on Meta authorization. The [Facebook CMS guide](docs/FACEBOOK_CMS.md) separates the implementation, private setup, and dated provider checks. Bank and payout administration stays in Meta Business Suite.
 
-**Unified Analytics → Instagram** adds a separate read-only Professional account report, with direct account totals, current followers, daily reach, sampled media, current Stories and supported audience breakdowns. Business Suite confirms **@rayanfm.90.2** is linked to the Rayan FM Page; its separate Instagram User credential is still pending. See [Instagram CMS setup](docs/INSTAGRAM_CMS.md) for verified IDs, permissions, metric periods and connection status.
+**Unified Analytics → Instagram** adds a separate read-only Professional account report, with direct account totals, current followers, daily reach, sampled media, current Stories and supported audience breakdowns. Its separate Instagram authorization and November 29, 2026 provider checks are recorded in [Instagram CMS setup](docs/INSTAGRAM_CMS.md), alongside IDs, permissions, metric periods, and availability limits.
 
 **Unified Analytics → Live radio** reads the station's current SHOUTcast summary, while the public player receives only basic listener/status fields. The manager can connect private SHOUTcast listener reporting in the CMS to show a country map, identified apps/players and device types. Country estimates use a bundled offline database; listener addresses are never sent to a geolocation service. Existing MediaCP customer API connections remain supported. See [Live radio API](docs/RADIO_API.md) for setup, private aggregate reporting, caching and release checks.
 

@@ -44,7 +44,7 @@
               <path d="M7 3v4m10-4v4M3 11h18" />
             </svg>
             <span>{{ t("privacy.lastUpdated") }}:
-              <time datetime="2026-12-20">{{
+              <time datetime="2026-12-29">{{
                 t("privacy.updateDate")
               }}</time></span>
           </p>
@@ -277,6 +277,21 @@
                   <bdi>{{ provider.name }}</bdi>
                 </h3>
                 <p>{{ t(`privacy.sharing.${provider.key}`) }}</p>
+                <p
+                  v-if="provider.key === 'google'"
+                  class="provider-links"
+                >
+                  <a
+                    href="https://developers.google.com/terms/api-services-user-data-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >{{ t("privacy.sharing.googleApiPolicy") }}</a>
+                  <a
+                    href="https://developers.google.com/workspace/workspace-api-user-data-developer-policy#limited-use"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >{{ t("privacy.sharing.googleLimitedUsePolicy") }}</a>
+                </p>
               </div>
             </div>
             <p>{{ t("privacy.sharing.legal") }}</p>
