@@ -501,6 +501,23 @@ describe('Newsroom editorial controls', () => {
     await button(view, 'Owner approve and publish').trigger('click'); await flushPromises();
     expect(writes()[0][0]).toBe('/api/admin/publishing/posts/post-1/owner-approve'); expect(JSON.parse(String(writes()[0][1].body))).toEqual({ revision: 4 });
   });
+  it.each(['en', 'ar'] as const)('identifies owner approval as the blocker for a scheduled article in %s without publishing it', async locale => {
+    currentPost.state = 'scheduled'; currentPost.scheduledAt = new Date(Date.now() + 86400000).toISOString();
+    currentPost.newsroom = newsroom({ ownerApprovalPending: true, availableActions: ['owner-approve'] });
+    currentPost.deliveries = [{ id: 'delivery-1', channel: 'website', status: 'queued', attempts: 0, externalId: null, publicUrl: null, error: null, containerId: null }];
+    const view = await open(PublishingCenter, { session: owner, locale });
+    await view.get('.publishing-post-list button').trigger('click'); await flushPromises();
+    const summary = view.get('.publishing-publication-status');
+    expect(summary.classes()).toContain('is-pending-approval');
+    expect(summary.get('h3').text()).toBe(locale === 'ar' ? 'بانتظار موافقة المالك' : 'Awaiting owner approval');
+    expect(summary.text()).toContain(locale === 'ar' ? 'لا تزال موافقة المالك مطلوبة قبل بدء النشر.' : 'Owner approval is still required before publication can begin.');
+    expect(summary.text()).toContain(locale === 'ar' ? 'السويداء' : 'As-Suwayda');
+    expect(summary.text()).not.toContain('Approval complete');
+    expect(summary.text()).not.toContain('اكتملت الموافقة');
+    expect(view.get('.publishing-deliveries li').text()).toContain(locale === 'ar' ? 'لا تزال موافقة المالك مطلوبة' : 'Owner approval is still required');
+    expect(view.get('.publishing-readonly').text()).not.toContain('Published content must be unpublished');
+    expect(writes()).toHaveLength(0);
+  });
 });
 
 describe('Reviewer identities', () => {

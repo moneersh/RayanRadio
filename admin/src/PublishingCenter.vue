@@ -172,6 +172,10 @@ const withdrawalReady = computed(() => Boolean(status.value?.expiry?.enabled && 
 const deleteLabel = computed(() => hasPublishedEvidence.value ? 'Delete post' : 'Delete cancelled post');
 const hasPendingResults = computed(() => Boolean(selected.value && !selected.value.deletedAt && selected.value.deliveries.some(delivery => ['queued', 'processing', 'waiting'].includes(delivery.status)
   || ['pending', 'processing'].includes(delivery.removalStatus || ''))));
+const publicationTime = computed(() => selected.value?.scheduledAt ? Date.parse(selected.value.scheduledAt) : NaN);
+const publicationTimeInFuture = computed(() => Number.isFinite(publicationTime.value) && publicationTime.value > currentTime.value);
+const scheduledUnpublished = computed(() => Boolean(selected.value?.state === 'scheduled' && !selected.value.deletedAt && !hasPublishedEvidence.value
+  && !publishingHasExpired(selected.value, currentTime.value) && selected.value.deliveries.some(delivery => ['queued', 'processing', 'waiting'].includes(delivery.status))));
 const filteredPosts = computed(() => posts.value.filter(post => (filter.value === 'all' || post.state === filter.value)
   && `${post.title} ${post.slug}`.toLowerCase().includes(search.value.trim().toLowerCase())));
 const upcoming = computed(() => posts.value.filter(post => post.state === 'scheduled' && post.scheduledAt
@@ -200,6 +204,14 @@ const selectedChannelNames = computed(() => draft.channels.map(channel => ui(cha
 const date = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { dateStyle: 'medium', timeStyle: 'short', timeZone: CMS_TIME_ZONE }).format(new Date(value)) : ui('Not scheduled');
 const day = (value: string) => new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { month: 'short', day: 'numeric', timeZone: CMS_TIME_ZONE }).format(new Date(value));
+const publicationWaitingDescription = computed(() => selected.value?.newsroom?.ownerApprovalPending
+  ? t('Owner approval is still required before publication can begin.', 'لا تزال موافقة المالك مطلوبة قبل بدء النشر.')
+  : publicationTimeInFuture.value ? t('Waiting for the scheduled publication time.', 'بانتظار موعد النشر المحدد.')
+    : Number.isFinite(publicationTime.value) ? t('The scheduled time has arrived. Waiting for publication confirmation; refresh results for the latest channel status.', 'حان موعد النشر المحدد. بانتظار تأكيد النشر؛ حدّث النتائج لمعرفة أحدث حالة لكل منصة.')
+      : t('Waiting for publication confirmation. Refresh results for the latest channel status.', 'بانتظار تأكيد النشر. حدّث النتائج لمعرفة أحدث حالة لكل منصة.'));
+const queuedDeliveryDescription = computed(() => !selected.value?.newsroom?.ownerApprovalPending && publicationTimeInFuture.value
+  ? t(`Waiting until ${date(selected.value?.scheduledAt)} · ${timezone.value}.`, `بانتظار موعد النشر: ${date(selected.value?.scheduledAt)} · ${timezone.value}.`)
+  : publicationWaitingDescription.value);
 
 function defaultTime() {
   return cmsDateTimeInput(Date.now() + 10 * 60000);
@@ -812,7 +824,9 @@ async function command(action: PublishingCommand, now = false) {
       : action === 'translate' ? result.translation?.status === 'failed' ? 'Automatic translation failed. Your original text is kept; retry when the service is ready.'
         : current.state === 'scheduled' ? 'Website translation updated. Publication deliveries and removal times are kept.'
           : ['review', 'approved'].includes(current.state) ? 'Translation regenerated. This version returned to draft; review both languages before approval.' : 'Translation generated. Review both website language versions before publication.'
-        : action === 'schedule' ? 'Publication queued. Check each channel’s delivery result below.'
+        : action === 'schedule' ? scheduledAt
+          ? t(`Publication scheduled for ${date(result.scheduledAt || scheduledAt)} · ${timezone.value}. Check each channel’s delivery result below.`, `تمت جدولة النشر في ${date(result.scheduledAt || scheduledAt)} · ${timezone.value}. راجع نتيجة كل منصة أدناه.`)
+          : t(`Publication queued. Publication time: ${date(result.scheduledAt)} · ${timezone.value}. Check each channel’s delivery result below.`, `أُضيف النشر إلى قائمة الانتظار. موعد النشر: ${date(result.scheduledAt)} · ${timezone.value}. راجع نتيجة كل منصة أدناه.`)
       : action === 'approve' ? 'Post approved. It will publish only after you confirm a publication time.'
         : action === 'submit' ? 'Draft sent for review. Check the content and channel previews before approval.'
           : action === 'return' ? 'Returned to draft. Previous approval and publication time have been cleared. Review and approve again before publishing.'
@@ -1128,6 +1142,30 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
             </button>
           </div>
         </div>
+        <section
+          v-if="scheduledUnpublished"
+          class="publishing-publication-status"
+          :class="{ 'is-pending-approval': selected?.newsroom?.ownerApprovalPending }"
+          aria-labelledby="publishing-publication-status-title"
+        >
+          <div role="status">
+            <h3 id="publishing-publication-status-title">
+              {{ selected?.newsroom?.ownerApprovalPending ? t('Awaiting owner approval', 'بانتظار موافقة المالك') : t('Approval complete', 'اكتملت الموافقة') }}
+            </h3>
+            <p v-if="Number.isFinite(publicationTime)">
+              {{ ui('Scheduled for') }} <time :datetime="selected!.scheduledAt!">{{ date(selected?.scheduledAt) }}</time> · <bdi>{{ timezone }}</bdi>
+            </p>
+            <p>{{ publicationWaitingDescription }}</p>
+          </div>
+          <button
+            type="button"
+            class="button button-secondary"
+            :disabled="busy"
+            @click="refresh()"
+          >
+            {{ ui('Refresh results') }}
+          </button>
+        </section>
         <div
           v-if="editable && Object.keys(fieldErrors).length"
           class="publishing-validation-summary"
@@ -1152,6 +1190,9 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
           </template>
           <template v-else-if="selected && ['review', 'approved'].includes(selected.state)">
             {{ ui("This saved version is") }} {{ ui(publishingStateLabel(selected).toLowerCase()) }}{{ ui(". Return it to draft before editing. Approval is cleared when editing resumes.") }}
+          </template>
+          <template v-else-if="selected?.state === 'scheduled' && !selected.deletedAt && !hasPublishedEvidence && !canReopen">
+            {{ t('Content is locked while this publication is scheduled. Review its delivery results below.', 'المحتوى مقفل أثناء جدولة هذا النشر. راجع نتائج الإرسال أدناه.') }}
           </template>
           <template v-else>
             {{ ui(selected?.deletedAt ? 'This post is in Deleted. Restore it as cancelled to keep editing; nothing is republished automatically.' : canReopen ? hasPublishedEvidence ? 'Removal is confirmed for every previously published channel. Return this version to draft for editing and a new review, or move it to Deleted. Nothing is republished automatically.' : 'This cancelled version can return to draft for editing and a new review. Nothing is republished automatically.' : 'This version is read only. Review its delivery results below. Published content must be unpublished and its removal confirmed before editing or deletion.') }}
@@ -2552,7 +2593,7 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
                   class="publishing-delivery-status"
                   :class="`delivery-${delivery.status}`"
                 >{{ ui(delivery.status) }}</span>
-              </div><p>{{ ui(delivery.status === 'uncertain' ? 'Check the platform before taking any further action.' : delivery.status === 'waiting' ? 'The platform is preparing the media. Check again shortly.' : delivery.status === 'failed' ? 'This delivery failed. Published channels are kept intact when failed deliveries are retried.' : delivery.status === 'published' ? 'Publication confirmed by the destination.' : delivery.status === 'cancelled' ? 'This queued delivery was cancelled.' : delivery.status === 'processing' ? 'Publication is in progress.' : 'Waiting for its publication time.') }}</p><a
+              </div><p>{{ ui(delivery.status === 'uncertain' ? 'Check the platform before taking any further action.' : delivery.status === 'waiting' ? 'The platform is preparing the media. Check again shortly.' : delivery.status === 'failed' ? 'This delivery failed. Published channels are kept intact when failed deliveries are retried.' : delivery.status === 'published' ? 'Publication confirmed by the destination.' : delivery.status === 'cancelled' ? 'This queued delivery was cancelled.' : delivery.status === 'processing' ? 'Publication is in progress.' : queuedDeliveryDescription) }}</p><a
                 v-if="publishingCanView(delivery, selected, currentTime) && publishingPublicLink(delivery.publicUrl, delivery.channel)"
                 :href="publishingPublicLink(delivery.publicUrl, delivery.channel)!"
                 target="_blank"
@@ -2647,6 +2688,12 @@ onBeforeUnmount(() => { destroyed = true; active = false; reviewerVersion++; rev
 .publishing-editor-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .publishing-validation-summary { margin-bottom: 20px; padding: 15px 18px; border: 1px solid #eccfc9; border-radius: 10px; background: #fff7f5; color: #994b41; font-size: .8125rem; line-height: 1.8; }
 .publishing-validation-summary ul { margin: 8px 0 0; padding-inline-start: 20px; }
+.publishing-publication-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; padding: 18px 20px; border: 1px solid #cfdfef; border-radius: 11px; background: #f0f6ff; color: #35517c; }
+.publishing-publication-status > div { flex: 1; min-width: min(100%, 240px); }
+.publishing-publication-status h3 { margin: 0; color: #25397c; font-size: 1rem; }
+.publishing-publication-status p { margin: 8px 0 0; font-size: .8125rem; line-height: 1.8; }
+.publishing-publication-status.is-pending-approval { border-color: #ead8b6; background: #fff9ee; color: #815f2e; }
+.publishing-publication-status.is-pending-approval h3 { color: #815f2e; }
 @media (max-width: 520px) { .publishing-editor-toolbar { width: 100%; justify-content: space-between; } }
 </style>
 

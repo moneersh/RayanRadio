@@ -391,6 +391,41 @@ describe('Publishing Center', () => {
     await button(wrapper, 'Schedule publication').trigger('click'); await flushPromises();
     expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1, scheduledAt: `${local.slice(0, 10)}T12:30:00.000Z` });
     expect(wrapper.get('.publishing-calendar').text()).toContain(posts[0].title);
+    const when = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Damascus' }).format(new Date(posts[0].scheduledAt!));
+    expect(wrapper.get('.publishing-notice').text()).toContain(`Publication scheduled for ${when} · As-Suwayda.`);
+  });
+
+  it('distinguishes an approved future schedule from delivery confirmation once its time arrives', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-29T16:58:00.000Z'));
+    posts = [post({ state: 'scheduled', scheduledAt: '2026-12-29T17:02:00.000Z', deliveries: [{ ...cancelledDelivery(), status: 'queued', attempts: 0 }] })];
+    const wrapper = await open(); await select(wrapper);
+    const summary = wrapper.get('.publishing-publication-status');
+    expect(summary.get('h3').text()).toBe('Approval complete');
+    expect(summary.text()).toContain('Dec 29, 2026, 8:02 PM');
+    expect(summary.text()).toContain('As-Suwayda');
+    expect(summary.text()).toContain('Waiting for the scheduled publication time.');
+    expect(summary.get('time').attributes('datetime')).toBe('2026-12-29T17:02:00.000Z');
+    expect(wrapper.get('.publishing-deliveries li').text()).toContain('Waiting until Dec 29, 2026, 8:02 PM · As-Suwayda.');
+    expect(wrapper.get('.publishing-deliveries li').text()).toContain('Attempts: 0');
+    expect(wrapper.get('.publishing-readonly').text()).toContain('Content is locked while this publication is scheduled.');
+    expect(wrapper.get('.publishing-readonly').text()).not.toContain('unpublished');
+    expect(writes()).toHaveLength(0);
+
+    now.mockReturnValue(Date.parse('2026-12-29T17:03:00.000Z'));
+    await summary.get('button').trigger('click'); await flushPromises();
+    expect(wrapper.get('.publishing-publication-status').text()).toContain('The scheduled time has arrived. Waiting for publication confirmation');
+    expect(wrapper.get('.publishing-deliveries li').text()).toContain('The scheduled time has arrived. Waiting for publication confirmation');
+    expect(wrapper.get('.publishing-deliveries li').text()).not.toContain('Waiting until');
+    expect(posts[0].deliveries[0].status).toBe('queued');
+    expect(writes()).toHaveLength(0);
+  });
+
+  it.each(['published', 'failed', 'uncertain'] as const)('keeps %s channel results separate from the pending schedule summary', async deliveryStatus => {
+    posts = [post({ state: 'scheduled', scheduledAt: '2026-12-29T17:02:00.000Z', deliveries: [deliveryStatus === 'published' ? delivered() : { ...cancelledDelivery(), status: deliveryStatus }] })];
+    const wrapper = await open(); await select(wrapper);
+    expect(wrapper.find('.publishing-publication-status').exists()).toBe(false);
+    expect(wrapper.get('.publishing-delivery-status').text()).toBe(deliveryStatus);
+    expect(writes()).toHaveLength(0);
   });
 
   it('preserves an unsaved draft when the saved list is reloaded and blocks an overwrite on revision conflict', async () => {

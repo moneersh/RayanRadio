@@ -38,6 +38,8 @@ Automatic search discovery is deployed with migration `0017_publication_discover
 
 Approval does not publish content or contact Meta. Scheduling is the publishing action. The editor requires a final version-and-channel review before **Schedule publication** or **Publish now**. Publish now queues a due job; delivery still depends on the scheduler and destination.
 
+**Schedule publication** uses the selected future time; the suggested time starts ten minutes ahead. A queued delivery before that time is waiting for its schedule, rather than waiting for editorial approval. The editor shows the exact publication time prominently and distinguishes any outstanding owner approval. After the time arrives, it waits for destination confirmation; use **Refresh results** to retrieve the current delivery result. Choose **Publish now** during final review when no future delay is intended.
+
 Content edits are permitted only in draft. Returning an approved post to draft invalidates its approval. Mutations carry the saved revision, and stale changes fail without replacing the current version. A scheduled post's content is immutable; its separate removal setting can be changed through the explicit expiry action described below. Its post state remains `scheduled` after completion; delivery and removal statuses are the authoritative results.
 
 The UI displays and accepts As-Suwayda time (السويداء, using `Asia/Damascus`) regardless of the browser's timezone, and converts the selected datetime to an exact UTC timestamp. Schedules may be up to 180 days ahead. Cron executes in UTC; delivery is not guaranteed at an exact second. The scheduling guard requires every selected channel to be configured and the master publishing switch to be enabled.
