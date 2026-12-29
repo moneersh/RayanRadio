@@ -1,5 +1,6 @@
 import { ApiError, request } from './api';
 import type { AdminSession } from './types';
+import { CMS_TIME_ZONE } from './time';
 
 export const MESSENGER_TOPICS = ['breaking_news', 'episodes', 'live', 'weekly'] as const;
 export type MessengerTopic = typeof MESSENGER_TOPICS[number];
@@ -86,7 +87,7 @@ export const messengerApi = {
 export function messengerDate(value: MessengerDate): string {
   if (value === null || value === '') return 'Not recorded';
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(date) : 'Not recorded';
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: CMS_TIME_ZONE }).format(date) : 'Not recorded';
 }
 export function messengerCount(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? new Intl.NumberFormat('en').format(value) : '—';

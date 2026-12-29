@@ -40,13 +40,13 @@ describe('MediaCP broadcast schedule', () => {
   function button(label: string) { return wrapper!.findAll('button').find(item => item.text() === label)!; }
   async function advance(ms: number) { await vi.advanceTimersByTimeAsync(ms); await flushPromises(); }
 
-  it('defaults to the current Syria date rather than the UTC date and shows a valid empty day', async () => {
+  it('defaults to the current As-Suwayda date rather than the UTC date and shows a valid empty day', async () => {
     const view = await open();
     expect(stationScheduleDate()).toBe('2026-12-04');
     expect((view.get('input').element as HTMLInputElement).value).toBe('2026-12-04');
     expect(view.get('input').attributes('min')).toBe('2026-11-03');
     expect(view.get('input').attributes('max')).toBe('2026-12-10');
-    expect(view.text()).toContain('No scheduled events for 2026-12-04 in Syria time.');
+    expect(view.text()).toContain('No scheduled events for 2026-12-04 in As-Suwayda time.');
     expect(view.find('table').exists()).toBe(false);
     expect(view.text()).toContain('Upcoming dates are limited to the next seven days by MediaCP.');
     expect(fetcher.mock.calls[0]).toEqual(['/api/admin/analytics/radio/schedule?date=2026-12-04', expect.objectContaining({ method: 'GET', credentials: 'same-origin', redirect: 'manual' })]);
@@ -54,7 +54,7 @@ describe('MediaCP broadcast schedule', () => {
     expect(view.find('iframe').exists()).toBe(false);
   });
 
-  it('navigates within the provider date bounds and returns to Syria Today', async () => {
+  it('navigates within the provider date bounds and returns to As-Suwayda Today', async () => {
     await open();
     await select('2026-11-03');
     expect(button('Previous day').attributes('disabled')).toBeDefined();
@@ -73,7 +73,7 @@ describe('MediaCP broadcast schedule', () => {
     expect(button('Today').attributes('disabled')).toBeDefined();
   });
 
-  it('orders entries in Syria time and clips cross-midnight intervals to the selected day', async () => {
+  it('orders entries in As-Suwayda time and clips cross-midnight intervals to the selected day', async () => {
     await open();
     reply.mockResolvedValueOnce(json(report('2026-12-05', [
       event({ id: 'last', title: 'BACKUP — Night', startsAt: '2026-12-05T19:00:00.000Z', endsAt: '2026-12-05T22:00:00.000Z', type: 'dj' }),

@@ -1,4 +1,5 @@
 import { ApiError } from '../api';
+import { CMS_TIME_ZONE, CMS_TIME_ZONE_LABEL } from '../time';
 import type { AnalyticsRange, MetricValue, WebsiteAnalyticsReport } from './types';
 
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -82,10 +83,13 @@ export function formatDuration(value: MetricValue | undefined) {
 
 export function formatDate(value: string | null, short = false) {
   if (!value) return '—';
+  // Provider calendar buckets are dates, not instants to convert between zones.
   return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', ...(short ? {} : { year: 'numeric' }), timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
 }
 
 export function formatTimestamp(value: string | null) {
   if (!value) return '—';
-  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' }).format(new Date(value));
+  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: CMS_TIME_ZONE, timeZoneName: 'short' }).format(new Date(value));
 }
+
+export const formatTimeZone = (value: string | null) => value === CMS_TIME_ZONE ? CMS_TIME_ZONE_LABEL : value;

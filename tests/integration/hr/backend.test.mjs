@@ -97,6 +97,27 @@ test('a private scanner with matching checksum is required before secure downloa
 test('email failures preserve accepted applications, retry through the durable outbox, and never attach resumes or cover letters', async (t) => { const f = await fixture(t); await open(f); await f.api.handlePublic(submission(), f.env); f.env.HR_EMAIL = { fetch: async () => new Response('provider unavailable', { status: 503 }) }; await processHrJobs(f.store, f.env); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM applications').get().n, 1); assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM hr_outbox WHERE status='failed'").get().n, 2); f.setNow(Date.UTC(2026, 11, 11, 12, 5)); const observed = []; f.env.HR_EMAIL = { fetch: async (request) => { observed.push(await request.json()); return Response.json({ success: true }); } }; await processHrJobs(f.store, f.env); assert.equal(observed.length, 2); assert.ok(observed.every(x => !Object.keys(x).some(key => /resume|cover|attachment/i.test(key)))); assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM hr_outbox WHERE status='sent'").get().n, 2); });
 test('personal data deletion retries private-object failures, immediately hides records, and eventually removes files and dependent data', async (t) => { const f = await fixture(t); await open(f); await f.api.handlePublic(submission(), f.env); const app = f.db.prepare('SELECT * FROM applications').get(); const remove = f.env.HR_FILES.delete; f.env.HR_FILES.delete = async () => { throw Error('R2 outage'); }; await f.store.requestDeletion(app.id, admin); const result = await f.api.scheduled(f.env); assert.equal(result.deleted, 0); assert.equal((await f.store.listApplications({}, admin)).total, 0); assert.equal(f.env.HR_FILES.objects.size, 1); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_deletion_jobs').get().n, 1); f.env.HR_FILES.delete = remove; f.setNow(Date.UTC(2026, 11, 11, 14)); await f.api.scheduled(f.env); assert.equal(f.env.HR_FILES.objects.size, 0); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM applications').get().n, 0); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM application_files').get().n, 0); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM hr_outbox').get().n, 0); assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM hr_audit WHERE action='application_deleted'").get().n, 1); });
 test('CSV export neutralizes formula injection, and closing does not erase existing applicants', async (t) => { const f = await fixture(t); const pos = await open(f); await f.api.handlePublic(submission('radio-presenter', { first_name: '=DANGEROUS()' }), f.env); const r = await f.api.handleAdmin(new Request(`https://admin.rayanfm.net/api/admin/hr/opportunities/${pos.id}/export`), f.env, admin); assert.match(await r.text(), /"'=DANGEROUS\(\)"/); await f.store.commandOpportunity(pos.id, 'close', { revision: pos.revision }, admin.email); assert.equal((await f.store.listApplications({}, admin, pos.id)).total, 1); });
+test('CSV submission times use Damascus dates and historical offsets while storage and JSON retain UTC', async t => {
+    const f = await fixture(t), pos = await open(f);
+    await f.api.handlePublic(submission(), f.env);
+    const application = f.db.prepare('SELECT id FROM applications').get();
+    for (const [utc, damascus] of [
+        ['2026-12-28T22:30:45.123Z', '2026-12-29T01:30:45.123+03:00'],
+        ['2021-01-05T22:30:45.123Z', '2021-01-06T00:30:45.123+02:00'],
+        ['2021-07-05T22:30:45.123Z', '2021-07-06T01:30:45.123+03:00'],
+    ]) {
+        f.db.prepare('UPDATE applications SET submitted_at=? WHERE id=?').run(utc, application.id);
+        const result = await f.api.handleAdmin(new Request(`https://admin.rayanfm.net/api/admin/hr/opportunities/${pos.id}/export`), f.env, admin);
+        assert.equal(result.headers.get('Content-Type'), 'text/csv; charset=utf-8');
+        const rows = (await result.text()).split('\r\n');
+        assert.ok(rows[0].endsWith('"submitted_at"'));
+        assert.ok(rows[1].endsWith(`"${damascus}"`));
+        assert.equal(Date.parse(damascus), Date.parse(utc));
+        assert.equal(f.db.prepare('SELECT submitted_at FROM applications WHERE id=?').get(application.id).submitted_at, utc);
+        const details = await f.api.handleAdmin(new Request(`https://admin.rayanfm.net/api/admin/hr/applications/${application.id}`), f.env, admin);
+        assert.equal((await details.json()).application.submitted_at, utc);
+    }
+});
 
 test('concurrent and stale settings saves retain the winner and audit only its successful mutation', async t => {
     const f = await fixture(t);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref } from 'vue';
 import { request } from './api';
+import { CMS_TIME_ZONE } from './time';
 import type { AdminSession } from './types';
 
 type Jobs = { pending: number; processing: number; done: number; failed: number };
@@ -31,7 +32,7 @@ const totalJobs = computed(() => Object.values(snapshot.value?.run?.jobs || {}).
 const cooldown = computed(() => Math.max(0, Math.ceil(((snapshot.value?.manualAvailableAt || 0) - clock.value) / 1000)));
 const exhausted = computed(() => Boolean(snapshot.value && snapshot.value.quota.used >= snapshot.value.quota.limit));
 const canSync = computed(() => Boolean(snapshot.value && !error.value && props.session?.csrfToken && !busy.value && !exhausted.value && !cooldown.value && !submitting.value && !loading.value));
-const stamp = (value: number | null | undefined) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet available';
+const stamp = (value: number | null | undefined) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: CMS_TIME_ZONE }) : 'Not yet available';
 const number = (value: number) => value.toLocaleString();
 const messageFor = (outcome: string) => ({ accepted: 'Sync requested. The background worker will start shortly.', already_scheduled: 'A synchronization is already queued or running.', quota_exhausted: 'The catalog’s daily quota is exhausted.', cooldown: 'Please wait for the manual synchronization cooldown.' }[outcome] || 'Synchronization status updated.');
 

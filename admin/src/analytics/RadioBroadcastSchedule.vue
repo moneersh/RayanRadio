@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef } from 'vue';
 import { ApiError, request } from '../api';
+import { CMS_TIME_ZONE_LABEL } from '../time';
 import { isRadioManagerSessionError } from './radioReport';
 import { formatTimestamp } from './report';
 import { parseRadioSchedule, scheduleDateLabel, scheduleEventTimes, shiftScheduleDate, stationScheduleDate, validScheduleDate, type RadioScheduleReport } from './radioScheduleReport';
@@ -121,7 +122,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       <div>
         <h2 id="radio-schedule-title">
           Broadcast schedule
-        </h2><p>MediaCP service 332 · Syria time (Asia/Damascus)</p>
+        </h2><p>MediaCP service 332 · {{ CMS_TIME_ZONE_LABEL }} time</p>
       </div>
       <a
         href="https://broadcast.shoutstream.co.uk:2020/controller/Event/332"
@@ -221,7 +222,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
         v-if="!rows.length"
         class="schedule-empty"
       >
-        No scheduled events for {{ selectedDate }} in Syria time.
+        No scheduled events for {{ selectedDate }} in {{ CMS_TIME_ZONE_LABEL }} time.
       </p>
       <div
         v-else
@@ -229,7 +230,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       >
         <table class="schedule-table">
           <caption class="schedule-sr-only">
-            Broadcast schedule in Syria time for {{ selectedDate }}
+            Broadcast schedule in {{ CMS_TIME_ZONE_LABEL }} time for {{ selectedDate }}
           </caption>
           <thead>
             <tr>

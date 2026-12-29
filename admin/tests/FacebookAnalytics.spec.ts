@@ -235,7 +235,8 @@ describe('Facebook Page analytics', () => {
     expect(view.findAll('.fb-chart-line')).toHaveLength(2);
     expect(view.findAll('.fb-daily-details tbody tr')).toHaveLength(2);
     expect(view.get('.fb-daily-details time').attributes('datetime')).toBe('2026-11-17T08:00:00+0000');
-    expect(view.get('.fb-daily-details time').attributes('title')).toBe('2026-11-17T08:00:00+0000');
+    expect(view.get('.fb-daily-details time').attributes('title')).toBe('Nov 17, 2026, 11:00 AM GMT+3');
+    expect(view.get('.fb-daily-details thead').text()).toContain('End time (As-Suwayda)');
   });
 
   it('groups only actual bucket-end rows across months, preserving zero and unknown subtotals', async () => {

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
 import { ApiError, request } from '../api';
-import { formatDate, formatTimestamp } from './report';
+import { CMS_TIME_ZONE_LABEL } from '../time';
+import { formatDate, formatTimestamp, formatTimeZone } from './report';
 import { facebookReason, formatFacebookCount, formatFacebookMoney, formatFacebookMonth, groupFacebookMonths, parseFacebookConfiguration, parseFacebookReport, type FacebookConfiguration, type FacebookDaily, type FacebookMetric, type FacebookReport } from './facebookReport';
 import type { AnalyticsRange } from './types';
 
@@ -249,8 +250,8 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       v-if="report"
       class="fb-report-context"
     >
-      <p><strong>{{ report.page.name }} · {{ rangeLabel(report.range) }}</strong></p><p>Requested dates: {{ formatDate(report.period.startDate) }} – {{ formatDate(report.period.endDate) }} · UTC</p><p class="fb-report-meta">
-        <span>{{ report.period.providerTimeZone ? `Provider timezone: ${report.period.providerTimeZone}` : 'Provider reporting timezone not verified' }}</span><span>Retrieved <time :datetime="report.generatedAt">{{ formatTimestamp(report.generatedAt) }}</time></span><span
+      <p><strong>{{ report.page.name }} · {{ rangeLabel(report.range) }}</strong></p><p>Provider request dates (UTC): {{ formatDate(report.period.startDate) }} – {{ formatDate(report.period.endDate) }}</p><p class="fb-report-meta">
+        <span>{{ report.period.providerTimeZone ? `Provider timezone: ${formatTimeZone(report.period.providerTimeZone)}` : 'Provider reporting timezone not verified' }}</span><span>Retrieved <time :datetime="report.generatedAt">{{ formatTimestamp(report.generatedAt) }}</time></span><span
           v-if="report.cache.cached"
           class="fb-cached"
         >Cached report</span>
@@ -370,7 +371,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
                 <th scope="col">
                   Bucket-end date
                 </th><th scope="col">
-                  End time (UTC)
+                  End time ({{ CMS_TIME_ZONE_LABEL }})
                 </th><th scope="col">
                   Views
                 </th><th scope="col">
@@ -389,7 +390,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
                 </th><td>
                   <time
                     :datetime="day.endTime"
-                    :title="day.endTime"
+                    :title="formatTimestamp(day.endTime)"
                   >{{ formatTimestamp(day.endTime) }}</time>
                 </td><td>{{ formatFacebookCount(day.views) }}</td><td>{{ formatFacebookCount(day.uniqueViewers) }}</td><td>{{ formatFacebookCount(day.engagement) }}</td>
               </tr>

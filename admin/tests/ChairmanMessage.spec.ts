@@ -51,6 +51,12 @@ describe('chairman message editing', () => {
   async function open() { wrapper = mount(ChairmanMessage); await flushPromises(); return wrapper; }
   const publishButton = () => wrapper!.findAll('button').find(button => button.text() === 'Publish')!;
 
+  it('shows saved timestamps in Damascus time', async () => {
+    message.updated_at = '2026-11-22T22:15:00.000Z';
+    const view = await open();
+    expect(view.get('dl').text()).toContain('November 23, 2026 at 1:15 AM As-Suwayda');
+  });
+
   it.each([401, 403])('keeps editors inaccessible when the session returns %s', async status => {
     sessionStatus = status;
     const view = await open();

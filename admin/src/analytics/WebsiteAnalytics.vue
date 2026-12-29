@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { ApiError, request } from '../api';
 import { countryDisplayName } from './countryPresentation';
-import { formatCount, formatDate, formatDuration, formatRate, formatTimestamp, parseReport } from './report';
+import { formatCount, formatDate, formatDuration, formatRate, formatTimestamp, formatTimeZone, parseReport } from './report';
 import type { AnalyticsRange, ChartMetric, WebsiteAnalyticsReport } from './types';
 
 const emit = defineEmits<{ (event: 'auth-required'): void; (event: 'loaded', range: AnalyticsRange): void }>();
@@ -293,7 +293,7 @@ onBeforeUnmount(() => { active = false; sequence++; controller?.abort(); observe
         v-if="report"
         class="wa-report-meta"
       >
-        <span>Property {{ report.propertyId || 'unavailable' }}</span><span>{{ report.period.timeZone ? `Property timezone: ${report.period.timeZone}` : 'Property timezone unavailable' }}</span><span>Generated {{ formatTimestamp(report.generatedAt) }}</span><span
+        <span>Property {{ report.propertyId || 'unavailable' }}</span><span>{{ report.period.timeZone ? `Property timezone: ${formatTimeZone(report.period.timeZone)}` : 'Property timezone unavailable' }}</span><span>Generated {{ formatTimestamp(report.generatedAt) }}</span><span
           v-if="report.cache.cached"
           class="wa-cached"
         >Cached report</span>

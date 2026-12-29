@@ -132,6 +132,7 @@ describe('CMS transfer monitor', () => {
     expect(view.get('.tm-operations caption').text()).toContain('latest library scan');
     expect(view.get('.tm-run-link').attributes()).toMatchObject({ href: snapshot().url, target: '_blank', rel: 'noopener noreferrer' });
     expect(view.get('.tm-times').text()).toContain('Last report received');
+    expect(view.get('.tm-footer').text()).toContain('each hour (As-Suwayda time)');
     expect(view.text()).not.toContain('%');
   });
 

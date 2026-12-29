@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { STAFF_PROFILE_SOCIAL_LABELS, STAFF_PROFILE_SOCIAL_PLATFORMS, normalizeStaffProfileSocialLinks } from '../../shared/newsroom-staff.mjs';
 import type { AdminSession } from './types';
+import { CMS_TIME_ZONE } from './time';
 import { PRIMARY_OWNER, newsroomApi, newsroomFailure, platformOwner, staffContactSyncLabel, translate, type NewsroomLocale, type NewsroomStaffProfile, type StaffIntakeList, type StaffIntakeSubmission } from './newsroom';
 
 const props = withDefaults(defineProps<{ session?: AdminSession | null; locale?: NewsroomLocale; assignedEmails?: string[]; accessBusy?: boolean }>(), { session: null, locale: 'en', assignedEmails: () => [], accessBusy: false });
@@ -43,7 +44,7 @@ const isOwnerProfile = (profile: NewsroomStaffProfile) => profile.email.toLowerC
 const hasAccessAssignment = (profile: NewsroomStaffProfile) => props.assignedEmails.some(email => email.toLowerCase() === profile.email.toLowerCase());
 function submittedAt(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: CMS_TIME_ZONE }).format(date);
 }
 async function load() {
   if (!allowed.value || busy.value) return;

@@ -5,6 +5,7 @@ import { hrError, hrWrite } from './api';
 import { blankOpportunity, permission, titleOf, label, dateLabel, type Opportunity, type OpportunityDraft } from './types';
 import RichTextEditor from './RichTextEditor.vue';
 import { plainRichText, safeRichText } from './richText';
+import { CMS_TIME_ZONE_LABEL, cmsDateTimeInput, cmsDateTimeIso } from '../time';
 
 const props = defineProps<{ opportunity: Opportunity | null; session: AdminSession }>();
 const emit = defineEmits<{ saved: [opportunity: Opportunity]; cancel: []; dirty: [dirty: boolean] }>();
@@ -15,18 +16,24 @@ const busy = ref(false), preview = ref(false), error = ref(''), success = ref(''
 const previewLocale = ref<'ar' | 'en'>('ar');
 const dirty = computed(() => baseline.value !== '' && JSON.stringify(draft) !== baseline.value);
 const slugEdited = ref(false);
+const invalidDeadline = ref(false);
 const canEdit = computed(() => permission(props.session, current.value ? 'hr.opportunities.update' : 'hr.opportunities.create'));
 const locked = computed(() => busy.value || conflict.value || !canEdit.value || current.value?.status === 'archived');
-const deadline = computed({ get: () => draft.application_deadline ? localDate(draft.application_deadline) : '', set: value => { draft.application_deadline = value ? new Date(value).toISOString() : null; } });
+const deadline = computed({ get: () => cmsDateTimeInput(draft.application_deadline), set: value => {
+  const instant = cmsDateTimeIso(value);
+  invalidDeadline.value = Boolean(value && !instant);
+  if (invalidDeadline.value) { error.value = `Enter a valid application deadline in ${CMS_TIME_ZONE_LABEL} time.`; return; }
+  draft.application_deadline = instant;
+} });
 const summary = computed(() => draft[previewLocale.value === 'ar' ? 'description_ar' : 'description'] || draft[draft.language === 'ar' ? 'description_ar' : 'description']);
 const selectedTitle = computed(() => previewLocale.value === 'ar' ? draft.title_ar || draft.title : draft.title || draft.title_ar);
-function localDate(value: string) { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; }
 function load(value: Opportunity | null) {
   current.value = value;
   slugEdited.value = Boolean(value);
   const fields = blankOpportunity();
   for (const key of Object.keys(fields) as (keyof OpportunityDraft)[]) Object.assign(fields, { [key]: value?.[key] ?? fields[key] });
   Object.assign(draft, fields);
+  invalidDeadline.value = false;
   baseline.value = JSON.stringify(draft);
   conflict.value = false; error.value = ''; success.value = ''; preview.value = false;
   previewLocale.value = draft.language;
@@ -41,6 +48,7 @@ function previewContent(field: 'responsibilities' | 'qualifications') {
   return safeRichText(draft[key]);
 }
 function validate(publishing = false) {
+  if (invalidDeadline.value) { error.value = `Enter a valid application deadline in ${CMS_TIME_ZONE_LABEL} time.`; return false; }
   const title = draft.language === 'ar' ? draft.title_ar : draft.title;
   const description = draft.language === 'ar' ? draft.description_ar : draft.description;
   if (!title.trim()) { error.value = 'Enter a position title in the source language.'; return false; }
@@ -215,11 +223,11 @@ function cancel() { if (!dirty.value || window.confirm('Discard your unsaved opp
             lang="en"
             maxlength="200"
           ></label>
-          <label>Application deadline<input
+          <label>Application deadline · {{ CMS_TIME_ZONE_LABEL }}<input
             id="hr-deadline"
             v-model="deadline"
             type="datetime-local"
-          ><span class="hr-help">Optional. Your local time; submissions stop at this exact time.</span></label>
+          ><span class="hr-help">Optional. {{ CMS_TIME_ZONE_LABEL }} time; submissions stop at this exact time.</span></label>
           <label>URL slug<input
             id="hr-slug"
             v-model="draft.slug"

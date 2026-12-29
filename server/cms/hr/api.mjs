@@ -55,9 +55,22 @@ catch (error) {
     throw new CmsError('hr_verification_unavailable', 503);
 } }
 const csvCell = value => { const input = String(value ?? ''); return '"' + (/^[\s]*[=+\-@\t\r]/u.test(input) ? '\'' + input : input).replace(/"/g, '""') + '"'; };
+const exportTimeFormatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Damascus', calendar: 'iso8601', numberingSystem: 'latn',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23', timeZoneName: 'longOffset',
+});
+function damascusExportTimestamp(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime()))
+        return '';
+    const parts = Object.fromEntries(exportTimeFormatter.formatToParts(date).map(part => [part.type, part.value]));
+    const offset = parts.timeZoneName.replace(/^GMT/, '') || '+00:00';
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}.${parts.fractionalSecond}${offset}`;
+}
 async function exportApplications(store, id, identity) { requirePermission(identity, 'hr.applications.export'); if (!await store.getOpportunity(id))
     throw new CmsError('hr_opportunity_not_found', 404); const rows = await store.safe(() => store.sql('SELECT application_reference,first_name,last_name,email,phone,status,rating,assigned_to,submitted_at FROM applications WHERE opportunity_id=? AND deletion_pending=0 ORDER BY submitted_at,id LIMIT 10001', id).all()); if (rows.results.length > 10000)
-    throw new CmsError('hr_export_too_large', 413); await store.safe(() => store.audit(identity.email, 'applications_export', 'opportunity', id).run()); const keys = ['application_reference', 'first_name', 'last_name', 'email', 'phone', 'status', 'rating', 'assigned_to', 'submitted_at']; return new Response('\ufeff' + [keys.map(csvCell).join(','), ...rows.results.map(row => keys.map(key => csvCell(row[key])).join(','))].join('\r\n'), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="rayan-fm-applications.csv"', 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' } }); }
+    throw new CmsError('hr_export_too_large', 413); await store.safe(() => store.audit(identity.email, 'applications_export', 'opportunity', id).run()); const keys = ['application_reference', 'first_name', 'last_name', 'email', 'phone', 'status', 'rating', 'assigned_to', 'submitted_at']; return new Response('\ufeff' + [keys.map(csvCell).join(','), ...rows.results.map(row => keys.map(key => csvCell(key === 'submitted_at' ? damascusExportTimestamp(row[key]) : row[key])).join(','))].join('\r\n'), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="rayan-fm-applications.csv"', 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff' } }); }
 export function createHrApi({ now = Date.now, fetchImpl = globalThis.fetch, storeFactory = env => new HrStore(env.CMS_DB, { now }) } = {}) {
     async function handlePublic(request, env) {
         const url = new URL(request.url), match = url.pathname.match(/^\/api\/careers(?:\/([a-z0-9]+(?:-[a-z0-9]+)*))?(\/apply)?$/);

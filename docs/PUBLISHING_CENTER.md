@@ -40,7 +40,7 @@ Approval does not publish content or contact Meta. Scheduling is the publishing 
 
 Content edits are permitted only in draft. Returning an approved post to draft invalidates its approval. Mutations carry the saved revision, and stale changes fail without replacing the current version. A scheduled post's content is immutable; its separate removal setting can be changed through the explicit expiry action described below. Its post state remains `scheduled` after completion; delivery and removal statuses are the authoritative results.
 
-The UI labels the browser's local timezone and converts the selected datetime to an exact UTC timestamp. Schedules may be up to 180 days ahead. Cron executes in UTC; delivery is not guaranteed at an exact second. The scheduling guard requires every selected channel to be configured and the master publishing switch to be enabled.
+The UI displays and accepts As-Suwayda time (السويداء, using `Asia/Damascus`) regardless of the browser's timezone, and converts the selected datetime to an exact UTC timestamp. Schedules may be up to 180 days ahead. Cron executes in UTC; delivery is not guaranteed at an exact second. The scheduling guard requires every selected channel to be configured and the master publishing switch to be enabled.
 
 The saved content library loads 100 records at a time. Use **Load older posts** to retrieve additional records without discarding an unsaved draft. Search, state filters, and the schedule list use the records currently loaded in the workspace. Reloading the saved list starts with the newest page.
 
@@ -102,7 +102,7 @@ Cancellation is allowed only while no channel is processing, published, or uncer
 
 ## Automatic removal at a fixed date and time
 
-Automatic removal is optional and uses one fixed deadline, `removeAt`, rather than a duration after each channel publishes. The browser displays the device's timezone and saves the chosen instant in UTC. Every selected channel uses that same deadline, even if its publication was delayed. Leave the setting blank for no expiry. Existing posts receive `removeAt = null` during migration and never acquire an automatic deadline unless an administrator explicitly adds one.
+Automatic removal is optional and uses one fixed deadline, `removeAt`, rather than a duration after each channel publishes. The browser displays As-Suwayda time (السويداء, using `Asia/Damascus`) and saves the chosen instant in UTC. Every selected channel uses that same deadline, even if its publication was delayed. Leave the setting blank for no expiry. Existing posts receive `removeAt = null` during migration and never acquire an automatic deadline unless an administrator explicitly adds one.
 
 For a new draft, choose the removal datetime before saving and reviewing the version. The deadline must be in the future, within 365 days, and later than its scheduled publication time. It forms part of the saved draft and approval review. Scheduling with a deadline requires automatic removal to be enabled and configured for every selected channel; social publishing with a deadline is blocked until the corresponding deletion authorization has been verified and explicitly enabled.
 
@@ -125,7 +125,7 @@ The `cms_publishing_removals` outbox tracks removal separately from the original
 | `uncertain` | Removal may have happened. Inspect the platform; automatic retry is blocked. |
 | `cancelled` | An eligible future removal was cancelled or replaced. |
 
-The UI distinguishes the two meanings of a stored `pending` removal: **Scheduled** means the chosen datetime is still in the future; **Awaiting cleanup** means its deadline has passed and a scheduler claim is pending. A future scheduled removal is not a failed or overdue deletion. The displayed device timezone and the full date determine which case applies; tomorrow's deadline remains scheduled even when its clock time resembles today's.
+The UI distinguishes the two meanings of a stored `pending` removal: **Scheduled** means the chosen datetime is still in the future; **Awaiting cleanup** means its deadline has passed and a scheduler claim is pending. A future scheduled removal is not a failed or overdue deletion. The full date and time in As-Suwayda determine which case applies; tomorrow's deadline remains scheduled even when its clock time resembles today's.
 
 While the Publishing Center is active and visible, it checks pending results every 30 seconds. Background refresh pauses while a request is busy or the editor has unsaved changes, and stops when the section is inactive. This protects the current draft. Delivery and removal results remain separate; use **Refresh results** after saving or discarding changes if a fresh server result is needed. Dashboard refresh does not perform deletion or replace the scheduler.
 

@@ -5,6 +5,7 @@ import { articleImageMarkup, articleImageUrl, articleVideoMarkup, articleVideoUr
 import { renderArticleMarkdown, validateArticleMarkdown } from '../../shared/article-markdown.mjs';
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { ApiError } from './api';
+import { CMS_TIME_ZONE, cmsTimeZoneLabel, cmsDateTimeInput } from './time';
 import { newsroomText, newsroomEventLabel, newsroomChangeLabel } from './newsroom-copy';
 import type { AdminSession } from './types';
 import { PRIMARY_OWNER, newsroomApi, newsroomPermission, newsroomRoleName, translate, type NewsroomCategory, type NewsroomReviewer, type NewsroomLocale } from './newsroom';
@@ -123,7 +124,7 @@ let destroyed = false;
 let readVersion = 0;
 let readController: AbortController | undefined;
 let clock: number | undefined;
-const timezone = new Intl.DateTimeFormat('en').resolvedOptions().timeZone || 'your device timezone';
+const timezone = computed(() => cmsTimeZoneLabel(props.locale));
 const policyDirty = computed(() => policyRemoveAt.value !== policyBaseline.value);
 const linkDirty = computed(() => linkEditorOpen.value && Boolean(linkLabel.value || linkUrl.value));
 const dirty = computed(() => JSON.stringify(draft) !== baseline.value || policyDirty.value || linkDirty.value);
@@ -188,12 +189,11 @@ const imageDragging = ref(false);
 const imageValid = computed(() => publishingImage(draft.imageUrl));
 const selectedChannelNames = computed(() => draft.channels.map(channel => ui(channelNames[channel])).join(', '));
 const date = (value: string | null | undefined) => value && Number.isFinite(Date.parse(value))
-  ? new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : ui('Not scheduled');
-const day = (value: string) => new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { month: 'short', day: 'numeric' }).format(new Date(value));
+  ? new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { dateStyle: 'medium', timeStyle: 'short', timeZone: CMS_TIME_ZONE }).format(new Date(value)) : ui('Not scheduled');
+const day = (value: string) => new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en', { month: 'short', day: 'numeric', timeZone: CMS_TIME_ZONE }).format(new Date(value));
 
 function defaultTime() {
-  const value = new Date(Date.now() + 10 * 60000);
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}T${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+  return cmsDateTimeInput(Date.now() + 10 * 60000);
 }
 
 function applyPost(post: PublishingPost) {
@@ -580,8 +580,8 @@ function removalDescription(delivery: PublishingDelivery): string {
       : delivery.removalStatus === 'uncertain' ? 'The platform may have removed this post. Check it directly; automatic retry is blocked.'
         : delivery.removalStatus === 'manual_required' ? 'Automatic removal is not supported or could not be verified. Remove this post on the platform manually.'
           : delivery.removalStatus === 'processing' ? 'Removal is in progress. Check the channel results again shortly.'
-            : delivery.removalStatus === 'pending' ? (removalDue(delivery) ? `The removal deadline has passed. Awaiting the next background cleanup; refresh results to confirm removal. Deadline: ${date(delivery.expiresAt || selected.value?.removeAt)} · ${timezone}.`
-              : `Automatic removal is scheduled for ${date(delivery.expiresAt || selected.value?.removeAt)} · ${timezone}. The removal time has not arrived yet.`)
+            : delivery.removalStatus === 'pending' ? (removalDue(delivery) ? `The removal deadline has passed. Awaiting the next background cleanup; refresh results to confirm removal. Deadline: ${date(delivery.expiresAt || selected.value?.removeAt)} · ${timezone.value}.`
+              : `Automatic removal is scheduled for ${date(delivery.expiresAt || selected.value?.removeAt)} · ${timezone.value}. The removal time has not arrived yet.`)
               : delivery.removalStatus === 'cancelled' ? 'Automatic removal was cancelled. This post has no active removal job.' : 'No automatic removal job is recorded for this channel.';
 }
 

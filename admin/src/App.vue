@@ -22,6 +22,7 @@ import YouTubeSynchronization from './YouTubeSynchronization.vue';
 import FacebookAnalytics from './analytics/FacebookAnalytics.vue';
 import InstagramAnalytics from './analytics/InstagramAnalytics.vue';
 import stationLogo from '../../src/assets/logos/logo.png';
+import { cmsTimeZoneLabel } from './time';
 
 type Section = 'employees' | 'programs' | 'opportunities' | 'chairman' | 'comments' | 'messenger' | 'publishing' | 'newsroom-announcements' | 'newsroom-settings' | 'newsroom-users' | 'newsroom-roles' | 'website' | 'radio' | 'youtube' | 'youtube-sync' | 'facebook' | 'instagram';
 const readSection = (): Section => window.location.hash === '#/chairman-message' ? 'chairman'
@@ -364,6 +365,9 @@ onBeforeUnmount(() => {
           >{{ t('Sign out', 'تسجيل الخروج') }}</a>
         </div>
       </div>
+      <p class="cms-time-zone">
+        {{ t('Times shown in', 'الأوقات معروضة بتوقيت') }} {{ cmsTimeZoneLabel(locale) }}
+      </p>
       <button
         class="cms-menu-toggle"
         type="button"
@@ -548,6 +552,7 @@ onBeforeUnmount(() => {
 .cms-account-actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 14px; border-radius: 8px; color: #25397c; font-size: .875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .cms-account-actions a:hover { background: #f2f5fb; }
 .cms-account-actions .cms-sign-out { border: 1px solid #d7ddea; }
+.cms-time-zone { color: #b2bfdc; font-size: .75rem; line-height: 1.6; }
 .cms-home { display: inline-flex; align-items: center; gap: 11px; flex-shrink: 0; color: #25397c; font-size: 1rem; font-weight: 700; text-decoration: none; }
 .cms-home strong { margin-left: 5px; font-size: .875rem; font-weight: 500; }
 .cms-home-mark { display: grid; place-items: center; width: 34px; height: 40px; border-radius: 9px; box-shadow: inset 0 -3px #f57e20; background: #25397c; color: #fff; font-size: 1.4rem; font-weight: 800; }

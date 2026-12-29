@@ -50,4 +50,8 @@ test('real Cloudflare D1 and private R2 accept a quarantined application atomica
     assert.doesNotMatch(JSON.stringify(publicRead), /candidate@example\.com|storage_key|submission_fingerprint/);
     const outbox = await db.prepare('SELECT COUNT(*) AS n FROM hr_outbox').first();
     assert.equal(outbox.n, 3);
+    await db.prepare('UPDATE applications SET submitted_at=? WHERE id=?').bind('2026-12-28T22:30:45.123Z', apps.results[0].id).run();
+    const exported = await mf.dispatchFetch(origin + `/api/admin/hr/opportunities/${apps.results[0].opportunity_id}/export`);
+    assert.equal(exported.status, 200);
+    assert.match(await exported.text(), /"2026-12-29T01:30:45\.123\+03:00"/);
 });

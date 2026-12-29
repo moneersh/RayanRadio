@@ -217,6 +217,7 @@ describe('Announcements duration and links', () => {
     expect(JSON.parse(String(writes()[1][1].body))).toEqual({ revision: 1, liveRevision: 6 });
     const expectedEnd = '2026-12-25T11:00:00.000Z';
     expect(view.get('.announcement-live time').attributes('datetime')).toBe(expectedEnd);
+    expect(view.get('.announcement-live time').text()).toContain('14:00:00');
     expect(view.get('.announcement-expiry-status time').attributes('datetime')).toBe(expectedEnd);
     expect(view.get('.announcement-expiry-status').text()).toContain('Ends at:');
   });

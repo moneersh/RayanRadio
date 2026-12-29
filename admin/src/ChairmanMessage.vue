@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { ApiError, errorMessage } from './api';
+import { CMS_TIME_ZONE, CMS_TIME_ZONE_LABEL } from './time';
 import { mutationIsUnconfirmed, requestWithDeadline, type DeadlineRequestOptions } from './requestDeadline';
 import { optimizePhoto } from './photo';
 import MarkdownEditor from './components/MarkdownEditor.vue';
@@ -38,7 +39,7 @@ const translationReady = computed(() => saved.value?.translation_status === 'cur
 const canReview = computed(() => !arabicChanged.value && Boolean(draft.message_en.trim()));
 const photoUrl = computed(() => /^\/media\/[a-zA-Z0-9._-]+$/.test(draft.photo_url) ? draft.photo_url : '');
 const canPublish = computed(() => !disabled.value && !dirty.value && reviewed.value && translationReady.value && Boolean(photoUrl.value && draft.message_ar.trim() && draft.message_en.trim()) && saved.value?.status !== 'published');
-const date = (value?: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : 'Not published';
+const date = (value?: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short', timeZone: CMS_TIME_ZONE }).format(new Date(value)) + ` ${CMS_TIME_ZONE_LABEL}` : 'Not published';
 
 async function call<T>(path: string, options: DeadlineRequestOptions = {}, timeoutMs = 30000): Promise<T> {
   const controller = new AbortController();

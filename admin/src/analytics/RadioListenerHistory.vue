@@ -9,6 +9,7 @@ import {
   shallowRef,
 } from "vue";
 import { ApiError, request } from "../api";
+import { CMS_TIME_ZONE, CMS_TIME_ZONE_LABEL } from "../time";
 import { formatCount, formatTimestamp } from "./report";
 import { isRadioManagerSessionError } from "./radioReport";
 import {
@@ -136,7 +137,7 @@ const dateLabel = (at: string, includeTime = false) =>
     month: "short",
     day: "numeric",
     ...(includeTime ? { hour: "numeric", minute: "2-digit" } : {}),
-    timeZone: "UTC",
+    timeZone: CMS_TIME_ZONE,
   }).format(new Date(at));
 function inspectPoint(event: globalThis.PointerEvent) {
   if (!report.value || !readings.value.length) return;
@@ -423,7 +424,7 @@ onBeforeUnmount(() => {
           <desc id="history-chart-description">
             Recorded stream connections. Missing readings leave gaps. Use the
             history slider or recorded values table to inspect exact figures.
-            All times are UTC.
+            All times are {{ CMS_TIME_ZONE_LABEL }} time.
           </desc>
           <g
             class="history-grid"
@@ -562,7 +563,7 @@ onBeforeUnmount(() => {
             ? "Hourly averages of current listeners and the highest reported peak in each hour."
             : "Snapshots saved every 15 minutes."
         }}
-        Gaps mean no reading was recorded. All times are UTC.
+        Gaps mean no reading was recorded. All times are {{ CMS_TIME_ZONE_LABEL }} time.
       </p>
       <details
         class="history-values"
@@ -580,7 +581,7 @@ onBeforeUnmount(() => {
             <thead>
               <tr>
                 <th scope="col">
-                  Time (UTC)
+                  Time ({{ CMS_TIME_ZONE_LABEL }})
                 </th>
                 <th scope="col">
                   Current

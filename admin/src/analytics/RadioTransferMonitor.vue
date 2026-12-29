@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef } from 'vue';
 import { ApiError, request } from '../api';
+import { CMS_TIME_ZONE_LABEL } from '../time';
 import { isRadioManagerSessionError } from './radioReport';
 import { formatCount, formatTimestamp } from './report';
 import { parseRadioTransferReport, TRANSFER_STATUSES, transferDirection, transferFailureLabel, transferModeLabel, transferOperationLabel, transferPhaseLabel, transferReasonLabel, transferRunLabel, transferStatusLabel, type RadioTransferReport, type RadioTransferRun, type TransferStatus } from './radioTransferReport';
@@ -461,7 +462,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       </div>
     </div>
     <p class="tm-footer">
-      Reports describe the queue at the time of a library scan. The 15-minute schedule requests runs at :07, :22, :37 and :52 each hour (UTC); timing can vary.
+      Reports describe the queue at the time of a library scan. The 15-minute schedule requests runs at :07, :22, :37 and :52 each hour ({{ CMS_TIME_ZONE_LABEL }} time); timing can vary.
     </p>
   </section>
 </template>

@@ -49,7 +49,7 @@ beforeEach(() => {
     throw new Error(`Unexpected read ${path}`);
   });
 });
-afterEach(() => { wrapper?.unmount(); wrapper = undefined; });
+afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.restoreAllMocks(); });
 async function open() { wrapper = mount(MessengerManagement); await flushPromises(); return wrapper; }
 function button(view: VueWrapper, name: string) { const item = view.findAll('button').find(candidate => candidate.text() === name); if (!item) throw new Error(`Button missing: ${name}`); return item; }
 async function tab(view: VueWrapper, name: string) { await button(view, name).trigger('click'); await flushPromises(); }
@@ -106,6 +106,20 @@ describe('custom Messenger management', () => {
     expect(call[1].headers).toMatchObject({ 'X-CSRF-Token': 'test-csrf-fresh' });
     expect(view.text()).toContain('Campaign draft saved.');
     expect(mutations().some(([path]) => path.endsWith('/approve'))).toBe(false);
+  });
+
+  it('schedules campaigns in Damascus time and displays audience dates in the same zone', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-28T12:00:00.000Z'));
+    const view = await open(); await tab(view, 'Campaigns');
+    await view.get('[name="campaign-name"]').setValue('Midnight update');
+    await view.get('[name="campaign-text"]').setValue('أخبار ريان FM');
+    await view.get('[name="campaign-schedule"]').setValue('2026-12-29T00:30');
+    await view.get('.messenger-campaign-form').trigger('submit'); await flushPromises();
+    const call = mutations().find(([path]) => path === `${endpoint}/campaigns`)!;
+    expect(JSON.parse(call[1].body).scheduledAt).toBe('2026-12-28T21:30:00.000Z');
+    await tab(view, 'Audience');
+    expect(view.text()).toContain('Times use As-Suwayda.');
+    expect(view.text()).toContain(new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Damascus' }).format(new Date(contacts[0].lastInteractionAt!)));
   });
 
   it('requires a concrete recipient preview before approving the saved revision', async () => {

@@ -64,6 +64,13 @@ describe('website analytics reporting', () => {
   async function open() { wrapper = mount(WebsiteAnalytics); await flushPromises(); return wrapper; }
   const periodButton = (label: string) => wrapper!.findAll('.wa-ranges button').find(button => button.text() === label)!;
 
+  it('shows generated timestamps in As-Suwayda while retaining provider reporting dates', async () => {
+    fetcher.mockResolvedValueOnce(json({ ...report(), generatedAt: '2026-12-31T22:30:00.000Z' }));
+    const view = await open();
+    expect(view.get('.wa-report-meta').text()).toContain('Jan 1, 2027, 1:30 AM GMT+3');
+    expect(view.get('.wa-report-context').text()).toContain('Nov 19, 2026');
+  });
+
   it('shows unavailable placeholders during loading and renders only returned report values', async () => {
     const pending = deferred();
     fetcher.mockReturnValueOnce(pending.promise);
@@ -79,7 +86,7 @@ describe('website analytics reporting', () => {
     expect(metric('activeUsers')).toBe('20');
     expect(metric('engagementRate')).toBe('62.5%');
     expect(metric('averageSessionDuration')).toBe('1m 24s');
-    expect(wrapper.get('.wa-report-meta').text()).toContain('Asia/Damascus');
+    expect(wrapper.get('.wa-report-meta').text()).toContain('As-Suwayda');
     expect(wrapper.get('.wa-report-meta').text()).toContain('565274094');
     expect(wrapper.get('a[href="https://rayanfm.net/en/about/"]').text()).toBe('/en/about/');
     expect(wrapper.get('.wa-sources').text()).toContain('youtube.com / referral');

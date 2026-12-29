@@ -13,6 +13,16 @@ const session = { email: 'rayanfm90.2@gmail.com', csrfToken: 'test-token' };
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('YouTube synchronization dashboard', () => {
+  it('shows synchronization timestamps in Damascus time across midnight', async () => {
+    const syncedAt = Date.parse('2026-12-16T22:15:00.000Z');
+    vi.stubGlobal('fetch', vi.fn(async () => json({ ...initial, syncedAt })));
+    const wrapper = mount(Dashboard, { props: { session } });
+    await flushPromises();
+    const expected = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Damascus' }).format(syncedAt);
+    expect(wrapper.get('.sync-date').text()).toBe(expected);
+    wrapper.unmount();
+  });
+
   it('reads status and submits a protected request, then shows live progress and prevents duplicate requests', async () => {
     const running = { ...initial, phase: 'running', run: { mode: 'incremental', startedAt: now, jobs: { done: 2, pending: 5, processing: 1, failed: 1 } },
       errors: [{ at: now, kind: 'playlists', code: 'youtube_http_503', attempt: 1 }] };

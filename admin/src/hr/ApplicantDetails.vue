@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { AdminSession } from '../types';
 import { hrDownload, hrDownloadUnscanned, hrError, hrRead, hrWrite } from './api';
 import { dateLabel, label, permission, titleOf, TRANSITIONS, type ApplicationDelivery, type ApplicationDetail, type ApplicationFile, type ApplicationStatus, type Reviewer } from './types';
+import { CMS_TIME_ZONE_LABEL, cmsDateTimeIso } from '../time';
 
 const props = defineProps<{ applicationId: string; session: AdminSession }>();
 const emit = defineEmits<{ back: []; changed: []; dirty: [dirty: boolean] }>();
@@ -51,6 +52,9 @@ async function load() {
 }
 async function save() {
   if (!detail.value || !canReview.value || busy.value || conflict.value) return;
+  const schedulingInterview = form.status === 'interview_scheduled' && form.status !== detail.value.application.status;
+  const interviewAt = schedulingInterview ? cmsDateTimeIso(form.interview_at) : null;
+  if (schedulingInterview && !interviewAt) { error.value = `Enter a valid interview date and time in ${CMS_TIME_ZONE_LABEL} time.`; return; }
   busy.value = true; error.value = ''; success.value = '';
   try {
     const application = detail.value.application;
@@ -59,7 +63,7 @@ async function save() {
     if (permission(props.session, 'hr.applications.assign')) body.assigned_to = form.assigned_to || null;
     if (form.status !== application.status && form.reason.trim()) body.reason = form.reason.trim();
     if (form.status === 'interview_scheduled' && form.status !== application.status) {
-      body.interview_at = form.interview_at ? new Date(form.interview_at).toISOString() : null;
+      body.interview_at = interviewAt;
       body.interview_details = form.interview_details.trim();
     }
     if (form.status === 'offer_sent' && form.status !== application.status) body.offer_details = form.offer_details.trim();
@@ -369,7 +373,7 @@ defineExpose({ dirty });
                 maxlength="3000"
                 rows="3"
               /></label><template v-if="form.status === 'interview_scheduled' && form.status !== detail.application.status">
-                <label>Interview date and time<input
+                <label>Interview date and time · {{ CMS_TIME_ZONE_LABEL }}<input
                   id="hr-interview-at"
                   v-model="form.interview_at"
                   type="datetime-local"

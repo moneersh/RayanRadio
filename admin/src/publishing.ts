@@ -2,6 +2,7 @@ import { ApiError, request } from './api';
 import type { AdminSession } from './types';
 import { newsroomSession } from './newsroom';
 import { articleMarkdownPlainText } from '../../shared/article-markdown.mjs';
+import { cmsDateTimeInput, cmsDateTimeIso } from './time';
 
 export const PUBLISHING_CHANNELS = ['website', 'facebook', 'instagram'] as const;
 export type PublishingChannel = typeof PUBLISHING_CHANNELS[number];
@@ -210,19 +211,12 @@ export function publishingCanReopen(post: PublishingPost): boolean {
 export function publishingDateInput(value: string | null | undefined): string {
   if (!value) return '';
   if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return value;
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return cmsDateTimeInput(value);
 }
 
 /** Reject invalid calendar dates and daylight-saving gaps instead of shifting them. */
 export function publishingLocalIso(value: string): string | null {
-  const match = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/.exec(value);
-  if (!match) return null;
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime()) || date.getFullYear() !== Number(match[1]) || date.getMonth() + 1 !== Number(match[2])
-    || date.getDate() !== Number(match[3]) || date.getHours() !== Number(match[4]) || date.getMinutes() !== Number(match[5])) return null;
-  return date.toISOString();
+  return cmsDateTimeIso(value);
 }
 
 export function publishingPublicLink(value: string | null | undefined, channel: PublishingChannel): string | null {

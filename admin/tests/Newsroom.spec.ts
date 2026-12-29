@@ -414,8 +414,8 @@ describe('Newsroom editorial controls', () => {
     currentPost.state = 'scheduled'; currentPost.scheduledAt = new Date(Date.now() + 86400000).toISOString();
     currentPost.deliveries = [{ id: 'delivery-1', channel: 'website', status: 'queued', attempts: 0, externalId: null, publicUrl: null, error: null, containerId: null }];
     const view = await open(PublishingCenter, { session: owner, locale: 'ar' });
-    const expected = new Intl.DateTimeFormat('ar-SY', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(currentPost.updatedAt));
-    const expectedDay = new Intl.DateTimeFormat('ar-SY', { month: 'short', day: 'numeric' }).format(new Date(currentPost.scheduledAt));
+    const expected = new Intl.DateTimeFormat('ar-SY', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Damascus' }).format(new Date(currentPost.updatedAt));
+    const expectedDay = new Intl.DateTimeFormat('ar-SY', { month: 'short', day: 'numeric', timeZone: 'Asia/Damascus' }).format(new Date(currentPost.scheduledAt));
     expect(view.get('.publishing-post-list time').text()).toBe(expected); expect(view.get('.publishing-calendar time').text()).toBe(expectedDay);
   });
   it('allows reopening cancelled content without requiring revision feedback', async () => {

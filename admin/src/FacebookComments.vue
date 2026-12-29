@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ApiError, request } from './api';
+import { CMS_TIME_ZONE, CMS_TIME_ZONE_LABEL } from './time';
 import type { AdminSession } from './types';
 
 interface Comment {
@@ -28,7 +29,7 @@ const now = ref(Date.now());
 let generation = 0;
 let active = true;
 let clock: number | undefined;
-const date = (value: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC' : 'Not yet';
+const date = (value: string | null) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: CMS_TIME_ZONE }).format(new Date(value)) + ` ${CMS_TIME_ZONE_LABEL}` : 'Not yet';
 const sourceLink = (value: string) => /^https:\/\/www\.facebook\.com\/160133870515753_[1-9]\d{0,29}$/.test(value) ? value : 'https://www.facebook.com/RayanFMRadio';
 function eligible(comment: Comment) {
   // An expired snapshot may be reverified by the backend during approval.

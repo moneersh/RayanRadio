@@ -1,6 +1,7 @@
 import { ApiError } from '../api';
+import { CMS_TIME_ZONE } from '../time';
 
-export const RADIO_SCHEDULE_TIME_ZONE = 'Asia/Damascus';
+export const RADIO_SCHEDULE_TIME_ZONE = CMS_TIME_ZONE;
 const DAY = 86400000;
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: RADIO_SCHEDULE_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',

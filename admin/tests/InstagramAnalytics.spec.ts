@@ -193,7 +193,8 @@ describe('Instagram analytics', () => {
     const source = report(); source.daily.items = [{ date: '2026-11-17', endTime: '2026-11-17T00:00:00-0800', reach: 0 }, { date: '2026-11-18', endTime: '2026-11-18T00:00:00-0800', reach: null }, { date: '2026-11-21', endTime: '2026-11-21T00:00:00-0800', reach: 8 }];
     reportReply = async () => json(source); const view = await open();
     expect(view.findAll('.ig-chart-point')).toHaveLength(2); expect(view.findAll('.ig-chart-line')).toHaveLength(2);
-    expect(view.get('.ig-daily-details time').attributes('datetime')).toBe('2026-11-17T00:00:00-0800'); expect(view.get('.ig-daily-details time').attributes('title')).toBe('2026-11-17T00:00:00-0800');
+    expect(view.get('.ig-daily-details time').attributes('datetime')).toBe('2026-11-17T00:00:00-0800'); expect(view.get('.ig-daily-details time').attributes('title')).toBe('Nov 17, 2026, 11:00 AM GMT+3');
+    expect(view.get('.ig-daily-details thead').text()).toContain('End time (As-Suwayda)');
     expect(view.get('.ig-chart svg title').text()).toContain('Accounts reached'); expect(value('reach')).toBe('80');
   });
 

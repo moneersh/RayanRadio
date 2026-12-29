@@ -115,6 +115,26 @@ describe("CMS listener history", () => {
     await flushPromises();
   }
 
+  it("uses As-Suwayda dates on the chart, selected reading and recorded values", async () => {
+    const source = snapshot();
+    source.from = "2026-11-27T22:00:00.000Z";
+    source.points = [
+      { at: "2026-12-03T22:00:00.000Z", currentListeners: 12, peakListeners: 25, sampleCount: 1 },
+    ];
+    source.sampleCount = 1;
+    fetcher.mockResolvedValueOnce(json(source));
+    const view = await open();
+    expect(view.get(".history-axis").text()).toContain("Nov 28");
+    expect(view.get(".history-reading time").text()).toBe("Dec 4, 2026, 1:00 AM GMT+3");
+    expect(view.get("desc").text()).toContain("As-Suwayda time");
+    expect(view.get(".history-note").text()).toContain("As-Suwayda time");
+    const details = view.get("details");
+    (details.element as HTMLDetailsElement).open = true;
+    await details.trigger("toggle");
+    expect(view.get("thead").text()).toContain("Time (As-Suwayda)");
+    expect(view.get("tbody th").text()).toBe("Dec 4, 2026, 1:00 AM GMT+3");
+  });
+
   it("shows raw current and peak history, preserving gaps and an equivalent keyboard/table view", async () => {
     const view = await open();
     expect(fetcher.mock.calls[0][0]).toBe(

@@ -105,6 +105,29 @@ describe('HR recruitment management', () => {
     expect(view.get('button[type="submit"]').attributes('disabled')).toBeDefined();
   });
 
+  it('edits application deadlines in Damascus time and saves the matching instant', async () => {
+    saved.application_deadline = '2027-01-05T11:30:00.000Z';
+    view = mount(OpportunityEditor, { props: { session, opportunity: saved } }); await flushPromises();
+    expect(view.get('#hr-deadline').element).toHaveProperty('value', '2027-01-05T14:30');
+    expect(view.text()).toContain('Application deadline · As-Suwayda');
+    await view.get('#hr-deadline').setValue('2027-01-06T00:30');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes[0].body.application_deadline).toBe('2027-01-05T21:30:00.000Z');
+    expect(view.get('#hr-deadline').element).toHaveProperty('value', '2027-01-06T00:30');
+  });
+
+  it('requires correction of an invalid Damascus deadline before saving', async () => {
+    saved.application_deadline = '2027-01-05T11:30:00.000Z';
+    view = mount(OpportunityEditor, { props: { session, opportunity: saved } }); await flushPromises();
+    await view.get('#hr-deadline').setValue('2021-03-26T00:30');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes).toHaveLength(0);
+    expect(view.text()).toContain('Enter a valid application deadline in As-Suwayda time.');
+    await view.get('#hr-deadline').setValue('2027-01-06T00:30');
+    await view.get('form').trigger('submit'); await flushPromises();
+    expect(writes[0].body.application_deadline).toBe('2027-01-05T21:30:00.000Z');
+  });
+
   it('closes an opportunity without deleting its existing applications', async () => {
     saved.status = 'published';
     view = mount(OpportunityEditor, { props: { session, opportunity: saved } }); await flushPromises();
@@ -193,7 +216,7 @@ describe('HR recruitment management', () => {
     await view.get('#hr-send-notification').setValue(true);
     await view.findAll('form').find(item => item.text().includes('Recruitment review'))!.trigger('submit'); await flushPromises();
     expect(writes[0]).toMatchObject({ method: 'PATCH', body: { revision: 4, status: 'interview_scheduled', send_notification: true, interview_details: 'A remote interview with the HR team.' } });
-    expect(Number.isFinite(Date.parse(String(writes[0].body.interview_at)))).toBe(true);
+    expect(writes[0].body.interview_at).toBe('2027-01-05T11:30:00.000Z');
   });
 
   it('restricts a reviewer to review controls and leaves hiring, assignment and deletion hidden', async () => {

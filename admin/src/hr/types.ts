@@ -1,4 +1,5 @@
 import type { AdminSession } from '../types';
+import { CMS_TIME_ZONE } from '../time';
 
 export const HR_PERMISSIONS = [
   'hr.access', 'hr.opportunities.read', 'hr.opportunities.create', 'hr.opportunities.update',
@@ -69,7 +70,7 @@ export const permission = (session: AdminSession | null | undefined, name: HrPer
   && (session.hrPermissions?.includes(name) || session.email.toLowerCase() === 'rayanfm90.2@gmail.com' && !session.hrPermissions));
 export const label = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
 export const dateLabel = (value?: string | null) => value && Number.isFinite(Date.parse(value))
-  ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
+  ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: CMS_TIME_ZONE }).format(new Date(value)) : '—';
 export const titleOf = (value: Opportunity | OpportunityDraft) => value.language === 'ar' ? value.title_ar || value.title : value.title || value.title_ar;
 export const TRANSITIONS: Record<ApplicationStatus, ApplicationStatus[]> = {
   submitted: ['under_review', 'shortlisted', 'rejected', 'withdrawn'],

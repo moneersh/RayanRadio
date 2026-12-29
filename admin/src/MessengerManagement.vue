@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
+import { CMS_TIME_ZONE_LABEL, cmsDateTimeIso } from './time';
 import {
   MESSENGER_TOPICS, MESSENGER_TOPIC_LABELS, messengerApi, messengerSession, messengerCount, messengerDate, messengerFailure, messengerLink, messengerConnectionIssue,
   type MessengerAuditEvent, type MessengerCampaign, type MessengerConnectionCheck, type MessengerContact, type MessengerPreview,
@@ -120,9 +121,10 @@ async function createCampaign() {
   if (campaignLength.value > 2000) { problem.value = 'The message and link together must fit within 2000 characters, including their separator. Shorten the message or link.'; return; }
   let scheduledAt: string | undefined;
   if (draft.scheduledAt) {
-    const time = new Date(draft.scheduledAt).getTime();
+    const instant = cmsDateTimeIso(draft.scheduledAt);
+    const time = instant ? Date.parse(instant) : NaN;
     if (!Number.isFinite(time) || time < Date.now() - 60000 || time > Date.now() + 30 * 86400000) { problem.value = 'Choose a schedule within the next 30 days.'; return; }
-    scheduledAt = new Date(time).toISOString();
+    scheduledAt = instant!;
   }
   await perform('create', async signal => {
     await messengerApi.create({ name: draft.name.trim(), topic: draft.topic, text: draft.text.trim(), url: draft.url.trim(), ...(scheduledAt ? { scheduledAt } : {}) }, signal);
@@ -360,7 +362,7 @@ onBeforeUnmount(stop);
         <h2 id="messenger-audience">
           Contacts and preferences
         </h2><p class="messenger-help">
-          Times use your browser’s local timezone.
+          Times use {{ CMS_TIME_ZONE_LABEL }}.
         </p>
         <p
           v-if="!contacts.length"
@@ -472,7 +474,7 @@ onBeforeUnmount(stop);
               type="url"
               maxlength="500"
               :disabled="busy"
-            ></label><label>Schedule (your local time, optional)<input
+            ></label><label>Schedule · {{ CMS_TIME_ZONE_LABEL }} (optional)<input
               v-model="campaignDraft.scheduledAt"
               name="campaign-schedule"
               type="datetime-local"

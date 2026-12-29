@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { detectArticleLanguage } from '../../shared/article-language.mjs';
 import { liveStreamAnnouncementText, renderBreakingNewsText } from '../../shared/newsroom-announcement.mjs';
 import type { AdminSession } from './types';
+import { CMS_TIME_ZONE } from './time';
 import { announcementAccess, announcementPublish, newsroomApi, newsroomFailure, newsroomOwner, newsroomPermission, translate,
   type NewsroomAnnouncement, type NewsroomAnnouncementDraft, type NewsroomAnnouncementList, type NewsroomLocale } from './newsroom';
 
@@ -88,7 +89,7 @@ const expiryFields = (minutes?: number | null): Pick<typeof form, 'expiryMode' |
   : { expiryMode: 'none', durationAmount: '2', durationUnit: 'hours' };
 function deadline(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'long' }).format(date);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-SY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'long', timeZone: CMS_TIME_ZONE }).format(date);
 }
 watch(dirty, value => { if (value) confirmation.value = null; });
 function use(value: NewsroomAnnouncement | null) {

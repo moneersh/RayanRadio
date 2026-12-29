@@ -32,6 +32,7 @@ describe('Facebook comment moderation', () => {
     expect(fixtures.request.mock.calls.map(([path]) => path)).toEqual(['/api/admin/session', `${endpoint}?status=pending`]);
     expect(wrapper.text()).toContain('Real-time webhooks need');
     expect(wrapper.text()).toContain('Test the connection');
+    expect(wrapper.get('time').text()).toBe('Nov 24, 2026, 3:00 PM As-Suwayda');
   });
   it('sends an explicit exact-revision approval with CSRF and hides only through the local CMS route', async () => {
     const wrapper = await open();

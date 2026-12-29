@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
 import { ApiError, request } from '../api';
-import { formatCount, formatDate, formatDuration, formatTimestamp } from './report';
+import { formatCount, formatDate, formatDuration, formatTimestamp, formatTimeZone } from './report';
 import { authorizationDestination, countryName, formatLikes, formatMoney, formatWatchHours, formatYouTubeMonth, groupYouTubeMonths, navigateToYouTube, parseYouTubeConnection, parseYouTubeLiveReport, parseYouTubeReport, videoHref, type YouTubeConnection, type YouTubeLiveReport, type YouTubeReport } from './youtubeReport';
 import type { AnalyticsRange } from './types';
 
@@ -450,7 +450,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       class="yt-report-context"
     >
       <p><strong>{{ report.channel.title }} · {{ rangeLabel(report.range) }}</strong> · {{ formatDate(report.period.startDate) }} – {{ formatDate(report.period.endDate) }}</p><p class="yt-report-meta">
-        <span>YouTube timezone: {{ report.period.timeZone }}</span><span>Retrieved <time :datetime="report.generatedAt">{{ formatTimestamp(report.generatedAt) }}</time></span><span
+        <span>YouTube timezone: {{ formatTimeZone(report.period.timeZone) }}</span><span>Retrieved <time :datetime="report.generatedAt">{{ formatTimestamp(report.generatedAt) }}</time></span><span
           v-if="report.cache.cached"
           class="yt-cached"
         >Cached report</span>

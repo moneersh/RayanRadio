@@ -374,17 +374,16 @@ describe('Publishing Center', () => {
     expect(writes()).toHaveLength(0);
   });
 
-  it('converts a reviewed local publication time to UTC and requires review again when the time changes', async () => {
+  it('converts a reviewed Damascus publication time to UTC and requires review again when the time changes', async () => {
     posts = [post({ state: 'approved' })];
     const wrapper = await open(); await select(wrapper);
-    const future = new Date(Date.now() + 86400000);
-    const local = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(future.getDate()).padStart(2, '0')}T15:30`;
+    const local = `${futureLocal(1).slice(0, 10)}T15:30`;
     await wrapper.get('.publishing-review-check input').setValue(true);
     await wrapper.get('#publishing-time').setValue(local);
     expect(button(wrapper, 'Schedule publication').attributes('disabled')).toBeDefined();
     await wrapper.get('.publishing-review-check input').setValue(true);
     await button(wrapper, 'Schedule publication').trigger('click'); await flushPromises();
-    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1, scheduledAt: new Date(local).toISOString() });
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1, scheduledAt: `${local.slice(0, 10)}T12:30:00.000Z` });
     expect(wrapper.get('.publishing-calendar').text()).toContain(posts[0].title);
   });
 
@@ -801,15 +800,15 @@ describe('Publishing Center', () => {
     expect(JSON.parse(writes()[0][1].body).removeAt).toBeNull();
   });
 
-  it('saves a fixed local removal date as UTC and clears it explicitly without publishing', async () => {
+  it('saves a fixed Damascus removal date as UTC and clears it explicitly without publishing', async () => {
     const wrapper = await open(); await select(wrapper);
     const local = futureLocal();
     await wrapper.get('#publishing-removal-enabled').setValue(true);
     expect(wrapper.get('#publishing-remove-at').element).toHaveProperty('value', '');
     await wrapper.get('#publishing-remove-at').setValue(local);
     await wrapper.get('form').trigger('submit'); await flushPromises();
-    expect(JSON.parse(writes()[0][1].body).removeAt).toBe(new Date(local).toISOString());
-    expect(wrapper.text()).toContain(new Intl.DateTimeFormat('en').resolvedOptions().timeZone);
+    expect(JSON.parse(writes()[0][1].body).removeAt).toBe(publishingLocalIso(local));
+    expect(wrapper.text()).toContain('As-Suwayda');
     await wrapper.get('#publishing-removal-enabled').setValue(false);
     await wrapper.get('form').trigger('submit'); await flushPromises();
     expect(JSON.parse(writes()[1][1].body).removeAt).toBeNull();
@@ -844,7 +843,7 @@ describe('Publishing Center', () => {
   });
 
   it('shows the fixed date in final review and prevents scheduling after that removal date', async () => {
-    posts = [post({ state: 'approved', removeAt: new Date(futureLocal(2)).toISOString() })];
+    posts = [post({ state: 'approved', removeAt: publishingLocalIso(futureLocal(2)) })];
     const wrapper = await open(); await select(wrapper);
     expect(wrapper.get('.publishing-removal-summary').text()).not.toContain('Never expires');
     await wrapper.get('#publishing-time').setValue(futureLocal(3));
@@ -889,7 +888,7 @@ describe('Publishing Center', () => {
     await button(wrapper, 'Save removal date').trigger('click'); await flushPromises();
     expect(writes()).toHaveLength(1);
     expect(writes()[0][0]).toBe(`${endpoint}/posts/post-1/expiry`);
-    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1, removeAt: new Date(local).toISOString() });
+    expect(JSON.parse(writes()[0][1].body)).toEqual({ revision: 1, removeAt: publishingLocalIso(local) });
     expect(writes()[0][1].headers['X-CSRF-Token']).toBe('token-2');
     expect(wrapper.text()).toContain('Publication content and delivery are unchanged');
     expect(posts[0].deliveries[0].status).toBe('published');

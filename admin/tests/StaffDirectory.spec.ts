@@ -180,6 +180,7 @@ describe('Owner review of Google staff form responses', () => {
   });
   it('shows connected Google files and safe social profile links without submitting any access changes', async () => {
     responses = [response()]; const view = await open(StaffIntake, { session: owner }); expect(view.get('h2').text()).toBe('Staff form responses');
+    expect(view.get('.staff-intake-response').text()).toContain('25 Dec 2026, 15:00');
     expect(view.findAll('nav a')).toHaveLength(3); expect(view.get('.staff-intake-socials a').attributes('href')).toBe('https://www.instagram.com/rayan.staff/'); expect(writes()).toHaveLength(0);
   });
   it('accepts a new response only after confirmation and sends the captured profile revision without assigning a role', async () => {
