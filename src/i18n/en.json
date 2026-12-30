@@ -481,17 +481,11 @@
       "github": "GitHub Pages hosts the website you browse.",
       "cloudflare": "Cloudflare helps deliver and protect the website. Cloudflare Workers handles inquiry, video-catalog, and staff-profile requests. Cloudflare D1 stores inquiry details, processing records, cached catalog metadata, and published staff names, portraits, titles, biographies, and edit records. Workers AI translates staff titles and biographies from English into Arabic; names are entered separately and are not sent for translation. Cloudflare Access verifies the approved manager through Google sign-in. Operational logs help us investigate service failures.",
       "google": "Google Gmail sends station notifications and confirmations from the station’s authorized Google account. Google Contacts reads, creates and updates contact details, optional birthday information and inquiry references for the disclosed inquiry, recruitment and staff-contact workflows. Rayan FM’s use and transfer of information received through Google APIs comply with the Google API Services User Data Policy, including the Limited Use requirements. Google also provides Analytics, Tag Manager, fonts, and YouTube services. Google AdSense and Funding Choices are our selected advertising and consent services, subject to approval and activation, as described in this policy.",
-<<<<<<< HEAD
       "meta": "Meta provides authorized, read-only Facebook Page and video reporting in the private dashboard. Rayan FM Analytics can read Page and video identifiers, titles and publication dates, views and engagement, and estimated video ad-break earnings when supplied by Meta. Financial figures are visible to the owner by default; the owner can allow authorized newsroom viewers to read them. When the owner connects reporting, the server retains Page and authorizing-account identifiers, granted permissions, connection and expiry times, and an encrypted Page access token. The reporting feature does not collect bank or payout setup details; these are managed in Meta.",
-=======
-      "meta": "Meta supports authorized Facebook Page reporting in the private manager dashboard. Rayan FM Analytics uses a server-side connection authorized by an account with Page access to read Page identity, content metadata, and aggregate insights.",
->>>>>>> 0a39307d21dd9892cdf68e1d199643aeb2e0d475
       "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
       "legal": "We may also disclose information when required by applicable law or a valid legal request.",
       "providerPolicies": "You can read more about how these providers handle information:",
       "googlePolicy": "Google Privacy Policy",
-      "googleApiPolicy": "Google API Services User Data Policy",
-      "googleLimitedUsePolicy": "Google Workspace Limited Use requirements",
       "cloudflarePolicy": "Cloudflare Privacy Policy",
       "githubPolicy": "GitHub Privacy Statement",
       "metaPolicy": "Meta Privacy Policy",
