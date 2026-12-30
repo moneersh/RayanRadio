@@ -299,3 +299,30 @@ test('request deadlines cover stalled fetches and stalled response bodies', asyn
     assert.equal(signal.aborted, true);
   }
 });
+
+test('post video views remain separately labeled when video insights are denied', async () => {
+  const context = fixture({ intercept(url) {
+    const source = url.searchParams.get('metric');
+    if (source === 'total_video_views') return json({ error: { code: 200 } }, 403);
+    if (source === 'post_video_views') {
+      assert.equal(url.pathname, `/v27.0/${pageId}_1/insights`);
+      return json({ data: [{ name: source, period: 'lifetime', values: [{ value: 789 }] }] });
+    }
+  } });
+  const [item] = (await context.report(env)).items;
+  assert.equal(item.views.value, null);
+  assert.equal(item.postViews.value, 789);
+  assert.equal(item.postViews.source, 'post_video_views');
+  assert.equal(item.estimatedEarnings.value, 123.45);
+});
+test('Reel lifetime plays are requested only for a verified Reel permalink', async () => {
+  const context = fixture({ transform(url, data) {
+    if (url.pathname === `/v27.0/${videoId}`) data.permalink_url = `https://www.facebook.com/reel/${videoId}`;
+  } });
+  const [item] = (await context.report(env)).items;
+  assert.equal(item.reelPlays.source, 'fb_reels_total_plays');
+  assert.equal(item.reelPlays.value, 12345);
+  const ordinary = fixture();
+  await ordinary.report(env);
+  assert.equal(ordinary.calls.some(({ url }) => url.searchParams.get('metric') === 'fb_reels_total_plays'), false);
+});
