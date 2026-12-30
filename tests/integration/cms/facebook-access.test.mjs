@@ -147,3 +147,12 @@ test('restricted projections discard unapproved money metadata instead of exposi
   assert.equal(JSON.stringify(projected).includes('1234'), false);
   assert.equal(raw.revenue.custom.raw.cents, 1234);
 });
+
+test('unconverted earnings verification is never exposed to newsroom viewers', () => {
+  const raw = { revenueVerification: { approximateEarnings: { rawTotal: 11115, buckets: 28 } } };
+  const viewer = projectFacebookFinancials(raw, { visibility: 'newsroom_viewers', canViewFinancials: true, canManage: false });
+  assert.equal(Object.hasOwn(viewer, 'revenueVerification'), false);
+  const owner = projectFacebookFinancials(raw, { visibility: 'owner_only', canViewFinancials: true, canManage: true });
+  assert.deepEqual(owner.revenueVerification, raw.revenueVerification);
+  assert.equal(raw.revenueVerification.approximateEarnings.rawTotal, 11115);
+});
