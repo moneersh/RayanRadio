@@ -93,6 +93,20 @@ describe('CMS section navigation', () => {
     expect(wrapper.find('.cms-section').exists()).toBe(false);
   });
 
+  it.each(['en', 'ar'] as const)('links to the public privacy policy before and after sign-in (%s)', async locale => {
+    window.history.replaceState(null, '', `/?lang=${locale}#/employees`);
+    sessionReply = async () => json({ error: 'sign_in_required' }, 401);
+    wrapper = mount(App);
+    await flushPromises();
+    const url = `https://rayanfm.net${locale === 'en' ? '/en' : ''}/privacy-policy/#privacy-google`;
+    expect(wrapper.find(`.cms-login a[href="${url}"]`).exists()).toBe(true);
+    wrapper.unmount();
+    sessionReply = async () => approvedSession();
+    wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.find(`.cms-account-actions a[href="${url}"]`).exists()).toBe(true);
+  });
+
   it.each([
     { data: { error: 'sign_in_required' }, status: 401 },
     { data: { error: 'access_denied' }, status: 403 },

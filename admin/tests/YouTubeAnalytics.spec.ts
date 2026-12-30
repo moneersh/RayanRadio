@@ -58,6 +58,7 @@ describe('YouTube channel analytics', () => {
       if (url === '/api/admin/oauth/youtube/status') return statusReply();
       if (url === '/api/admin/session') return sessionReply();
       if (url === '/api/admin/oauth/youtube/connect') return connectReply();
+      if (url === '/api/admin/oauth/youtube/connection') return Promise.resolve(json({ connected: false, removed: true, revoked: true }));
       if (url === '/api/admin/analytics/youtube/live') return liveReply();
       if (url.startsWith('/api/admin/analytics/youtube?')) return reportReply(url);
       throw new Error(`Unexpected test URL: ${url}`);
@@ -190,11 +191,12 @@ describe('YouTube channel analytics', () => {
     expect(view.get('.yt-monthly-details .yt-table-empty').text()).toContain('No daily rows have been returned');
   });
 
-  it('connects using a fresh session CSRF token and defaults to requesting monetary access', async () => {
+  it('connects using a fresh session CSRF token and requests monetary access only when selected', async () => {
     statusReply = async () => json(status({ connected: false, channel: null, scopes: [], monetary: false }));
     const pending = deferred(); connectReply = () => pending.promise;
     const view = await open();
-    expect((view.get('.yt-scope-choice input').element as HTMLInputElement).checked).toBe(true);
+    expect((view.get('.yt-scope-choice input').element as HTMLInputElement).checked).toBe(false);
+    await view.get('.yt-scope-choice input').setValue(true);
     expect(historyCalls()).toHaveLength(0);
     await view.get('.yt-connect').trigger('click'); await flushPromises();
     await view.get('.yt-connect').trigger('click');
@@ -215,6 +217,19 @@ describe('YouTube channel analytics', () => {
     await view.get('.yt-connect').trigger('click'); await flushPromises();
     expect(JSON.parse(calls('/api/admin/oauth/youtube/connect')[0][1].body)).toEqual({ monetary: false });
     expect(navigate).toHaveBeenCalledWith(authorizationUrl);
+  });
+
+  it('requires confirmation, sends a CSRF-protected deletion, and removes reports after disconnect', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const view = await open();
+    expect(metric('views')).toBe('1,200');
+    await view.get('.yt-disconnect').trigger('click');
+    expect(calls('/api/admin/oauth/youtube/connection')).toHaveLength(0);
+    confirm.mockReturnValue(true);
+    await view.get('.yt-disconnect').trigger('click'); await flushPromises();
+    expect(calls('/api/admin/oauth/youtube/connection')[0][1]).toMatchObject({ method: 'DELETE', headers: { 'X-CSRF-Token': 'fresh-session-token' } });
+    expect(view.text()).toContain('YouTube access revoked and saved CMS connection removed');
+    expect(metric('views')).toBe('—');
   });
 
   it('rejects unsafe OAuth destinations and leaves the connection retryable', async () => {

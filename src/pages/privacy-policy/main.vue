@@ -142,6 +142,48 @@
             </p>
           </template>
 
+          <template v-else-if="section.key === 'googleData'">
+            <p id="privacy-google-api-data">
+              {{ t("privacy.googleData.intro") }}
+            </p>
+            <div class="provider-list">
+              <div
+                v-for="topic in googleDataTopics"
+                :id="`privacy-google-${topic}`"
+                :key="topic"
+              >
+                <h3>{{ t(`privacy.googleData.${topic}.title`) }}</h3>
+                <p>{{ t(`privacy.googleData.${topic}.content`) }}</p>
+              </div>
+            </div>
+            <ul class="provider-links">
+              <li>
+                <a
+                  href="https://security.google.com/settings/security/permissions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >{{ t("privacy.googleData.permissionsLink") }}</a>
+              </li>
+              <li>
+                <a href="mailto:inquiries@rayanfm.net?subject=Google%20Data%20Deletion">{{ t("privacy.googleData.requestLink") }}</a>
+              </li>
+              <li>
+                <a
+                  href="https://developers.google.com/terms/api-services-user-data-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >{{ t("privacy.sharing.googleApiPolicy") }}</a>
+              </li>
+              <li>
+                <a
+                  href="https://developers.google.com/workspace/workspace-api-user-data-developer-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >{{ t("privacy.sharing.googleLimitedUsePolicy") }}</a>
+              </li>
+            </ul>
+          </template>
+
           <template v-else-if="section.key === 'advertising'">
             <p>{{ t("privacy.advertising.content1") }}</p>
             <p>
@@ -494,6 +536,7 @@ const sections = [
     key: "introduction",
     paragraphs: ["content1", "content2"],
   },
+  { id: "privacy-google", key: "googleData", paragraphs: [] },
   { id: "privacy-information", key: "infoCollection", paragraphs: [] },
   { id: "privacy-analytics", key: "analytics", paragraphs: [] },
   { id: "privacy-advertising", key: "advertising", paragraphs: [] },
@@ -531,6 +574,9 @@ const sections = [
   },
   { id: "privacy-changes", key: "changes", paragraphs: ["content"] },
   { id: "privacy-contact", key: "contact", paragraphs: [] },
+];
+const googleDataTopics = [
+  "signIn", "contact", "forms", "reports", "drive", "storage", "limited", "retention", "deletion",
 ];
 const providers = [
   { key: "github", name: "GitHub Pages" },

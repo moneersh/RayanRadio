@@ -42,6 +42,7 @@ async function setup({ signedIn = true, failAt, failure, database = true, callba
       return { async consumeWriteRate(email) { invoke('rateLimit', { email }); } };
     },
     youtubeOAuth: {
+      async disconnect(configuration) { invoke('disconnect', { configuration }); return { connected: false, removed: true, revoked: true }; },
       async status(configuration) { invoke('status', { configuration }); return status; },
       async start(configuration, identity, options) { invoke('start', { configuration, identity, options }); return { authorizationUrl, cookie }; },
       async callback(configuration, identity, request) {
@@ -245,4 +246,18 @@ test('safe provider errors remain distinct from CMS authentication errors and un
     assert.equal(context.calls.filter(call => call.name === 'report').length, 0);
     assert.equal(context.logs.join('').includes('private-'), false);
   }
+});
+
+test('disconnect is an authenticated same-origin DELETE with CSRF and rate limiting', async () => {
+  const f = await setup();
+  const url = '/api/admin/oauth/youtube/connection';
+  assert.equal((await f.request(url, { method: 'DELETE', headers: { Origin: origin } })).status, 403);
+  assert.equal((await f.request(url, { method: 'DELETE', headers: { Origin: 'https://evil.example', 'X-CSRF-Token': f.csrf } })).status, 403);
+  const response = await f.request(url, { method: 'DELETE', headers: { Origin: origin, 'X-CSRF-Token': f.csrf } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { connected: false, removed: true, revoked: true });
+  assert.equal(response.headers.get('Set-Cookie'), clearYouTubeCookie);
+  assert.equal(f.events.filter(value => value === 'disconnect').length, 1);
+  const signedOut = await setup({ signedIn: false });
+  assert.equal((await signedOut.request(url, { method: 'DELETE' })).status, 401);
 });

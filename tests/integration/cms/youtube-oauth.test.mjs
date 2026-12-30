@@ -33,6 +33,7 @@ function fixture(overrides = {}) {
   const client = createYouTubeOAuth({ now: () => clock.value, logger: { error(value) { logs.push(value); } }, fetchImpl: async (url, options) => {
     calls.push({ url, options });
     if (overrides.fetchImpl) return overrides.fetchImpl(url, options);
+    if (url === 'https://oauth2.googleapis.com/revoke') return new Response(null, { status: 200 });
     if (url === 'https://oauth2.googleapis.com/token') return response(new URLSearchParams(options.body).get('grant_type') === 'authorization_code' ? codeTokens : refreshTokens);
     if (url === 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&maxResults=50') return response({ items: [{ id: YOUTUBE_CHANNEL_ID, snippet: { title: 'Rayan FM 90.2', thumbnails: { default: { url: 'https://yt3.googleusercontent.com/channel-picture' } } } }] });
     throw new Error('Unexpected network target');
@@ -218,4 +219,43 @@ test('provider credential errors stay sanitized and do not publish Google respon
   await assert.rejects((await context.begin()).callback(), error => error.code === 'youtube_analytics_reconnect_required' && !String(error).includes('private-provider-diagnostic'));
   assert.equal(context.row(), undefined);
   assert.equal(context.logs.join('').includes('private-provider-diagnostic'), false);
+});
+
+test('disconnect revokes with a POST body, deletes connection and pending states, and invalidates cached tokens', async () => {
+  const f = fixture();
+  await (await f.begin()).callback();
+  await f.client.connection(f.env);
+  await f.begin();
+  const result = await f.client.disconnect(f.env);
+  assert.deepEqual(result, { connected: false, removed: true, revoked: true });
+  assert.equal(f.row(), undefined);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS count FROM cms_oauth_states').get().count, 0);
+  const revoke = f.calls.at(-1);
+  assert.equal(revoke.url, 'https://oauth2.googleapis.com/revoke');
+  assert.equal(revoke.options.method, 'POST');
+  assert.equal(new URLSearchParams(revoke.options.body).get('token'), f.codeTokens.refresh_token);
+  await assert.rejects(f.client.connection(f.env), errorCode('youtube_analytics_not_connected'));
+  assert.equal((await f.client.status(f.env)).connected, false);
+});
+
+test('reconciliation removes a confirmed revoked grant but preserves authorization after a transient provider failure', async () => {
+  for (const revoked of [true, false]) {
+    let f;
+    f = fixture({ fetchImpl: async (url, options) => {
+      if (url.includes('/channels?')) return response({ items: [{ id: YOUTUBE_CHANNEL_ID, snippet: { title: 'Rayan FM' } }] });
+      if (new URLSearchParams(options.body).get('grant_type') === 'authorization_code') return response(f.codeTokens);
+      return Response.json({ error: revoked ? 'invalid_grant' : 'temporarily_unavailable' }, { status: revoked ? 400 : 503 });
+    } });
+    await (await f.begin()).callback();
+    if (revoked) { await f.client.reconcile(f.env); assert.equal(f.row(), undefined); }
+    else { await assert.rejects(f.client.reconcile(f.env), errorCode('youtube_analytics_unavailable')); assert.ok(f.row()); }
+  }
+});
+
+test('local disconnect still deletes an unreadable saved credential and reports unconfirmed revocation', async () => {
+  const f = fixture();
+  await (await f.begin()).callback();
+  f.env.CMS_OAUTH_ENCRYPTION_KEY = 'B'.repeat(43);
+  assert.deepEqual(await f.client.disconnect(f.env), { connected: false, removed: true, revoked: false });
+  assert.equal(f.row(), undefined);
 });
