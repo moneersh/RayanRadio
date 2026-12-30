@@ -86,7 +86,11 @@ export function createYouTubeOAuth({ fetchImpl = globalThis.fetch, now = Date.no
           const body = JSON.parse(text + decoder.decode());
           if (!object(body)) throw new Error();
           if (!response.ok) {
-            if (body.error === 'invalid_grant' || body.error === 'invalid_client' || response.status === 401) throw new CmsError('youtube_analytics_reconnect_required', 401);
+            if (body.error === 'invalid_grant' || body.error === 'invalid_client' || response.status === 401) {
+              const error = new CmsError('youtube_analytics_reconnect_required', 401);
+              error.revokedGrant = body.error === 'invalid_grant';
+              throw error;
+            }
             if (response.status === 403) throw new CmsError('youtube_analytics_permission_denied', 403);
             if (response.status === 429) throw new CmsError('youtube_analytics_rate_limited', 429);
             throw new CmsError('youtube_analytics_unavailable', 502);
@@ -120,7 +124,7 @@ export function createYouTubeOAuth({ fetchImpl = globalThis.fetch, now = Date.no
       monetary: scopes.includes(YOUTUBE_SCOPES.monetary), connectedAt: connected ? new Date(row.connected_at).toISOString() : null };
   }
 
-  async function start(env, identity, { monetary = true } = {}) {
+  async function start(env, identity, { monetary = false } = {}) {
     const config = configuration(env);
     if (typeof monetary !== 'boolean') throw new CmsError('invalid_query', 400);
     const state = random(), browser = random(), verifier = random();
@@ -176,7 +180,40 @@ export function createYouTubeOAuth({ fetchImpl = globalThis.fetch, now = Date.no
     return { connected: true };
   }
 
-  async function connection(env) {
+  async function removeConnection(env, row) {
+    const deleted = await storage(() => database(env).prepare(
+      "DELETE FROM cms_oauth_connections WHERE provider='youtube' AND revision=? AND connected_at=? AND refresh_token_encrypted=? AND client_id=?"
+    ).bind(row.revision, row.connected_at, row.refresh_token_encrypted, row.client_id).run());
+    tokens.clear();
+    return deleted.meta?.changes === 1;
+  }
+
+  // Explicit owner request: never require a working credential in order to erase
+  // the local connection. If Google cannot confirm revocation, the UI directs
+  // the owner to their Google Account permissions instead.
+  async function disconnect(env) {
+    await storage(() => database(env).prepare('DELETE FROM cms_oauth_states').run());
+    const row = await connectionRow(env);
+    if (!row) { tokens.clear(); return { connected: false, removed: false, revoked: false }; }
+    let revoked = false;
+    try {
+      const config = configuration(env);
+      if (row.client_id === config.clientId && row.channel_id === YOUTUBE_CHANNEL_ID) {
+        const token = await decrypt(row.refresh_token_encrypted, config, `youtube:refresh:${YOUTUBE_CHANNEL_ID}`);
+        const result = await fetchImpl('https://oauth2.googleapis.com/revoke', {
+          method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ token }).toString(),
+        });
+        revoked = result.status === 200;
+        await result.body?.cancel().catch(() => {});
+      }
+    } catch { /* local removal is still required */ }
+    if (!await removeConnection(env, row)) throw new CmsError('youtube_oauth_connection_changed', 409);
+    return { connected: false, removed: true, revoked };
+  }
+
+  async function connection(env, { forceRefresh = false, maintenance = false } = {}) {
     const config = configuration(env);
     const fingerprintFor = row => hash(JSON.stringify([
       config.clientId, config.clientSecret, config.encryptionKey, row.refresh_token_encrypted,
@@ -187,15 +224,22 @@ export function createYouTubeOAuth({ fetchImpl = globalThis.fetch, now = Date.no
       if (!row) throw new CmsError('youtube_analytics_not_connected', 409);
       if (row.client_id !== config.clientId || row.channel_id !== YOUTUBE_CHANNEL_ID) throw new CmsError('youtube_analytics_reconnect_required', 401);
       const scopes = scopesFrom(JSON.parse(row.scopes_json).join(' '));
-      if (!sufficient(scopes)) throw new CmsError('youtube_analytics_scope_required', 403);
+      if (!maintenance && !sufficient(scopes)) throw new CmsError('youtube_analytics_scope_required', 403);
       const fingerprint = await fingerprintFor(row);
       let token = tokens.get(fingerprint);
       let resolvedRow = row;
       let resolvedFingerprint = fingerprint;
-      if (!token || token.expiresAt <= now()) {
+      if (forceRefresh || !token || token.expiresAt <= now()) {
         if (!pending.has(fingerprint)) pending.set(fingerprint, (async () => {
           const refresh = await decrypt(row.refresh_token_encrypted, config, `youtube:refresh:${YOUTUBE_CHANNEL_ID}`);
-          const body = await tokenRequest(config, { grant_type: 'refresh_token', refresh_token: refresh });
+          let body;
+          try { body = await tokenRequest(config, { grant_type: 'refresh_token', refresh_token: refresh }); }
+          catch (error) {
+            // Only a definitive invalid_grant from a refresh exchange is proof
+            // of lost authorization. Do not erase data on outages/client errors.
+            if (error.revokedGrant) await removeConnection(env, row);
+            throw error;
+          }
           const refreshedToken = accessToken(body);
           const grantedScopes = Object.hasOwn(body, 'scope') ? scopesFrom(body.scope) : scopes;
           let encrypted = row.refresh_token_encrypted;
@@ -207,8 +251,8 @@ export function createYouTubeOAuth({ fetchImpl = globalThis.fetch, now = Date.no
           let updatedRow = row;
           if (encrypted !== row.refresh_token_encrypted || scopesChanged) {
             updatedRow = { ...row, refresh_token_encrypted: encrypted, scopes_json: JSON.stringify(grantedScopes), revision: row.revision + 1 };
-            const saved = await storage(() => database(env).prepare("UPDATE cms_oauth_connections SET refresh_token_encrypted=?,scopes_json=?,revision=revision+1,updated_at=? WHERE provider='youtube' AND revision=?")
-              .bind(encrypted, updatedRow.scopes_json, now(), row.revision).run());
+            const saved = await storage(() => database(env).prepare("UPDATE cms_oauth_connections SET refresh_token_encrypted=?,scopes_json=?,revision=revision+1,updated_at=? WHERE provider='youtube' AND revision=? AND connected_at=? AND refresh_token_encrypted=? AND client_id=?")
+              .bind(encrypted, updatedRow.scopes_json, now(), row.revision, row.connected_at, row.refresh_token_encrypted, row.client_id).run());
             if (saved.meta?.changes !== 1) return { retry: true };
           } else {
             const current = await connectionRow(env);
@@ -239,5 +283,32 @@ export function createYouTubeOAuth({ fetchImpl = globalThis.fetch, now = Date.no
     }
     throw new CmsError('youtube_analytics_reconnect_required', 401);
   }
-  return { status, start, callback, connection };
+  // Scheduled independent of dashboard visits. Refresh authorization and
+  // stored channel metadata; expired state rows are removed even without users.
+  async function reconcile(env) {
+    let config;
+    try { config = configuration(env); } catch { return; }
+    await storage(() => database(env).prepare('DELETE FROM cms_oauth_states WHERE expires_at<=?').bind(now()).run());
+    if (!await connectionRow(env)) return;
+    try {
+      const connected = await connection(env, { forceRefresh: true, maintenance: true });
+      const row = await connectionRow(env);
+      if (!row) return;
+      const fingerprint = await hash(JSON.stringify([config.clientId, config.clientSecret, config.encryptionKey,
+        row.refresh_token_encrypted, row.revision, scopesFrom(JSON.parse(row.scopes_json).join(' ')).sort()]));
+      if (connected.cacheIdentity !== fingerprint) return;
+      const channels = await googleJson('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&maxResults=50', { headers: { Authorization: `Bearer ${connected.accessToken}`, Accept: 'application/json' } });
+      if (!Array.isArray(channels.items)) throw new CmsError('youtube_analytics_invalid_response', 502);
+      const item = channels.items.find(value => value?.id === YOUTUBE_CHANNEL_ID);
+      if (!item) { await removeConnection(env, row); return; }
+      const title = item.snippet?.title;
+      if (typeof title !== 'string' || !title.trim() || title.length > 300 || /[\u0000-\u001f\u007f]/u.test(title)) throw new CmsError('youtube_analytics_invalid_response', 502);
+      await storage(() => database(env).prepare("UPDATE cms_oauth_connections SET channel_title=?,channel_thumbnail=?,updated_at=? WHERE provider='youtube' AND revision=? AND connected_at=? AND refresh_token_encrypted=? AND client_id=?")
+        .bind(title.trim(), thumbnail(item.snippet?.thumbnails?.default?.url), now(), row.revision, row.connected_at, row.refresh_token_encrypted, row.client_id).run());
+    } catch (error) {
+      if (error.revokedGrant || error.code === 'youtube_analytics_not_connected') return;
+      throw error;
+    }
+  }
+  return { status, start, callback, connection, disconnect, reconcile };
 }

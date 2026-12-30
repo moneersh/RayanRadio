@@ -315,11 +315,12 @@ export function createYouTubeAnalytics({ fetchImpl = globalThis.fetch, now = Dat
     } finally { clearTimeout(timer); context.abort(); }
   }
 
-  return async (env, { range = '28d', refresh = false, connection } = {}) => {
+  const getReport = async (env, { range = '28d', refresh = false, connection } = {}) => {
     if (typeof range !== 'string' || !Object.hasOwn(RANGES, range) || typeof refresh !== 'boolean') throw error('invalid_range', 400);
     const config = await configuration(env, connection);
     const datePeriod = period(RANGES[range], now());
     const key = `${CHANNEL_ID}/${config.credentialKey}/${range}/${datePeriod.endDate}`;
+    for (const [cachedKey, cached] of reports) if (!cached.pending && cached.expiresAt <= now() && cached.refreshAfter <= now()) reports.delete(cachedKey);
     let entry = reports.get(key);
     const result = (value, cached) => ({ ...structuredClone(value), cache: {
       cached, expiresAt: new Date(entry.expiresAt).toISOString(), refreshAvailableAt: new Date(entry.refreshAfter).toISOString(),
@@ -345,6 +346,8 @@ export function createYouTubeAnalytics({ fetchImpl = globalThis.fetch, now = Dat
     try { return result(await entry.pending, false); }
     finally { delete entry.pending; trim(); }
   };
+  getReport.clear = () => reports.clear();
+  return getReport;
 }
 
 function timestamp(value) {
@@ -405,9 +408,10 @@ export function createYouTubeLiveAnalytics({ fetchImpl = globalThis.fetch, now =
     } finally { clearTimeout(timer); context.abort(); }
   }
 
-  return async (env, { connection } = {}) => {
+  const getLive = async (env, { connection } = {}) => {
     const config = await configuration(env, connection, false);
     const key = `${CHANNEL_ID}/${config.credentialKey}`;
+    for (const [cachedKey, cached] of entries) if (!cached.pending && cached.expiresAt <= now()) entries.delete(cachedKey);
     let entry = entries.get(key);
     if (entry?.pending) return structuredClone(await entry.pending);
     if (entry?.value && entry.expiresAt > now()) return structuredClone(entry.value);
@@ -424,4 +428,6 @@ export function createYouTubeLiveAnalytics({ fetchImpl = globalThis.fetch, now =
       while (entries.size > MAX_ENTRIES) { const candidate = [...entries.keys()].find(key => !entries.get(key).pending); if (candidate === undefined) break; entries.delete(candidate); }
     }
   };
+  getLive.clear = () => entries.clear();
+  return getLive;
 }
