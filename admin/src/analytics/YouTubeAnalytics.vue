@@ -15,7 +15,8 @@ const live = shallowRef<YouTubeLiveReport | null>(null);
 const connectionLoading = ref(false), loading = ref(false), connecting = ref(false), liveLoading = ref(false);
 const failure = ref<Failure | null>(null), liveFailure = ref<Failure | null>(null);
 const reportOutdated = ref(false), liveOutdated = ref(false);
-const includeMonetary = ref(true);
+const includeMonetary = ref(false);
+const disconnectNotice = ref('');
 const now = ref(Date.now()), retryAvailableAt = ref(0);
 const chartMetric = ref<DailyMetric>('views'), chartWidth = ref(720);
 const chartElement = ref<HTMLElement | null>(null);
@@ -126,6 +127,7 @@ async function checkConnection() {
     if (!canRun() || id !== statusSequence || controller.signal.aborted) return;
     if (connection.value?.channel?.id !== value.channel?.id) { report.value = null; live.value = null; }
     connection.value = value;
+    if (value.connected) includeMonetary.value = value.monetary;
     connectionLoading.value = false;
     if (value.configured && value.connected) { void loadReport(); void loadLive(); }
     else { report.value = null; live.value = null; clearLivePoll(); }
@@ -146,7 +148,7 @@ async function loadReport(refresh = false) {
     report.value = value; reportOutdated.value = false; retryAvailableAt.value = 0; now.value = Date.now();
     emit('loaded', value.range);
   } catch (error) {
-    if (canRun() && id === reportSequence && !controller.signal.aborted) { failure.value = noteFailure(error); reportOutdated.value = true; }
+    if (canRun() && id === reportSequence && !controller.signal.aborted) { failure.value = noteFailure(error); reportOutdated.value = true; if (failure.value.reconnect) { report.value = null; live.value = null; clearLivePoll(); } }
   } finally { if (id === reportSequence) loading.value = false; }
 }
 
@@ -171,6 +173,36 @@ async function connectYouTube() {
   } catch (error) {
     if (canRun() && id === connectSequence && !controller.signal.aborted) failure.value = noteFailure(error);
   } finally { if (id === connectSequence && !navigating) { connecting.value = false; scheduleLive(); } }
+}
+
+async function disconnectYouTube() {
+  if (!canRun() || connecting.value || connectionLoading.value) return;
+  if (!window.confirm('Disconnect YouTube reporting and remove its saved authorization and reports? This does not delete videos or change your Google account.')) return;
+  const id = ++connectSequence, controller = new AbortController();
+  connectController?.abort(); connectController = controller;
+  connecting.value = true; failure.value = null; disconnectNotice.value = '';
+  reportSequence++; liveSequence++;
+  reportController?.abort(); liveController?.abort();
+  loading.value = false; liveLoading.value = false; clearLivePoll();
+  try {
+    const session = await request<{ csrfToken?: string }>('/api/admin/session', { signal: controller.signal });
+    if (!canRun() || id !== connectSequence || controller.signal.aborted) return;
+    if (!session.csrfToken) throw new ApiError(401, 'sign_in_required');
+    const result = await request<{ connected: false; removed: boolean; revoked: boolean }>('/api/admin/oauth/youtube/connection', {
+      method: 'DELETE', signal: controller.signal, headers: { 'X-CSRF-Token': session.csrfToken },
+    });
+    if (!canRun() || id !== connectSequence || controller.signal.aborted) return;
+    if (result.connected !== false || typeof result.removed !== 'boolean' || typeof result.revoked !== 'boolean') throw new ApiError(502, 'youtube_analytics_invalid_response');
+    report.value = null; live.value = null; liveFailure.value = null;
+    if (connection.value) connection.value = { ...connection.value, connected: false, channel: null, scopes: [], monetary: false, connectedAt: null };
+    disconnectNotice.value = result.revoked
+      ? 'YouTube access revoked and saved CMS connection removed.'
+      : 'No saved CMS connection remains. Check Google permissions to remove any remaining authorization.';
+  } catch (error) {
+    if (canRun() && id === connectSequence && !controller.signal.aborted) { failure.value = noteFailure(error); reportOutdated.value = true; liveOutdated.value = true; }
+  } finally {
+    if (id === connectSequence) { connecting.value = false; scheduleLive(); }
+  }
 }
 
 function clearLivePoll() { if (livePoll !== undefined) window.clearTimeout(livePoll); livePoll = undefined; }
@@ -318,10 +350,25 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
           class="yt-connected"
         >Connected</span>
       </div>
+      <p
+        v-if="disconnectNotice"
+        role="status"
+        class="yt-connection-description"
+      >
+        {{ disconnectNotice }}
+      </p>
       <template v-if="connection && !connection.configured">
         <p class="yt-setup">
           YouTube authorization is not configured for this CMS. Finish the Google OAuth connection settings to enable channel reports.
         </p>
+        <button
+          type="button"
+          class="yt-action yt-disconnect"
+          :disabled="connecting || connectionLoading"
+          @click="disconnectYouTube"
+        >
+          Remove any saved connection
+        </button>
       </template>
       <template v-else-if="connection?.configured">
         <p class="yt-connection-description">
@@ -333,6 +380,19 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
         >
           <summary>{{ connection.connected ? 'Connection settings' : 'Connect YouTube' }}</summary>
           <p>Google will ask which channel and read-only permissions to authorize. Revenue access does not guarantee that YouTube will provide monetary reports.</p>
+          <p>
+            We store an encrypted refresh token and channel connection details to retrieve reports.
+            <a
+              href="https://rayanfm.net/en/privacy-policy/#privacy-google"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Privacy policy and data deletion</a>.
+            <a
+              href="https://security.google.com/settings/security/permissions"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Manage Google permissions</a>.
+          </p>
           <label class="yt-scope-choice"><input
             v-model="includeMonetary"
             type="checkbox"
@@ -345,6 +405,14 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
             @click="connectYouTube"
           >
             {{ connecting ? 'Continuing to Google…' : connection.connected ? 'Reconnect YouTube' : 'Connect YouTube' }}
+          </button>
+          <button
+            type="button"
+            class="yt-action yt-disconnect"
+            :disabled="connecting || connectionLoading"
+            @click="disconnectYouTube"
+          >
+            Disconnect and remove saved data
           </button>
         </details>
       </template>
