@@ -329,7 +329,7 @@
                     rel="noopener noreferrer"
                   >{{ t("privacy.sharing.googleApiPolicy") }}</a>
                   <a
-                    href="https://developers.google.com/workspace/workspace-api-user-data-developer-policy"
+                    href="https://developers.google.com/workspace/workspace-api-user-data-developer-policy#limited-use"
                     target="_blank"
                     rel="noopener noreferrer"
                   >{{ t("privacy.sharing.googleLimitedUsePolicy") }}</a>
