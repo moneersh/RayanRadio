@@ -25,7 +25,7 @@ const now = ref(Date.now()), retryAvailableAt = ref(0);
 const chartMetric = ref<DailyMetric>('views'), chartWidth = ref(720), chartElement = ref<HTMLElement | null>(null);
 let mounted = false, active = true, disposed = false, setupSequence = 0, reportSequence = 0;
 let setupController: AbortController | undefined, reportController: AbortController | undefined;
-let clock: number | undefined, observer: InstanceType<typeof window.ResizeObserver> | undefined;
+let clock: number | undefined, autoRefresh: number | undefined, observer: InstanceType<typeof window.ResizeObserver> | undefined;
 const ranges = [{ value: '7d', label: '7 days' }, { value: '28d', label: '28 days' }, { value: '90d', label: '90 days' }] as const;
 const metrics = [{ key: 'views', label: 'Content views' }, { key: 'uniqueViewers', label: 'Unique viewers' }, { key: 'followers', label: 'Current followers' }, { key: 'engagement', label: 'Engagement' }] as const;
 const chartMetrics: { key: DailyMetric; label: string }[] = [{ key: 'views', label: 'Content views' }, { key: 'uniqueViewers', label: 'Unique viewers in each bucket' }, { key: 'engagement', label: 'Engagement' }];
@@ -99,7 +99,21 @@ async function checkConfiguration() {
   } catch (error) { if (canRun() && id === setupSequence && !controller.signal.aborted) noteFailure(error); }
   finally { if (id === setupSequence) setupLoading.value = false; }
 }
+function clearAutoRefresh() {
+  if (autoRefresh !== undefined) window.clearTimeout(autoRefresh);
+  autoRefresh = undefined;
+}
+function scheduleAutoRefresh() {
+  clearAutoRefresh();
+  if (!canRun() || failure.value?.auth || !configuration.value?.configured) return;
+  const delay = Math.max(failure.value ? 300000 : 900000, retryAvailableAt.value - Date.now());
+  autoRefresh = window.setTimeout(() => {
+    autoRefresh = undefined;
+    if (canRun() && !loading.value && !setupLoading.value) void loadReport();
+  }, delay);
+}
 function connectionChanged() {
+  clearAutoRefresh();
   reportSequence++; reportController?.abort(); loading.value = false;
   setupSequence++; setupController?.abort(); setupLoading.value = false;
   configuration.value = null; report.value = null; failure.value = null; retryAvailableAt.value = 0;
@@ -108,6 +122,7 @@ function connectionChanged() {
 }
 async function loadReport(refresh = false) {
   if (!canRun() || !configuration.value?.configured || setupLoading.value || refresh && refreshWait.value > 0) return;
+  clearAutoRefresh();
   const requestedRange = range.value, id = ++reportSequence, controller = new AbortController();
   reportController?.abort(); reportController = controller; loading.value = true; failure.value = null;
   try {
@@ -117,9 +132,10 @@ async function loadReport(refresh = false) {
     if (configuration.value.pageId && configuration.value.pageId !== value.page.id) throw new ApiError(403, 'facebook_analytics_page_mismatch');
     report.value = value; outdated.value = false; retryAvailableAt.value = 0; now.value = Date.now(); emit('loaded', value.range);
   } catch (error) { if (canRun() && id === reportSequence && !controller.signal.aborted) noteFailure(error); }
-  finally { if (id === reportSequence) loading.value = false; }
+  finally { if (id === reportSequence) { loading.value = false; scheduleAutoRefresh(); } }
 }
 function suspend() {
+  clearAutoRefresh();
   setupSequence++; reportSequence++; setupController?.abort(); reportController?.abort(); setupLoading.value = false; loading.value = false;
   if (report.value) outdated.value = true;
   if (clock !== undefined) window.clearInterval(clock);
@@ -155,7 +171,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
         </p><h1 id="facebook-analytics-title">
           Facebook analytics
         </h1><p class="fb-description">
-          Read-only Page performance, reported audience, and monetization availability.
+          Read-only Page performance, reported audience, and monetization availability. Reports refresh automatically every 15 minutes while this dashboard is visible.
         </p>
       </div>
       <div class="fb-toolbar">

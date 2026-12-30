@@ -190,7 +190,7 @@ describe('Facebook per-video lifetime estimates', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     fetcher = vi.fn(async () => json(videoReport())); vi.stubGlobal('fetch', fetcher);
   });
-  afterEach(() => { view?.unmount(); view = undefined; vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  afterEach(() => { view?.unmount(); view = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   async function open() { view = mount(FacebookVideoEarnings, { props: { range: '28d', pageId: page.id } }); await flushPromises(); return view; }
 
   it('shows provider USD estimates separately from dates and paginates the bounded sample', async () => {
@@ -206,6 +206,21 @@ describe('Facebook per-video lifetime estimates', () => {
     const query = new URL(String(fetcher.mock.calls.at(-1)?.[0]), 'https://admin.rayanfm.net').searchParams;
     expect(query.get('cursor')).toBe('signed_cursor_-a'); expect(query.has('refresh')).toBe(false);
     expect(current.findAll('tbody tr')).toHaveLength(2); expect(current.find('.facebook-video-more').exists()).toBe(false);
+  });
+
+  it('refreshes the first video page automatically without forcing the provider cache', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-11-20T12:00:00.000Z'));
+    await open();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(899999); await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1); await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.at(-1)?.[0]).toBe('/api/admin/analytics/facebook/videos?range=28d');
+    view!.unmount(); view = undefined;
+    await vi.advanceTimersByTimeAsync(900000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('preserves zero and withholds wrong source, currency or monetary units', () => {
@@ -398,6 +413,20 @@ describe('Facebook Page analytics', () => {
     await advance(60000);
     expect(view.get('.fb-refresh').attributes('disabled')).toBeUndefined();
     expect(reports()).toHaveLength(2);
+  });
+
+  it('automatically refreshes visible Page analytics without a forced provider request', async () => {
+    await open();
+    expect(reports()).toHaveLength(1);
+    await advance(899999);
+    expect(reports()).toHaveLength(1);
+    await advance(1);
+    expect(reports()).toHaveLength(2);
+    expect(reports().at(-1)?.[0]).toBe('/api/admin/analytics/facebook?range=28d');
+    await visibility(true); await advance(900000);
+    expect(reports()).toHaveLength(2);
+    await visibility(false);
+    expect(reports()).toHaveLength(3);
   });
 
   it('aborts older range requests and ignores their late data', async () => {
