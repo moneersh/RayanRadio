@@ -46,6 +46,9 @@ const restrictedMetric = metric => ({
 /** Project a fresh response, never modifying a full report shared by the cache. */
 export function projectFacebookFinancials(report, access) {
   const result = structuredClone(report);
+  // Unnormalized provider comparison values are restricted to the owner even
+  // when newsroom viewers are allowed to see verified financial amounts.
+  if (!access.canManage || !access.canViewFinancials) delete result.revenueVerification;
   if (!access.canViewFinancials) {
     if (result.revenue && typeof result.revenue === 'object') {
       result.revenue = Object.fromEntries(Object.entries(result.revenue).map(([key, value]) => [key, restrictedMetric(value)]));

@@ -48,6 +48,10 @@ async function refresh() {
     const previous = access.value;
     access.value = parseFacebookFinancialAccess(policy); visibility.value = access.value.visibility;
     connection.value = status === null ? null : parseFacebookConnection(status);
+    if (notice.value === 'Facebook authorization completed. Checking Page reporting access.') {
+      notice.value = connection.value?.connected ? 'Facebook authorization confirmed. Individual report access is checked when metrics load.'
+        : 'Facebook authorization returned, but the saved Page connection could not be confirmed.';
+    }
     if (previous && (previous.visibility !== access.value.visibility || previous.canViewFinancials !== access.value.canViewFinancials)) emit('changed');
   } catch (error) { if (canRun() && task.current === generation) fail(error); }
   finally { finish(task.current); }
@@ -153,6 +157,14 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
         Owner authorization needs secure server setup before connection controls can be used.
       </p>
       <p>Video reporting requires Meta’s additional video insights permission. Reporting requests in this CMS are read-only. Metric availability is checked separately when each report loads.</p>
+      <details v-if="connection?.connected">
+        <summary>Recorded Meta user grants</summary>
+        <ul><li v-for="scope in connection.scopes" :key="scope"><code>{{ scope }}</code></li></ul>
+        <p>These are the saved user grants, not independent proof of video or earnings access.</p>
+      </details>
+      <p v-if="connection?.connected && connection.videoInsights">
+        The signed-in Meta user granted pages_manage_engagement. This does not guarantee the Page token can read individual video reports; if access is denied, check the Page ANALYZE task, app access level and Page administrator access for earnings.
+      </p>
       <p v-if="connection?.connected && !connection.videoInsights">
         Reconnect and approve video reporting permission to request video earnings.
       </p>

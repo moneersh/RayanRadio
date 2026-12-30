@@ -19,7 +19,18 @@ function configuration(env) {
     || env.META_GRAPH_VERSION !== GRAPH_VERSION || typeof env.META_PAGE_ACCESS_TOKEN !== 'string'
     || env.META_PAGE_ACCESS_TOKEN.length < 8 || env.META_PAGE_ACCESS_TOKEN.length > 8192
     || !/^[\x21-\x7e]+$/.test(env.META_PAGE_ACCESS_TOKEN)) throw failure('not_configured', 503);
-  return { pageId: env.META_PAGE_ID, graphVersion: GRAPH_VERSION, token: env.META_PAGE_ACCESS_TOKEN };
+  return { pageId: env.META_PAGE_ID, graphVersion: GRAPH_VERSION, token: env.META_PAGE_ACCESS_TOKEN,
+    moneyUnits: {
+      content_monetization_earnings: verifiedMoneyUnit(env.META_CONTENT_MONETIZATION_UNIT),
+      monetization_approximate_earnings: verifiedMoneyUnit(env.META_APPROXIMATE_EARNINGS_UNIT),
+    } };
+}
+
+// These server-only settings are deliberately unset until each metric is
+// independently reconciled with the same Page and dates in Business Suite.
+function verifiedMoneyUnit(value) {
+  const match = typeof value === 'string' && /^([A-Z]{3}):(1|100)$/.exec(value);
+  return match ? { currency: match[1], divisor: Number(match[2]) } : null;
 }
 
 /** Present configuration is not proof that Meta has authorized the Page. */
@@ -112,6 +123,7 @@ function series(data, source, period, monetary = false) {
     if (!monetary) value = count(item.value);
     else if (!(object(item.value) || typeof item.value === 'number' && Number.isFinite(item.value)
       || typeof item.value === 'string' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(item.value) && Number.isFinite(Number(item.value)))) return invalid();
+    if (monetary && !object(item.value)) value = Number(item.value);
     return { endTime, instant, value };
   }).sort((left, right) => left.instant - right.instant);
   return points;
@@ -311,9 +323,27 @@ export function createFacebookAnalytics({ fetchImpl = globalThis.fetch, now = Da
           daily.get(point.instant)[name] = point.value;
         }
       }
-      const revenueMetric = (source, result) => ({
-        ...unavailable(source, 'day_sum', result.error ? result.error.code : result.value.length ? 'unknown_currency_unit' : 'no_data'), currency: null, unit: null,
-      });
+      function rawRevenue(result) {
+        if (result.error) return null;
+        const points = result.value;
+        const dates = [...new Set(points.map(point => point.endTime.slice(0, 10)))].sort();
+        if (points.length !== window.days || dates.length !== window.days
+          || dates.some((date, index) => index && Date.parse(date) - Date.parse(dates[index - 1]) !== 86400000)
+          || points.some(point => typeof point.value !== 'number' || !Number.isFinite(point.value))) return null;
+        const total = points.reduce((sum, point) => sum + point.value, 0);
+        return Number.isFinite(total) && Math.abs(total) <= Number.MAX_SAFE_INTEGER
+          ? { rawTotal: total, firstBucketEnd: points[0].endTime, lastBucketEnd: points.at(-1).endTime, buckets: points.length } : null;
+      }
+      const revenueMetric = (source, result) => {
+        const verified = config.moneyUnits[source], raw = rawRevenue(result);
+        if (verified && raw) {
+          return { ...metric(source, 'day_sum', raw.rawTotal / verified.divisor, null, raw.lastBucketEnd),
+            currency: verified.currency, unit: 'major_currency' };
+        }
+        const reason = result.error ? result.error.code : !result.value.length ? 'no_data'
+          : verified ? 'incomplete_coverage' : 'unknown_currency_unit';
+        return { ...unavailable(source, 'day_sum', reason), currency: null, unit: null };
+      };
       return {
         page, graphVersion: GRAPH_VERSION, range,
         period: { days: window.days, startDate: window.startDate, endDate: window.endDate, timeZone: 'UTC', providerTimeZone: null },
@@ -327,6 +357,7 @@ export function createFacebookAnalytics({ fetchImpl = globalThis.fetch, now = Da
         videos: { status: 'unavailable', reason: 'additional_permission_required', items: [] },
         reels: { status: 'unavailable', reason: 'read_endpoint_unverified', items: [] },
         revenue: { contentMonetizationEarnings: revenueMetric('content_monetization_earnings', money), approximateEarnings: revenueMetric('monetization_approximate_earnings', approximate) },
+        revenueVerification: { contentMonetizationEarnings: rawRevenue(money), approximateEarnings: rawRevenue(approximate) },
         generatedAt: new Date(now()).toISOString(),
       };
     } finally { clearTimeout(timer); context.abort(); }
@@ -338,7 +369,7 @@ export function createFacebookAnalytics({ fetchImpl = globalThis.fetch, now = Da
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(config.token)));
     const credentialKey = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
     const window = dateWindow(RANGES[range], now());
-    const key = `${config.pageId}/${GRAPH_VERSION}/${credentialKey}/${range}/${window.endDate}`;
+    const key = `${config.pageId}/${GRAPH_VERSION}/${credentialKey}/${range}/${window.endDate}/${JSON.stringify(config.moneyUnits)}`;
     let entry = reports.get(key);
     const result = (value, cached) => ({ ...structuredClone(value), cache: {
       cached, expiresAt: new Date(entry.expiresAt).toISOString(), refreshAvailableAt: new Date(entry.refreshAfter).toISOString(),

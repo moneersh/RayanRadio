@@ -23,6 +23,7 @@ export interface FacebookConnection {
 export interface FacebookVideo {
   id: string; title: string; createdAt: string | null; url: string | null;
   views: FacebookMetric; estimatedEarnings: FacebookMoneyMetric;
+  postViews?: FacebookMetric; reelPlays?: FacebookMetric;
 }
 export interface FacebookVideoReport {
   page: { id: string; name: string }; range: AnalyticsRange;
@@ -33,6 +34,7 @@ export interface FacebookVideoReport {
   financialAccess?: FacebookFinancialAccess;
 }
 export interface FacebookDaily { date: string; endTime: string; views: FacebookValue; uniqueViewers: FacebookValue; engagement: FacebookValue }
+export interface FacebookRevenueVerification { rawTotal: number; firstBucketEnd: string; lastBucketEnd: string; buckets: number }
 export interface FacebookReport {
   page: { id: string; name: string };
   graphVersion: string;
@@ -48,6 +50,7 @@ export interface FacebookReport {
   videos: { status: 'unavailable'; reason: string | null };
   reels: { status: 'unavailable'; reason: string | null };
   revenue: { contentMonetizationEarnings: FacebookMoneyMetric; approximateEarnings: FacebookMoneyMetric };
+  revenueVerification?: { contentMonetizationEarnings: FacebookRevenueVerification | null; approximateEarnings: FacebookRevenueVerification | null };
   generatedAt: string;
   cache: { cached: boolean; expiresAt: string | null; refreshAvailableAt: string | null };
   financialAccess?: FacebookFinancialAccess;
@@ -155,11 +158,20 @@ export function parseFacebookVideoReport(value: unknown, range: AnalyticsRange):
       seen.add(id);
       const verified = earnings.source === 'total_video_ad_break_earnings' && earnings.currency === 'USD' && earnings.unit === 'major_currency';
       return { id, title: text(row.title), createdAt: timestamp(row.createdAt), url: facebookHref(row.url), views: metric(row.views, 'lifetime'),
+        ...(record(row.postViews).source === 'post_video_views' ? { postViews: metric(row.postViews, 'lifetime') } : {}),
+        ...(record(row.reelPlays).source === 'fb_reels_total_plays' ? { reelPlays: metric(row.reelPlays, 'lifetime') } : {}),
         estimatedEarnings: verified ? earnings : { ...earnings, status: 'unavailable', value: null, reason: earnings.status === 'unavailable' ? earnings.reason : 'unknown_currency_unit' } };
     }),
     cache: { cached: cache.cached === true, expiresAt: timestamp(cache.expiresAt), refreshAvailableAt: timestamp(cache.refreshAvailableAt) },
     ...(source.financialAccess ? { financialAccess: parseFacebookFinancialAccess(source.financialAccess) } : {}),
   };
+}
+function revenueVerification(value: unknown): FacebookRevenueVerification | null {
+  const source = record(value);
+  const firstBucketEnd = timestamp(source.firstBucketEnd), lastBucketEnd = timestamp(source.lastBucketEnd);
+  const buckets = count(source.buckets);
+  return typeof source.rawTotal === 'number' && Number.isFinite(source.rawTotal) && firstBucketEnd && lastBucketEnd && buckets !== null
+    ? { rawTotal: source.rawTotal, firstBucketEnd, lastBucketEnd, buckets } : null;
 }
 export function parseFacebookReport(value: unknown, range: AnalyticsRange): FacebookReport {
   const source = record(value), page = record(source.page), period = record(source.period), summary = record(source.summary), daily = record(source.daily), posts = record(source.posts), revenue = record(source.revenue), cache = record(source.cache);
@@ -188,6 +200,10 @@ export function parseFacebookReport(value: unknown, range: AnalyticsRange): Face
     videos: { status: 'unavailable', reason: text(record(source.videos).reason) || 'read_endpoint_unverified' },
     reels: { status: 'unavailable', reason: text(record(source.reels).reason) || 'read_endpoint_unverified' },
     revenue: { contentMonetizationEarnings: money(revenue.contentMonetizationEarnings), approximateEarnings: money(revenue.approximateEarnings) },
+    ...(record(source.financialAccess).canManage === true && record(source.financialAccess).canViewFinancials === true && source.revenueVerification ? {
+      revenueVerification: { contentMonetizationEarnings: revenueVerification(record(source.revenueVerification).contentMonetizationEarnings),
+        approximateEarnings: revenueVerification(record(source.revenueVerification).approximateEarnings) },
+    } : {}),
     generatedAt, cache: { cached: cache.cached === true, expiresAt: timestamp(cache.expiresAt), refreshAvailableAt: timestamp(cache.refreshAvailableAt) },
     ...(source.financialAccess ? { financialAccess: parseFacebookFinancialAccess(source.financialAccess) } : {}),
   };

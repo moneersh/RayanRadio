@@ -105,7 +105,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
     <header>
       <div>
         <h2 id="facebook-video-earnings-title">
-          Per-video estimated earnings
+          Video and Reels reporting
         </h2><p>A bounded sample discovered from posts published in the selected {{ Number(range.slice(0, -1)) }}-day window. Video measurements are lifetime readings, not earnings for those dates or a complete list of Page videos. The first page refreshes every 15 minutes while visible.</p>
       </div>
       <button
@@ -193,7 +193,11 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
                 dir="auto"
               >{{ video.title || 'Facebook video' }}</span>
             </th>
-            <td>{{ formatTimestamp(video.createdAt) }}</td><td>{{ formatFacebookCount(video.views.value) }}</td>
+            <td>{{ formatTimestamp(video.createdAt) }}</td><td>{{ formatFacebookCount(video.views.value) }}
+              <span v-if="video.views.status === 'unavailable'">{{ facebookReason(video.views.reason) }}</span>
+              <span v-if="video.postViews">Post video views: {{ formatFacebookCount(video.postViews.value) }}<template v-if="video.postViews.status === 'unavailable'"> · {{ facebookReason(video.postViews.reason) }}</template></span>
+              <span v-if="video.reelPlays">Reel plays (incl. replays): {{ formatFacebookCount(video.reelPlays.value) }}<template v-if="video.reelPlays.status === 'unavailable'"> · {{ facebookReason(video.reelPlays.reason) }}</template></span>
+            </td>
             <td class="facebook-video-money">
               {{ formatFacebookMoney(video.estimatedEarnings) }}<span v-if="video.estimatedEarnings.status === 'unavailable'">{{ facebookReason(video.estimatedEarnings.reason) }}</span>
             </td>

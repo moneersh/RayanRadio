@@ -437,3 +437,24 @@ test('the four-second request deadline covers stalled fetches and bodies, never 
     assert.equal(signal.aborted, true);
   }
 });
+
+test('Page earnings require independently verified server units and complete scalar buckets', async () => {
+  const context = fixture({ transform(url, data) {
+    if (['content_monetization_earnings', 'monetization_approximate_earnings'].includes(url.searchParams.get('metric'))) {
+      for (const point of data.data[0].values) point.value = 100;
+    }
+  } });
+  const unresolved = await context.report(env, { range: '7d' });
+  assert.equal(unresolved.revenue.contentMonetizationEarnings.value, null);
+  assert.equal(unresolved.revenueVerification.contentMonetizationEarnings.rawTotal, 700);
+  const verified = await context.report({ ...env, META_CONTENT_MONETIZATION_UNIT: 'USD:100' }, { range: '7d' });
+  assert.equal(verified.revenue.contentMonetizationEarnings.value, 7);
+  assert.equal(verified.revenue.contentMonetizationEarnings.currency, 'USD');
+  assert.equal(verified.revenue.approximateEarnings.value, null);
+  const partial = fixture({ transform(url, data) {
+    if (url.searchParams.get('metric') === 'content_monetization_earnings') data.data[0].values.pop();
+  } });
+  const incomplete = await partial.report({ ...env, META_CONTENT_MONETIZATION_UNIT: 'USD:100' }, { range: '7d' });
+  assert.equal(incomplete.revenue.contentMonetizationEarnings.value, null);
+  assert.equal(incomplete.revenueVerification.contentMonetizationEarnings, null);
+});

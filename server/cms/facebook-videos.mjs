@@ -109,10 +109,11 @@ export function createFacebookVideoAnalytics({ fetchImpl = globalThis.fetch, now
   async function load(config, key, range, cursor, window) {
     const context = new AbortController();
     const timer = setTimeout(() => context.abort(), LOAD_MS);
-    const candidates = new Set(), verified = new Set();
+    const candidates = new Set(), verified = new Set(), verifiedPosts = new Set(), videoPosts = new Map();
     async function request(path, parameters) {
       if (!(path === 'me' || path === `${config.pageId}/published_posts` || candidates.has(path)
-        || path.endsWith('/video_insights') && verified.has(path.slice(0, -15)))) throw fail('unavailable');
+        || path.endsWith('/video_insights') && verified.has(path.slice(0, -15))
+        || path.endsWith('/insights') && verifiedPosts.has(path.slice(0, -9)))) throw fail('unavailable');
       await acquire();
       let deadline, stop;
       const controller = new AbortController(), signal = AbortSignal.any([context.signal, controller.signal]);
@@ -169,11 +170,12 @@ export function createFacebookVideoAnalytics({ fetchImpl = globalThis.fetch, now
         if (validCursor(after) && after !== cursor) nextCursor = after;
       }
       const seen = new Set();
-      const collect = attachment => {
+      const collect = (attachment, postVideos) => {
         if (!object(attachment)) return invalid();
         const video = attachment.media_type === 'video' || typeof attachment.type === 'string' && /^video(?:_|$)/.test(attachment.type);
         if (video && attachment.target?.id !== undefined) {
           if (!validId(attachment.target.id)) return invalid();
+          postVideos.add(attachment.target.id);
           if (candidates.size < LIMIT) candidates.add(attachment.target.id);
         }
       };
@@ -186,11 +188,19 @@ export function createFacebookVideoAnalytics({ fetchImpl = globalThis.fetch, now
         if (post.is_published !== undefined && typeof post.is_published !== 'boolean') return invalid();
         if (post.attachments === undefined) continue;
         if (!object(post.attachments) || !Array.isArray(post.attachments.data) || post.attachments.data.length > 100) return invalid();
+        const postVideos = new Set();
         for (const attachment of post.attachments.data) {
-          collect(attachment);
+          collect(attachment, postVideos);
           if (attachment.subattachments === undefined) continue;
           if (!object(attachment.subattachments) || !Array.isArray(attachment.subattachments.data) || attachment.subattachments.data.length > 100) return invalid();
-          for (const subattachment of attachment.subattachments.data) collect(subattachment);
+          for (const subattachment of attachment.subattachments.data) collect(subattachment, postVideos);
+        }
+        // A post metric can only be associated with a single attached video, and is
+        // still presented separately from the video's own insights.
+        if (postVideos.size === 1) {
+          const id = [...postVideos][0];
+          if (!videoPosts.has(id)) videoPosts.set(id, post.id);
+          else if (videoPosts.get(id) !== post.id) videoPosts.set(id, null);
         }
       }
       const metadataErrors = [];
@@ -207,7 +217,22 @@ export function createFacebookVideoAnalytics({ fetchImpl = globalThis.fetch, now
           capture(async () => insight(await request(`${id}/video_insights`, { metric: 'total_video_views', period: 'lifetime' }), 'total_video_views', now)),
           capture(async () => insight(await request(`${id}/video_insights`, { metric: 'total_video_ad_break_earnings', period: 'lifetime' }), 'total_video_ad_break_earnings', now, true)),
         ]);
-        return { ...details.value,
+        const postId = videoPosts.get(id);
+        const videoViews = views.error ? metric('total_video_views', null, views.error.code) : views.value;
+        let postViews;
+        if (postId && videoViews.status === 'unavailable'
+          && ['facebook_analytics_permission_denied', 'facebook_analytics_metric_unavailable', 'no_data'].includes(videoViews.reason)) {
+          verifiedPosts.add(postId);
+          const fallback = await capture(async () => insight(await request(`${postId}/insights`, { metric: 'post_video_views', period: 'lifetime' }), 'post_video_views', now));
+          postViews = fallback.error ? metric('post_video_views', null, fallback.error.code) : fallback.value;
+        }
+        const isReel = details.value.url !== null && /(?:^|\/)reels?\//.test(new URL(details.value.url).pathname);
+        let reelPlays;
+        if (isReel) {
+          const result = await capture(async () => insight(await request(`${id}/video_insights`, { metric: 'fb_reels_total_plays', period: 'lifetime' }), 'fb_reels_total_plays', now));
+          reelPlays = result.error ? metric('fb_reels_total_plays', null, result.error.code) : result.value;
+        }
+        return { ...details.value, ...(postViews ? { postViews } : {}), ...(reelPlays ? { reelPlays } : {}),
           views: views.error ? metric('total_video_views', null, views.error.code) : views.value,
           estimatedEarnings: { ...(earnings.error ? metric('total_video_ad_break_earnings', null, earnings.error.code) : earnings.value), currency: 'USD', unit: 'major_currency' },
         };
