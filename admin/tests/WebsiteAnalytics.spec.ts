@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { defineComponent, nextTick, ref } from 'vue';
 import WebsiteAnalytics from '../src/analytics/WebsiteAnalytics.vue';
 import { parseReport } from '../src/analytics/report';
 import type { AnalyticsRange } from '../src/analytics/types';
@@ -63,6 +64,49 @@ describe('website analytics reporting', () => {
   });
   async function open() { wrapper = mount(WebsiteAnalytics); await flushPromises(); return wrapper; }
   const periodButton = (label: string) => wrapper!.findAll('.wa-ranges button').find(button => button.text() === label)!;
+
+  it('shows honest Google tool status and fixed setup links only to the station owner', async () => {
+    const pending = deferred(); fetcher.mockReturnValueOnce(pending.promise);
+    wrapper = mount(WebsiteAnalytics, { props: { session: { email: 'rayanfm90.2@gmail.com', csrfToken: 'owner-csrf' } } });
+    expect(wrapper.get('.google-analytics-status').text()).toContain('not been checked yet');
+    await nextTick();
+    expect(wrapper.get('.google-analytics-status').text()).toContain('Checking website reporting');
+    expect(wrapper.get('.google-search-status').text()).toContain('ownership has not been checked');
+    const analyticsLink = wrapper.get('.google-tools-analytics-link'), searchLink = wrapper.get('.google-tools-search-link');
+    expect(analyticsLink.attributes('href')).toBe('https://analytics.google.com/analytics/web/#/p565274094');
+    expect(searchLink.attributes('href')).toBe('https://search.google.com/search-console?resource_id=https%3A%2F%2Frayanfm.net%2F');
+    expect(searchLink.text()).toBe('Open Search Console to check ownership');
+    for (const link of [analyticsLink, searchLink]) expect(link.attributes('rel')).toBe('noopener noreferrer');
+
+    pending.resolve(json(report())); await flushPromises();
+
+    expect(wrapper.get('.google-analytics-status').text()).toContain('report has been received');
+    expect(wrapper.get('.google-tools time').attributes('datetime')).toBe(report().generatedAt);
+    expect(wrapper.get('.google-search-status').text()).toContain('does not confirm the account’s current access');
+    expect(wrapper.get('.google-tools-glossary').text()).toContain('Visits (sessions)');
+    expect(wrapper.get('.google-tools-glossary').text()).toContain('Search clicks and impressions');
+    expect(wrapper.get('.google-owner-checklist').text()).toContain('Meta still needs to complete');
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual(['/api/admin/analytics/website?range=28d']);
+    expect(wrapper.find('.google-tools script').exists()).toBe(false);
+  });
+
+  it('keeps setup links and the owner checklist out of an authorized viewer’s report', async () => {
+    wrapper = mount(WebsiteAnalytics, { props: { session: { email: 'viewer@example.test', csrfToken: 'viewer-csrf', cmsAccess: false, newsroomRole: 'broadcaster', newsroomPermissions: ['newsroom.access', 'newsroom.analytics.website.read'] } } });
+    await flushPromises();
+    expect(metric('activeUsers')).toBe('20');
+    expect(wrapper.find('.google-tools-analytics-link').exists()).toBe(false);
+    expect(wrapper.find('.google-tools-search-link').exists()).toBe(false);
+    expect(wrapper.find('.google-owner-checklist').exists()).toBe(false);
+    expect(wrapper.get('.google-tools-glossary').text()).toContain('Page views');
+  });
+
+  it('does not report a working Google connection when the first report fails', async () => {
+    fetcher.mockResolvedValueOnce(json({ error: 'analytics_not_configured' }, 503));
+    const view = await open();
+    expect(view.get('.google-analytics-status').text()).toContain('report has not been received');
+    expect(view.find('.google-tools time').exists()).toBe(false);
+    expect(view.get('.google-search-status').text()).toContain('ownership has not been checked');
+  });
 
   it('shows generated timestamps in As-Suwayda while retaining provider reporting dates', async () => {
     fetcher.mockResolvedValueOnce(json({ ...report(), generatedAt: '2026-12-31T22:30:00.000Z' }));
@@ -291,5 +335,36 @@ describe('website analytics reporting', () => {
     await flushPromises();
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(metric('activeUsers')).toBe('30');
+  });
+
+  it('stops cached Website work when another CMS section opens and resumes safely when returning', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(Date.UTC(2026, 10, 20, 10, 4, 59));
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const shown = ref(true);
+    const Shell = defineComponent({ components: { WebsiteAnalytics }, setup: () => ({ shown }), template: '<KeepAlive><WebsiteAnalytics v-if="shown" /></KeepAlive>' });
+    wrapper = mount(Shell); await flushPromises();
+    expect(fetcher).toHaveBeenCalledOnce();
+    const pending = deferred(); fetcher.mockReturnValueOnce(pending.promise);
+    await vi.advanceTimersByTimeAsync(60000); await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const signal = fetcher.mock.calls[1][1].signal as AbortSignal;
+
+    shown.value = false; await nextTick();
+
+    expect(signal.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    pending.resolve(json(report('28d', 99))); await flushPromises();
+    await vi.advanceTimersByTimeAsync(30 * 60000);
+    document.dispatchEvent(new Event('visibilitychange')); await flushPromises();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fetcher.mockResolvedValueOnce(json({ ...report('28d', 28), cache: { ...report().cache, expiresAt: '2026-11-20T11:00:00Z' } }));
+
+    shown.value = true; await nextTick(); await flushPromises();
+
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(metric('activeUsers')).toBe('28');
+    expect(wrapper.text()).not.toContain('99');
+    wrapper.unmount(); wrapper = undefined;
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

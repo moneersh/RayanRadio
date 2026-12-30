@@ -307,10 +307,10 @@
     },
     "privacyPolicy": {
       "metaTitle": "Privacy Policy | Rayan FM 90.2",
-      "metaDescription": "How Rayan FM handles website analytics, cookies, streaming, YouTube, inquiry records, service providers, and your privacy choices.",
+      "metaDescription": "How Rayan FM handles Google OAuth and API data, website analytics, streaming, inquiry records, staff services and privacy choices.",
       "keywords": "privacy policy, data protection, listener privacy, Rayan Radio",
       "ogTitle": "Privacy Policy | Rayan FM 90.2",
-      "ogDescription": "How Rayan FM handles website analytics, cookies, streaming, YouTube, inquiry records, service providers, and your privacy choices."
+      "ogDescription": "How Rayan FM handles Google OAuth and API data, website analytics, streaming, inquiry records, staff services and privacy choices."
     },
     "editorialStandards": {
       "title": "Editorial Standards",
@@ -348,17 +348,17 @@
   "privacy": {
     "title": "Privacy Policy",
     "subtitle": "How we handle your information",
-    "description": "Learn how Rayan FM handles website measurement, cookies, streaming, YouTube videos, Messenger interactions, and the information you send to our team.",
+    "description": "How Rayan FM handles website privacy, Google OAuth and API data, streaming, inquiries and staff services.",
     "lastUpdated": "Last updated",
-    "updateDate": "December 20, 2026",
+    "updateDate": "December 29, 2026",
     "onThisPage": "On this page",
-    "summaryTitle": "Browsing, listening, and contacting us",
-    "summaryText": "We use hosting, streaming, Google measurement, and inquiry services to run the website. This page explains the information they receive and the choices available to you.",
+    "summaryTitle": "Website privacy and Google account access",
+    "summaryText": "This policy explains how Rayan FM handles website information and authorized Google account data across its public services and private staff tools.",
     "summaryNote": "The YouTube choice applies to YouTube content. Browser privacy controls and Google’s Analytics opt-out tools are described below.",
     "introduction": {
       "title": "About this policy",
-      "content1": "Rayan FM 90.2 operates this website to share its broadcast and programs and respond to listeners, applicants, and people who need technical support.",
-      "content2": "This policy covers browsing and measurement data, external media, cookies and browser storage, inquiry records, Messenger preferences and automated replies, service providers, retention, and privacy requests."
+      "content1": "Rayan FM 90.2 operates this website, its private CMS and station tools to share broadcasts and programs, respond to listeners and applicants, and support station operations.",
+      "content2": "This policy covers the public website and the station’s Google-authorized contact, staff, reporting and broadcast services, including their data handling, providers, retention and privacy choices."
     },
     "infoCollection": {
       "title": "Information we collect",
@@ -400,6 +400,48 @@
       "googleInfo": "How Google uses information from partner sites",
       "optOut": "Google Analytics opt-out browser add-on"
     },
+    "googleData": {
+      "title": "Google account access and Google API user data",
+      "intro": "Rayan FM 90.2 (Rayan Digital Media) operates the public website, Rayan FM Contact, the private Rayan FM CMS and its reporting and broadcasting tools. Listening, browsing and sending a public inquiry do not require you to authorize access to your Google account. The integrations below use separate, authorized station or staff accounts; signing in to the CMS does not grant its other Google API permissions.",
+      "signIn": {
+        "title": "Google sign-in for the CMS",
+        "content": "Cloudflare Access authenticates authorized staff with Google. Our CMS verifies the signed identity token and uses the account email address and unique identity identifier to enforce approved accounts and roles, establish sessions and attribute administrative actions. We do not receive your Google password or use this login to read your mailbox, contacts or Drive. Access and administrative records are kept for security and accountability until no longer needed or removed."
+      },
+      "contact": {
+        "title": "Gmail and Google Contacts — Rayan FM Contact",
+        "content": "The station account (rayanfm90.2{'@'}gmail.com) authorizes email identity verification (openid and email), sending mail (gmail.send), and reading and writing contacts (contacts). We verify its email address and verification status, send inquiry, recruitment, newsroom and staff notifications and confirmations, and receive sent-message identifiers. We do not request permission to read the Gmail inbox. To match and maintain contacts, we read names, email addresses, contact identifiers and metadata, existing notes and birthdays for inquiries, and phone numbers for applicant and staff contacts. Approved staff records can also include social profile URLs and contact group names and membership. We create or update relevant station contacts and labels; searches may read other entries to find an exact match, not to build an unrelated directory. Existing contact fields are preserved as applicable. Contact and message identifiers are retained with workflow records to prevent duplicates and support retries. Gmail send requests contain sender, recipient, reply address, subject and message body for the requested delivery."
+      },
+      "forms": {
+        "title": "Staff intake through Google Forms",
+        "content": "The station’s bound Apps Script reads submitted staff form responses, including the Google-verified respondent email and submitted names, contact details and social profile links. It uses the executing station account identity and sends the responses to our authenticated CMS intake endpoint; it can install and run form triggers. Responses are stored in the station’s Google Form and linked spreadsheet and in private CMS intake records. Authorized staff review them before approved contact information is synchronized to Google Contacts. Form submission is not a grant of CMS access."
+      },
+      "reports": {
+        "title": "Read-only YouTube and Google Analytics reports",
+        "content": "The channel owner may separately authorize youtube.readonly and yt-analytics.readonly, and optionally yt-analytics-monetary.readonly. We read the station channel ID, name and thumbnail, public video and live broadcast information, views, watch time, subscriber changes, engagement, country summaries and, if granted, estimated revenue and advertising metrics. The owner uses these reports to manage the channel; this connection does not publish, edit or delete YouTube content. A station service account with analytics.readonly reads aggregate GA4 website metrics such as visits, sessions, pages, events, sources, country and language. Authorized dashboard users view these reports. Neither integration reads an individual viewer’s Google account or payment credentials."
+      },
+      "drive": {
+        "title": "Station broadcast and document automation",
+        "content": "Separate internal Google Drive integrations list folder and file identifiers, paths, names, sizes, checksums and timestamps and read media from approved station folders for broadcast continuity. The service-account transfer is read-only; a separately authorized station-account library connection requests full Drive permission (drive) for reading and writing the station’s approved library, matching files with its broadcast host, and publishing operational handover documents. The account email is checked at authorization. Approved media copies are transferred between Drive and ShoutStream over protected connections; operational reports record transfer results. These tools do not request listeners’ Drive files."
+      },
+      "storage": {
+        "title": "Storage, security and authorized recipients",
+        "content": "We use HTTPS for Google API and web requests; Cloudflare Access verifies signed identities, and server-side role checks restrict private records and reports. Contact OAuth client secrets and refresh tokens are kept in server-only secret configuration or owner-restricted local files, not public website code. YouTube stores its refresh token encrypted with AES-GCM in private Cloudflare D1, along with channel metadata, granted scopes, connection times and the authorizing administrator’s email; short-lived access tokens remain server-side. OAuth state is bound to the session and expires after ten minutes. Drive automation uses protected GitHub Actions secrets and restricted temporary configuration. Cloudflare processes and stores workflow data; Google hosts contacts, mail and form responses; Titan receives necessary inquiry email for authorized staff; GitHub Actions and ShoutStream process approved broadcast files as described above. Authorized station personnel may access specific data needed for the agreed service; other human access or transfers of Google API data are limited to consented functionality, necessary security operations or legal obligations, and other transfers permitted by Google’s policies with required consent."
+      },
+      "limited": {
+        "title": "Limited Use and separation from advertising",
+        "content": "Rayan FM’s use and transfer of information received through Google APIs comply with the Google API Services User Data Policy, including the Limited Use requirements. We use Google API user data only to provide or improve the disclosed user-facing functions. We do not sell it, share it with data brokers, use it for advertising or advertiser targeting, credit decisions, or develop, improve or train non-personalized AI or machine-learning models with data obtained through Google Workspace APIs. Public website advertising and measurement are separate from authorized Google account/API data. Our separate Cloudflare Workers AI translation feature processes staff-entered editorial text such as titles, biographies and articles; Gmail and Contacts API workflows do not send mailbox contents, contact API records or Google authorization credentials to that service."
+      },
+      "retention": {
+        "title": "Retention and removal of Google data",
+        "content": "Inquiry records, associated emails, contact references and contacts remain in their respective systems until removed; the inquiry workflow has no fixed automatic deletion period. Staff form responses, private intake records and administrative records are retained until reviewed and removed when no longer required. OAuth credentials are retained while a connection is needed and until revoked or removed by the maintainer. YouTube and GA4 dashboard reports are held in server memory with a 15-minute freshness period (30 seconds for live YouTube reports), rather than a permanent report database. Saved YouTube authorization and channel information remain in the private connection record until replaced or removed. Drive copies remain in the approved station library or broadcast host until removed; transfer logs remain until cleaned up. Public YouTube catalog retention is described separately below. The private YouTube connection is periodically checked and channel metadata refreshed; a confirmed invalid refresh grant removes the corresponding saved connection. The owner can disconnect and remove it in the CMS. Recruitment records are subject to the configured recruitment retention period; related contact and email copies require separate removal."
+      },
+      "deletion": {
+        "title": "Revoke access or request deletion",
+        "content": "You can remove the relevant application’s access in your Google Account permissions at any time. For a station connection, this stops future authorized API access and may disable email, contact synchronization, reporting or broadcast automation. Sign out of the CMS separately to end the current Access session. To also remove data or credentials held by Rayan FM, email our privacy team with the subject “Google Data Deletion”, the relevant account email, service or inquiry reference, and what you want removed. Never send passwords, access tokens or login codes. We verify authority and coordinate removal of applicable records and retained credentials from the systems involved, and confirm the result or explain any lawful retention requirement. For YouTube authorized data, we honor verified deletion requests within seven calendar days and remove data associated with revoked Google authorization within 30 calendar days. Revocation and deletion are distinct; deleting our copy does not delete the original data or your account at Google, YouTube or other providers. In the CMS YouTube connection settings, Disconnect and remove saved data removes the saved connection and requests revocation from Google. If Google does not confirm revocation, remove remaining authorization in Google Account permissions. This does not delete content on YouTube."
+      },
+      "permissionsLink": "Manage Google account permissions",
+      "requestLink": "Email a Google data deletion request"
+    },
     "contactForm": {
       "title": "How the updated inquiry form works",
       "intro": "Choose General Inquiries, Career Opportunities, or Technical Support. All three categories use the same submission process.",
@@ -438,12 +480,14 @@
       "intro": "These providers support the website, measurement, media, and inquiry services:",
       "github": "GitHub Pages hosts the website you browse.",
       "cloudflare": "Cloudflare helps deliver and protect the website. Cloudflare Workers handles inquiry, video-catalog, and staff-profile requests. Cloudflare D1 stores inquiry details, processing records, cached catalog metadata, and published staff names, portraits, titles, biographies, and edit records. Workers AI translates staff titles and biographies from English into Arabic; names are entered separately and are not sent for translation. Cloudflare Access verifies the approved manager through Google sign-in. Operational logs help us investigate service failures.",
-      "google": "Google Gmail sends station notifications and confirmations. Google Contacts stores submitted contact details, optional birthday information, and inquiry references. Google also provides Analytics, Tag Manager, fonts, and YouTube services. Google AdSense and Funding Choices are our selected advertising and consent services, subject to approval and activation, as described in this policy.",
-      "meta": "Meta supports authorized Facebook Page reporting in the private manager dashboard. Rayan FM Analytics uses a server-side connection authorized by an account with Page access to read Page identity, content metadata, and aggregate insights.",
+      "google": "Google Gmail sends station notifications and confirmations from the station’s authorized Google account. Google Contacts reads, creates and updates contact details, optional birthday information and inquiry references for the disclosed inquiry, recruitment and staff-contact workflows. Rayan FM’s use and transfer of information received through Google APIs comply with the Google API Services User Data Policy, including the Limited Use requirements. Google also provides Analytics, Tag Manager, fonts, and YouTube services. Google AdSense and Funding Choices are our selected advertising and consent services, subject to approval and activation, as described in this policy.",
+      "meta": "Meta provides authorized, read-only Facebook Page and video reporting in the private dashboard. Rayan FM Analytics can read Page and video identifiers, titles and publication dates, views and engagement, and estimated video ad-break earnings when supplied by Meta. Financial figures are visible to the owner by default; the owner can allow authorized newsroom viewers to read them. When the owner connects reporting, the server retains Page and authorizing-account identifiers, granted permissions, connection and expiry times, and an encrypted Page access token. The reporting feature does not collect bank or payout setup details; these are managed in Meta.",
       "mailbox": "Our staff inquiry mailbox is hosted by Titan. The message and submitted contact details are delivered there so our team can respond.",
       "legal": "We may also disclose information when required by applicable law or a valid legal request.",
       "providerPolicies": "You can read more about how these providers handle information:",
       "googlePolicy": "Google Privacy Policy",
+      "googleApiPolicy": "Google API Services User Data Policy",
+      "googleLimitedUsePolicy": "Google Workspace Limited Use requirements",
       "cloudflarePolicy": "Cloudflare Privacy Policy",
       "githubPolicy": "GitHub Privacy Statement",
       "metaPolicy": "Meta Privacy Policy",
@@ -462,7 +506,7 @@
       "content1": "Inquiry records remain in our inquiry storage until we remove them. The current form does not automatically delete inquiries after a fixed period.",
       "content2": "Related emails and Google Contacts are separate records and remain in those systems until removed. Deleting a record in one system does not automatically delete its copies elsewhere.",
       "content3": "You can request access, correction, or deletion using the privacy contact below. Include your inquiry reference if you have it so we can locate the related records.",
-      "content4": "Analytics data is kept according to the station’s Google Analytics settings and Google’s policies. Cookie lifetimes and provider records can differ. This website does not apply one fixed deletion period to every type of analytics, hosting, streaming, or browser-storage record."
+      "content4": "Analytics data is kept according to the station’s Google Analytics settings and Google’s policies. Facebook Page and video reports use temporary server-memory caches with a 15-minute freshness period. Saved Facebook OAuth authorization metadata and its encrypted Page credential remain until the owner disconnects or removes the stored connection. Disconnecting clears the saved OAuth Page token and its Page, account and permission details while retaining a disabled-connection record. Cookie lifetimes and provider records can differ. This website does not apply one fixed deletion period to every type of analytics, hosting, streaming, or browser-storage record."
     },
     "security": {
       "title": "Protecting your inquiry",
@@ -513,7 +557,7 @@
     },
     "changes": {
       "title": "Changes to this policy",
-      "content": "We update this page when our website, measurement, media, inquiry process, or providers change. The date at the top identifies the latest revision."
+      "content": "We update this policy when our services or data practices change. The revision date identifies the latest update. If we change how we access or use Google user data, we will notify affected users in the relevant service or through their registered contact, update this policy, and request consent before accessing new data or using existing data for the new purpose."
     },
     "contact": {
       "title": "Contact us about privacy",

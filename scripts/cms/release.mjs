@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process';
 import { error as printError } from 'node:console';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -30,6 +31,16 @@ export const PROGRAM_COLUMNS = Object.freeze({
 });
 export const RADIO_COLUMNS = Object.freeze({
   cms_radio_audience: ['id', 'revision', 'snapshot_json', 'updated_at'],
+});
+export const FACEBOOK_COLUMNS = Object.freeze({
+  cms_facebook_oauth_states: ['state_hash', 'owner_sub', 'browser_hash', 'config_hash', 'connection_revision', 'expires_at', 'created_at'],
+  cms_facebook_oauth_connections: ['id', 'disabled', 'page_id', 'page_name', 'profile_id', 'app_id', 'scopes_json', 'page_token_encrypted', 'token_expires_at', 'data_access_expires_at', 'connected_at', 'revision', 'updated_at', 'updated_by'],
+  cms_facebook_financial_settings: ['id', 'visibility', 'updated_at', 'updated_by'],
+});
+// Exact additive SQL reviewed for the Facebook release, not a general migration bypass.
+export const REVIEWED_CMS_MIGRATIONS = Object.freeze({
+  '0032_facebook_oauth.sql': 'f7fcfeaeeabea20c3d0ed57d80e15062dd7688cfa16e624f84650fee41f0bdc8',
+  '0033_facebook_financial_access.sql': 'd7aa2e474f15f063f1c0ccb7a51a3852cc53f76d5cbd310e089f13e81bab525c',
 });
 export const NEWSROOM_COLUMNS = Object.freeze({
   newsroom_staff_profiles: ['email', 'first_name', 'last_name', 'phone', 'social_links_json', 'revision', 'source', 'source_submission_id', 'created_at', 'updated_at', 'updated_by', 'mutation_token'],
@@ -96,6 +107,9 @@ export function loadCmsRelease({ rootDir = root, env = process.env } = {}) {
   if (!migrations.includes('0029_newsroom_role_catalog.sql')) throw new Error('CMS release requires the local Newsroom role catalog migration.');
   if (!migrations.includes('0030_staff_directory.sql')) throw new Error('CMS release requires the local staff directory migration.');
   if (!migrations.includes('0031_broadcaster_analytics.sql')) throw new Error('CMS release requires the local Broadcaster analytics permissions migration.');
+  if (!migrations.includes('0032_facebook_oauth.sql') || !migrations.includes('0033_facebook_financial_access.sql')) {
+    throw new Error('CMS release requires the local Facebook connection and financial-access migrations.');
+  }
   const emailBindings = Array.isArray(config.services) ? config.services.filter(service => service?.binding === 'NEWSROOM_EMAIL') : [];
   if (emailBindings.length !== 1 || emailBindings[0].service !== 'rayan-fm-contact-api'
     || emailBindings[0].entrypoint !== 'NewsroomEmailService' || emailBindings[0].environment !== undefined) {
@@ -121,8 +135,8 @@ function parse(output) {
   try { return JSON.parse(output); } catch { throw new Error('CMS inspection returned invalid JSON; deployment is blocked.'); }
 }
 
-/** Read-only preflight: never applies migrations, reads secrets, or resets storage. */
-export async function verifyCmsRelease({ rootDir = root, env = process.env,
+/** Inspect only the fixed database identity and migration history before any writes. */
+async function inspectCmsRelease({ rootDir = root, env = process.env,
   run = args => command(process.execPath, [path.join(rootDir, 'node_modules/wrangler/bin/wrangler.js'), ...args], rootDir, env),
 } = {}) {
   const service = loadCmsRelease({ rootDir, env });
@@ -149,6 +163,10 @@ export async function verifyCmsRelease({ rootDir = root, env = process.env,
     throw new Error('Remote CMS migrations are not represented by this checkout. Update the source before deployment.');
   }
   const pending = service.migrations.filter(name => !applied.some(row => row.name === name));
+  return { service, pending, query };
+}
+
+async function verifyCmsSchema({ service, pending, query }) {
   if (pending.length) {
     throw new Error(`Pending CMS migrations: ${pending.join(', ')}. Apply the reviewed remote migrations before deployment.`);
   }
@@ -182,28 +200,70 @@ export async function verifyCmsRelease({ rootDir = root, env = process.env,
       throw new Error(`CMS Newsroom schema is incomplete: ${table}. Verify the migration before deployment.`);
     }
   }
+  for (const [table, required] of Object.entries(FACEBOOK_COLUMNS)) {
+    const columns = await query(`PRAGMA table_info(${table})`);
+    if (required.some(name => !columns.some(column => column.name === name))) {
+      throw new Error(`CMS Facebook schema is incomplete: ${table}. Verify the migration before deployment.`);
+    }
+  }
   return { worker: service.worker, accountId: service.accountId, databaseId: service.databaseId, migrationCount: service.migrations.length, schemaReady: true };
 }
 
-/** Build locally, finish every remote read, then deploy only the existing CMS Worker. */
+/** Read-only preflight: never applies migrations, reads secrets, or resets storage. */
+export async function verifyCmsRelease(options = {}) {
+  return verifyCmsSchema(await inspectCmsRelease(options));
+}
+
+function verifyReviewedMigrations(service, pending, rootDir) {
+  if (pending.some(name => !Object.hasOwn(REVIEWED_CMS_MIGRATIONS, name))) {
+    throw new Error(`Pending CMS migrations: ${pending.join(', ')}. Automatic release applies only the reviewed Facebook migrations; review and apply other migrations separately.`);
+  }
+  for (const [name, digest] of Object.entries(REVIEWED_CMS_MIGRATIONS)) {
+    let actual;
+    try { actual = createHash('sha256').update(readFileSync(path.join(rootDir, 'deployment/cms/migrations', name))).digest('hex'); }
+    catch { throw new Error('Reviewed CMS migration content could not be verified. No migration or deployment was attempted.'); }
+    if (!service.migrations.includes(name) || actual !== digest) {
+      throw new Error('Reviewed CMS migration content changed. Review the SQL before authorizing a release; no migration or deployment was attempted.');
+    }
+  }
+}
+
+/** Build, verify fixed resources, optionally apply exact reviewed SQL, then deploy. */
 export async function releaseCms({ rootDir = root, env = process.env,
   run = args => command(process.execPath, [path.join(rootDir, 'node_modules/wrangler/bin/wrangler.js'), ...args], rootDir, env),
   build = () => command('npm', ['run', 'cms:build'], rootDir, env), log = value => process.stdout.write(`${value}\n`),
+  applyReviewedMigrations = false,
 } = {}) {
+  if (typeof applyReviewedMigrations !== 'boolean') throw new Error('The reviewed CMS migration choice must be true or false.');
   const service = loadCmsRelease({ rootDir, env });
   log('Building CMS assets before release checks.');
   try { await build(); } catch { throw new Error('CMS assets could not be built. No deployment was attempted.'); }
-  const verified = await verifyCmsRelease({ rootDir, env, run });
-  log(`Verified CMS database, ${verified.migrationCount} migrations, and publishing, program, recruitment, radio and Newsroom schemas.`);
+  let inspection = await inspectCmsRelease({ rootDir, env, run });
+  let migrationsApplied = false;
+  if (applyReviewedMigrations && inspection.pending.length) {
+    verifyReviewedMigrations(service, inspection.pending, rootDir);
+    log(`Applying reviewed CMS migrations: ${inspection.pending.join(', ')}.`);
+    try { await run(['d1', 'migrations', 'apply', service.binding, '--remote', '--config', service.configPath]); }
+    catch { throw new Error('Reviewed CMS migration application failed. Inspect migration history before retrying; no Worker was deployed.'); }
+    migrationsApplied = true;
+    inspection = await inspectCmsRelease({ rootDir, env, run });
+  }
+  const verified = await verifyCmsSchema(inspection);
+  log(`Verified CMS database, ${verified.migrationCount} migrations, and publishing, program, recruitment, radio, Newsroom and Facebook schemas.`);
   try { await run(['deploy', '--config', service.configPath]); }
-  catch { throw new Error('CMS deployment failed. Inspect the CMS deployment status before retrying; no migration or reset was performed.'); }
+  catch { throw new Error(migrationsApplied
+    ? 'CMS deployment failed after reviewed migrations. Inspect deployment and migration history before retrying; no reset was performed.'
+    : 'CMS deployment failed. Inspect the CMS deployment status before retrying; no migration or reset was performed.'); }
   log('Deployed the existing Rayan FM CMS Worker.');
   return verified;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   Promise.resolve().then(() => {
-    if (process.argv.length !== 2) throw new Error('The CMS release command accepts no arguments.');
-    return releaseCms();
+    const args = process.argv.slice(2);
+    if (args.length > 1 || args.length === 1 && args[0] !== '--apply-reviewed-migrations') {
+      throw new Error('The CMS release command accepts only --apply-reviewed-migrations.');
+    }
+    return releaseCms({ applyReviewedMigrations: args.length === 1 });
   }).catch(error => { printError(error.message); process.exitCode = 1; });
 }

@@ -45,6 +45,9 @@ const section = ref<Section>(readSection());
 const navigationOpen = ref(false);
 const locale = ref<NewsroomLocale>((() => { try { return new window.URLSearchParams(window.location.search).get('lang') === 'ar' || window.localStorage.getItem('rayan-newsroom-language') === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } })());
 const t = (en: string, ar: string) => translate(locale.value, en, ar);
+const privacyPolicyUrl = computed(() => locale.value === 'ar'
+  ? 'https://rayanfm.net/privacy-policy/#privacy-google'
+  : 'https://rayanfm.net/en/privacy-policy/#privacy-google');
 watch(locale, value => { try { window.localStorage.setItem('rayan-newsroom-language', value); } catch { /* Preference persistence is optional. */ } });
 const workspaceSession = ref<AdminSession | null>(null);
 const cmsAccess = computed(() => workspaceSession.value?.email.toLowerCase() === 'rayanfm90.2@gmail.com' && workspaceSession.value.cmsAccess !== false);
@@ -316,6 +319,14 @@ onBeforeUnmount(() => {
           class="text-link"
         >{{ t('Use another account', 'استخدام حساب آخر') }}</a>
       </div>
+      <p class="cms-login-privacy">
+        {{ t('We use your Google email and account identifier to verify access to this workspace.', 'نستخدم بريدك الإلكتروني ومعرّف حسابك في Google للتحقق من صلاحية دخولك إلى مساحة العمل.') }}
+        <a
+          :href="privacyPolicyUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >{{ t('Privacy policy', 'سياسة الخصوصية') }}</a>
+      </p>
     </div>
   </main>
   <div
@@ -360,6 +371,11 @@ onBeforeUnmount(() => {
             target="_blank"
             rel="noopener noreferrer"
           >{{ t('View website', 'عرض الموقع') }}</a>
+          <a
+            :href="privacyPolicyUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ t('Privacy policy', 'سياسة الخصوصية') }}</a>
           <a
             href="/cdn-cgi/access/logout?returnTo=https%3A%2F%2Fadmin.rayanfm.net%2F"
             class="cms-sign-out"
@@ -528,7 +544,7 @@ onBeforeUnmount(() => {
       <KeepAlive :key="workspaceKey">
         <component
           :is="currentView"
-          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'newsroom-roles'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync', 'radio', 'facebook'].includes(section) ? { session: workspaceSession } : {}"
+          v-bind="['publishing', 'newsroom-announcements', 'newsroom-settings', 'newsroom-users', 'newsroom-roles'].includes(section) ? { session: workspaceSession, locale } : ['opportunities', 'youtube-sync', 'radio', 'facebook', 'website'].includes(section) ? { session: workspaceSession } : {}"
         />
       </KeepAlive>
     </div>
@@ -547,6 +563,8 @@ onBeforeUnmount(() => {
 .cms-login-actions .button { min-height: 48px; font-size: 1rem; }
 .cms-login-actions .text-link { align-self: center; min-height: 44px; display: inline-flex; align-items: center; font-size: .875rem; }
 .cms-login-status { margin-top: 28px; }
+.cms-login .cms-login-privacy { margin-top: 24px; font-size: .875rem; }
+.cms-login-privacy a { display: inline-block; color: #25397c; text-decoration: underline; font-weight: 600; }
 .cms-shell { --cms-navigation-height: 124px; min-height: 100vh; min-height: 100dvh; }
 .cms-navigation { position: sticky; top: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 72px; padding: 12px 30px; border-bottom: 1px solid #dce3ef; background: #fff; }
 .cms-navigation-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }

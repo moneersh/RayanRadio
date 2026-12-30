@@ -1,5 +1,7 @@
 # Facebook analytics in the CMS
 
+For everyday sign-in, financial visibility, connection steps, and Google reporting, start with the [owner quick start](OWNER_QUICK_START.md). This document covers the technical setup and dated verification records.
+
 **Unified Analytics → Facebook** is a protected, read-only Page reporting module at `https://admin.rayanfm.net`. Its implementation is `server/cms/facebook-analytics.mjs`, with routes in `server/cms/worker.mjs`. Employee Profiles, GA4, YouTube, the public Programs catalog, and live radio retain their own credentials and behavior.
 
 The separate [Facebook Comments and Listener Voices feature](FACEBOOK_COMMENTS.md) reuses the Page identity and token, with its own D1 tables, moderation and optional webhook permissions. Its comment access must be verified independently of the analytics connection.
@@ -15,11 +17,15 @@ The owner selects the mode in **Unified Analytics → Facebook**. A newsroom vie
 
 The owner connection uses Facebook Login for Business with one configured Facebook profile and the existing Rayan FM Page. Google CMS sign-in and Facebook asset authorization are separate checks. The server exchanges the authorization code, checks the pinned Facebook profile, verifies actual Page read grants and the selected Page token, and stores only an encrypted Page token in its dedicated table. The existing Page-token secret used by Facebook Comments is unchanged. Disconnecting analytics stores a disabled state so the old server token cannot silently resume analytics access.
 
-These changes are source edits. Activating the connection requires migration and server configuration, followed by owner authorization; local tests do not establish live Meta authorization or earnings availability.
+### Production database checkpoint — December 29, 2026
+
+The owner authorized applying migrations `0032_facebook_oauth.sql` and `0033_facebook_financial_access.sql`. Both were applied to the existing production CMS database and recorded in `d1_migrations`; all 33 migration records and the required columns in 38 release tables were verified. Financial visibility remains `owner_only`. [Deployment run 259](https://github.com/moneersh/RayanRadio/actions/runs/52631750957) was retried after this database correction.
+
+At that checkpoint, the server still needed `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, and `META_OWNER_USER_ID` for the new browser connection. Only setting names and their presence were checked. The existing Page-token credential and GA4 reporting credential remained present. This database checkpoint does not establish live Meta authorization, earnings availability, or app-review approval.
 
 ### Setup for the owner connection
 
-Apply `0032_facebook_oauth.sql` and `0033_facebook_financial_access.sql` to the intended CMS database before releasing the updated Worker. Keep the existing `CMS_OAUTH_ENCRYPTION_KEY`; rotating it without reauthorization also affects existing encrypted connections. Configure the following server settings privately:
+For another environment, apply `0032_facebook_oauth.sql` and `0033_facebook_financial_access.sql` to its CMS database before releasing the updated Worker. Production application is recorded above. Keep the existing `CMS_OAUTH_ENCRYPTION_KEY`; rotating it without reauthorization also affects existing encrypted connections. Configure the following server settings privately:
 
 | Setting | Purpose |
 | --- | --- |
@@ -52,7 +58,7 @@ The owner's Rayan FM browser profile opened Meta Business Suite and verified the
 | Business portfolio | **`rayanfm.90.2`**, ID **`1990638468124733`** |
 | New developer app | **Rayan FM Analytics**, ID **`4512653662283659`**, associated with that portfolio |
 
-The owner created the new app, which remains unpublished. Its selected Page use-case category is **Manage everything on your Page**; that category is not the permission grant used by this integration. The owner authorized the three reporting permissions and the ongoing read-only connection. The installed Page token was verified against app `4512653662283659` and Page `160133870515753`; its `/me` response identifies **Rayan FM 90.2**. Its actual grants are `pages_read_engagement`, `pages_show_list`, `read_insights` and Meta's default `public_profile`, with no business-management or posting grant.
+At this checkpoint, the owner had created the new app and it was unpublished. Its selected Page use-case category was **Manage everything on your Page**; that category was not the permission grant used by the integration. The owner authorized the three reporting permissions and the ongoing read-only connection. The installed Page token was verified against app `4512653662283659` and Page `160133870515753`; its `/me` response identified **Rayan FM 90.2**. Its actual grants were `pages_read_engagement`, `pages_show_list`, `read_insights` and Meta's default `public_profile`, with no business-management or posting grant. This dated record does not establish the app's current publishing or verification status.
 
 `GET /me/accounts?fields=id,name,tasks` returned an empty Page list during setup. The authorized owner's direct Page `access_token` field lookup succeeded instead. A private server-side exchange obtained the long-lived User credential, derived and verified the Page credential, then installed only `META_PAGE_ACCESS_TOKEN` in the CMS Worker's encrypted secrets. The App Secret and User token were not installed in the Worker. The temporary input file was deleted after successful installation, and all four existing CMS secrets were preserved.
 
@@ -62,9 +68,9 @@ Live provider reads succeeded for **7d, 28d and 90d**. Each verified the expecte
 
 The app dashboard lists some default capabilities as ready for testing, including `business_management`, `public_profile`, and `pages_show_list`. Availability in that dashboard does not mean an access token has those grants. The authorization remains the three read permissions below; `business_management` is not part of it.
 
-## Permissions and private token setup
+## Legacy Page-token setup and read permissions
 
-Use an account with the required Page access and **ANALYZE** task. Request only:
+The legacy Page-only report uses an account with the required Page access and **ANALYZE** task, with these permissions:
 
 ```text
 pages_show_list
@@ -72,7 +78,7 @@ pages_read_engagement
 read_insights
 ```
 
-`pages_show_list` supports selecting the owner's Page; the Insights reference requires a Page token, `read_insights`, `pages_read_engagement`, and the ANALYZE task. The reporting module does not publish posts, manage messages, change ads or payments, or request manage/posting permissions. [Page Insights requirements](https://developers.facebook.com/docs/graph-api/reference/insights/), [permission reference](https://developers.facebook.com/docs/permissions/).
+`pages_show_list` supports selecting the owner's Page; the Insights reference requires a Page token, `read_insights`, `pages_read_engagement`, and the ANALYZE task. The optional video report additionally requires the documented `pages_manage_engagement` permission described above. This CMS uses that grant for read-only Video Insights requests; it does not publish posts, manage messages, change ads, or change payments. [Page Insights requirements](https://developers.facebook.com/docs/graph-api/reference/insights/), [permission reference](https://developers.facebook.com/docs/permissions/).
 
 Use the new app's actual Meta dashboard and Graph API Explorer to authorize the owner and obtain a **Page access token** for the verified Page. A User token may list accessible Pages with `GET /v27.0/me/accounts?fields=id,name,tasks`; selecting the Page is a separate step from generating a User token. Before installation, verify the selected Page token privately with `GET /v27.0/me?fields=id,name`: it must return `160133870515753`. Do not copy token-bearing results or request URLs into issues, screenshots, terminal arguments or chat. [Pages API setup](https://developers.facebook.com/docs/pages-api/getting-started/), [access-token guidance](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/).
 
@@ -90,7 +96,7 @@ The legacy server-token path remains available until the owner connects through 
 
 Meta currently documents Graph API **v27.0**. Changing this configuration to an unverified version fails closed; supporting a later version requires checking its metrics and updating the implementation/tests. [Platform versioning](https://developers.facebook.com/docs/graph-api/guides/versioning).
 
-The app and business IDs above identify the setup; the reporting helper does not require a Worker app secret, app ID, or `business_management` scope. Existing Cloudflare Access settings still restrict the CMS to `rayanfm90.2@gmail.com`. The Page token is separate from Google Access, the GA4 service account, and YouTube OAuth.
+The legacy Page-token reporting helper does not require a Worker app secret, app ID, or `business_management` scope. The owner connection requires the app settings listed earlier. Cloudflare Access verifies approved Google identities, and Newsroom roles restrict report access; only `rayanfm90.2@gmail.com` can manage the Facebook connection or financial visibility. The Page token is separate from Google Access, the GA4 service account, and YouTube OAuth.
 
 Set the non-secret variables in `deployment/cms/wrangler.jsonc`. Install the Page token through a private prompt:
 
@@ -117,7 +123,7 @@ These tests exercise fixtures and routing; they do not establish live Meta acces
 
 | Route | Behavior |
 | --- | --- |
-| `GET /api/admin/analytics/facebook/status` | Configuration only: `{ configured, pageId, graphVersion }`; no provider request or D1 access; no query parameters |
+| `GET /api/admin/analytics/facebook/status` | Reporting configuration: `{ configured, pageId, graphVersion }`; resolves the saved OAuth connection in D1 when present, without a Meta request; no query parameters |
 | `GET /api/admin/analytics/facebook?range=28d` | Read the verified Page's report; ranges `7d`, `28d`, `90d`, default `28d`; optional `refresh=1` |
 | `GET /api/admin/analytics/facebook/videos?range=28d` | Read verified sampled video views and permitted earnings; optional safe `cursor` and `refresh=1` |
 | `GET /api/admin/analytics/facebook/access` | Read the saved visibility choice and the current identity's financial/read-management permissions |
@@ -131,7 +137,7 @@ Report routes require the existing verified Google Access identity and the expli
 
 `configured: true` means the strict server settings are present, **not** that Meta access works. Missing/invalid settings return `{ configured: false, pageId: null, graphVersion: null }`. Each uncached report starts with `GET https://graph.facebook.com/v27.0/me?fields=id,name` using the Page token; a different identity fails before other Page data can be returned. The client cannot select another Page, version, endpoint, or token.
 
-All upstream operations use fixed `graph.facebook.com` URLs, GET, a server-side `Authorization: Bearer` header, bounded JSON and deadlines, and manual redirect rejection. Pagination URLs are never followed: they can contain access tokens. Only normalized, approved fields enter the CMS response/cache.
+Analytics provider reads use fixed `graph.facebook.com` URLs, GET, a server-side `Authorization: Bearer` header, bounded JSON and deadlines, and manual redirect rejection. Owner OAuth token exchanges use server-side POST form bodies to keep codes and credentials out of URLs. Pagination URLs are never followed: they can contain access tokens. Only normalized, approved fields enter the CMS response/cache.
 
 ## Periods, coverage and metric meaning
 
@@ -172,17 +178,17 @@ Errors are classified by Graph error code as well as HTTP status: expired/invali
 
 ## Verify the real connection
 
-After installing the Page token, confirm status says server settings are ready, then load a report and verify the returned Page ID/name. Compare available metrics with Meta Business Suite using their actual bucket ends, coverage and supported rolling periods. Inspect each of 7d/28d/90d once, confirm the 90d unique card stays unavailable, and check current followers separately. Verify no-data nulls and actual zeros render distinctly; incomplete daily coverage must not produce a fabricated total. Confirm unavailable videos/Reels and unverified money units are explained without a display of sample earnings.
+After installing the Page token or completing the owner connection, confirm status, then load a report and verify the returned Page ID/name. Compare available metrics with Meta Business Suite using their actual bucket ends, coverage and supported rolling periods. Inspect each of 7d/28d/90d once, confirm the 90d unique card stays unavailable, and check current followers separately. Verify no-data nulls and actual zeros render distinctly; incomplete daily coverage must not produce a fabricated total. Check supported per-video ad-break earnings against the same video's lifetime report, and verify missing video/Reels or unverified Page monetary values remain explained as unavailable.
 
 | Result | Action |
 | --- | --- |
 | `facebook_analytics_not_configured` | Check the Page ID, exact `v27.0` setting and privately installed Page token |
 | `facebook_analytics_page_mismatch` | Obtain a Page token whose `/me` identity matches the configured Page; a User token is not interchangeable |
 | `facebook_analytics_reconnect_required` | Reauthorize or replace the expired/revoked Page credential through Meta; keep the CMS Google session |
-| `facebook_analytics_permission_denied` | Check actual read grants, app access level and Page ANALYZE access without expanding to posting/manage permissions |
+| `facebook_analytics_permission_denied` | Check the specific report's documented grants, app access level and Page access; video earnings need the additional Video Insights grant and a Page administrator |
 | `facebook_analytics_metric_unavailable` | Check current metric availability; other supported sections can remain usable |
 | `facebook_analytics_refresh_limited` / `facebook_analytics_rate_limited` | Respect cooldown/`Retry-After`, rather than repeatedly refreshing |
 | `no_data` / `incomplete_coverage` / `aggregation_end_mismatch` | Treat the affected value as unavailable and inspect available bucket coverage/end times |
-| `unknown_currency_unit` | Establish actual monetary units before implementing earnings display |
+| `unknown_currency_unit` | Keep that Page monetary metric unavailable until its currency and scale are verified; the separately documented video ad-break USD metric has its own conversion |
 
 Keep the connection checkpoint based on actual `/me`, token metadata and real report evidence. A locally passing fixture suite or visible Business Suite Page alone is not proof that the app can retrieve Insights. After token replacement, repeat the identity and three-range checks without recording credential values.

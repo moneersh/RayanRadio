@@ -633,6 +633,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return respond(settings ? await facebookComments.updateSettings(env, input, identity.email) : await facebookComments.moderate(env, id, input, identity.email));
           }
           if (path === '/api/admin/oauth/youtube/callback') {
+            if (identity.email !== ADMIN_EMAIL) throw new CmsError('access_denied', 403);
             if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
             headers.set('Referrer-Policy', 'no-referrer');
             headers.set('Cache-Control', 'private, no-store');
@@ -653,6 +654,7 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
             return new Response(null, { status: 303, headers });
           }
           if (path.startsWith('/api/admin/oauth/youtube/') || path === '/api/admin/analytics/youtube' || path === '/api/admin/analytics/youtube/live') {
+            if (identity.email !== ADMIN_EMAIL) throw new CmsError('access_denied', 403);
             headers.set('Cache-Control', 'private, no-store');
             const origin = request.headers.get('Origin');
             if (origin && origin !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site') throw new CmsError('same_origin_required', 403);
@@ -660,6 +662,17 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
               if (request.method !== 'GET') throw new CmsError('method_not_allowed', 405);
               if (url.search) throw new CmsError('invalid_query', 400);
               return respond(await youtubeOAuth.status(env));
+            }
+            if (path === '/api/admin/oauth/youtube/connection') {
+              if (request.method !== 'DELETE') throw new CmsError('method_not_allowed', 405);
+              if (url.search) throw new CmsError('invalid_query', 400);
+              await assertMutation(request, identity, env);
+              await storeFactory(env).consumeWriteRate(identity.email);
+              const result = await youtubeOAuth.disconnect(env);
+              youtubeAnalytics.clear?.();
+              youtubeLive.clear?.();
+              headers.set('Set-Cookie', clearYouTubeCookie);
+              return respond(result);
             }
             if (path === '/api/admin/oauth/youtube/connect') {
               if (request.method !== 'POST') throw new CmsError('method_not_allowed', 405);
@@ -965,6 +978,14 @@ export function createCmsWorker({ authenticate = authenticateAccess, storeFactor
           logger.error(JSON.stringify({ event: 'cms_publishing_scheduled_failed' }));
         }));
         return;
+      }
+      // Check YouTube grants once per hour on the existing reporting cadence.
+      // No new cron slot or user interaction is needed for revoked-grant cleanup.
+      if (controller.cron === '*/15 * * * *' && Number.isFinite(controller.scheduledTime)
+        && new Date(controller.scheduledTime).getUTCMinutes() === 0 && env.CMS_YOUTUBE_CLIENT_ID) {
+        context.waitUntil(Promise.resolve().then(async () => {
+          try { await youtubeOAuth.reconcile(env); } finally { youtubeAnalytics.clear?.(); youtubeLive.clear?.(); }
+        }).catch(() => logger.error(JSON.stringify({ event: 'cms_youtube_oauth_reconcile_failed' }))));
       }
       // Reuse the existing reporting trigger: the free account has no spare
       // cron slots. Its tested D1 budget includes the feed announcement work.

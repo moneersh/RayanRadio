@@ -118,7 +118,7 @@ jobs:
         if: steps.cms-credentials.outputs.available == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npm run cms:deploy
+        run: npm run cms:deploy -- --apply-reviewed-migrations
 
       - name: Verify deployed station metadata
         env:
