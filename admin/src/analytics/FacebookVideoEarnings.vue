@@ -11,15 +11,32 @@ const report = shallowRef<FacebookVideoReport | null>(null);
 const items = shallowRef<FacebookVideo[]>([]);
 const loading = ref(false), failure = ref(''), stale = ref(false), refreshBlocked = ref(false);
 let mounted = false, active = true, disposed = false, generation = 0;
-let controller: AbortController | undefined, deadline: number | undefined, cooldown: number | undefined;
+let controller: AbortController | undefined, deadline: number | undefined, cooldown: number | undefined, autoRefresh: number | undefined;
+let cooldownUntil = 0;
 const canRun = () => mounted && active && !disposed && document.visibilityState !== 'hidden';
 function setCooldown(until: number) {
+  cooldownUntil = until;
   if (cooldown !== undefined) window.clearTimeout(cooldown);
   refreshBlocked.value = until > Date.now();
   cooldown = refreshBlocked.value ? window.setTimeout(() => { refreshBlocked.value = false; cooldown = undefined; }, Math.min(until - Date.now(), 2_147_483_647)) : undefined;
 }
+function clearAutoRefresh() {
+  if (autoRefresh !== undefined) window.clearTimeout(autoRefresh);
+  autoRefresh = undefined;
+}
+function scheduleAutoRefresh() {
+  clearAutoRefresh();
+  if (!canRun()) return;
+  const delay = Math.max(failure.value ? 300000 : 900000, cooldownUntil - Date.now());
+  autoRefresh = window.setTimeout(() => {
+    autoRefresh = undefined;
+    if (canRun() && !loading.value) void load();
+  }, delay);
+}
 async function load(more = false, refresh = false) {
   if (!canRun() || loading.value || more && !report.value?.nextCursor || refresh && refreshBlocked.value) return;
+  clearAutoRefresh();
+  let authFailure = false;
   const selectedRange = props.range, current = ++generation, signal = new AbortController();
   controller?.abort(); controller = signal; loading.value = true; failure.value = '';
   deadline = window.setTimeout(() => signal.abort(), 35000);
@@ -41,7 +58,7 @@ async function load(more = false, refresh = false) {
     setCooldown(value.cache.refreshAvailableAt ? Date.parse(value.cache.refreshAvailableAt) : 0);
   } catch (error) {
     if (!canRun() || current !== generation) return;
-    if (error instanceof ApiError && !error.code.startsWith('facebook_') && [401, 403].includes(error.status)) emit('auth-required');
+    if (error instanceof ApiError && !error.code.startsWith('facebook_') && [401, 403].includes(error.status)) { authFailure = true; emit('auth-required'); }
     if (error instanceof ApiError && error.retryAfterSeconds) setCooldown(Date.now() + error.retryAfterSeconds * 1000);
     failure.value = error instanceof ApiError && error.status === 429 ? 'Meta temporarily limited video reporting. Wait before refreshing.'
       : 'Video reporting could not be loaded. No earnings have been estimated by this website.';
@@ -50,10 +67,12 @@ async function load(more = false, refresh = false) {
     if (current === generation) {
       if (deadline !== undefined) window.clearTimeout(deadline);
       deadline = undefined; controller = undefined; loading.value = false;
+      if (!authFailure) scheduleAutoRefresh();
     }
   }
 }
 function suspend() {
+  clearAutoRefresh();
   generation++; controller?.abort(); controller = undefined;
   if (deadline !== undefined) window.clearTimeout(deadline);
   if (cooldown !== undefined) window.clearTimeout(cooldown);
@@ -61,12 +80,12 @@ function suspend() {
   if (report.value) stale.value = true;
 }
 function reset() {
-  suspend(); report.value = null; items.value = []; failure.value = ''; stale.value = false; refreshBlocked.value = false;
+  suspend(); report.value = null; items.value = []; failure.value = ''; stale.value = false; refreshBlocked.value = false; cooldownUntil = 0;
   void load();
 }
 function resume() {
   if (!canRun()) return;
-  setCooldown(report.value?.cache.refreshAvailableAt ? Date.parse(report.value.cache.refreshAvailableAt) : 0);
+  setCooldown(Math.max(cooldownUntil, report.value?.cache.refreshAvailableAt ? Date.parse(report.value.cache.refreshAvailableAt) : 0));
   void load();
 }
 function visible() { if (document.visibilityState === 'hidden') suspend(); else resume(); }
@@ -87,7 +106,7 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       <div>
         <h2 id="facebook-video-earnings-title">
           Per-video estimated earnings
-        </h2><p>A bounded sample discovered from posts published in the selected {{ Number(range.slice(0, -1)) }}-day window. Video measurements are lifetime readings, not earnings for those dates or a complete list of Page videos.</p>
+        </h2><p>A bounded sample discovered from posts published in the selected {{ Number(range.slice(0, -1)) }}-day window. Video measurements are lifetime readings, not earnings for those dates or a complete list of Page videos. The first page refreshes every 15 minutes while visible.</p>
       </div>
       <button
         class="facebook-video-refresh"
