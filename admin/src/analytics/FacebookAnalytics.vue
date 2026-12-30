@@ -623,15 +623,23 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
           </h3><p>{{ formatFacebookMoney(report?.revenue[metric.key]) }}</p><span class="fb-metric-note">{{ report?.revenue[metric.key].status === 'available' ? `Verified currency: ${report.revenue[metric.key].currency}` : facebookReason(report?.revenue[metric.key].reason) }}</span>
         </section>
       </div>
-      <details v-if="report?.revenueVerification && report.financialAccess?.canManage" class="fb-revenue-note">
+      <details
+        v-if="report?.revenueVerification && report.financialAccess?.canManage"
+        class="fb-revenue-note"
+      >
         <summary>Owner-only earnings verification</summary>
         <p>These are unconverted provider values for complete daily bucket coverage, not currency amounts. Compare each metric independently against the exact Page and matching bucket dates in Meta Business Suite. Do not configure units from an unmatched or rounded total.</p>
         <ul>
-          <li v-for="metric in revenues" :key="metric.key">
+          <li
+            v-for="metric in revenues"
+            :key="metric.key"
+          >
             {{ metric.label }}: <template v-if="report.revenueVerification[metric.key]">
               {{ report.revenueVerification[metric.key]?.rawTotal }} raw units · {{ report.revenueVerification[metric.key]?.buckets }} buckets ·
               {{ formatTimestamp(report.revenueVerification[metric.key]?.firstBucketEnd ?? null) }} – {{ formatTimestamp(report.revenueVerification[metric.key]?.lastBucketEnd ?? null) }}
-            </template><template v-else>No complete scalar series</template>
+            </template><template v-else>
+              No complete scalar series
+            </template>
           </li>
         </ul>
       </details>

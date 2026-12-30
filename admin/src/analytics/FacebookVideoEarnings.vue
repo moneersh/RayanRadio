@@ -193,7 +193,8 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
                 dir="auto"
               >{{ video.title || 'Facebook video' }}</span>
             </th>
-            <td>{{ formatTimestamp(video.createdAt) }}</td><td>{{ formatFacebookCount(video.views.value) }}
+            <td>{{ formatTimestamp(video.createdAt) }}</td><td>
+              {{ formatFacebookCount(video.views.value) }}
               <span v-if="video.views.status === 'unavailable'">{{ facebookReason(video.views.reason) }}</span>
               <span v-if="video.postViews">Post video views: {{ formatFacebookCount(video.postViews.value) }}<template v-if="video.postViews.status === 'unavailable'"> · {{ facebookReason(video.postViews.reason) }}</template></span>
               <span v-if="video.reelPlays">Reel plays (incl. replays): {{ formatFacebookCount(video.reelPlays.value) }}<template v-if="video.reelPlays.status === 'unavailable'"> · {{ facebookReason(video.reelPlays.reason) }}</template></span>

@@ -159,7 +159,14 @@ onBeforeUnmount(() => { disposed = true; mounted = false; suspend(); document.re
       <p>Video reporting requires Meta’s additional video insights permission. Reporting requests in this CMS are read-only. Metric availability is checked separately when each report loads.</p>
       <details v-if="connection?.connected">
         <summary>Recorded Meta user grants</summary>
-        <ul><li v-for="scope in connection.scopes" :key="scope"><code>{{ scope }}</code></li></ul>
+        <ul>
+          <li
+            v-for="scope in connection.scopes"
+            :key="scope"
+          >
+            <code>{{ scope }}</code>
+          </li>
+        </ul>
         <p>These are the saved user grants, not independent proof of video or earnings access.</p>
       </details>
       <p v-if="connection?.connected && connection.videoInsights">
